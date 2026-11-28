@@ -29,6 +29,7 @@ target_link_libraries(relay_client_test PRIVATE rs64_relay_core enet6 libminiupn
 foreach(t mp_core_test net_core_test net_link_test relay_client_test)
     set_target_properties(${t} PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
     target_include_directories(${t} PRIVATE ${MP_DIR}/src ${RS64_ROOT}/src ${RS64_ROOT}/include ${RS64_ROOT}/tests)
+    mp_net_version(${t})
 
     if (MSVC)
         target_compile_definitions(${t} PRIVATE _CRT_SECURE_NO_WARNINGS)

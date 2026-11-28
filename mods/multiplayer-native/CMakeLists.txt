@@ -21,6 +21,7 @@ if (EMSCRIPTEN)
 else()
     add_library(multiplayer_native SHARED ${MP_SOURCES} ${MP_BASE_FILES} ${MP_RELAY_FILES})
 endif()
+mp_net_version(multiplayer_native)
 # Same rounding as the game's copy of lockstep_core: no fused multiply-add in the flight model.
 set(MP_NO_FMA ${CMAKE_SOURCE_DIR}/src/lockstep/lockstep_core.cpp ${CMAKE_CURRENT_SOURCE_DIR}/src/core/mp_core.cpp)
 if (MSVC)
