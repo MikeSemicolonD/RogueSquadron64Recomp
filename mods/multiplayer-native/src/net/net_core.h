@@ -184,8 +184,7 @@ bool tow_seg_ok(const TowSeg& t, uint32_t ring);
 #endif
 
 // Network compatibility of this build: bump NET_VERSION whenever two builds can no longer play together. The lobby's HELLO carries kBuildId.
-constexpr uint32_t kNetRevision = RS64_NET_VERSION;
-constexpr uint32_t kBuildId = ('R' << 24) | ('S' << 16) | kNetRevision;
+constexpr uint32_t kBuildId = RS64_NET_VERSION;
 
 // Lobby handshake, sent once by each side on connect. It decodes whatever the sender's protocol byte, so a mismatch can be reported.
 struct Hello {
