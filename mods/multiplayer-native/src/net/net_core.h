@@ -179,8 +179,12 @@ bool decode_tow_seg(const uint8_t* data, size_t n, TowSeg* out);
 // A received cable the renderer can use: its head inside the receiver's ring of segments, the segment's position and transform finite and in range.
 bool tow_seg_ok(const TowSeg& t, uint32_t ring);
 
-// Network compatibility of this build: bump it whenever two builds can no longer play together. The lobby's HELLO carries it.
-constexpr uint32_t kBuildId = 0x5253000Du;
+#ifndef RS64_NET_VERSION
+#error "RS64_NET_VERSION comes from mods/multiplayer-native/NET_VERSION (mp_net_version in net_libs.cmake)"
+#endif
+
+// Network compatibility of this build: bump NET_VERSION whenever two builds can no longer play together. The lobby's HELLO carries kBuildId.
+constexpr uint32_t kBuildId = RS64_NET_VERSION;
 
 // Lobby handshake, sent once by each side on connect. It decodes whatever the sender's protocol byte, so a mismatch can be reported.
 struct Hello {

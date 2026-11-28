@@ -24,3 +24,15 @@ endif()
 
 # Linked into a shared library, which needs position-independent code on Linux.
 set_target_properties(enet6 libminiupnpc-static monocypher PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+# The co-op network version (NET_VERSION, net_core.h's kBuildId) for a target that compiles net_core.h.
+function(mp_net_version target)
+    set(file ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/NET_VERSION)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${file})
+    file(STRINGS ${file} rev LIMIT_COUNT 1)
+    string(STRIP "${rev}" rev)
+    if (NOT rev MATCHES "^[0-9]+$")
+        message(FATAL_ERROR "NET_VERSION must be a whole number, got '${rev}'")
+    endif()
+    target_compile_definitions(${target} PRIVATE RS64_NET_VERSION=${rev})
+endfunction()

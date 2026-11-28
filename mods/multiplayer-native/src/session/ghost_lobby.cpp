@@ -5,12 +5,14 @@
 #include "net/relay_client.h"
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 using namespace rs64::ghost;
@@ -1441,6 +1443,25 @@ static bool partner_left_exit(uint8_t* rdram, recomp_context* ctx, uint32_t pres
 
 // The level select's font 2 gets a third slot for the status line (fontAlloc at 0x800AF0D0, a2 = slot count).
 extern "C" void rs64_lobby_mission_select_fonts(recomp_context* ctx) {
+
+    // ROGUESQ_MP_TEST_LEAVE_WAIT=1: the first time here, the client holds until the host's leave arrives (up to 5 s), so it lands while the screen loads.
+    static const bool test_leave_wait = recomp::dbg::env_on("ROGUESQ_MP_TEST_LEAVE_WAIT");
+    static bool s_leave_waited = false;
+
+    if (test_leave_wait && !s_leave_waited && g().player == 1) {
+        s_leave_waited = true;
+        const uint32_t t0 = now_ms32();
+
+        fprintf(stderr, "[lobby] test: waiting for the host to leave\n");
+
+        while (mp_menus() && now_ms32() - t0 < 5000u)
+        {
+            drain();
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+
+        fprintf(stderr, "[lobby] test: leave wait over, %s\n", mp_menus() ? "host still here" : "host left");
+    }
 
     s_ms_slot = mp_menus();
 
