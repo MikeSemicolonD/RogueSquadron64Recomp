@@ -158,7 +158,6 @@ Actions are for the game's default **Luke** controller setting. The other contro
 | Standard | <kbd>V</kbd> | — | D-Pad Down | D-Pad Down | — | — |
 | Close view | <kbd>B</kbd> | — | D-Pad Right | D-Pad Right | — | — |
 | Switch view | <kbd>N</kbd> | — | L | Back | Button 8 | L1 (Click down) |
-| In-Game Profiler HUD | <kbd>F5</kbd> | — | — | — | — | — |
 | Look around | <kbd>Q</kbd> | — | C-Up | Left shoulder | Hat | — |
 | Drop camera | <kbd>Z</kbd> | — | D-Pad Left | D-Pad Left | — | — |
 | Confirm (Menu) | <kbd>Enter</kbd> / <kbd>Space</kbd> | — | A | A | Button 3 | A |
@@ -196,7 +195,7 @@ Actions are for the game's default **Luke** controller setting. The other contro
 
 | Key | Action | Builds |
 | --- | --- | --- |
-| <kbd>F1</kbd> | RT64's ImGui overlay (configuration, texture dumping, per-call debugger, render-target view) | Debug |
+| <kbd>F1</kbd> | RT64's ImGui overlay (configuration, texture dumping, per-call debugger, render-target view) | All (Release needs `--hle-dev-mode`) |
 | <kbd>F2</kbd> | Toggle ray tracing | All |
 | <kbd>F3</kbd> | ViewRDRAM mode | All |
 | <kbd>F4</kbd> | Texture replacement | All |
@@ -210,7 +209,7 @@ Actions are for the game's default **Luke** controller setting. The other contro
 | <kbd>F12</kbd> | Write a crash dump to `dumps/crash-dumps/` (Windows only) | All |
 | <kbd>Print Screen</kbd> | RenderDoc frame capture (set `ROGUESQ_RENDERDOC=<path to renderdoc.dll>`, Windows only) | All |
 
-- Can be be changed turned off completely, under `hotkeys` in `roguesq_input.json` ([details](docs/guides/building-all-platforms.md)), can also be turned off for the session using `--no-hotkeys`.
+- Can be be changed or turned off completely, under `hotkeys` in `roguesq_input.json` ([details](docs/guides/building-all-platforms.md)), can also be turned off for the session using `--no-hotkeys`.
 - The current ray tracing debug view is named in a notice at the bottom right.
 - Set `ROGUESQ_FULL_DUMP=1` for a full-memory crash dump.
 - With RenderDoc loaded, **F12** also takes a capture alongside the crash dump. Launching from RenderDoc works too, without `ROGUESQ_RENDERDOC`.
@@ -538,7 +537,7 @@ $env:XR_RUNTIME_JSON = "$env:APPDATA\metavr\tools\xrsim\meta_openxr_simulator.js
 .\RogueSquadron64Recomp.exe --vr
 ```
 
-`ROGUESQ_LOG_VR=1` logs how each headset frame was filled every 2 seconds. Real-headset runs still matter: the simulator lacks some runtime extensions, and only a person in the headset can judge comfort and scale.
+`ROGUESQ_LOG_VR=1` logs how each headset frame was filled every 2 seconds.
 
 ## Browser based tools
 
