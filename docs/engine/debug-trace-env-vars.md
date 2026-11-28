@@ -517,6 +517,7 @@ Test knobs used by `tools/debug/lockstep/run-mp.ps1` (flag in brackets):
 - `ROGUESQ_MP_TEST_HOST_REPLAY=1` [-HostReplay] — `ROGUESQ_LS_REPLAY` runs in a ghost co-op session too (seed, audio answers and hash log, normally skipped), so the host's hashes can be compared with the solo recording's baseline.
 - `ROGUESQ_MP_TEST_HOST_SOLO=1` [-HostSolo] — the host ignores the client's world messages (damage, upgrades, pickups, triggers, shots, tow cable, hits, lives, out), so only the puppet's pose reaches its world.
 - `ROGUESQ_MP_TEST_CONTINUE=<polls>` [-HostContinue / -ClientContinue] — press continue that many polls into each debrief, to test the both-players hold.
+- `ROGUESQ_MP_TEST_LEAVE_WAIT=1` [-HostLeaveMenus] — the client holds in its first mission select's font setup until the host's leave arrives (up to 5 s), so the host leaving lands while the screen loads.
 
 ## How to add a new debug trace
 

@@ -106,6 +106,8 @@ Unit tests (`cmake --build build --config Release --target rs64_unit_tests` buil
 
 `run-mp.ps1` dumps a side whose mission end reaches no front-end screen in `-EndHang` seconds (60) and exits 2.
 
+`run-mp.ps1 -HostLeaveMenus` closes the host while the client's mission select is still loading, so HOST LEFT arrives before the screen has its status slot. It passes (exit 0) when the client gets back to the main menu without a fault.
+
 The puppet's destroy queues its DAT record for grid streaming again (`parseDatItemCommon`). A spawn from that record would put an AI wingman where the puppet died and overwrite the record's slot field, so the mod refuses the record at `RS64_HOOK_DAT_SPAWN`. The mod also keeps the puppet's NPC slot from its spawn instead of reading it back from the record.
 
 ## Lobby flow

@@ -1,5 +1,5 @@
 # Two-instance ghost co-op run on localhost: the host flies $HostPad, the client $ClientPad.
-# Usage: .\tools\debug\lockstep\run-mp.ps1 -Tag mp-a [-HostPad <rec>] [-ClientPad <rec>] [-Latency 0] [-Loss 0] [-Jitter 0] [-Speed 4] [-Timeout 900] [-TestEnd f:r] [-TestFail f] [-TestPause f] [-TestLives n] [-TestVersion n] [-TestQuit f] [-TestUnlock n] [-TestUpgrade f:hex] [-TestPickup f] [-TestTriggerSolo] [-Lobby [-Level n]] [-ClientLive] [-ClientPage] [-HostPage] [-Sound] [-HostPassword 123456] [-ClientPassword 123456] [-Split] [-ClientRecord <rec>] [-KeepOpen] [-NavBudget n] [-Relay port [-RelayArgs flags]] [-ClientInput seq [-ClientInputDelay ms]] [-HostContinue n] [-ClientContinue n] [-HostSkipCrawl] [-HostBrowse n] [-HostDie f,f] [-ClientDie f,f] [-ClientEnd f:r] [-FriendlyFire] [-ClientSteps op@f[:arg],...] [-HostInvincible] [-ClientInvincible] [-EndHang 60]
+# Usage: .\tools\debug\lockstep\run-mp.ps1 -Tag mp-a [-HostPad <rec>] [-ClientPad <rec>] [-Latency 0] [-Loss 0] [-Jitter 0] [-Speed 4] [-Timeout 900] [-TestEnd f:r] [-TestFail f] [-TestPause f] [-TestLives n] [-TestVersion n] [-TestQuit f] [-TestUnlock n] [-TestUpgrade f:hex] [-TestPickup f] [-TestTriggerSolo] [-Lobby [-Level n]] [-ClientLive] [-ClientPage] [-HostPage] [-Sound] [-HostPassword 123456] [-ClientPassword 123456] [-Split] [-ClientRecord <rec>] [-KeepOpen] [-NavBudget n] [-Relay port [-RelayArgs flags]] [-ClientInput seq [-ClientInputDelay ms]] [-HostContinue n] [-ClientContinue n] [-HostSkipCrawl] [-HostBrowse n] [-HostDie f,f] [-ClientDie f,f] [-ClientEnd f:r] [-FriendlyFire] [-ClientSteps op@f[:arg],...] [-HostInvincible] [-ClientInvincible] [-EndHang 60] [-HostLeaveMenus]
 # Both windows come up windowed with ray tracing off; a boot stall (log silent 15 s before the lobby) is dumped (dump-game.ps1) into the run folder and stops the pair.
 # A mission end that reaches no front-end screen within -EndHang s is dumped and the run exits 2.
 # Each instance gets its own working dir (ROM, configs and saves live in the working dir), so the pair never shares a save.
@@ -98,7 +98,9 @@ param(
     # The host replays -HostPad as a solo replay does (its seed, audio answers and display settings) and writes host\host.replay.hash, to compare with the recording's .hash baseline.
     [switch]$HostReplay,
     # The host ignores the client's world messages (damage, triggers, pickups, shots, hits, lives), so its world plays as its solo recording did.
-    [switch]$HostSolo
+    [switch]$HostSolo,
+    # Lobby runs: the host quits (sending BYE) while the client's mission select loads; passes if the client gets back to the main menu without a fault.
+    [switch]$HostLeaveMenus
 )
 $ErrorActionPreference = "Stop"
 if ($Level -eq 20) { throw "CHICKEN (level 20) is solo only: the co-op menus cannot start it." }
@@ -107,8 +109,9 @@ $exe = (Resolve-Path (Join-Path $root $Binary)).Path
 $exeDir = Split-Path $exe
 $out = Join-Path $root "logs\mp\$Tag"
 if ($Split -or $ClientPage -or $HostPage) { $ClientLive = $true }
+if ($HostLeaveMenus) { $Lobby = [switch]$true }
 $claim = Join-Path $out "claim"
-$vars = "ROGUESQ_MCP_PORT", "ROGUESQ_WIDESCREEN", "ROGUESQ_INPUT_CLAIM", "ROGUESQ_MP","ROGUESQ_MP_ADDR", "ROGUESQ_MP_PORT", "ROGUESQ_MP_PAD", "ROGUESQ_MP_SIM_LATENCY_MS", "ROGUESQ_MP_SIM_LOSS_PCT", "ROGUESQ_MP_SIM_JITTER_MS", "ROGUESQ_BOOT_TARGET", "ROGUESQ_FAKE_CONTROLLER", "ROGUESQ_AUDIO_GAIN", "ROGUESQ_SPEED", "ROGUESQ_NAV_STEP_BUDGET", "ROGUESQ_COOP_LOCAL", "ROGUESQ_LS_PAD2_REPLAY", "ROGUESQ_LS_REPLAY", "ROGUESQ_LS_RECORD", "ROGUESQ_GHOST_TRACE", "ROGUESQ_MP_TEST","ROGUESQ_WINDOW_POS", "ROGUESQ_MP_TEST_LIVES", "ROGUESQ_MP_TEST_VERSION", "ROGUESQ_NET_CONFIG", "ROGUESQ_MP_TEST_UNLOCK", "ROGUESQ_MP_TEST_TRIGGER_SOLO", "ROGUESQ_MP_TEST_ALLCRAFT", "ROGUESQ_NAV_WATCH_CUTSCENES", "ROGUESQ_MP_TEST_NO_SKIP_SHARE", "ROGUESQ_MP_UPNP", "ROGUESQ_FULLSCREEN", "ROGUESQ_RT_LIGHTS", "ROGUESQ_RT_SHADOWS", "ROGUESQ_RT_FOG_SHAFTS", "ROGUESQ_MP_RELAY", "ROGUESQ_INPUT_SEQ", "ROGUESQ_INPUT_DELAY", "ROGUESQ_MP_TEST_SKIP_CRAWL", "ROGUESQ_MP_TEST_CONTINUE", "ROGUESQ_MP_TEST_JOIN_PIN", "ROGUESQ_NAV_BROWSE", "ROGUESQ_LOG_GAMESTATE", "ROGUESQ_UNFOCUSED", "ROGUESQ_LS_HASH_OUT", "ROGUESQ_MP_TEST_HOST_REPLAY", "ROGUESQ_MP_TEST_HOST_SOLO", "ROGUESQ_LS_KEEP_RUNNING"
+$vars = "ROGUESQ_MCP_PORT", "ROGUESQ_WIDESCREEN", "ROGUESQ_INPUT_CLAIM", "ROGUESQ_MP","ROGUESQ_MP_ADDR", "ROGUESQ_MP_PORT", "ROGUESQ_MP_PAD", "ROGUESQ_MP_SIM_LATENCY_MS", "ROGUESQ_MP_SIM_LOSS_PCT", "ROGUESQ_MP_SIM_JITTER_MS", "ROGUESQ_BOOT_TARGET", "ROGUESQ_FAKE_CONTROLLER", "ROGUESQ_AUDIO_GAIN", "ROGUESQ_SPEED", "ROGUESQ_NAV_STEP_BUDGET", "ROGUESQ_COOP_LOCAL", "ROGUESQ_LS_PAD2_REPLAY", "ROGUESQ_LS_REPLAY", "ROGUESQ_LS_RECORD", "ROGUESQ_GHOST_TRACE", "ROGUESQ_MP_TEST","ROGUESQ_WINDOW_POS", "ROGUESQ_MP_TEST_LIVES", "ROGUESQ_MP_TEST_VERSION", "ROGUESQ_NET_CONFIG", "ROGUESQ_MP_TEST_UNLOCK", "ROGUESQ_MP_TEST_TRIGGER_SOLO", "ROGUESQ_MP_TEST_ALLCRAFT", "ROGUESQ_NAV_WATCH_CUTSCENES", "ROGUESQ_MP_TEST_NO_SKIP_SHARE", "ROGUESQ_MP_UPNP", "ROGUESQ_FULLSCREEN", "ROGUESQ_RT_LIGHTS", "ROGUESQ_RT_SHADOWS", "ROGUESQ_RT_FOG_SHAFTS", "ROGUESQ_MP_RELAY", "ROGUESQ_INPUT_SEQ", "ROGUESQ_INPUT_DELAY", "ROGUESQ_MP_TEST_SKIP_CRAWL", "ROGUESQ_MP_TEST_CONTINUE", "ROGUESQ_MP_TEST_JOIN_PIN", "ROGUESQ_NAV_BROWSE", "ROGUESQ_LOG_GAMESTATE", "ROGUESQ_UNFOCUSED", "ROGUESQ_LS_HASH_OUT", "ROGUESQ_MP_TEST_HOST_REPLAY", "ROGUESQ_MP_TEST_HOST_SOLO", "ROGUESQ_LS_KEEP_RUNNING", "ROGUESQ_MP_TEST_LEAVE_WAIT"
 $saved = @{}
 foreach ($v in $vars) { $saved[$v] = [Environment]::GetEnvironmentVariable($v, "Process") }
 $procs = @{}
@@ -211,6 +214,7 @@ try {
         # A recording ends on the frame its mission is won, so the host keeps running past it to reach the mission end.
         $env:ROGUESQ_LS_KEEP_RUNNING = if ($replay) { "1" } else { $null }
         $env:ROGUESQ_MP_TEST_HOST_SOLO = if ($HostSolo -and $role -eq "host") { "1" } else { $null }
+        $env:ROGUESQ_MP_TEST_LEAVE_WAIT = if ($HostLeaveMenus -and $role -eq "client") { "1" } else { $null }
         if ($replay) { $env:ROGUESQ_MP_PAD = $null }
         $env:ROGUESQ_LS_RECORD = if ($role -eq "client" -and $ClientRecord) { [IO.Path]::GetFullPath((Join-Path $root $ClientRecord)) } else { $null }
         $env:ROGUESQ_MP_SIM_LATENCY_MS = "$Latency"
@@ -251,8 +255,30 @@ try {
         }
         "The keyboard player's window must stay focused; controllers work either way."
     }
+    # -HostLeaveMenus: close the host window (its quit path sends BYE) once the client holds in mission select's font setup, then wait for the client's main menu or a fault.
+    $leaveResult = $null
+    if ($HostLeaveMenus) {
+        $clog = Join-Path $out "client\run.log"
+        $closed = $false
+        $leaveEnd = (Get-Date).AddSeconds($Timeout)
+        while (-not $leaveResult -and (Get-Date) -lt $leaveEnd) {
+            Start-Sleep -Milliseconds 50
+            $text = if (Test-Path $clog) { Get-Content $clog -Raw -ErrorAction SilentlyContinue } else { "" }
+            if (-not $closed -and $text -match "test: waiting for the host to leave") {
+                $procs.host.CloseMainWindow() | Out-Null
+                $closed = $true
+                "host closed while the client's mission select loads"
+            }
+            if ($text -match "SEH caught|Access violation") { $leaveResult = "FAIL (client faulted)" }
+            elseif ($closed -and $text -match "test: leave wait over, host still here") { $leaveResult = "FAIL (the leave never arrived)" }
+            elseif ($closed -and $text -match "(?s)test: leave wait over, host left.*\[gamestate\] -> menu\.main") { $leaveResult = "PASS" }
+            elseif ($procs.client.HasExited) { $leaveResult = "FAIL (client exited)" }
+        }
+        if (-not $leaveResult) { $leaveResult = "FAIL (timed out)" }
+        "host leave in the menus: $leaveResult"
+    }
     # Done when both hash logs have stopped growing for 20 s (mission over or session ended), or on timeout.
-    $deadline = (Get-Date).AddSeconds($Timeout)
+    $deadline = if ($HostLeaveMenus) { Get-Date } else { (Get-Date).AddSeconds($Timeout) }
     $last = @{ host = -1; client = -1 }
     $still = 0
     $logLen = @{ host = -1; client = -1 }
@@ -319,5 +345,6 @@ foreach ($role in "host", "client") {
     Select-String -Path $log -Pattern "\[mp\]|\[ghost\]|\[coop\] imposter slot" | Select-Object -Last 6 | ForEach-Object { "$role  $($_.Line)" }
 }
 foreach ($role in "host", "client") { "$role mission end: $(if ($endState[$role]) { $endState[$role] } elseif ($endLine[$role]) { 'no front-end screen' } else { 'not reached' })" }
+if ($HostLeaveMenus) { if ($leaveResult -eq "PASS") { exit 0 } else { exit 1 } }
 python (Join-Path $root "tools\debug\lockstep\ghost_error.py") (Join-Path $out "host\ghost.csv") (Join-Path $out "client\ghost.csv") --p95 $P95
 if ($endState.host -eq "HUNG" -or $endState.client -eq "HUNG") { exit 2 }
