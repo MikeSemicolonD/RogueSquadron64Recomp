@@ -52,7 +52,10 @@ function Build-Windows([string]$arch, [string]$buildDir, [string]$cmakeArch) {
     # Shader bytecode doesn't depend on the CPU architecture, so the first Windows build of a run compiles the cache and the other reuses it.
     if (-not (Test-Path "$shaderCache\rt64_combos.txt")) {
         $env:PLUME_D3D11_SHADER_CACHE = $shaderCache
-        Invoke-Checked "D3D11 shader cache $arch" { & "$stage\RogueSquadron64Recomp.exe" --precompile-d3d11-shaders "$repo\tools\d3d11\shader_combos.txt" 2>&1 | Select-Object -Last 1 }
+        Invoke-Checked "D3D11 shader cache $arch" { & "$stage\RogueSquadron64Recomp.exe" --precompile-d3d11-shaders "$repo\tools\d3d11\shader_combos.txt" 2>&1 | ForEach-Object {
+            if ("$_" -match '^\[d3d11-precompile\] (\d+) / (\d+)$') { Write-Progress -Activity "D3D11 shader cache" -Status "$($Matches[1]) / $($Matches[2])" -PercentComplete (100 * [int]$Matches[1] / [int]$Matches[2]) } else { "$_" }
+        } }
+        Write-Progress -Activity "D3D11 shader cache" -Completed
         Remove-Item Env:PLUME_D3D11_SHADER_CACHE
     }
 
