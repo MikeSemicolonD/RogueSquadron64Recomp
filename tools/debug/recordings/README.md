@@ -113,17 +113,17 @@ The `mos_eisley.rec` baseline was recorded with the `larger_object_pool.nrm` mod
   .\tools\debug\recordings\record.ps1 -Level 5 -Craft 0 -Name jade_moon
   ```
 
-- `run-replays.ps1`: replays every mission recording under a folder that has a `.hash` baseline (skips `*_coop.rec`) and compares each with `compare_hashes.py`. Writes to `logs/lockstep/<tag>/` with a `summary.csv`; exits 0 only if every replay is IDENTICAL.
+- `run-replays.ps1`: replays every mission recording under a folder that has a `.hash` baseline (skips `*_coop.rec`) and compares each with `compare_hashes.py`. `-Tag` is any name for the run: results go to `logs/lockstep/<tag>/` with a `summary.csv`; exits 0 only if every replay is IDENTICAL.
 
   ```powershell
   .\tools\debug\recordings\run-replays.ps1 -Tag release-a
-  .\tools\debug\recordings\run-replays.ps1 -Tag gate -Recordings tools\debug\recordings\00-ambush-at-mos-eisley
+  .\tools\debug\recordings\run-replays.ps1 -Tag my-run -Recordings tools\debug\recordings\00-ambush-at-mos-eisley
   ```
 
   On Linux, `run-replays.sh` takes the same options in lower case and runs `build/Release/RogueSquadron64Recomp`:
 
   ```bash
-  bash tools/debug/recordings/run-replays.sh --tag gate --recordings tools/debug/recordings/00-ambush-at-mos-eisley
+  bash tools/debug/recordings/run-replays.sh --tag my-run --recordings tools/debug/recordings/00-ambush-at-mos-eisley
   ```
 
   `-Speed 4` (default) runs the game clock 4x and matches 1x; 8 is too fast for the menu driver.
