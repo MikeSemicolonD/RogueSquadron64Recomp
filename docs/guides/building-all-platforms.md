@@ -212,5 +212,5 @@ TARGET FPS (Display Settings, Advanced) sets how many frames a second the game r
 | Original game | 30 | The N64's 30 fps |
 
 - TARGET FPS offers 30, 60, 72, 90, 120, 144, 165 and 240, up to the monitor's highest rate. A saved rate between those (`"targetFramerate": 100`) loads as the next one up.
-- The game runs real frames at the target. A saved `"frameInterpolation": true` is ignored at a target of 60 or more.
+- The game runs real frames at the target. Frame interpolation applies only up to a target of 60, where 30 real frames a second are smoothed to 60; above 60 (or at Display rate) it is ignored.
 - Busy levels run fewer real frames: Battle of Calamari reaches about 110 at 240.

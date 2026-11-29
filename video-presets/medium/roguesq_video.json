@@ -6,7 +6,7 @@
   "ssaa": 1,
   "fxaa": true,
   "vsync": true,
-  "frameInterpolation": false,
+  "frameInterpolation": true,
   "targetFramerate": 60,
   "drawDistance": 2.0,
   "terrainTessellation": 4,

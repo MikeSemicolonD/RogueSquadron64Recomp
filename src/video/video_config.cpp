@@ -95,10 +95,10 @@ UC::RefreshRate interp_rate()
     return g_target_display.load(std::memory_order_relaxed) ? UC::RefreshRate::Display : UC::RefreshRate::Manual;
 }
 
-// At 60 and above the game runs real frames: interpolating there stalls the present queue and stutters.
+// Above 60 the game runs real frames: interpolating there stalls the present queue and stutters.
 bool interp_allowed(const UC& uc)
 {
-    return !g_target_display.load(std::memory_order_relaxed) && uc.refreshRateTarget < 60;
+    return !g_target_display.load(std::memory_order_relaxed) && uc.refreshRateTarget <= 60;
 }
 
 // The menu's copy of the RT64 fields it owns: stepped on the game thread, applied to the live config by the renderer.

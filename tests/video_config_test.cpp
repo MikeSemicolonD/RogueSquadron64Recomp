@@ -475,6 +475,8 @@ static void test_target_display_roundtrip() {
     CHECK(u2.refreshRate == UC::RefreshRate::Original && u2.refreshRateTarget == 120);
     CHECK(rs64::video::to_friendly(u2)["targetFramerate"] == 120);
     rs64::video::apply_friendly(u2, json{{"targetFramerate", 60}, {"frameInterpolation", true}});
+    CHECK(u2.refreshRate == UC::RefreshRate::Manual);
+    rs64::video::apply_friendly(u2, json{{"targetFramerate", 72}, {"frameInterpolation", true}});
     CHECK(u2.refreshRate == UC::RefreshRate::Original);
     rs64::video::apply_friendly(u2, json{{"targetFramerate", 30}, {"frameInterpolation", true}});
     CHECK(u2.refreshRate == UC::RefreshRate::Manual);
@@ -523,14 +525,14 @@ static void test_demo_interpolation() {
     CHECK(!rs64::video::demo_interpolating());
 }
 
-// Stepping TARGET FPS from 30 to a rate of 60 or more (or DISPLAY) drops interpolation.
+// Stepping TARGET FPS from 60 to a rate above 60 (or DISPLAY) drops interpolation.
 static void test_target_step_drops_interpolation() {
 
     UC uc;
 
     uc.validate();
     uc.refreshRate = UC::RefreshRate::Manual;
-    uc.refreshRateTarget = 30;
+    uc.refreshRateTarget = 60;
     rs64::video::apply_pending(uc);
 
     rs64::video::step_display(rs64::video::Display::TargetFps);
