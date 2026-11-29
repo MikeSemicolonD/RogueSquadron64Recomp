@@ -23,7 +23,7 @@ A static recompilation of **Star Wars: Rogue Squadron** (USA v1.0) for the N64 b
       media="(prefers-color-scheme: dark)"
     />
     <img align="top" src="./docs/recomp-launcher/badge-light.svg" alt="Recomp. Launcher" />
-</picture>](https://recomplauncher.com/)
+</picture>](https://recomplauncher.com/game/roguesquadron64recomp)
 
 </div>
 
