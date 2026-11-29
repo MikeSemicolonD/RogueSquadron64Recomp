@@ -144,6 +144,9 @@ foreach ($target in $Only) {
     }
 }
 
+# RecompLauncher reads the manifest from the release's own assets, not from inside the packages.
+Copy-Item recomplauncher.json $out
+
 # Same format as `sha256sum`, so `sha256sum -c SHA256SUMS.txt` verifies it.
 Get-ChildItem $out -File | Where-Object { $_.Name -ne "SHA256SUMS.txt" } | Sort-Object Name |
     ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } |

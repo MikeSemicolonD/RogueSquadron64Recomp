@@ -205,7 +205,7 @@ static void test_roundtrip() {
     { UC u; u.filtering = UC::Filtering::Linear; rt(u); }              // third state via advanced
     { UC u; u.aspectRatio = UC::AspectRatio::Manual; u.aspectTarget = 2.35; rt(u); }
     { UC u; u.internalColorFormat = UC::InternalColorFormat::Standard; rt(u); }
-    { UC u; u.refreshRate = UC::RefreshRate::Display; rt(u); }
+    { UC u; u.refreshRate = UC::RefreshRate::Manual; u.refreshRateTarget = 30; rt(u); }
     { UC u; u.vsync = false; rt(u); }
     { UC u; u.upscale2D = UC::Upscale2D::All; u.hardwareResolve = UC::HardwareResolve::Enabled; rt(u); }
 }
@@ -470,14 +470,20 @@ static void test_target_display_roundtrip() {
     CHECK(rs64::video::to_friendly(u2)["targetFramerate"] == "display");
     CHECK(rs64::video::to_friendly(u2)["frameInterpolation"] == false);
     rs64::video::apply_friendly(u2, json{{"frameInterpolation", true}});
-    CHECK(u2.refreshRate == UC::RefreshRate::Display);
+    CHECK(u2.refreshRate == UC::RefreshRate::Original);
     rs64::video::apply_friendly(u2, json{{"targetFramerate", 120}, {"frameInterpolation", true}});
-    CHECK(u2.refreshRate == UC::RefreshRate::Manual && u2.refreshRateTarget == 120);
+    CHECK(u2.refreshRate == UC::RefreshRate::Original && u2.refreshRateTarget == 120);
     CHECK(rs64::video::to_friendly(u2)["targetFramerate"] == 120);
+    rs64::video::apply_friendly(u2, json{{"targetFramerate", 60}, {"frameInterpolation", true}});
+    CHECK(u2.refreshRate == UC::RefreshRate::Manual);
+    rs64::video::apply_friendly(u2, json{{"targetFramerate", 72}, {"frameInterpolation", true}});
+    CHECK(u2.refreshRate == UC::RefreshRate::Original);
+    rs64::video::apply_friendly(u2, json{{"targetFramerate", 30}, {"frameInterpolation", true}});
+    CHECK(u2.refreshRate == UC::RefreshRate::Manual);
 
     UC u3; u3.validate();
     rs64::video::apply_friendly(u3, json{{"advanced", {{"refreshRate", UC::RefreshRate::Display}}}});
-    CHECK(rs64::video::to_friendly(u3)["frameInterpolation"] == true);
+    CHECK(rs64::video::to_friendly(u3)["frameInterpolation"] == false);
     CHECK(rs64::video::to_friendly(u3)["targetFramerate"] == "display");
     CHECK(!rs64::video::to_friendly(u3)["advanced"].contains("refreshRate"));
     rs64::video::apply_friendly(u3, json{{"targetFramerate", 60}});
@@ -517,6 +523,22 @@ static void test_demo_interpolation() {
     rs64::video::apply_pending(uc);
     CHECK(!rs64::video::apply_pending(uc, true).changed);
     CHECK(!rs64::video::demo_interpolating());
+}
+
+// Stepping TARGET FPS from 60 to a rate above 60 (or DISPLAY) drops interpolation.
+static void test_target_step_drops_interpolation() {
+
+    UC uc;
+
+    uc.validate();
+    uc.refreshRate = UC::RefreshRate::Manual;
+    uc.refreshRateTarget = 60;
+    rs64::video::apply_pending(uc);
+
+    rs64::video::step_display(rs64::video::Display::TargetFps);
+    rs64::video::apply_pending(uc);
+
+    CHECK(uc.refreshRate == UC::RefreshRate::Original);
 }
 
 // The RENDERER choices include D3D11, which only Windows builds have.
@@ -613,6 +635,7 @@ static void test_wrong_types_skipped() {
 int main() {
     test_wrong_types_skipped();
     test_demo_interpolation();
+    test_target_step_drops_interpolation();
     test_graphics_api_cycle();
     test_graphics_api_names();
     test_custom_aa_steps_to_fxaa();
