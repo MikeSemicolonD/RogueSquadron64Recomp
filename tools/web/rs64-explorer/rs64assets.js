@@ -157,6 +157,9 @@ function rs64Lib()
     // A new path that reads as an existing asset (a mod level's copies of its template's files); edits to it stay its own.
     const aliases = new Map();
 
+    // Every alias made this session, kept after unalias: undo history can still hold edits to a deleted mod level's files.
+    const aliasSources = new Map();
+
     const alias = (path, from) => {
       const a = assets.get(from);
 
@@ -165,19 +168,21 @@ function rs64Lib()
 
       const name = path.slice(path.lastIndexOf('/') + 1);
 
+      if (aliasSources.has(path) && aliasSources.get(path) !== from)
+        cache.delete(path);
+
       assets.set(path, { ...a, path, name, dir: path.slice(0, path.lastIndexOf('/')) });
       aliases.set(path, from);
+      aliasSources.set(path, from);
     };
 
+    // The edited bytes stay cached, so undoing a level's delete brings its edits back.
     const unalias = (path) => {
-      if (!aliases.delete(path))
-        return;
-
-      assets.delete(path);
-      cache.delete(path);
+      if (aliases.delete(path))
+        assets.delete(path);
     };
 
-    return { assets, read, write, alias, unalias, aliases };
+    return { assets, read, write, alias, unalias, aliases, aliasSources };
   }
 
   // ---- Level rules: a mod's assets/level/<folder>/rules.txt, or an older rules.json (see src/game/mod_content/level_rules.h) ----
@@ -10525,7 +10530,8 @@ function rs64Lib()
   // after; each before is the earlier afters replayed from the original). Patches only, no game data.
   const PROJECT_FORMAT = 'rs64-explorer-project';
 
-  function projectWrite({ romCrc, originals, current, history })
+  // aliases: path -> the stock asset it reads as, for each edited path that is a mod level's copy (rom.aliasSources).
+  function projectWrite({ romCrc, originals, current, history, aliases = new Map() })
   {
     const enc = new TextEncoder();
     const files = [];
@@ -10548,12 +10554,13 @@ function rs64Lib()
     for (const p of assets)
       files.push({ name: `assets/${p}.bps`, data: encodeBPS(originals.get(p), current.get(p)) });
 
-    const json = { format: PROJECT_FORMAT, version: 1, romCrc: romCrc >>> 0, assets, at: history.at, steps };
+    const json = { format: PROJECT_FORMAT, version: 1, romCrc: romCrc >>> 0, assets, at: history.at, steps, aliases: Object.fromEntries(aliases) };
 
     return zipStore([{ name: 'project.json', data: enc.encode(JSON.stringify(json, null, 1)) }, ...files]);
   }
 
-  // readOriginal(path) -> Promise<Uint8Array> of the asset as in the ROM.
+  // readOriginal(path, { from, peek }) -> Promise<Uint8Array> of the asset as in the ROM. from is the stock asset an aliased path reads as;
+  // peek(path) is a file's saved contents when its original is empty (mod/levels.json), for older projects that have no aliases.
   async function projectRead(bytes, romCrc, readOriginal)
   {
     let files;
@@ -10581,6 +10588,8 @@ function rs64Lib()
       return b;
     };
 
+    const peek = (p) => (json.assets.includes(p) ? applyBPS(new Uint8Array(0), patch(`assets/${p}.bps`)) : null);
+    const original = (p) => readOriginal(p, { from: json.aliases?.[p], peek });
     const state = new Map();
     const history = createHistory();
 
@@ -10590,7 +10599,7 @@ function rs64Lib()
       for (const c of s.changes)
       {
         if (!state.has(c.path))
-          state.set(c.path, await readOriginal(c.path));
+          state.set(c.path, await original(c.path));
 
         const before = state.get(c.path);
         const after = applyBPS(before, patch(`history/${c.patch}.bps`));
@@ -10607,7 +10616,7 @@ function rs64Lib()
     const current = new Map();
 
     for (const p of json.assets)
-      current.set(p, applyBPS(await readOriginal(p), patch(`assets/${p}.bps`)));
+      current.set(p, applyBPS(await original(p), patch(`assets/${p}.bps`)));
 
     return { current, history };
   }
