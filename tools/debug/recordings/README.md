@@ -120,6 +120,12 @@ The `mos_eisley.rec` baseline was recorded with the `larger_object_pool.nrm` mod
   .\tools\debug\recordings\run-replays.ps1 -Tag gate -Recordings tools\debug\recordings\00-ambush-at-mos-eisley
   ```
 
+  On Linux, `run-replays.sh` takes the same options in lower case and runs `build/Release/RogueSquadron64Recomp`:
+
+  ```bash
+  bash tools/debug/recordings/run-replays.sh --tag gate --recordings tools/debug/recordings/00-ambush-at-mos-eisley
+  ```
+
   `-Speed 4` (default) runs the game clock 4x and matches 1x; 8 is too fast for the menu driver.
 - `run-level-perf.ps1`: replays each level's dated recording (`mos_eisley.rec` for level 0) in its own launch at 4x and tabulates game fps, DL walk ms per frame, hitches and working set at mission start and end. Writes to `logs/levelperf/<tag>/` with a `summary.csv`. The latest table is in [debug-tools.md](../../../docs/engine/debug-tools.md#per-level-performance).
 

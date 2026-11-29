@@ -9,9 +9,11 @@ Crash and hang dumps are in [debugging-with-visual-studio.md](debugging-with-vis
 | Unit tests | `cmake --build build --config Release --target rs64_unit_tests` | Host, co-op mod and relay server logic, plus `style_check` |
 | Separate unit tests | `cmake --build build --config Release --target <name>` | `touch_input_test`, `video_config_test`, `transition_gate_test`, `input_bindings_test`, `fault_guard_test` |
 | Smoke test | `python -I tools/debug/smoke/smoke.py run`, then `compare` | Screenshots, game state, frame rate, memory and chase camera against a baseline run |
-| Replay hashes | `tools/debug/recordings/run-replays.ps1` | Each mission recording still plays out the same, frame hash by frame hash |
+| Replay hashes | `tools/debug/recordings/run-replays.ps1` (`run-replays.sh` on Linux) | Each mission recording still plays out the same, frame hash by frame hash |
 
 Run the unit tests and the smoke test's `perf,memory` sections before committing anything that could change frame rate, memory or game behaviour ([AGENTS.md](../../AGENTS.md#build--run) has the exact commands).
+
+On Linux the same checks run from the native `build/` tree (the **Configure (Linux)** task, then **Build: RogueSquadron64Recomp (Release, MCP)**), with `python3` in place of `python` and Pillow installed (`python3-pil`). The VS Code **Test** tasks pick the Linux commands themselves. Capture a smoke baseline on the same machine first (`python3 -I tools/debug/smoke/smoke.py run --tag baseline`), since frame rate and memory differ by OS and GPU.
 
 A fix lands with the check that would have caught it: a unit test for logic, a smoke target for a picture, menu or setting, or a mission recording for gameplay.
 
@@ -19,7 +21,7 @@ A fix lands with the check that would have caught it: a unit test for logic, a s
 
 `rs64_unit_tests` builds and runs every test in `tests/CMakeLists.txt`, the mod's in `mods/multiplayer-native/tests/` and the relay's in `relay-server/tests/`, then `style_check`. Each test prints its name and `OK`; `style` prints how many findings are new. CI runs the same target ([release-ci.md](release-ci.md#unit-tests)).
 
-The separate tests are `EXCLUDE_FROM_ALL` targets, built and run one at a time from `build\Release\<name>.exe`:
+The separate tests are `EXCLUDE_FROM_ALL` targets, built and run one at a time from `build\Release\<name>.exe` (`build/Release/<name>` on Linux):
 
 - `input_bindings_test` checks with `assert`, which Release compiles out: run it from the Debug build.
 - `fault_guard_test` covers the Linux and macOS guest-fault guard (Windows uses SEH), so it only exists in a Linux or macOS build.
@@ -44,13 +46,13 @@ On Windows, `run` also writes the shader combinations every launch drew to `shad
 - `--sections` and `--filter` (folder names, such as `level03`) narrow a run. Images of targets you didn't run show as "not in this run", and `compare` exits non-zero because of them. An image only the current run has shows as "new".
 - A crash, assertion or SEH line in the game log fails its target and leaves `faults.txt`. A target that fails to run leaves `error.txt`.
 - `memory` takes the median because level 3 steps up once by about 64 MB, on the third or fourth replay, when the GPU allocator adds a block that it then keeps. A leak grows on every replay.
-- Windows is the default platform. `--platforms linux,android,pi` runs the WSL build, the installed APK or the Pi over ssh, each configured with the MCP bridge on. `memory` runs on Windows only, and `perf` on WSL only when named in `--sections`, since its frame rates go through Dozen. On Windows two games, each in its own copy of the game folder, play half the levels at once. The WSL game draws on a hidden Xvfb display (install `xvfb` in WSL), so it never takes focus. Set `RS64_WSL_SHOW=1` to see its window.
+- The default platform is the host's own: `windows` on Windows, `linux` on Linux, where it runs `build/Release` natively. From Windows, `--platforms linux,android,pi` runs the WSL build, the installed APK or the Pi over ssh, each configured with the MCP bridge on. `memory` runs only on the host's own game (on Linux it reads resident plus swapped memory from `/proc`), and from Windows `perf` runs on WSL only when named in `--sections`, since its frame rates go through Dozen. On Windows two games, each in its own copy of the game folder, play half the levels at once. The WSL game draws on a hidden Xvfb display (install `xvfb` in WSL), so it never takes focus. Set `RS64_WSL_SHOW=1` to see its window.
 
 ## Stability / leak harness
 
 - `tools/debug/run-stability.ps1 -Runs N -Timeout S -Tag <label>` — N timed launches, per-run stderr in `logs/stability/<tag>/`, outcomes classified in its `summary.csv`. `-EnvVars "A=1;B=1"` forwards debug vars. `-Runs 1` for data capture, `-Runs 3` for stability-rate.
 - `tools/debug/measure-leak.ps1 -Timeout S -Tag <label>` — single run, per-second WS/Private/VM to `memory.csv`.
-- `tools/debug/recordings/` — per-mission input recordings (folder prefix = level id) plus `run-replays.ps1`, which replays every mission recording against its `.hash` baseline. See [tools/debug/recordings/README.md](../../tools/debug/recordings/README.md).
+- `tools/debug/recordings/` — per-mission input recordings (folder prefix = level id) plus `run-replays.ps1` (`run-replays.sh` on Linux), which replays every mission recording against its `.hash` baseline. See [tools/debug/recordings/README.md](../../tools/debug/recordings/README.md).
 
 ## Per-level performance
 

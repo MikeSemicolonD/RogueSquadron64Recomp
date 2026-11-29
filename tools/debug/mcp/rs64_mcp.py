@@ -478,7 +478,7 @@ class Game:
             return ANDROID_FILES + "/mcp/" + os.path.relpath(path, REPO).replace("\\", "/")
         if self.platform == "ssh":
             return self.remote_dir + "/mcp/" + os.path.relpath(path, REPO).replace("\\", "/")
-        if self.platform != "linux":
+        if self.platform != "linux" or not WINDOWS:
             return path
         return wsl_path(path)
 
@@ -560,7 +560,7 @@ class Game:
             return ""
 
     def launch(self, config="Debug", env=None, args=None, timeout_s=60, record=None, settings=None, platform="windows", isolate=False):
-        """platform="linux" runs build/<config>/RogueSquadron64Recomp (a Linux build) under WSL on the GPU through Mesa Dozen, as tools/release/run-wsl-gpu.sh does.
+        """platform="linux" runs build/<config>/RogueSquadron64Recomp (a Linux build): natively on a Linux host, or from Windows under WSL on the GPU through Mesa Dozen, as tools/release/run-wsl-gpu.sh does.
         isolate runs the game in a copy of its folder (session_dir/work), so a second game never shares the first one's saves and configs."""
         if self.alive():
             raise GameError(f"game already running (pid {self.proc.pid}); close it first")
@@ -623,7 +623,7 @@ class Game:
         game_args = ["--mcp-port", str(self.port), "--mute", "--unfocused"] + list(args or [])
         log = open(self.log_path, "wb")
 
-        if platform == "linux":
+        if platform == "linux" and WINDOWS:
             # wsl.exe passes no Windows environment, so the game's variables are exported in the script; its Linux pid goes to a file for close().
             self.linux_pid_file = os.path.join(self.session_dir, "linux.pid")
             exports = "".join(f"export {k}={shlex.quote(v)}; " for k, v in game_env.items())
