@@ -995,6 +995,134 @@ await check('damaged project is refused', async () => {
   }]), romCrc, async () => new Uint8Array()), /Not an RS64 Explorer project/);
 });
 
+const freshRom = () => RS64.openRom(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length));
+const LEVELS = 'mod/levels.json';
+const NEW_DAT = 'data/level/new_level/dat';
+const TEMPLATE_DAT = 'data/level/lv_0/dat';
+
+// As the explorer: edit a new mod level's dat (an alias of its template's), then save as saveProject does.
+async function modLevelProject({ undoCreate })
+{
+  const r = freshRom();
+
+  r.alias(NEW_DAT, TEMPLATE_DAT);
+
+  const orig = bytesOf(await r.read(NEW_DAT));
+  const edited = orig.slice();
+  const levelsJson = new TextEncoder().encode('{"levels":[{"folder":"new_level","template":0}]}');
+
+  edited[edited.length - 1] ^= 0xff;
+
+  const h = RS64.createHistory();
+
+  h.begin('New level');
+  h.commit(LEVELS, new Uint8Array(0), levelsJson);
+  h.commit(NEW_DAT, orig, edited);
+  h.end();
+  r.write(NEW_DAT, edited);
+  r.write(LEVELS, levelsJson);
+
+  if (undoCreate) {
+    for (const { path, bytes } of h.undo())
+      r.write(path, bytes);
+
+    r.unalias(NEW_DAT);
+  }
+
+  const originals = new Map([[LEVELS, new Uint8Array(0)], [NEW_DAT, orig]]);
+  const current = new Map();
+
+  for (const p of originals.keys())
+    current.set(p, bytesOf(await r.read(p)));
+
+  const aliases = new Map([...originals.keys()].filter((p) => r.aliasSources.has(p)).map((p) => [p, r.aliasSources.get(p)]));
+
+  return { orig, edited, levelsJson, h, zip: RS64.projectWrite({ romCrc, originals, current, history: h, aliases }) };
+}
+
+// As openProject on a freshly opened ROM: a mod level's file is aliased from the project before its original is read.
+const openInFreshRom = (zip) => {
+  const r = freshRom();
+
+  return RS64.projectRead(zip, romCrc, async (p, { from }) => {
+    if (p.startsWith('mod/'))
+      return new Uint8Array(0);
+
+    if (!r.assets.has(p))
+      r.alias(p, from);
+
+    return bytesOf(await r.read(p));
+  });
+};
+
+await check('a mod level\'s edits load in a fresh session, with undo and redo', async () => {
+  const { orig, edited, levelsJson, h, zip } = await modLevelProject({ undoCreate: false });
+  const back = await openInFreshRom(zip);
+
+  assert.deepEqual(back.current.get(NEW_DAT), edited);
+  assert.deepEqual(back.current.get(LEVELS), levelsJson);
+  assert.equal(back.history.at, h.at);
+  assert.deepEqual(back.history.undo(), [{ path: NEW_DAT, bytes: orig }, { path: LEVELS, bytes: new Uint8Array(0) }]);
+  assert.deepEqual(back.history.redo(), [{ path: LEVELS, bytes: levelsJson }, { path: NEW_DAT, bytes: edited }]);
+});
+
+await check('an undone mod level saves and its creation redoes after loading', async () => {
+  const { orig, edited, levelsJson, zip } = await modLevelProject({ undoCreate: true });
+  const back = await openInFreshRom(zip);
+
+  assert.equal(back.history.at, 0);
+  assert.deepEqual(back.current.get(NEW_DAT), orig);
+  assert.deepEqual(back.history.redo(), [{ path: LEVELS, bytes: levelsJson }, { path: NEW_DAT, bytes: edited }]);
+});
+
+await check('unalias keeps a deleted level\'s edits for undo, a new template drops them', async () => {
+  const r = freshRom();
+
+  r.alias(NEW_DAT, TEMPLATE_DAT);
+
+  const orig = bytesOf(await r.read(NEW_DAT));
+  const edited = orig.slice();
+
+  edited[0] ^= 0xff;
+  r.write(NEW_DAT, edited);
+  r.unalias(NEW_DAT);
+  assert.ok(!r.assets.has(NEW_DAT));
+  assert.equal(r.aliasSources.get(NEW_DAT), TEMPLATE_DAT);
+  r.alias(NEW_DAT, TEMPLATE_DAT);
+  assert.deepEqual(bytesOf(await r.read(NEW_DAT)), edited);
+  r.unalias(NEW_DAT);
+  r.alias(NEW_DAT, 'data/level/lv_1/dat');
+  assert.deepEqual(bytesOf(await r.read(NEW_DAT)), bytesOf(await rom.read('data/level/lv_1/dat')));
+});
+
+await check('a project without aliases offers its levels.json to find them', async () => {
+  const { levelsJson, zip } = await modLevelProject({ undoCreate: false });
+  const files = RS64.zipRead(zip);
+  const json = JSON.parse(new TextDecoder().decode(files.get('project.json')));
+
+  delete json.aliases;
+  files.set('project.json', new TextEncoder().encode(JSON.stringify(json)));
+
+  const old = RS64.zipStore([...files].map(([name, data]) => ({ name, data })));
+  const r = freshRom();
+  let peeked = null;
+
+  const back = await RS64.projectRead(old, romCrc, async (p, { from, peek }) => {
+    if (p.startsWith('mod/'))
+      return new Uint8Array(0);
+
+    assert.equal(from, undefined);
+    peeked = peek(LEVELS);
+    assert.equal(peek('data/level/lv_1/dat'), null);
+    r.alias(p, TEMPLATE_DAT);
+
+    return bytesOf(await r.read(p));
+  });
+
+  assert.deepEqual(peeked, levelsJson);
+  assert.equal(back.history.steps.length, 1);
+});
+
 const evKey = (e) => [e.type, e.frame, ...e.p].join(',');
 
 await check('cutClips maps id0_intro', async () => {

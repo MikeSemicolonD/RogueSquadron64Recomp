@@ -547,9 +547,17 @@ $('btnExport').onclick = async () => {
 const edits = new Map();
 const dirty = new Set();
 
-// The edited game assets a mod exports (the explorer/ authoring sidecars stay in the project).
-const modDirty = () => [...dirty].filter((p) => !p.startsWith('explorer/'));
 const virtualAsset = (p) => p.startsWith('explorer/') || p.startsWith('mod/') || p.endsWith('_PAINT');
+
+// A deleted mod level's files (its copies and its mod/assets/level/<folder>/ files): kept as edits so undo brings them back.
+const deletedLevelFile = (p) => {
+  const folder = /^mod\/assets\/level\/([^/]+)\//.exec(p)?.[1];
+
+  return folder ? !rom.assets.has(`data/level/${folder}/dat`) : !virtualAsset(p) && !rom.assets.has(p);
+};
+
+// The edited game assets a mod exports (the explorer/ authoring sidecars stay in the project).
+const modDirty = () => [...dirty].filter((p) => !p.startsWith('explorer/') && !deletedLevelFile(p));
 const sameBytes = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
 let history = withContext(createHistory());
 
@@ -919,13 +927,12 @@ async function saveProject()
 
   const current = new Map();
 
-  for (const p of edits.keys()) {
-    const dv = await rom.read(p);
+  // A deleted mod level's files still read from the cache, so undo after reopening brings them back.
+  for (const p of edits.keys())
+    current.set(p, virtualAsset(p) ? await rom.read(p).then((dv) => u8(dv).slice(), () => new Uint8Array(0)) : u8(await rom.read(p)).slice());
 
-    current.set(p, u8(dv).slice());
-  }
-
-  const blob = new Blob([projectWrite({ romCrc, originals: edits, current, history })], { type: 'application/octet-stream' });
+  const aliases = new Map([...edits.keys()].filter((p) => rom.aliasSources.has(p)).map((p) => [p, rom.aliasSources.get(p)]));
+  const blob = new Blob([projectWrite({ romCrc, originals: edits, current, history, aliases })], { type: 'application/octet-stream' });
 
   if (window.showSaveFilePicker) {
     try {
@@ -977,16 +984,31 @@ async function openProject()
   if (!file)
     return;
 
-  const original = async (p) => {
+  const text = (b) => new TextDecoder().decode(b ?? new Uint8Array(0));
+  const read = new Map();
+
+  // A mod level's files are aliases of its template's: the alias must exist before its original is read. Older projects carry no
+  // aliases, so theirs come from the project's own levels.json.
+  const readOriginal = async (p, info) => {
     if (edits.has(p))
       return edits.get(p).slice();
 
     if (virtualAsset(p))
       return new Uint8Array(0);
 
-    const dv = await rom.read(p);
+    if (!rom.assets.has(p) && info?.from)
+      rom.alias(p, info.from);
+    else if (!rom.assets.has(p) && info)
+      applyModLevelsText(text(info.peek(MOD_LEVELS)), text(info.peek(MOD_SHIPS)));
 
-    return u8(dv).slice();
+    return u8(await rom.read(p)).slice();
+  };
+
+  const original = async (p, info) => {
+    if (!read.has(p))
+      read.set(p, await readOriginal(p, info));
+
+    return read.get(p).slice();
   };
 
   let loaded;
@@ -999,10 +1021,7 @@ async function openProject()
     return;
   }
 
-  // A mod level's files are aliases of its template's: they must exist before their originals are read.
-  const textOf = (p) => new TextDecoder().decode(loaded.current.get(p) ?? new Uint8Array(0));
-
-  applyModLevelsText(textOf(MOD_LEVELS), textOf(MOD_SHIPS));
+  applyModLevelsText(text(loaded.current.get(MOD_LEVELS)), text(loaded.current.get(MOD_SHIPS)));
 
   const originals = new Map();
 
