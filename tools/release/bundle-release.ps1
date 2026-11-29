@@ -61,6 +61,9 @@ function Build-Windows([string]$arch, [string]$buildDir, [string]$cmakeArch) {
     Copy-Item LICENSE "$stage\LICENSE.txt"
     Copy-Item NOTICES.txt "$stage\NOTICES.txt"
     Copy-Item recomplauncher.json "$stage\recomplauncher.json"
+
+    # Tells RecompLauncher to install mods into the game's own mods folder, where this always-portable build loads them.
+    New-Item -ItemType File "$stage\portable.txt" -Force | Out-Null
     Copy-Item -Recurse licenses "$stage\licenses"
     Copy-Item -Recurse video-presets "$stage\video-presets"
     $zip = Join-Path $out "RogueSquadron64Recomp-windows-$arch-$Version.zip"
