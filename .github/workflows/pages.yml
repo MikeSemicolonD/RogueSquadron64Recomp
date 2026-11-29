@@ -22,10 +22,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  build:
     runs-on: ubuntu-latest
     steps:
       # Sparse, no submodules: the site keeps the repo's paths so existing links still work. The browser build's play page stays off the site for now.
@@ -45,5 +42,13 @@ jobs:
         with:
           path: .
 
+  # A separate job: deploy-pages in the uploading job sometimes finds no artifact yet.
+  deploy:
+    needs: build
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v4
