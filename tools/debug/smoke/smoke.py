@@ -29,7 +29,7 @@ from PIL import Image, ImageChops
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "mcp"))
 
-from rs64_mcp import REPO, Game, GameError, MissionEnded, symbol_table  # noqa: E402
+from rs64_mcp import REPO, WINDOWS, Game, GameError, MissionEnded, symbol_table  # noqa: E402
 
 BUILDS = os.path.join(REPO, "build")
 STAGE = os.path.join(REPO, "build", "Smoke")
@@ -42,8 +42,8 @@ SECTIONS = ["boot", "levels", "changes", "menus", "pause", "cutscenes", "perf", 
 
 # Each launch resets the shared staged profile and copies it, so two games launching at once take turns.
 LAUNCH_LOCK = threading.Lock()
-# The folder under build/ each platform is staged into and launched from (rs64_mcp Game.launch); None = no launcher yet. Linux runs the WSL Release build
-# (LINUX_BUILD in the default distro's home, configured with -DRS64_MCP=ON) under WSL; Android runs the installed APK (gradlew assembleRelease -Prs64Mcp=ON) on ANDROID_SERIAL
+# The folder under build/ each platform is staged into and launched from (rs64_mcp Game.launch); None = no launcher yet. On a Linux host, linux runs the host's own build;
+# from Windows it runs the WSL Release build (LINUX_BUILD in the default distro's home, configured with -DRS64_MCP=ON) under WSL. Android runs the installed APK (gradlew assembleRelease -Prs64Mcp=ON) on ANDROID_SERIAL
 # or the one device adb sees.
 PLATFORMS = {"windows": "Smoke", "linux": "SmokeLinux", "android": "SmokeAndroid", "pi": "SmokePi"}
 LINUX_BUILD = "rs64-build-release"
@@ -69,7 +69,7 @@ NAV_STUCK = r"\[nav\] stuck"
 
 
 def stage(build):
-    """Copies the platform's game and the Windows build's ROM and mods (data and .nrm mods are the same on every platform) into STAGE."""
+    """Copies the platform's game and the host build's ROM and mods (data and .nrm mods are the same on every platform) into STAGE."""
 
     global STAGE
 
@@ -83,10 +83,11 @@ def stage(build):
     src_dir = os.path.join(BUILDS, build)
 
     for name in os.listdir(src_dir):
-        if name.endswith(".z64") or (platform == "windows" and (name.endswith(".dll") or name in ("RogueSquadron64Recomp.exe", "RogueSquadron64Recomp.pdb"))):
+        if name.endswith(".z64") or (platform == "windows" and (name.endswith(".dll") or name in ("RogueSquadron64Recomp.exe", "RogueSquadron64Recomp.pdb"))) \
+                or (platform == "linux" and not WINDOWS and name == "RogueSquadron64Recomp"):
             shutil.copy2(os.path.join(src_dir, name), STAGE)
 
-    if platform in ("linux", "pi"):
+    if platform == "pi" or (platform == "linux" and WINDOWS):
         linux_dir = subprocess.run(["wsl.exe", "-e", "bash", "-lc", f"wslpath -w ~/{PI_BUILD if platform == 'pi' else LINUX_BUILD}"], capture_output=True).stdout.decode("utf-8", "replace").replace("\0", "").strip()
         shutil.copy2(os.path.join(linux_dir, "RogueSquadron64Recomp"), STAGE)
 
@@ -238,8 +239,12 @@ def session(out, env, body, speed, record=None, settings=None, isolate=False):
 
     os.makedirs(game.target_dir, exist_ok=True)
 
-    with open(game.log_path, "rb") as f:
-        lines = f.read().decode("utf-8", "replace").splitlines()
+    lines = []
+
+    # A launch that fails before the game starts leaves no log; its error goes to error.txt below.
+    if game.log_path and os.path.isfile(game.log_path):
+        with open(game.log_path, "rb") as f:
+            lines = f.read().decode("utf-8", "replace").splitlines()
 
     # A fault line and the stack frames ("  [ n] ...") printed under it.
     bad = []
@@ -263,7 +268,8 @@ def session(out, env, body, speed, record=None, settings=None, isolate=False):
             f.write(error + "\n" + game.log_tail(60) + "\n")
 
         # The whole log of a failed launch, since the cause is often far above the tail.
-        shutil.copy(game.log_path, os.path.join(game.target_dir, "game.log"))
+        if lines:
+            shutil.copy(game.log_path, os.path.join(game.target_dir, "game.log"))
 
     for leftover in (record, record and record + ".hash"):
         if leftover and os.path.exists(leftover):
@@ -797,7 +803,7 @@ def run(args):
                     session(out, {"ROGUESQ_BOOT_TARGET": f"cutscene:{scene}"}, cutscene_body, speed)
 
     # WSL's frame rates go through Dozen onto Direct3D 12, so they say little about Linux, and its relaunch per preset was a third of the run; --sections perf still runs it.
-    if "perf" in sections and not (platform == "linux" and args.sections == ",".join(SECTIONS)):
+    if "perf" in sections and not (platform == "linux" and WINDOWS and args.sections == ",".join(SECTIONS)):
         p = m["perf"]
 
         for level in p["levels"]:
@@ -805,8 +811,8 @@ def run(args):
                 if wanted(f"perf_level{level:02d}_{preset}"):
                     perf_run(out, level, preset, p["at"], p["seconds"])
 
-    # shortcut: Windows only (GetProcessMemoryInfo by pid), add /proc or adb readers when another platform needs it.
-    if "memory" in sections and platform == "windows":
+    # shortcut: the host's own game only (GetProcessMemoryInfo or /proc by pid), add adb or ssh readers when another platform needs it.
+    if "memory" in sections and (platform == "windows" or (platform == "linux" and not WINDOWS)):
         mem = m["memory"]
 
         if wanted(f"memory_level{mem['level']:02d}"):
@@ -848,7 +854,14 @@ def report_combos(out):
 
 
 def private_bytes(pid):
-    """The process's committed private memory (PrivateUsage), which RT64's GPU allocations count toward too."""
+    """The process's committed private memory (PrivateUsage), which RT64's GPU allocations count toward too.
+    On Linux, resident plus swapped memory (Rss + Swap), which counts the GPU memory the process has mapped."""
+
+    if not WINDOWS:
+        with open(f"/proc/{pid}/smaps_rollup") as f:
+            fields = dict(line.split()[:2] for line in f if line.split()[0] in ("Rss:", "Swap:"))
+
+        return (int(fields["Rss:"]) + int(fields["Swap:"])) * 1024
 
     import ctypes
     from ctypes import wintypes
@@ -1493,7 +1506,7 @@ def main():
     c.add_argument("--tag", default="current")
 
     for p in (r, c):
-        p.add_argument("--platforms", default="windows", help="comma list of " + ",".join(PLATFORMS))
+        p.add_argument("--platforms", default="windows" if WINDOWS else "linux", help="comma list of " + ",".join(PLATFORMS))
 
     s = sub.add_parser("serve", help="open the report with every run compared live against the baseline")
     s.add_argument("--baseline", default="baseline")

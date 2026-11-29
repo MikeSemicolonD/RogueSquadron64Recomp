@@ -379,6 +379,9 @@
             "label": "Test: Smoke test",
             "type": "shell",
             "command": "python tools/debug/smoke/smoke.py run; python tools/debug/smoke/smoke.py compare",
+            "linux": {
+                "command": "python3 tools/debug/smoke/smoke.py run; python3 tools/debug/smoke/smoke.py compare"
+            },
             "options": {
                 "cwd": "${workspaceFolder}"
             },
@@ -390,6 +393,9 @@
             "label": "Test: Smoke test baseline",
             "type": "shell",
             "command": "python tools/debug/smoke/smoke.py run --tag baseline",
+            "linux": {
+                "command": "python3 tools/debug/smoke/smoke.py run --tag baseline"
+            },
             "options": {
                 "cwd": "${workspaceFolder}"
             },
@@ -401,6 +407,9 @@
             "label": "Test: FPS check",
             "type": "shell",
             "command": "python tools/debug/smoke/smoke.py run --sections perf --filter perf_level03_ultra; python tools/debug/smoke/smoke.py compare",
+            "linux": {
+                "command": "python3 tools/debug/smoke/smoke.py run --sections perf --filter perf_level03_ultra; python3 tools/debug/smoke/smoke.py compare"
+            },
             "options": {
                 "cwd": "${workspaceFolder}"
             },
@@ -412,6 +421,9 @@
             "label": "Test: Memory leak check",
             "type": "shell",
             "command": "python tools/debug/smoke/smoke.py run --sections memory; python tools/debug/smoke/smoke.py compare",
+            "linux": {
+                "command": "python3 tools/debug/smoke/smoke.py run --sections memory; python3 tools/debug/smoke/smoke.py compare"
+            },
             "options": {
                 "cwd": "${workspaceFolder}"
             },
@@ -423,6 +435,9 @@
             "label": "Test: Clean smoke test output",
             "type": "shell",
             "command": "python tools/debug/smoke/smoke.py clean",
+            "linux": {
+                "command": "python3 tools/debug/smoke/smoke.py clean"
+            },
             "options": {
                 "cwd": "${workspaceFolder}"
             },
@@ -735,12 +750,19 @@
             "detail": "Builds and runs rs64_unit_tests in the selected WSL distro's Linux build tree (unit tests + style checker)."
         },
         {
-            "label": "Test: Replay first level (Windows Release)",
+            "label": "Test: Replay first level (Release)",
             "type": "shell",
             "command": "& .\\tools\\debug\\recordings\\run-replays.ps1 -Tag smoke-windows -Recordings tools\\debug\\recordings\\00-ambush-at-mos-eisley -Binary .\\build\\Release\\RogueSquadron64Recomp.exe -Speed 16 -Timeout 300",
             "options": {
                 "cwd": "${workspaceFolder}",
                 "shell": { "executable": "powershell.exe", "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command"] }
+            },
+            "linux": {
+                "command": "bash tools/debug/recordings/run-replays.sh --tag smoke-linux --recordings tools/debug/recordings/00-ambush-at-mos-eisley --speed 16 --timeout 300",
+                "options": {
+                    "cwd": "${workspaceFolder}",
+                    "shell": { "executable": "bash", "args": ["-c"] }
+                }
             },
             "group": "test",
             "problemMatcher": [],
@@ -753,6 +775,13 @@
             "options": {
                 "cwd": "${workspaceFolder}",
                 "shell": { "executable": "powershell.exe", "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command"] }
+            },
+            "linux": {
+                "command": "bash tools/debug/recordings/run-replays.sh --tag replay-pick --recordings 'tools/debug/recordings/${input:rsRecording}' --speed 16 --timeout 900",
+                "options": {
+                    "cwd": "${workspaceFolder}",
+                    "shell": { "executable": "bash", "args": ["-c"] }
+                }
             },
             "group": "test",
             "problemMatcher": [],
@@ -778,7 +807,7 @@
             "dependsOn": [
                 "Build: RogueSquadron64Recomp (Release)",
                 "Test: Unit tests",
-                "Test: Replay first level (Windows Release)",
+                "Test: Replay first level (Release)",
                 "Test (WSL): Linux package boot + first-level replay",
                 "Test (WSL): Unit tests",
                 "Build (macOS cross, WSL/osxcross): RogueSquadron64Recomp"

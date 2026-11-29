@@ -87,6 +87,11 @@ static void test_to_friendly_thirdstate_to_advanced() {
 }
 
 static void test_d3d10_roundtrip() {
+    if (!UC::isGraphicsAPISupported(UC::GraphicsAPI::D3D11))
+    {
+        return;
+    }
+
     UC uc; uc.validate();
     rs64::video::apply_friendly(uc, json{{"graphicsAPI", "d3d10"}});
     CHECK(uc.graphicsAPI == UC::GraphicsAPI::D3D11);
@@ -114,7 +119,7 @@ static void test_apply_basic() {
     CHECK(uc.antialiasing == UC::Antialiasing::MSAA4X);
     CHECK(uc.threePointFiltering == true);               // smoothTextures false -> threePoint true
     CHECK(uc.refreshRate == UC::RefreshRate::Original);
-    CHECK(uc.graphicsAPI == UC::GraphicsAPI::D3D12);
+    CHECK(uc.graphicsAPI == (UC::isGraphicsAPISupported(UC::GraphicsAPI::D3D12) ? UC::GraphicsAPI::D3D12 : UC::GraphicsAPI::Automatic));
 }
 
 static void test_single_aa() {
@@ -514,7 +519,13 @@ static void test_demo_interpolation() {
     CHECK(!rs64::video::demo_interpolating());
 }
 
+// The RENDERER choices include D3D11, which only Windows builds have.
 static void test_graphics_api_cycle() {
+    if (!UC::isGraphicsAPISupported(UC::GraphicsAPI::D3D11))
+    {
+        return;
+    }
+
     using rs64::video::Display;
     UC uc; uc.validate();
     rs64::video::apply_friendly(uc, json{{"graphicsAPI", "d3d10"}});
@@ -536,17 +547,20 @@ static void test_graphics_api_cycle() {
     CHECK(rs64::video::to_friendly(uc)["graphicsAPI"] == "d3d11");
 }
 
-// The file and ROGUESQ_GFX_API read the same names; an unknown env value leaves the setting alone.
+// The file and ROGUESQ_GFX_API read the same names; an unknown env value leaves the setting alone. A name the platform lacks saves as auto.
 static void test_graphics_api_names() {
+
+    struct Name { const char* name; UC::GraphicsAPI api; };
 
     UC uc;
 
     uc.validate();
 
-    for (const char* name : { "auto", "vulkan", "d3d12", "d3d11", "d3d10" })
+    for (const Name& n : { Name{ "auto", UC::GraphicsAPI::Automatic }, Name{ "vulkan", UC::GraphicsAPI::Vulkan }, Name{ "d3d12", UC::GraphicsAPI::D3D12 },
+                           Name{ "d3d11", UC::GraphicsAPI::D3D11 }, Name{ "d3d10", UC::GraphicsAPI::D3D11 } })
     {
-        rs64::video::apply_friendly(uc, json{{"graphicsAPI", name}});
-        CHECK(rs64::video::to_friendly(uc)["graphicsAPI"] == name);
+        rs64::video::apply_friendly(uc, json{{"graphicsAPI", n.name}});
+        CHECK(rs64::video::to_friendly(uc)["graphicsAPI"] == (UC::isGraphicsAPISupported(n.api) ? n.name : "auto"));
     }
 
     set_env("ROGUESQ_GFX_API", "metal");
