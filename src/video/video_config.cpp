@@ -95,6 +95,12 @@ UC::RefreshRate interp_rate()
     return g_target_display.load(std::memory_order_relaxed) ? UC::RefreshRate::Display : UC::RefreshRate::Manual;
 }
 
+// At 60 and above the game runs real frames: interpolating there stalls the present queue and stutters.
+bool interp_allowed(const UC& uc)
+{
+    return !g_target_display.load(std::memory_order_relaxed) && uc.refreshRateTarget < 60;
+}
+
 // The menu's copy of the RT64 fields it owns: stepped on the game thread, applied to the live config by the renderer.
 std::mutex g_display_mutex;
 UC g_desired;
@@ -323,7 +329,7 @@ void step_in(UC& uc, Display d)
             g_d3d10.store(false, std::memory_order_relaxed);
             break;
         case Display::FrameInterpolation:
-            uc.refreshRate = next ? interp_rate() : UC::RefreshRate::Original;
+            uc.refreshRate = (next && interp_allowed(uc)) ? interp_rate() : UC::RefreshRate::Original;
             break;
         case Display::TargetFps:
         {
@@ -332,7 +338,7 @@ void step_in(UC& uc, Display d)
             g_target_display.store(next == 0, std::memory_order_relaxed);
 
             if (next != 0) uc.refreshRateTarget = v[next];
-            if (uc.refreshRate != UC::RefreshRate::Original) uc.refreshRate = interp_rate();
+            if (uc.refreshRate != UC::RefreshRate::Original) uc.refreshRate = interp_allowed(uc) ? interp_rate() : UC::RefreshRate::Original;
 
             break;
         }
@@ -939,6 +945,7 @@ void apply_friendly(UC& uc, const json& j)
     }
 
     if (uc.refreshRate == UC::RefreshRate::Display) g_target_display.store(true, std::memory_order_relaxed);
+    if (!interp_allowed(uc)) uc.refreshRate = UC::RefreshRate::Original;
 
     single_aa(uc);
     uc.validate();
