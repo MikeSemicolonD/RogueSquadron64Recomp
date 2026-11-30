@@ -1751,13 +1751,14 @@ function rs64Lib()
 
   const MOD_FOLDER_MAX = 48;
 
-  function modLevelNew(levels, title, template, medals = MEDALS_SIMPLE)
+  // taken: folders that can't be reused, such as one a level from another template had this session (its files' edits stay in the history).
+  function modLevelNew(levels, title, template, medals = MEDALS_SIMPLE, taken = new Set())
   {
     const cut = (s, n) => s.slice(0, n).replace(/_+$/, '');
     const base = cut(title.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, ''), MOD_FOLDER_MAX) || 'level';
     let folder = base;
 
-    for (let k = 2; levels.some((l) => l.folder === folder || l.id === folder); k++)
+    for (let k = 2; taken.has(folder) || levels.some((l) => l.folder === folder || l.id === folder); k++)
       folder = `${cut(base, MOD_FOLDER_MAX - String(k).length - 1)}_${k}`;
 
     return { id: folder, title, description: '', template, folder, medals: structuredClone(medals) };

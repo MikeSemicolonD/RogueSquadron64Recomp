@@ -1048,8 +1048,12 @@ async function newModLevel(fromDir, blank = false, named = null)
   // A copy starts from the template's medal thresholds, a blank level from simple ones.
   const medals = blank ? undefined : medalInfo(await rom.read('data/medal_info'), tmpl);
 
+  // A folder a deleted level of another template used would switch its files' contents outside the history, and its saved project wouldn't open.
+  const tmplDir = `data/level/lv_${tmpl.toString(36)}/`;
+  const taken = new Set([...rom.aliasSources].filter(([p, from]) => p.startsWith('data/level/') && !from.startsWith(tmplDir)).map(([p]) => p.split('/')[2]));
+
   await historyGroup(`New level: ${title}`, async () => {
-    await editModLevels((levels) => levels.push((made = modLevelNew(levels, title, tmpl, medals))), `New level: ${title}`);
+    await editModLevels((levels) => levels.push((made = modLevelNew(levels, title, tmpl, medals, taken))), `New level: ${title}`);
 
     if (!blank)
       return;

@@ -2326,6 +2326,7 @@ await check('levels.json round-trips and a new level gets a unique plain folder'
 
   levels = [a];
   assert.equal(RS64.modLevelNew(levels, 'dune sea ambush', 3).folder, 'dune_sea_ambush_2');
+  assert.equal(RS64.modLevelNew([], 'Dune Sea Ambush', 3, undefined, new Set(['dune_sea_ambush'])).folder, 'dune_sea_ambush_2');
 
   const text = RS64.modLevelsWrite(levels);
 
