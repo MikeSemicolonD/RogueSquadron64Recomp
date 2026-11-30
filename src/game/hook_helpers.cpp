@@ -27,6 +27,7 @@
 #include "video/video_config.h"
 #include "util/debug_logs.h"
 #include "game/hook_helpers.h"      // declares the exports defined below (g_vi_tick, rs64_cine_iter_get, …)
+#include "main/renderdoc_capture.h"
 #include "game/upstream_compat.h"   // rs64_fb_guards_mask
 #include "game/game_state.h"
 #include "game/game_rate.h"
@@ -1384,6 +1385,57 @@ extern "C" void rs64_log_dat_spawn(uint8_t* rdram, uint32_t record)
 
     fprintf(stderr, "[dat-spawn] rec %08X type %04X slot %04X flags %08X at %.1f,%.1f,%.1f\n", record, rh(rdram, record), rh(rdram, record + 6u), rw(rdram, record + 0x4Cu),
         rf(rdram, record + 0x10u), rf(rdram, record + 0x14u), rf(rdram, record + 0x18u));
+}
+
+// ROGUESQ_LOG_KILLS: each destroyed unit (tallyMidDetailObject), named by the level item whose live slot holds its context. Side is the context's byte
+// +0x15 >> 6, and 2 (enemy) is what the game adds to missionStats.enemies_destroyed (0x80130B84), so "kills" is that count with this one.
+extern "C" void rs64_log_kill(uint8_t* rdram, uint32_t npc)
+{
+
+    static const bool s_on = recomp::dbg::env_on("ROGUESQ_LOG_KILLS");
+
+    if (!s_on)
+    {
+        return;
+    }
+
+    using rs64::mips::rb;
+    using rs64::mips::rh;
+    using rs64::mips::rf;
+
+    const auto ok = [](uint32_t a) { return a >= 0x80000000u && a < 0x807FFF00u; };
+
+    if (!ok(npc))
+    {
+        return;
+    }
+
+    const uint32_t side = rb(rdram, npc + 0x15u) >> 6;
+    const uint32_t table = rw(rdram, 0x80130BB0u);
+    const uint32_t dat = rw(rdram, 0x801375D8u);
+    const uint32_t count = ok(dat) ? rw(rdram, dat) : 0;
+    const uint32_t list = count ? rw(rdram, dat + 4u) : 0;
+    std::string name = "-";
+    uint32_t sub = 0xFFFF;
+
+    for (uint32_t i = 0; ok(table) && ok(list) && i < count && i < 4096; i++)
+    {
+        const uint32_t item = rw(rdram, list + i * 4u);
+        const uint32_t slot = ok(item) ? rh(rdram, item + 6u) : 0xFFFF;
+
+        if (slot < 0x800 && rw(rdram, table + slot * 8u) == npc)
+        {
+            name = ok(rw(rdram, item + 0xCu)) ? rs64::mips::rstr(rdram, rw(rdram, item + 0xCu), 32) : "-";
+            sub = rh(rdram, item);
+            break;
+        }
+    }
+
+    const uint32_t at = rw(rdram, npc + 8u);
+    const uint32_t kills = rh(rdram, 0x80130B84u) + (side == 2 ? 1 : 0);
+
+    fprintf(stderr, "[kill] %s %s sub %04X side %u%s kills %u handler %08X at %.1f,%.1f,%.1f\n", rs64_clock_label().c_str(), name.c_str(), sub, side, side == 2 ? " (enemy)" : "",
+        kills, rw(rdram, npc), ok(at) ? rf(rdram, at) : 0.0f, ok(at) ? rf(rdram, at + 4u) : 0.0f, ok(at) ? rf(rdram, at + 8u) : 0.0f);
 }
 
 // A player's A/START ended the crawl (the toml hook at the game's skip branch): the host flag counts them, which co-op reads.

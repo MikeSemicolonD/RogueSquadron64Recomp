@@ -49,6 +49,8 @@ Every tool takes `instance` (default `p1`), the game it acts on. A game launched
 | `press` / `release` | Hold controller-1 buttons or the stick for N frames (or until release); with `step`, plays exact frames of input. `head` aims the AT-ST head in CHICKEN, recorded like the mouse aim. |
 | `targets` | Live objects around the player, nearest first: kind, distance, bearing and elevation (for aiming without a screenshot), counts per kind, the walker's hp; `bolts=true` adds laser bolts. |
 | `objectives` | Objective flags, counts and timers, and each level object whose destruction changes them (alive / dead / inactive, its effect, distance and bearing). |
+| `objects` | Counts of every live object by handler, nothing hidden (lasers, debris, effects, wrecks), with positions for a `kind` filter. Diff two runs' counts to see what an edit added: a TIE bombing run adds `orientedNpcHandler` bombs and, over water, `npcWaterSprayUpdate`. |
+| `kills` | Units destroyed since launch, oldest first: the clock, level object name, side (2 = enemy, counted toward the medal kills) and the kill count after it. |
 | `type_text` | Type letters (and Backspaces) on the PASSCODES / ENTER NAME wheels, posted to the game window without focus. |
 | `screenshot` | PNG of the game window, captured by the game's PID. |
 | `frame_summary` / `list_draws` / `get_draw` | The frozen frame's framebuffer pairs and draw calls, everything the F1 Debugger shows. |

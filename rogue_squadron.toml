@@ -2187,6 +2187,11 @@ text = '{ if (rs64_th_npcAtStUpdate_entry(rdram, ctx)) return; }'
 func = "spawnPlayerAtStCannonFire"
 text = '{ if (rs64_th_spawnPlayerAtStCannonFire_entry(rdram, ctx)) return; }'
 
+# A unit is destroyed (a0 = its context): the game counts it as a kill when it is an enemy. ROGUESQ_LOG_KILLS logs it.
+[[patches.hook]]
+func = "tallyMidDetailObject"
+text = '{ rs64_th_tallyMidDetailObject_entry(rdram, ctx); }'
+
 # A DAT record's unit spawns (a0 = the record), at level load or from grid streaming: co-op keeps the grid from spawning its own puppet's record, which the puppet's destroy queues again.
 # hook: RS64_HOOK_DAT_SPAWN
 [[patches.hook]]

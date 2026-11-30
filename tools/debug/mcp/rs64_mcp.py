@@ -604,6 +604,8 @@ class Game:
 
         # Game time steps one frame per frame, so a cutscene, menu or mission frame number is the same picture on every launch; env ROGUESQ_FIXED_STEP=0 plays on real time.
         game_env["ROGUESQ_FIXED_STEP"] = "1"
+        # One line per destroyed unit, for the kills tool.
+        game_env.setdefault("ROGUESQ_LOG_KILLS", "1")
         if platform == "windows" and os.path.isfile(RENDERDOC_DLL):
             game_env["ROGUESQ_RENDERDOC"] = RENDERDOC_DLL
             game_env["ROGUESQ_RENDERDOC_OUT"] = os.path.join(REPO, "dumps", "RenderDoc", "mcp-" + os.path.basename(self.session_dir), "cap")
@@ -924,6 +926,52 @@ class Game:
         if walker is not None:
             out["player"]["walker_hp"] = struct.unpack(">i", rd(walker + 0xB0, 4))[0]
         return out
+
+    def objects(self, kind="", near=None, radius=0.0, limit=200):
+        """Every live object in the NPC slot table grouped by kind, with nothing left out (shots, debris, effects and destroyed wrecks
+        as well as units). kind filters by a substring of the kind or handler name; near [x, y, z] with radius keeps those within it."""
+        ram = RamReader(self)
+        u32, u16, vec, ok = ram.u32, ram.u16, ram.vec, ram.ok
+        names = function_names()
+        table = u32(0x80130BB0)
+        seen = set()
+        counts = {}
+        found = []
+        for slot in range(0x800):
+            ctx = u32(table + slot * 8) if ok(table, 0x4000) else 0
+            if not ok(ctx, 0x40) or ctx in seen:
+                continue
+            seen.add(ctx)
+            handler = names.get(u32(ctx), f"0x{u32(ctx):08X}")
+            label = "laser" if handler == self.LASER else handler
+            if u16(ctx + 0x14) & 0x10:
+                label += " (destroyed)"
+            counts[label] = counts.get(label, 0) + 1
+            if kind and kind.lower() not in label.lower() and kind.lower() not in handler.lower():
+                continue
+            at = u32(ctx + 8)
+            p = vec(at) if ok(at, 12) else None
+            if near is not None and (p is None or math.dist(p, near) > radius):
+                continue
+            found.append({"slot": slot, "kind": label, "handler": handler, "pos": [round(v, 2) for v in p] if p else None})
+        return {"counts": dict(sorted(counts.items(), key=lambda kv: -kv[1])), "total": sum(counts.values()), "objects": found[:limit], "matched": len(found)}
+
+    KILL_LINE = re.compile(r"\[kill\] (\S+) (\S+) sub ([0-9A-F]+) side (\d+)(?: \(enemy\))? kills (\d+) handler ([0-9A-F]+) at (\S+)")
+
+    def kills(self, since=0):
+        """The units destroyed so far this launch, from the game's [kill] lines (ROGUESQ_LOG_KILLS, on for every MCP launch), oldest first after the first since."""
+        names = function_names()
+        out = []
+        try:
+            with open(self.log_path, "r", encoding="utf-8", errors="replace") as f:
+                for line in f:
+                    m = self.KILL_LINE.search(line)
+                    if m:
+                        clock, name, sub, side, total, handler, at = m.groups()
+                        out.append({"clock": clock, "name": name, "subtype": f"0x{sub}", "side": int(side), "enemy": side == "2", "kill_count": int(total), "kind": names.get(int(handler, 16), f"0x{handler}"), "at": [float(v) for v in at.split(",")]})
+        except OSError:
+            pass
+        return {"total": len(out), "enemies": sum(1 for k in out if k["enemy"]), "kills": out[since:]}
 
     def objectives(self):
         """The mission's objective state and the level objects that change it. Booleans u8[128] at 0x801388A0, counts s32[128] at 0x80138060 (moved +0xA00000 while the co-op mod is loaded), timers f32[8] at 0x8010C9F8, all 1-based. DAT items: *(0x801375D8) = count, +4 the item list; an item has its name at +0xC, position +0x10, live slot +6 (0xFFFF = not spawned) and its death effect at +0x70: count[+0x70] += +0x74, flag[+0x78] = +0x7C, count[+0x80] += +0x84."""
@@ -1685,6 +1733,17 @@ def serve():
     def targets(max_dist: float = 0, limit: int = 40, bolts: bool = False) -> dict:
         """Live objects around player 1, nearest first: kind (handler name), distance, bearing (deg from the craft's heading, + right) and elevation (deg, + up), with counts per kind and the player's pose (walker_hp on the AT-ST level). Destroyed objects and debris are left out; bolts=true adds laser bolts (kind "laser"). For choosing and aiming at targets without a screenshot."""
         return game.targets(max_dist, limit, bolts)
+
+    @tool()
+    def objects(kind: str = "", near: list[float] | None = None, radius: float = 0, limit: int = 200) -> dict:
+        """Counts of every live object by kind (its handler's name; laser bolts as "laser"), nothing hidden: units, shots, debris, effects and destroyed wrecks (targets leaves most of these out).
+        kind filters the listed objects by a substring of the kind ("laser", "Tie"); near [x, y, z] with radius keeps those within it. Counts always cover everything, so two runs' counts show what an edit added."""
+        return game.objects(kind, near, radius, limit)
+
+    @tool()
+    def kills(since: int = 0) -> dict:
+        """Units destroyed since launch, oldest first: clock (e.g. mission-1234), level object name, subtype, side (2 = enemy, which counts toward the medal kills), the kill count after it, its kind (handler) and where. since skips that many, to read only new ones."""
+        return game.kills(since)
 
     @tool()
     def objectives() -> dict:

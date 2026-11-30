@@ -2245,6 +2245,13 @@ int rs64_th_spawnPlayerAtStCannonFire_entry(uint8_t* rdram, recomp_context* ctx)
     return rs64_hook(RS64_HOOK_ATST_FIRE, rdram, ctx);
 }
 
+// tallyMidDetailObject entry: a unit is destroyed (a0 = its context)
+void rs64_th_tallyMidDetailObject_entry(uint8_t* rdram, recomp_context* ctx)
+{
+
+    rs64_log_kill(rdram, (uint32_t)ctx->r4);
+}
+
 // setupNpcUpdateFunctions entry: a DAT record's unit spawns
 int rs64_th_setupNpcUpdateFunctions_entry(uint8_t* rdram, recomp_context* ctx)
 {
