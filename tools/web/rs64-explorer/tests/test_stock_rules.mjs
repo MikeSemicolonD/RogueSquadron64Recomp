@@ -1,0 +1,113 @@
+// node tools/web/rs64-explorer/tests/test_stock_rules.mjs <rom.z64>   (US v1.0 ROM)
+// Every stock level's mission script read from the ROM as level rules; nothing derived from it is stored.
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import assert from 'node:assert/strict';
+
+createRequire(import.meta.url)('../rs64assets.js');
+
+const { RS64 } = globalThis;
+const romPath = process.argv[2];
+
+assert.ok(romPath, 'usage: test_stock_rules.mjs <rom.z64>');
+
+const buf = readFileSync(romPath);
+const romBytes = new Uint8Array(buf.buffer, buf.byteOffset, buf.length);
+let failed = 0;
+
+const check = (name, fn) => {
+  try {
+    fn();
+    console.log('ok  ', name);
+  } catch (e) {
+    failed++;
+    console.log('FAIL', name, e.message);
+  }
+};
+
+const docs = Array.from({ length: 21 }, (_, lv) => RS64.stockRules(romBytes, lv));
+const walk = (list) => list.flatMap((a) => [a, ...walk(a.actions ?? [])]);
+const actionsOf = (r) => walk(r.actions ?? []);
+const text = (r) => RS64.rulesScriptWrite({ rules: [r] });
+const strip = ({ id, stock, line, ...r }) => r;
+
+// Raw lines each level may still have (what the rules cannot say yet); a level's count may only go down.
+const RAW_ALLOWED = { 2: 1, 6: 1, 8: 2, 11: 4, 12: 6, 15: 8, 16: 4, 20: 4 };
+
+check('every_level_reads', () => {
+  docs.forEach((d, lv) => {
+    assert.ok(d.rules.length >= 2, `lv ${lv}: ${d.rules.length} rules`);
+    assert.ok(lv === 19 || d.rules.some((r) => (r.actions ?? []).length), `lv ${lv} has actions`);
+  });
+
+  assert.equal(docs[19].rules.flatMap(actionsOf).length, 0);
+});
+
+check('other_rom_reads_nothing', () => {
+  assert.deepEqual(RS64.stockRules(new Uint8Array(romBytes.length), 3).rules, []);
+});
+
+check('defection_at_corellia', () => {
+  const rules = docs[3].rules;
+  const fromStart = rules.filter((r) => (r.when === 'flagIs' || r.when === 'counterAtLeast') && !/armed_/.test(r.if ?? ''));
+
+  assert.equal(fromStart.length, 17);
+  assert.ok(rules.some((r) => r.when === 'flagIs' && r.value === 26));
+
+  const shuttle = rules.find((r) => r.when === 'counterAtLeast' && r.value === 25 && r.count === 2);
+
+  assert.ok(shuttle, 'when counter 25 reaches 2');
+  assert.deepEqual(shuttle.actions, [{ do: 'run', name: 'stock_80103384', after: 3 }]);
+
+  const cut = rules.find((r) => r.id === 'stock_80103384');
+
+  assert.equal(cut.when, 'run');
+  assert.ok(cut.actions.some((a) => a.do === 'camera' && a.camera === 'Camera_HL_Shuttle'));
+  assert.ok(cut.actions.some((a) => a.do === 'flag' && a.flag === 19 && a.value === 1));
+  assert.ok(cut.actions.some((a) => a.do === 'flag' && a.flag === 20 && a.value === 1));
+  assert.equal(docs[3].score, 'friendlies saved = (100 - (counter(27) + counter(28)))');
+});
+
+check('escape_from_fest_early_return', () => {
+  const frame = docs[11].rules.find((r) => r.when === 'frame');
+
+  assert.deepEqual(frame.actions[0], { do: 'if', if: 'counter(86) >= 3', actions: [{ do: 'fail' }, { do: 'voice', id: 363, after: 1 }, { do: 'stop' }] });
+
+  // A likely branch's delay-slot store runs only when its test holds.
+  assert.ok(text(frame).includes('    if var_8010d134 == 1\n        if timer(7) >= 12\n            set var_8010d134 0\n'));
+});
+
+check('round_trip', () => {
+  docs.forEach((d, lv) => {
+    for (const r of d.rules)
+    {
+      const back = RS64.rulesScriptParse(text(r)).rules;
+
+      assert.equal(back.length, 1, `lv ${lv} ${r.id}`);
+      assert.deepEqual(strip(back[0]), strip(r), `lv ${lv} ${r.id}`);
+    }
+  });
+});
+
+check('raw_lines', () => {
+  docs.forEach((d, lv) => {
+    const raws = d.rules.flatMap(actionsOf).filter((a) => a.raw !== undefined);
+
+    assert.ok(!raws.some((a) => a.raw.includes('?')), `lv ${lv}: a raw line with "?"`);
+    assert.ok(raws.length <= (RAW_ALLOWED[lv] ?? 0), `lv ${lv}: ${raws.length} raw lines, ${RAW_ALLOWED[lv] ?? 0} allowed: ${raws.map((a) => a.raw).join('; ')}`);
+
+    if (raws.length)
+      console.log(`     lv ${lv}: ${raws.length} raw`);
+  });
+});
+
+check('refs', () => {
+  const refs = RS64.stockRefs(docs[3]);
+
+  assert.ok(refs.flagSets.get(19).some((r) => r.id === 'stock_80103384'));
+  assert.ok(refs.cameras.some((c) => c.name === 'Camera_HL_Shuttle'));
+  assert.ok(refs.flagReads.get(26).some((r) => r.when === 'flagIs'));
+});
+
+console.log(failed ? `${failed} failed` : 'all ok');
+process.exit(failed ? 1 : 0);

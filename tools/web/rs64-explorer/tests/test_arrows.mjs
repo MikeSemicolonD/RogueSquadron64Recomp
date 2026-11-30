@@ -57,7 +57,7 @@ assert.ok(used.counters.has(120) && used.counters.has(121));
 
 // A level script is read from the ROM: Mos Eisley's arrow flag is raised once these units are dead.
 const romBytes = new Uint8Array(buf.buffer, buf.byteOffset, buf.length);
-const script = RS64.missionScript(romBytes, 0);
+const script = RS64.stockRules(romBytes, 0);
 const dead = RS64.scriptUnits(script, mos, 51, 0);
 
 for (const name of ['A1_Probe_Droid', 'Fodder_Droid_01', 'Fodder_Droid_02'])
@@ -67,6 +67,6 @@ assert.equal(RS64.scriptUnits(script, mos, 0, 1).length, 21);
 assert.equal(RS64.scriptUnits(script, mos, 126, 0), null);
 
 // Any other ROM reads as no script rather than as nonsense.
-assert.equal(RS64.missionScript(new Uint8Array(romBytes.length), 0).flags.size, 0);
+assert.equal(RS64.stockRules(new Uint8Array(romBytes.length), 0).rules.length, 0);
 
 console.log('test_arrows: ok');

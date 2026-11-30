@@ -2365,7 +2365,7 @@ function flagReaders(dir, dv, flag)
   const points = items.filter((x) => x.pathEvent?.flag === flag).length;
   const areas = items.filter((x) => isTriggerArea(x) && x.requires?.flag === flag).map((x) => x.name || 'unnamed');
   const arrows = items.filter((x) => x.waypoint?.flag === flag).length;
-  const cams = [...new Set((levelScript(dir)?.cameras ?? []).filter((c) => c.needs.some((n) => !n.not && n.flag === flag)).map((c) => c.name))];
+  const cams = [...new Set(stockRefs(levelScript(dir)).cameras.filter((c) => c.needs.some((n) => !n.not && n.flag === flag)).map((c) => c.name))];
 
   if (points)
     out.push(`lets ${points} path point${points > 1 ? 's' : ''} act`);
@@ -3218,7 +3218,7 @@ function destroyedInfo(dir, dv, it)
   const sets = (g) => (d.flag && g.flag === d.flag) || (counts(g.counter) && ((d.add && g.counter === d.counter) || (d.add2 && g.counter === d.counter2)));
   const src = gateSources(dv);
   const spawned = src.units.filter((u) => u.it.offset !== it.offset && sets(unitGate(dv, u.it))).map((u) => u.it);
-  const cams = [...new Set((levelScript(dir)?.cameras ?? []).filter((c) => c.needs.some((n) => !n.not && sets(n))).map((c) => c.name))];
+  const cams = [...new Set(stockRefs(levelScript(dir)).cameras.filter((c) => c.needs.some((n) => !n.not && sets(n))).map((c) => c.name))];
   const by = src.units.find((u) => u.it.offset === it.offset) ?? { it, death: d };
 
   return { src, spawned, cams, by };
@@ -3473,7 +3473,7 @@ function levelScript(dir)
   const id = dir.match(/\/lv_([0-9a-k])$/)?.[1];
 
   if (id && !levelScripts.has(id))
-    levelScripts.set(id, missionScript(romBytes, parseInt(id, 36)));
+    levelScripts.set(id, stockRules(romBytes, parseInt(id, 36)));
 
   return levelScripts.get(id);
 }
