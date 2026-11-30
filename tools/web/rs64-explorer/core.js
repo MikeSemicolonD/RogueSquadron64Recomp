@@ -2300,7 +2300,7 @@ function inspect(hit)
       tip: `DAT type ${o.userData.item.type}, subtype ${hex(o.userData.item.sub)}, record ${o.userData.item.index} at ${hex(o.userData.item.offset)}`,
       help: o.userData.item,
       place: o.userData.item,
-      voiceIds: triggerVoiceIds(o.userData.item, selected?.split('/').pop()).filter((v) => audioBank?.byIndex.get(audioBank.voiceMap[v]))
+      voiceIds: triggerVoiceIds(o.userData.item, selected).filter((v) => audioBank?.byIndex.get(audioBank.voiceMap[v]))
     };
 
   if (o.userData.tiles)
@@ -2481,7 +2481,7 @@ async function triggerEffect(it, dir)
   if (!flags.length && !counters.length)
     return { text: p ? '' : `${subject} does nothing.` };
 
-  const reads = new Set(globalThis.RS64_TRIGGER_VOICES?.[(modLevelOf(dir) ? 'lv_' + modLevelOf(dir).template.toString(36) : dir.split('/').pop())]?.reads ?? []);
+  const refs = stockRefs(levelScript(dir));
   const dv = await rom.read(dir + '/dat');
   const brings = [];
   const starts = [];
@@ -2505,7 +2505,7 @@ async function triggerEffect(it, dir)
   }
 
   const what = [...flags.map((f) => `flag ${f}`), ...counters.map((c) => `counter ${c}`)].join(' and ');
-  const script = [...flags.map((f) => 'b' + f), ...counters.map((c) => 'c' + c)].some((k) => reads.has(k));
+  const script = flags.some((f) => refs.flagReads.has(f)) || counters.some((c) => refs.counterReads.has(c));
 
   const tip = `It sets ${what}`;
 

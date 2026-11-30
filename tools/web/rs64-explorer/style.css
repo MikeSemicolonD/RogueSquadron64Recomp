@@ -88,6 +88,9 @@ main:has(:is(#rulesPanel, #crawlPanel, #lookPanel, #objPanel, #levelPanel, #cutP
 #linksPanel .eventList button.item { text-align: left; white-space: pre-line; }
 #linksPanel .eventList button.item.bad { color: var(--bad); }
 #linksPanel .eventList button.item.on { outline: 1px solid var(--accent); }
+#linksPanel .eventList details.stock > summary { cursor: pointer; }
+#linksPanel .eventList details.stock.bad > summary { color: var(--bad); }
+#linksPanel .eventList details.stock pre, #linksPanel pre.stockText { font: 12px/18px ui-monospace, Consolas, monospace; margin: 4px 0 0; white-space: pre; overflow: auto; opacity: .7; max-height: 24em; }
 main:has(#editPanel[hidden]) #linksPanel, main:has(#editPanel:not(.open)) #linksPanel { display: none; }
 #topLeft > #rulesPanel { pointer-events: auto; max-height: calc(100vh - var(--add-h, 220px) - 40px); }
 .searchPick { display: grid; gap: 2px; flex: 1 1 100%; min-width: 0; }

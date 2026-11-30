@@ -629,7 +629,7 @@ function playVoiceIds(ids)
     playRow({ key: 'tv' + ids.join(','), kind: 'cut', rate: 16000, length: 0, parts });
 }
 
-const triggerVoiceIds = (it, lv) => window.RS64.triggerVoiceIds(it, globalThis.RS64_TRIGGER_VOICES?.[lv]);
+const triggerVoiceIds = (it, dir) => window.RS64.triggerVoiceIds(it, stockRefs(levelScript(dir)).voices);
 
 // ---------- music dashboard ----------
 let musicSel = null;

@@ -6202,23 +6202,20 @@ function rs64Lib()
     return { length: dv.getFloat32(0x50), events };
   }
 
-  // Voice ids a DAT trigger leads to: a LINE_n name is a voice id; counters and flags it sets run the handlers the level script registered
-  // for them (c, b) or that its checks poll (pc, pb: flag -> value written -> ids). tv = one level of RS64_TRIGGER_VOICES (gen_voice_cats.mjs).
-  function triggerVoiceIds(it, tv)
+  // Voice ids a DAT trigger leads to: a LINE_n name is a voice id; the counters and flags it sets lead to the stock rules' lines for them (voices: stockRefs(doc).voices).
+  function triggerVoiceIds(it, voices)
   {
     const ids = it.voiceId != null ? [it.voiceId] : [];
     const p = it.pathEvent;
     const acts = [it.onEnter, it.onExit, p && { counter: p.addCounter, flag: p.setFlag, value: p.value }];
 
-    if (tv) {
-      for (const a of acts.filter(Boolean))
-      {
-        if (a.counter)
-          ids.push(...(tv.c[a.counter] ?? []), ...(tv.pc?.[a.counter] ?? []));
+    for (const a of acts.filter(Boolean))
+    {
+      if (a.counter)
+        ids.push(...(voices?.get('c' + a.counter) ?? []));
 
-        if (a.flag)
-          ids.push(...(a.value ? (tv.b[a.flag] ?? []) : []), ...(tv.pb?.[a.flag]?.[a.value] ?? []));
-      }
+      if (a.flag && a.value)
+        ids.push(...(voices?.get('b' + a.flag) ?? []));
     }
 
     return [...new Set(ids)];

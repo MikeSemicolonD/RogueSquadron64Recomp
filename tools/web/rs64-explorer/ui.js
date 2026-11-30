@@ -3658,8 +3658,15 @@ const SEQ_AUDIO = {
   'lv_i:Camera_on_Rogue': [[701, 282, 283], 3],
 };
 
-// Flags the level script raises on the frame a shot starts: the units waiting on them appear in the shot, so they play in its preview too.
-const SEQ_WAVES = { 'lv_3:Camera_HL_Shuttle': [19, 20] };
+// Flags the stock mission raises in the rule that cuts to a shot (Camera_HL_Shuttle's 19 and 20): the units waiting on them appear in
+// the shot, so they play in its preview too.
+function shotFlags(dir, camera)
+{
+  const all = (list) => list.flatMap((a) => [a, ...all(a.actions ?? [])]);
+  const rule = levelScript(dir)?.rules.find((r) => all(r.actions ?? []).some((a) => a.do === 'camera' && a.camera === camera));
+
+  return rule ? all(rule.actions).filter((a) => a.do === 'flag' && a.value).map((a) => a.flag) : [];
+}
 
 // A sequence as cutscene data (the shape parseCutscene returns), sampled at 30 Hz, so it plays with the cutscene viewer's timeline, audio
 // and effects: one camera entry per shot with type-4 cuts between them, wingman targets as model actors flying their splines, voice lines
@@ -3833,7 +3840,7 @@ async function buildSequenceData(dir, startIndex)
   };
 
   const targets = new Map();
-  const waveFlags = SEQ_WAVES[`${dir.split('/').pop()}:${first.it.name}`] ?? [];
+  const waveFlags = shotFlags(dir, first.it.name);
 
   // Besides the camera targets: the units the shot's flags bring in, and ground units with no wave gate near its cameras, which are already walking.
   const SEQ_NEAR = 50;

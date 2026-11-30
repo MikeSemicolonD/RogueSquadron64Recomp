@@ -9,6 +9,7 @@ const romPath = process.argv[2];
 assert.ok(romPath, 'usage: test_audio.mjs <rom.z64>');
 const buf = readFileSync(romPath);
 const rom = RS64.openRom(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length));
+const lv0Voices = RS64.stockRefs(RS64.stockRules(new Uint8Array(buf.buffer, buf.byteOffset, buf.length), 0)).voices;
 const bytes = (dv) => new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength);
 const sha1 = (pcm) => createHash('sha1').update(new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength)).digest('hex');
 
@@ -247,9 +248,9 @@ await check('sfx table: 128 ids, layers 0x15 / 0x2B', () => {
   assert.equal(sfx.find((s) => s.id === 0x80).macro, 0x11B);
 });
 
-await check('trigger counters map to voice lines (addBooleanCountHandleWrapper)', () => {
+await check('trigger counters map to voice lines (the stock rule watching the counter)', () => {
   // lv_0 Sayline_Hey: counter #20 += 1 -> lv0_runDialogueSequenceA plays 0x26E, 0x148, 0x270.
-  assert.deepEqual(globalThis.RS64_TRIGGER_VOICES.lv_0.c[20], [0x26E, 0x148, 0x270]);
+  assert.deepEqual(lv0Voices.get('c20'), [0x26E, 0x148, 0x270]);
 });
 
 await check('shared speech calls: lv_e Seerdon / bacta lines are mission dialogue', () => {
@@ -263,7 +264,7 @@ await check('lv_0 Sayline_Hey trigger plays its lines', async () => {
   const dat = RS64.parseDAT(await rom.read('data/level/lv_0/dat'));
   const hey = dat.items.find((it) => it.name === 'Sayline_Hey');
 
-  assert.deepEqual(RS64.triggerVoiceIds(hey, globalThis.RS64_TRIGGER_VOICES.lv_0), [0x26E, 0x148, 0x270]);
+  assert.deepEqual(RS64.triggerVoiceIds(hey, lv0Voices), [0x26E, 0x148, 0x270]);
 });
 
 await check('sfx callers from the recompiled code', () => {

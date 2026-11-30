@@ -2310,39 +2310,8 @@ function waveTriggerRow(it)
   return row;
 }
 
-// What entering a trigger area does on its own (its cutscene, what it destroys, the wave or flag it starts), in words; parts are empty when it does none. A stock flag names the units waiting for it.
 // "a, b and c".
 const andList = (l) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l.at(-1)}` : l[0]);
-
-// One decoded script effect in words (see gen_voice_cats.mjs), or as an -ing form after "keeps the mission from". Cutscenes already listed from the camera table are skipped.
-function scriptEffect(code, cams = [], ing = false)
-{
-  const [kind, arg] = code.split(/:(.*)/);
-  const flagSet = /^f(\d+)=(-?\d+)$/.exec(code);
-  const counter = /^c(\d+)$/.exec(code);
-
-  if (kind === 'cam')
-    return cams.includes(arg) ? null : (ing ? `playing '${arg}'` : `play '${arg}'`);
-
-  if (flagSet)
-    return `${+flagSet[2] ? (ing ? 'setting' : 'set') : (ing ? 'clearing' : 'clear')} flag ${flagSet[1]}`;
-
-  if (counter)
-    return `${ing ? 'adding' : 'add'} to 'counter #${counter[1]}'`;
-
-  const words = {
-    m: ['change the music', 'changing the music'],
-    done: ['complete an objective', 'completing an objective'],
-    obj: ['change the objectives shown', 'changing the objectives shown'],
-    hud: ['change the HUD', 'changing the HUD'],
-    dmg: [`damage '${arg}'`, `damaging '${arg}'`],
-    efx: [`put an effect on '${arg}'`, `putting an effect on '${arg}'`],
-    timer: ['start a timer', 'starting a timer'],
-    sound: ['play a sound', 'playing a sound']
-  }[kind];
-
-  return words ? words[+ing] : null;
-}
 
 // What setting a flag does besides spawning units, from the level's own data: music regions it switches or lets play (their when and gate
 // conditions), path points and trigger areas that wait for it, objective arrows it shows, and the mission script's cutscenes that need it.
@@ -2379,32 +2348,34 @@ function flagReaders(dir, dv, flag)
   if (cams.length)
     out.push(listed('lets the mission play', cams));
 
-  // What the stock mission script does with the flag (decoded at build time by gen_voice_cats.mjs; a mod level uses its template's):
-  // effects while it is set read "makes the mission …", effects only while it is clear "keeps the mission from …".
-  const key = modLevelOf(dir) ? 'lv_' + modLevelOf(dir).template.toString(36) : dir.split('/').pop();
-  const tv = globalThis.RS64_TRIGGER_VOICES?.[key];
-  const fx = tv?.fx?.b?.[flag] ?? {};
-  const said = [...new Set([...(tv?.b?.[flag] ?? []), ...(tv?.pb?.[flag]?.[1] ?? [])])].map((v) => voiceLine(v)?.trim()).filter(Boolean);
-  const set = (fx[1] ?? []).map((e) => scriptEffect(e, cams)).filter(Boolean);
+  // The stock mission rules that read the flag (a mod level plays its template's), by their first line.
+  const stock = (stockRefs(levelScript(dir)).flagReads.get(flag) ?? []).map((r) => `'${stockRuleLabel(levelScript(dir), r)}'`);
 
-  // Different branches can test a flag both ways; an effect on both sides only says what setting the flag does.
-  const clear = (fx[0] ?? []).filter((e) => !(fx[1] ?? []).includes(e)).map((e) => scriptEffect(e, cams, true)).filter(Boolean);
-
-  if (said.length)
-    set.unshift(`say "${said[0]}"${said.length > 1 ? ` (+${said.length - 1} more)` : ''}`);
-
-  if (set.length)
-    out.push(`makes the mission ${andList([...new Set(set)])}`);
-
-  if (clear.length)
-    out.push(`keeps the mission from ${andList([...new Set(clear)])}`);
-
-  if (!cams.length && !set.length && !clear.length && tv?.reads?.includes('b' + flag))
-    out.push('sets off something in the mission script');
+  if (stock.length)
+    out.push(`is read by the stock mission's ${andList(stock.slice(0, 3))}${stock.length > 3 ? ` (+${stock.length - 3} more)` : ''}`);
 
   return out;
 }
 
+// A rule's first line in rules.txt, which names it to a modder ("when flag 26", "every frame").
+const ruleHead = (r) => rulesScriptWrite({ rules: [r] }).split('\n')[0];
+
+// A rule's actions in rules.txt, without its first line and "end".
+const ruleBody = (r) => rulesScriptWrite({ rules: [r] }).trimEnd().split('\n').slice(1, -1).join('\n');
+
+// A stock rule as a modder reads it: its first line, and for a named rule ("when run stock_…") what runs it and how long after.
+function stockRuleLabel(doc, r)
+{
+  if (r.when !== 'run')
+    return ruleHead(r);
+
+  const all = (list) => list.flatMap((a) => [a, ...all(a.actions ?? [])]);
+  const by = (doc?.rules ?? []).map((c) => [c, all(c.actions ?? []).find((a) => a.do === 'run' && a.name === r.name)]).find(([, a]) => a);
+
+  return by ? `${ruleHead(r)} (from '${stockRuleLabel(doc, by[0])}'${by[1].after ? `, ${by[1].after} s later` : ''})` : ruleHead(r);
+}
+
+// What entering a trigger area does on its own (its cutscene, what it destroys, the wave or flag it starts), in words; parts are empty when it does none. A stock flag names the units waiting for it.
 function enteredParts(dir, dv, it, waves, shots)
 {
   const lv = dir.split('/').pop();
@@ -3468,14 +3439,20 @@ async function renameObject(it, name, dir = selected)
 const levelScripts = new Map();
 
 // What a stock level's own script does, read from the ROM once per level. Levels of the player's own have none.
+// A level's stock mission rules (stockRules), read once: a mod level plays its template's, unless it has objectives of its own, which run none.
 function levelScript(dir)
 {
-  const id = dir.match(/\/lv_([0-9a-k])$/)?.[1];
+  const mod = dir && modLevelOf(dir);
+
+  if (mod?.objectives?.length)
+    return null;
+
+  const id = stockDir(dir)?.match(/\/lv_([0-9a-k])$/)?.[1];
 
   if (id && !levelScripts.has(id))
     levelScripts.set(id, stockRules(romBytes, parseInt(id, 36)));
 
-  return levelScripts.get(id);
+  return levelScripts.get(id) ?? null;
 }
 
 const ARROW_FIELDS = { show: ['flag', 'counter', 'atLeast'], hide: ['hideFlag', 'hideCounter', 'below'] };
@@ -5138,6 +5115,25 @@ function flagEditor(flag)
     for (const s of setBy)
       box.append(elem('div', { className: 'shotRow' }, s.how === 'entered' ? 'Set when entered:' : 'Set when destroyed:', chip(s.it)));
 
+    // What the stock mission does with the flag (a mod level plays its template's): the rules that set it, and what a rule it starts does.
+    const refs = stockRefs(levelScript(dir));
+    const body = (r) => rulesScriptWrite({ rules: [r] }).trim().split('\n').slice(1, -1).map((l) => l.trim());
+
+    for (const r of refs.flagSets.get(flag) ?? [])
+      box.append(elem('div', { className: 'shotRow dim', textContent: `Stock mission sets it: ${stockRuleLabel(levelScript(dir), r)}` }));
+
+    for (const r of refs.flagReads.get(flag) ?? [])
+    {
+      const lines = body(r);
+      const starts = r.when === 'flagIs' && r.value === flag;
+      const said = starts ? `: ${lines.slice(0, 3).join(', ')}${lines.length > 3 ? ` (+${lines.length - 3} more)` : ''}` : '';
+
+      box.append(elem('div', {
+        className: 'shotRow dim',
+        textContent: starts ? `When set, the stock mission${said}` : `The stock mission tests it in ${stockRuleLabel(levelScript(dir), r)}`
+      }));
+    }
+
     const items = parseDAT(dv).items;
     const had = new Set(spawns.map((t) => t.name));
     const pick = selectOf([['', ''], ...namedByKind(items, isUnit)], '');
@@ -5170,7 +5166,7 @@ function levelEventsList()
   search.oninput = () => {
     const q = search.value.trim().toLowerCase();
 
-    for (const b of list.querySelectorAll('button.item'))
+    for (const b of list.querySelectorAll('button.item, details.stock'))
       b.hidden = !!q && !b.textContent.toLowerCase().includes(q);
   };
 
@@ -5221,7 +5217,19 @@ function levelEventsList()
     if (!groups.size && !flagItems.length)
       list.append(elem('span', { className: 'dim', textContent: 'None yet' }));
 
-    search.hidden = groups.size + flagItems.length < 4;
+    // The stock mission's own rules, read from the ROM: one row each, opened to show its text. Raw lines are what the rules cannot say yet.
+    const script = levelScript(dir);
+    const hasRaw = (l) => l.some((a) => a.raw !== undefined || hasRaw(a.actions ?? []));
+
+    const stockRows = (script?.rules ?? []).filter((r) => r.when !== 'start' || r.actions.length).map((r) => elem('details', {
+      className: 'stock' + (hasRaw(r.actions ?? []) ? ' bad' : ''),
+      title: hasRaw(r.actions ?? []) ? 'Part of this the rules cannot say yet' : 'The stock mission, read from your ROM'
+    }, elem('summary', { className: 'item', textContent: stockRuleLabel(script, r) }), elem('pre', { textContent: ruleBody(r) })));
+
+    if (stockRows.length)
+      list.append(elem('b', { textContent: 'Stock mission' }), ...stockRows);
+
+    search.hidden = groups.size + flagItems.length + stockRows.length < 4;
 
     // The same events as rules.txt text, in this window; the button switches back.
     textBtn.classList.toggle('on', asText);
@@ -5230,11 +5238,22 @@ function levelEventsList()
     {
       text ??= levelRulesPanel();
 
-      // While it is showing, only the head is swapped, so the text box keeps its caret.
-      if (row.children[1] === text)
-        row.firstChild.replaceWith(head);
+      // The stock mission's rules come first, dimmed and read-only; the mod's own text box follows.
+      const stockText = elem('pre', {
+        className: 'stockText',
+        textContent: script ? (script.score ? `# ${script.score}\n` : '') + rulesScriptWrite(script) : ''
+      });
+
+      // While it is showing, only the head and the stock text are swapped, so the text box keeps its caret.
+      if (row.lastChild === text)
+      {
+        while (row.firstChild !== text)
+          row.firstChild.remove();
+
+        text.before(head, ...(script ? [stockText] : []));
+      }
       else
-        row.replaceChildren(head, text);
+        row.replaceChildren(head, ...(script ? [stockText] : []), text);
 
       return;
     }

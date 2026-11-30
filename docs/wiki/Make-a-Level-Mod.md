@@ -51,6 +51,8 @@ A rule can also bring in a new wave of enemies: the **Spawn** action. It starts 
 
 The **Level-wide events** list shows every flag the level uses, such as *When flag 2 is set, spawn …*. Click one to give it a name (the name replaces the number everywhere), see what sets it, and spawn more units with it: search, tick the units, or tick **All shown**, then **Spawn**. The spawn pickers in **When destroyed** work the same way.
 
+Below them, **Stock mission** lists the level's own mission script as rules, read from your ROM: what it does at the start, what it checks every frame, and what it does when each flag or counter is reached. Open a row to see its actions. A flag's window says which stock rules set it and what the mission does when it is set. A red row holds something the rules cannot say yet. These rows are read-only.
+
 ## Flight paths
 
 Pick a path in the unit's panel. *(then attacks the player)* marks paths ending in an attack run. **Copy from another level…** or **New path** add one; both end in an attack, since a path leading nowhere crashes the game.
