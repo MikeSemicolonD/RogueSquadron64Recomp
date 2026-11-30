@@ -65,6 +65,32 @@ inline void forEachAction(const std::vector<Action>& actions, const std::functio
     }
 }
 
+// The DAT record field (s32, 0 rebel, 1 imperial, 2 civilian) a unit kind spawns its side from, for the kinds that take the side-switch
+// message; -1 for kinds that keep their side. Same table as the explorer's UNIT_SIDE_FIELDS and SIDE_SWITCH_UNITS.
+inline int unitSideField(uint32_t sub)
+{
+
+    switch (sub)
+    {
+    case 0x0C: case 0x12: case 0x13: case 0x29: case 0x43:
+        return 0xB4;
+    case 0x0F: case 0x1F: case 0x47: case 0x25: case 0x3B: case 0x3C: case 0x3D: case 0x50:
+        return 0xA0;
+    case 0x0D: case 0x1E: case 0x28: case 0x41: case 0x42:
+        return 0x8C;
+    case 0x27: case 0x46:
+        return 0xAC;
+    case 0x24: case 0x2C: case 0x48: case 0x4D:
+        return 0xBC;
+    case 0x21: case 0x2F: case 0x30: case 0x31: case 0x34: case 0x35:
+        return 0xA4;
+    case 0x2B: case 0x2D: case 0x2E: case 0x3E: case 0x40:
+        return 0xA8;
+    default:
+        return -1;
+    }
+}
+
 struct Event {
     When when = When::Start;
     std::string object, who, custom;

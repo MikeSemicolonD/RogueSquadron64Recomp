@@ -56,6 +56,21 @@ using Fired = std::vector<std::string>;
 int main()
 {
 
+    // unit_side_field: the record field a switching kind spawns its side from (as the explorer's unitSideGet); kinds that keep their side have none
+    {
+        CHECK(unitSideField(0x0C) == 0xB4);
+        CHECK(unitSideField(0x1F) == 0xA0);
+        CHECK(unitSideField(0x0D) == 0x8C);
+        CHECK(unitSideField(0x24) == 0xBC);
+        CHECK(unitSideField(0x21) == 0xA4);
+        CHECK(unitSideField(0x2B) == 0xA8);
+        CHECK(unitSideField(0x27) == 0xAC);
+        CHECK(unitSideField(0x0E) < 0);
+        CHECK(unitSideField(0x14) < 0);
+        CHECK(unitSideField(0x37) < 0);
+        CHECK(unitSideField(0x2A) < 0);
+    }
+
     // parses_whens_and_actions: every "when" string, its fields and the action list with params as strings
     {
         std::vector<std::string> errors;

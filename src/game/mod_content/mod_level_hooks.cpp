@@ -1316,8 +1316,16 @@ bool rule_do(uint8_t* rdram, recomp_context* ctx, const rs64rules::Action& a, co
         else if (k == "side")
         {
             const std::string side = rule_str(a, "side");
+            const uint32_t to = side == "rebel" ? 0u : (side == "imperial" ? 1u : 2u);
 
-            rs64::mips::mips_call(rdram, ctx, 0x800C7C88u, { kRuleName, side == "rebel" ? 0u : (side == "imperial" ? 1u : 2u) });
+            // The record too, so a unit not loaded yet (or one that leaves range and respawns) spawns on the new side; co-op games load units at different moments.
+            const uint32_t item = level_object(rdram, ctx, rule_str(a, "unit"));
+            const int field = item ? rs64rules::unitSideField(rw(rdram, item) >> 16) : -1;
+
+            if (field >= 0 && (uint32_t)field + 4u <= rw(rdram, item + 8u)) ww(rdram, item + (uint32_t)field, to);
+
+            wstr(rdram, kRuleName, rule_str(a, "unit").substr(0, 0x3F));
+            rs64::mips::mips_call(rdram, ctx, 0x800C7C88u, { kRuleName, to });
         }
         else if (k == "songState") rs64::mips::mips_call(rdram, ctx, 0x800C7D60u, { kRuleName, (uint32_t)rule_int(a, "value") });
         else if (k == "songAmbient") rs64::mips::mips_call(rdram, ctx, 0x800C7D7Cu, { kRuleName, (uint32_t)rule_int(a, "value") });
