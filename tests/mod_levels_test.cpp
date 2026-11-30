@@ -76,6 +76,12 @@ int main() {
         CHECK(remapPath("level/sky_a_HMT", l, sky) == "level/dune_sea/sky_HMT");
         CHECK(remapPath("level/sky_5_HOB", l, sky).empty());
         CHECK(remapPath("level/sky_a_HOB", l, have).empty());
+        // The level's texture list and Soft paint sit beside its folder.
+        const std::set<std::string> painted = { "level/dune_sea_TEX", "level/dune_sea_PAINT" };
+        CHECK(remapPath("level/lv_a_TEX", l, painted) == "level/dune_sea_TEX");
+        CHECK(remapPath("level/lv_a_PAINT", l, painted) == "level/dune_sea_PAINT");
+        CHECK(remapPath("level/lv_a_TEX", l, have).empty());
+        CHECK(remapPath("level/lv_b_TEX", l, painted).empty());
         l.tmpl = 9;
         CHECK(remapPath("level/sky_8_HOB", l, sky) == "level/dune_sea/sky_HOB");
         l.tmpl = kAtStLevel;

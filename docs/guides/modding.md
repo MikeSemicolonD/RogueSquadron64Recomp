@@ -66,7 +66,7 @@ A mod built from game assets should not include game data. It can ship `assets/<
 
 A mod can also add files the game does not have. A file at a new path (for example `assets/reb_stuff/my_ship_HOB` with its `_HMT`) is added to the game's asset list. To add a copy of an existing file under a new name, without shipping it, put a one-line `assets/<new path>.from` naming the existing file (`imp_stuff/prbdroid_HOB`), or list several in one `assets/from.json` (`{ "<new path>": "<existing file>", ... }`); a `<new path>.bps` patches the copy.
 
-The RS64 Explorer's Soft paint brush writes a stock level's painted ground to a new file, `assets/level/lv_<n>_PAINT` (one 64x64 texture per painted cell), and patches its `hmp` and `_TEX` to use it. The three files belong together, and the Explorer exports them as one mod.
+The RS64 Explorer's Soft paint brush writes a level's painted ground to a new file, `assets/level/lv_<n>_PAINT` (one 64x64 texture per painted cell; `assets/level/<folder>_PAINT` for a mod level), and patches its `hmp` and `_TEX` to use it. The three files belong together, and the Explorer exports them as one mod. A mod level gets its own `<folder>_TEX`, made from its template's, once its textures change.
 
 Cutscene actors can name any model by its asset path, such as `imp_stuff/tankdroid`. The game loads that path and uses the model whose object name is the part after the last `/`, so a model whose object name differs from its file name is added under its object name with `.from` (the RS64 Explorer's Actor menu does this for you, for example `imp_stuff/probe_droid`).
 

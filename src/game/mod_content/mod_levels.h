@@ -492,8 +492,11 @@ inline std::string stockSkyPath(const std::string& path, int level, const std::s
 inline std::string remapPath(const std::string& path, const ModLevel& l, const std::set<std::string>& have) {
     const std::string dir = std::string("level/lv_") + levelChar(l.tmpl) + "/", cut = "cuts/id" + std::to_string(l.tmpl) + "_";
     std::string out;
+    const std::string beside = dir.substr(0, dir.size() - 1);
     if (path.rfind(dir, 0) == 0) {
         out = "level/" + l.folder + "/" + path.substr(dir.size());
+    } else if (path == beside + "_TEX" || path == beside + "_PAINT") {
+        out = "level/" + l.folder + path.substr(beside.size());
     } else if (path == cut + "intro" || path == cut + "extro") {
         out = "cuts/" + l.folder + "_" + path.substr(cut.size());
     } else {

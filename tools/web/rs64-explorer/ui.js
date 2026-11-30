@@ -1990,7 +1990,7 @@ async function loadSculpt()
   const hmp = parseHMP(dv);
 
   const [texDv, bank, paintDv] = await Promise.all([
-    rom.read(stockDir(dir) + '_TEX'),
+    rom.read(dir + '_TEX'),
     rom.read('data/level/tex'),
     rom.read(paintPath(dir)).catch(() => new DataView(new ArrayBuffer(0)))
   ]);
@@ -2016,6 +2016,7 @@ async function loadSculpt()
 
   sculpt.committed = sculpt.grid.hts.slice();
   controls.mouseButtons.LEFT = mapSizeOn ? THREE.MOUSE.ROTATE : null;
+  fillSculptTexFrom();
   fillSculptPalette();
   sculptBudget(hmp.tiles.length);
   paintBudgetShow();
@@ -2071,11 +2072,79 @@ function sculptBudget(tiles)
   $('sculptBudgetRow').hidden = tiles < m.max * 0.8;
 }
 
+// Where the swatches come from: this level, or another stock level whose textures it can add.
+function fillSculptTexFrom()
+{
+  const own = parseInt(stockDir(sculpt.dir).match(/lv_([0-9a-k])$/)?.[1] ?? '', 36);
+  const others = missionNames.map((name, l) => [
+    `data/level/lv_${l.toString(36)}`,
+    `From ${name}`
+  ]).filter(([dir], l) => l !== own && rom.assets.has(dir + '_TEX'));
+
+  $('sculptTexFrom').replaceChildren(...selectOf([['', "This level's textures"], ...others], '').children);
+  $('sculptTexFrom').onchange = () => ($('sculptTexFrom').value ? fillForeignPalette($('sculptTexFrom').value) : fillSculptPalette());
+}
+
+// Another level's flat ground textures this level lacks; a click adds one to the level and paints with it.
+async function fillForeignPalette(from)
+{
+  const [tex, hmp] = await Promise.all([rom.read(from + '_TEX'), rom.read(from + '/hmp')]);
+  const have = new Set(sculpt.texIds);
+  const ids = parseTexTable(tex).slice(0, hmp.getUint16(0x1A)).filter((id) => id < PAINT_MARK && !have.has(id));
+  const pal = $('sculptPalette');
+
+  if ($('sculptTexFrom').value !== from)
+    return;
+
+  pal.replaceChildren(...[...new Set(ids)].map((id) => {
+    const c = elem('canvas', { width: 64, height: 64, title: 'Add this texture to the level and paint with it', role: 'option' });
+
+    c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(decodeTerrainTex(sculpt.bank, id)), 64, 64), 0, 0);
+    c.onclick = () => addSculptTex(id);
+
+    return c;
+  }));
+
+  if (!ids.length)
+    pal.append(elem('span', { className: 'dim', textContent: 'This level has all of them' }));
+}
+
+async function addSculptTex(bankIndex)
+{
+  const dir = sculpt.dir;
+  const out = texAdd({ hmp: sculpt.base, tex: sculpt.texBytes }, bankIndex);
+
+  if (out.tex !== sculpt.texBytes)
+  {
+    sculpt.base = out.hmp;
+    sculpt.texBytes = out.tex;
+    sculpt.texIds = parseTexTable(new DataView(out.tex.buffer));
+
+    await historyGroup('Add texture', async () => {
+      await editAsset(dir + '/hmp', () => writeHMP(out.hmp, sculpt.grid));
+      await editAsset(dir + '_TEX', () => out.tex);
+
+      for (const k of [...terrainCache.keys()])
+        if (k.startsWith(dir + '|'))
+          terrainCache.delete(k);
+    });
+  }
+
+  $('sculptTexFrom').value = '';
+
+  if ($('sculptTool').value !== 'blend')
+    $('sculptTool').value = 'paint';
+
+  sculpt.tex = out.id;
+  fillSculptPalette();
+}
+
 // The level's terrain textures as swatches: a click picks one to paint with (and the Paint tool); the current one is outlined.
 function fillSculptPalette() {
   const pal = $('sculptPalette');
 
   pal.textContent = '';
+  $('sculptTexFrom').value = '';
 
   sculpt.texIds.forEach((id, k) => {
     if (id === undefined || id >= PAINT_MARK)
@@ -2322,20 +2391,11 @@ function sculptToolChanged()
   const blend = $('sculptTool').value === 'blend';
 
   $('sculptPalette').hidden = !['paint', 'pick', 'blend'].includes($('sculptTool').value);
+  $('sculptTexFrom').hidden = $('sculptPalette').hidden;
   $('sculptFlatRow').hidden = $('sculptTool').value !== 'flatten';
   $('btnTriplanar').hidden = !blend;
   $('btnTriplanar').classList.toggle('on', sculptTriplanar);
   $('sculptStrength').closest('label').title = blend ? 'How much each brush step covers the ground with the texture' : "Height change per brush step, in the level's stored height units";
-
-  // Soft paint keeps the level's own texture list, which a mod level shares with the level it is built on.
-  const modLevel = !!sculpt && stockDir(sculpt.dir) !== sculpt.dir;
-  const b = document.querySelector('[data-sculpt=blend]');
-
-  b.disabled = modLevel;
-  b.title = modLevel ? 'Soft paint works on stock levels' : 'Soft paint (7)';
-
-  if (modLevel && blend)
-    $('sculptTool').value = 'paint';
 
   for (const b of document.querySelectorAll('[data-sculpt]'))
     b.classList.toggle('on', b.dataset.sculpt === $('sculptTool').value);

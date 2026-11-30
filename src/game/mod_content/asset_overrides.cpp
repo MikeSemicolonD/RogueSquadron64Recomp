@@ -697,12 +697,14 @@ extern "C" uint32_t rs64_asset_manifest_to_free(uint32_t ptr) {
     return ptr;
 }
 
-// Terrain textures for RT64's whole-map pass: level/tex and lv_<level, base 36>_TEX (or a mod's copy) with the level's Soft paint (lv_<level>_PAINT) merged in; only the current level's bank is kept.
-// shortcut: mod-level aliases are not followed (Soft paint is stock levels only); follow them if mod levels get painted terrain.
+std::string rs64_mod_level_file(const std::string& path);
+
+// Terrain textures for RT64's whole-map pass: level/tex and lv_<level, base 36>_TEX with the level's Soft paint (lv_<level>_PAINT) merged in, a mod's
+// copies when it has them (a mod level's own <folder>_TEX and _PAINT); only the current level's bank is kept.
 extern "C" int rs64_terrain_textures(uint32_t level, const uint8_t** bank, uint32_t* bank_size, const uint8_t** ids, uint32_t* ids_size)
 {
 
-    static std::unordered_map<uint32_t, std::pair<std::vector<uint8_t>, std::vector<uint8_t>>> s_levels;
+    static std::unordered_map<std::string, std::pair<std::vector<uint8_t>, std::vector<uint8_t>>> s_levels;
     static std::mutex s_mutex;
     static constexpr char kDigits[] = "0123456789abcdefghijklmnopqrstuvwxyz";
 
@@ -711,12 +713,15 @@ extern "C" int rs64_terrain_textures(uint32_t level, const uint8_t** bank, uint3
         return 0;
     }
 
+    const std::string lv = std::string("level/lv_") + kDigits[level];
+    const std::string tex = rs64_mod_level_file(lv + "_TEX");
+    const std::string paint = rs64_mod_level_file(lv + "_PAINT");
+
     std::lock_guard<std::mutex> lock(s_mutex);
-    auto it = s_levels.find(level);
+    auto it = s_levels.find(tex + "|" + paint);
 
     if (it == s_levels.end())
     {
-        const std::string lv = std::string("level/lv_") + kDigits[level];
         const auto rom_files = rom_assets(recomp::get_rom(), [&lv](const std::string& p) { return p == "level/tex" || p == lv + "_TEX"; });
 
         s_levels.clear();
@@ -739,8 +744,10 @@ extern "C" int rs64_terrain_textures(uint32_t level, const uint8_t** bank, uint3
         };
 
         const std::vector<uint8_t> b = file("level/tex");
-        const std::vector<uint8_t> t = file(lv + "_TEX");
-        const std::vector<uint8_t> p = file(lv + "_PAINT");
+        std::vector<uint8_t> t = file(tex);
+        const std::vector<uint8_t> p = file(paint);
+
+        if (t.empty()) t = file(lv + "_TEX");
         std::pair<std::vector<uint8_t>, std::vector<uint8_t>> merged;
 
         if (b.empty() || t.empty() || !rs64::terrain_paint::merge_bank(b.data(), (uint32_t)b.size(), t.data(), (uint32_t)t.size(), p.data(), (uint32_t)p.size(), merged.first, merged.second))
@@ -748,7 +755,7 @@ extern "C" int rs64_terrain_textures(uint32_t level, const uint8_t** bank, uint3
             fprintf(stderr, "[assets] %s: no terrain textures for the whole-map pass\n", lv.c_str());
         }
 
-        it = s_levels.emplace(level, std::move(merged)).first;
+        it = s_levels.emplace(tex + "|" + paint, std::move(merged)).first;
     }
 
     if (it->second.first.empty())
@@ -854,17 +861,20 @@ extern "C" void rs64_paint_open(uint8_t* rdram, recomp_context* ctx)
 
     s_paint_handle = 0;
 
-    const std::string name = s_paint_dir + "_PAINT";
+    const std::string name = rs64_mod_level_file(s_paint_dir + "_PAINT");
     const AssetOverride* o = rs64::assets::find(name);
 
-    if (!o || name.size() >= RS64_HR_PAINT_NAME_END - RS64_HR_PAINT_NAME)
+    // A name past the manifest's 15 characters is stored under its short form.
+    const std::string stored = rs64levels::manifestPath(name);
+
+    if (!o || stored.size() >= RS64_HR_PAINT_NAME_END - RS64_HR_PAINT_NAME)
     {
         return;
     }
 
-    for (size_t i = 0; i <= name.size(); i++)
+    for (size_t i = 0; i <= stored.size(); i++)
     {
-        wb(rdram, RS64_HR_PAINT_NAME + (uint32_t)i, i < name.size() ? (uint8_t)name[i] : 0);
+        wb(rdram, RS64_HR_PAINT_NAME + (uint32_t)i, i < stored.size() ? (uint8_t)stored[i] : 0);
     }
 
     const uint32_t handle = rs64::mips::mips_call(rdram, ctx, kFindAsset, { rw(rdram, kTexService), 0u, rw(rdram, kTexSegment), RS64_HR_PAINT_NAME }, { 0u }).v0;

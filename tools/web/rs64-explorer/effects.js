@@ -2153,7 +2153,7 @@ async function showLevel(dir, keepView = false, skyOverride = null)
     hmp = parseHMP(await rom.read(dir + '/hmp'));
 
     const [texIds, bank, paint] = await Promise.all([
-      rom.read(stockDir(dir) + '_TEX').then(parseTexTable),
+      rom.read(dir + '_TEX').then(parseTexTable),
       rom.read('data/level/tex'),
       rom.read(paintPath(dir)).catch(() => null)
     ]);

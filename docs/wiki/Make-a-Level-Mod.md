@@ -20,7 +20,7 @@ In Terrain mode, pick a **Tool** and drag:
 ![The Terrain mode panel](images/level-terrain.png)
 
 - **Raise**, **Lower**, **Flatten**, **Smooth**, with **Radius** and **Strength**.
-- **Paint texture** paints the picked swatch. **Pick texture** or **Alt+drag** picks one up.
+- **Paint texture** paints the picked swatch, and **Soft paint** blends it over the ground with soft edges. **Pick texture** or **Alt+drag** picks one up. The list above the swatches shows another level's textures: click one to add it to this level and paint with it.
 - The two shape buttons make the brush round or square. Flatten's **Height** sets the level (empty: where you start).
 - Keys: **1**-**6** tools, **[** **]** brush size, **Shift+drag** swaps Raise and Lower.
 - **Objects follow** keeps things on the ground. **Show tiles** outlines tiles.

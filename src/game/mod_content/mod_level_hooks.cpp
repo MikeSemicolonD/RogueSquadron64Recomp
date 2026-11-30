@@ -312,6 +312,17 @@ const std::set<std::string>& rs64_mod_files() {
     return s_mod_level_files;
 }
 
+// The mod level being played's own copy of a template file (its _TEX, _PAINT or a file in its folder), else the path itself.
+std::string rs64_mod_level_file(const std::string& path)
+{
+
+    if (s_current_mod_level < 0) return path;
+
+    const std::string mod = rs64levels::remapPath(path, s_mod_levels[s_current_mod_level], s_mod_level_files);
+
+    return mod.empty() ? path : mod;
+}
+
 namespace {
 
 // Host RAM for a redirected asset name (after the mid-mission shot name).
