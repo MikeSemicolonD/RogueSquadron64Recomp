@@ -478,6 +478,13 @@ body.composing aside { pointer-events: none; opacity: .45; }
 #cutAddMenu[hidden] { display: none; }
 #cutAddMenu button { display: grid; gap: 2px; padding: 6px 8px; text-align: left; white-space: normal; }
 #cutAddMenu small { color: var(--dim); }
+#skyPick { flex: 1; height: 22px; margin-left: 8px; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: var(--control) center / cover no-repeat; }
+#skyPick:hover, #skyPick[aria-expanded=true] { border-color: var(--accent); }
+#skyMenu { position: fixed; z-index: 30; display: grid; grid-template-columns: repeat(4, 72px); gap: 4px; }
+#skyMenu[hidden] { display: none; }
+#skyMenu button { padding: 2px; }
+#skyMenu button.active { border-color: var(--accent); background: var(--sel); }
+#skyMenu img { display: block; width: 64px; height: 64px; }
 #scene output, #fxPanel output { min-width: 2.5em; text-align: right; font-family: ui-monospace, monospace; color: var(--dim); }
 #scene output { min-width: 4ch; text-align: left; }
 select:disabled, input:disabled, button:disabled { opacity: .45; }

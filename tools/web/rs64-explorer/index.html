@@ -102,6 +102,7 @@
   </div>
   <div id="selHud" class="panel needs-rom"></div>
   <div id="cutAddMenu" class="panel" hidden></div>
+  <div id="skyMenu" class="panel" hidden></div>
   <div id="composeFrame" hidden><canvas id="composeFade" width="160" height="100"></canvas></div>
   <div id="composeHint" class="panel" hidden>Frame the picture. Click or press Enter to take it, Esc to cancel</div>
   <div id="legend" class="panel" hidden><label class="master" title="Show or hide every marker kind"><input type="checkbox" id="optMarkers" checked><b>Markers</b></label><div id="legendRows"></div></div>
@@ -144,7 +145,7 @@
     <div id="cutPickRow"><select id="cutPick" title="The level's cutscenes and in-mission sequences"></select><button id="cutAdd" data-icon="add" aria-expanded="false" title="Add a cutscene to this level"></button><button id="cutDel" data-icon="delete" hidden title="Delete this cutscene"></button></div>
     <label id="cutSeqNameRow" hidden title="Trigger areas and rules start this sequence by its name">Name <input id="cutSeqName" type="text" maxlength="47"></label>
     <b>Scene</b>
-    <label><input type="checkbox" id="optSky" checked> Skybox</label>
+    <label><input type="checkbox" id="optSky" checked> Skybox <button id="skyPick" hidden aria-expanded="false" title="Change this level's sky" aria-label="Change this level's sky"></button></label>
     <label for="optFog" title="1x is the game's own fog range (it follows the camera)"><input type="checkbox" id="optFog"> Fog distance <input type="range" id="optFogDist" aria-label="Fog distance" min="1" max="8" step="0.1" value="1" data-notch="5" disabled><output id="fogVal">1x</output></label>
     <b>Markers</b>
     <label title="Lifts each spline above the splines it overlaps so stacked paths can be told apart">Spread paths <input type="range" id="optSpread" min="0" max="3" step="0.1" value="0" data-notch="5"><output id="spreadVal">0</output></label>

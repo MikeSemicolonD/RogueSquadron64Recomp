@@ -2677,7 +2677,12 @@ async function showLevel(dir, keepView = false, skyOverride = null)
     frameLevel(world, markers);
 
   // Added after framing so the dome doesn't inflate the bounds; the render loop keeps it centred on the camera.
-  const skyId = skyOverride ?? stockDir(dir).replace(/.*\/lv_/, 'data/level/sky_');
+  const skyId = skyOverride ?? levelSkyId(dir);
+
+  $('skyPick').hidden = !!skyOverride || !rom.assets.has(skyId + '_HOB');
+
+  if (!$('skyPick').hidden)
+    showSkyPreview(skyId);
 
   if (rom.assets.has(skyId + '_HOB'))
   {

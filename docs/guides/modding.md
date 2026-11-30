@@ -108,7 +108,7 @@ A `levels.json` at the mod root lists them:
 
 - `template`: a playable stock level, 0-18, or 20 for a walker level. Its mission script runs, so keep the objects it uses (start from a copy of its files). Templates 0, 5, 10 and 15 play their chapter crawl first; Beggar's Canyon (16) has no craft select.
 - A walker level (`"template": 20`, the CHICKEN passcode's level) plays as an AT-ST: SELECT LEVEL lists no craft, it skips the hangar, and it returns to SELECT GAME when it ends. It needs its own `medals` (the level has none to fall back on), and without its own `preview` it shows Mos Eisley's picture.
-- `folder`: up to 48 characters. The level's files are `assets/level/<folder>/` (the template's file names: `dat`, `hmp`, ...), its cutscenes `assets/cuts/<folder>_intro` and `_extro`. A file the folder lacks is the template's; `.from` and `.bps` work as anywhere in `assets/`.
+- `folder`: up to 48 characters. The level's files are `assets/level/<folder>/` (the template's file names: `dat`, `hmp`, ...) and its [sky](#water-fog-clouds-and-flight-area), its cutscenes `assets/cuts/<folder>_intro` and `_extro`. A file the folder lacks is the template's; `.from` and `.bps` work as anywhere in `assets/`.
 - `title` and `description` show in capitals; characters the menu fonts lack are left out (letters, digits and `! ( ) _ - / \ , . : '` show).
 - `voice`: a stock voice line played as the SELECT LEVEL briefing (none if left out). A recording of your own goes in `assets/level/<folder>/brief` and plays instead: a MORT stream (the game's 8 kHz GSM 06.10 voice codec). The explorer's *Import recording…* makes it from a .wav or .mp3.
 - `assets/level/<folder>/preview` and `previewalpha`: the SELECT LEVEL hologram and its outline mask, 320 x 200 and 160 x 100 JPEGs laid out like the stock `backdrop/levelN` files. Make them with the explorer, since the game's decoder fails on other JPEGs. Left out, the level shows its template's picture.
@@ -154,6 +154,8 @@ In the RS64 Explorer, the *Cutscene* list of a chapter level (0, 5, 10, 15) or a
 In the RS64 Explorer, the terrain tools' *Water, fog and clouds…* window sets these for any level. Its *Sun* section sets where the sun is, its height and its strength against the level's own; that edits the level's terrain file (`hmp`), whose sun lights the terrain, models and ray-traced shadows. While it is open, or while the map size button beside it is on, the view shows the flight area, the box where the craft is turned back; drag the handle on a side to move that side alone.
 
 Water belongs to the level's `dat`. Everything below the water level becomes water, so shape it with the terrain tools. Paint it with one of the level's water textures; a level with none shows its ground texture on the water.
+
+A level's sky is `assets/level/<folder>/sky_HOB` and `sky_HMT`, where `<folder>` is a mod level's folder or a stock level's `lv_<n>`. It changes that level only, even where stock levels share a sky, and without it the level keeps its own. In the RS64 Explorer, the sky preview beside *Skybox* picks any of the game's skies.
 
 Fog and clouds are in `assets/level/<folder>/environment.json`, where `<folder>` is a mod level's folder or a stock level's `lv_<n>`. Every field is optional; with two enabled mods setting one level, the later-loaded one's file is used.
 

@@ -972,7 +972,7 @@ function applyModLevelsText(text, shipsText = null)
     modShips = shipsParse(shipsText);
 
   const stock = [...rom.assets.keys()].filter((k) => !rom.aliases.has(k));
-  const want = new Map([...modLevels.flatMap((l) => modLevelAliases(l, stock)), ...modShips.flatMap(shipAliases)]);
+  const want = new Map([...stockSkyAliases(stock), ...modLevels.flatMap((l) => modLevelAliases(l, stock)), ...modShips.flatMap(shipAliases)]);
 
   for (const p of [...rom.aliases.keys()])
     if (want.get(p) !== rom.aliases.get(p))
@@ -991,6 +991,10 @@ const stockDir = (dir) => {
 
   return l ? 'data/level/lv_' + l.template.toString(36) : dir;
 };
+
+// The sky model a level draws (its _HOB / _HMT): every level's own sky slot (stockSkyAliases, modLevelAliases), which reads as the stock sky
+// until a pick fills it.
+const levelSkyId = (dir) => dir + '/sky';
 
 async function editModLevels(change, label) {
   const levels = modLevelsParse(await virtualText(MOD_LEVELS));
@@ -5645,6 +5649,143 @@ async function drawEnemyThumb(sub, model0)
   return { url: thumbFromTarget(target) };
 }
 
+// ---- Sky picker: a level takes any stock sky (Skybox's button). A stock level's sky_<id> or a mod level's own sky file gets that sky's bytes. ----
+const STOCK_SKIES = () => [...Array(19).keys()].map((n) => 'data/level/sky_' + n.toString(36)).filter((id) => rom.assets.has(id + '_HOB'));
+
+// shortcut: drawn once a session from the files as they are then, so a sky replaced before the first open shows its new look; draw from the originals if that confuses.
+const skyThumbs = new Map();
+
+async function drawSkyThumb(id)
+{
+  const m = await loadModel(id);
+  const mesh = buildObject(m.hob.objects[0], m, id, { tris: 0, verts: 0, parts: 0 });
+  const stage = new THREE.Scene();
+
+  stage.add(mesh);
+  mesh.updateWorldMatrix(true, true);
+
+  const sphere = new THREE.Box3().setFromObject(mesh).getBoundingSphere(new THREE.Sphere());
+
+  // From the dome's centre toward its horizon; game space is Y-down.
+  const lens = new THREE.PerspectiveCamera(80, 1, sphere.radius * 0.01, sphere.radius * 4);
+
+  lens.position.copy(sphere.center);
+  lens.up.set(0, -1, 0);
+  lens.lookAt(sphere.center.clone().add(new THREE.Vector3(1, -0.45, 0)));
+
+  const target = new THREE.RenderTarget(THUMB_SIZE, THUMB_SIZE, { samples: 4 });
+  const held = renderer.getRenderTarget();
+
+  renderer.setRenderTarget(target);
+  renderer.render(stage, lens);
+  renderer.setRenderTarget(held);
+
+  return thumbFromTarget(target);
+}
+
+// The picker button shows the open level's sky as it is now; a later level's preview replaces an earlier one still drawing.
+let skyPreviewFor = null;
+
+async function showSkyPreview(id)
+{
+  skyPreviewFor = id;
+
+  const url = await drawSkyThumb(id).catch(() => null);
+  const button = $('skyPick');
+
+  if (skyPreviewFor !== id)
+    return url && URL.revokeObjectURL(url);
+
+  URL.revokeObjectURL(button.dataset.preview ?? '');
+  button.dataset.preview = url ?? '';
+  button.style.backgroundImage = url ? `url(${url})` : '';
+}
+
+// A stock sky's bytes as the ROM has them, whatever the project changed.
+const stockSkyBytes = async (path) => (edits.has(path) ? edits.get(path) : u8(await rom.read(path))).slice();
+
+async function setLevelSky(dir, from)
+{
+  const to = levelSkyId(dir);
+
+  await historyGroup(`Sky: ${missionNames[parseInt(from.split('sky_')[1], 36)] ?? from}`, async () => {
+    for (const ext of ['_HOB', '_HMT'])
+    {
+      const bytes = await stockSkyBytes(from + ext);
+
+      await editAsset(to + ext, () => bytes);
+    }
+  });
+
+  await refreshView();
+}
+
+$('skyPick').onclick = async (e) => {
+  e.preventDefault();
+
+  const menu = $('skyMenu');
+  const button = $('skyPick');
+  const dir = selected;
+
+  // Expanded from the click on, while the first open still draws its pictures, so a second click closes it instead of opening it twice.
+  if (button.getAttribute('aria-expanded') === 'true')
+  {
+    menu.hidden = true;
+    button.setAttribute('aria-expanded', false);
+
+    return;
+  }
+
+  button.setAttribute('aria-expanded', true);
+
+  const now = u8(await rom.read(levelSkyId(dir) + '_HOB'));
+  const tiles = [];
+
+  for (const id of STOCK_SKIES())
+  {
+    if (!skyThumbs.has(id))
+      skyThumbs.set(id, await drawSkyThumb(id).catch(() => null));
+
+    const name = missionNames[parseInt(id.split('sky_')[1], 36)] ?? id;
+
+    const tile = elem('button', {
+      title: `${name}'s sky`,
+      ariaLabel: `${name}'s sky`,
+      className: sameBytes(now, await stockSkyBytes(id + '_HOB')) ? 'active' : ''
+    });
+
+    tile.append(skyThumbs.get(id) ? elem('img', { src: skyThumbs.get(id), alt: '' }) : elem('span', { textContent: name }));
+
+    tile.onclick = async () => {
+      menu.hidden = true;
+      button.setAttribute('aria-expanded', false);
+      await setLevelSky(dir, id);
+    };
+
+    tiles.push(tile);
+  }
+
+  // Closed again (a second click, a click elsewhere) while the pictures were drawing.
+  if (button.getAttribute('aria-expanded') !== 'true')
+    return;
+
+  menu.replaceChildren(...tiles);
+  menu.hidden = false;
+
+  const b = button.getBoundingClientRect();
+
+  menu.style.left = `${Math.max(10, Math.min(b.left, innerWidth - menu.offsetWidth - 10))}px`;
+  menu.style.top = `${Math.max(10, b.top - menu.offsetHeight - 6)}px`;
+};
+
+document.addEventListener('pointerdown', (e) => {
+  if ($('skyPick').getAttribute('aria-expanded') === 'true' && !e.target.closest('#skyMenu, #skyPick'))
+  {
+    $('skyMenu').hidden = true;
+    $('skyPick').setAttribute('aria-expanded', false);
+  }
+}, true);
+
 function renderAddList()
 {
   const q = $('addSearch').value.trim().toLowerCase();
@@ -7476,10 +7617,14 @@ async function modFiles(id, name, keys = null)
     files.push({ name: MENU_FILE.slice(4), data: new TextEncoder().encode(menuWrite(menuWriteSubset(doc, (b) => menuKeys.has(menuItemKey(doc, b))))) });
   }
 
-  // A mod level's files: copies of its template's (.from), patched by the .bps above when edited.
-  if (!firstLevels || keys.includes(firstLevels))
-    for (const [path, from] of rom.aliases)
+  // A mod level's files: copies of its template's (.from), patched by the .bps above when edited. A stock level's sky slot goes only when picked.
+  for (const [path, from] of rom.aliases)
+  {
+    const stockSky = /^data\/level\/lv_[0-9a-z]+\/sky_H(OB|MT)$/.test(path);
+
+    if (stockSky ? keys.includes(path) : !firstLevels || keys.includes(firstLevels))
       files.push({ name: `assets/${path.replace(/^data\//, '')}.from`, data: new TextEncoder().encode(from.replace(/^data\//, '') + '\n') });
+  }
 
   return [...files, ...(await cutDerivedModelFiles(paths))];
 }

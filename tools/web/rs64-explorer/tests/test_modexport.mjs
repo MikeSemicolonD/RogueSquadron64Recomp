@@ -2700,6 +2700,18 @@ await check('a mod level aliases its template folder and cutscenes, and an alias
   assert.equal(map.get('data/level/dune/hmp'), 'data/level/lv_0/hmp');
   assert.equal(map.get('data/cuts/dune_intro'), 'data/cuts/id0_intro');
   assert.equal(map.get('data/cuts/dune_extro'), 'data/cuts/id0_extro');
+  assert.equal(map.get('data/level/dune/sky_HOB'), 'data/level/sky_0_HOB');
+  assert.equal(map.get('data/level/dune/sky_HMT'), 'data/level/sky_0_HMT');
+  assert.equal(new Map(RS64.modLevelAliases({ folder: 'k', template: 9 }, rom.assets.keys())).get('data/level/k/sky_HOB'), 'data/level/sky_8_HOB');
+
+  // Every stock level gets its own sky slot, reading as the sky the game's loader gives it.
+  const skies = new Map(RS64.stockSkyAliases(rom.assets.keys()));
+
+  assert.equal(skies.get('data/level/lv_0/sky_HMT'), 'data/level/sky_0_HMT');
+  assert.equal(skies.get('data/level/lv_9/sky_HOB'), 'data/level/sky_8_HOB');
+  assert.equal(skies.get('data/level/lv_g/sky_HOB'), 'data/level/sky_0_HOB');
+  assert.equal(skies.get('data/level/lv_h/sky_HOB'), 'data/level/sky_5_HOB');
+  assert.equal(skies.get('data/level/lv_k/sky_HOB'), 'data/level/sky_1_HOB');
   assert.ok(![...map.keys()].some((k) => k.includes('lv_0_TEX') || k.startsWith('data/level/lv_1')));
 
   const r = RS64.openRom(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length));

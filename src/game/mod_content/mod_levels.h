@@ -457,16 +457,47 @@ inline std::vector<ModLevel> parseModLevels(const std::string& mod, const std::s
     return out;
 }
 
-// The asset a lookup should use while the mod level plays: the template's level file "level/lv_<t>/<f>" -> "level/<folder>/<f>" and its
-// "cuts/id<t>_intro|extro" -> "cuts/<folder>_intro|extro", when the mod ships that file (have); empty = keep the template's.
+// A level's folder character (lv_<c>): 0-9, then a-z.
+inline char levelChar(int level) {
+    return (char)(level < 10 ? '0' + level : 'a' + level - 10);
+}
+
+// The sky the game's loader (0x8005BD7C) gives a level, as its sky_<c> character: Prisons of Kessel borrows Rescue on Kessel's, Beggar's Canyon
+// Mos Eisley's, the Trench Run The Jade Moon's and the AT-ST level Barkhesh's.
+inline char skyChar(int level) {
+    switch (level) {
+    case 9: return '8';
+    case 16: return '0';
+    case 17: return '5';
+    case kAtStLevel: return '1';
+    default: return levelChar(level);
+    }
+}
+
+// A lookup of the sky a level loads ("level/sky_<c>_HOB|HMT") -> its folder's own "level/<folder>/sky_HOB|HMT" if a mod ships it (have).
+inline std::string skyPath(const std::string& path, int level, const std::string& folder, const std::set<std::string>& have) {
+    const std::string sky = std::string("level/sky_") + skyChar(level) + "_";
+    if (path != sky + "HOB" && path != sky + "HMT") return {};
+    const std::string out = "level/" + folder + "/sky_" + path.substr(sky.size());
+    return have.count(out) ? out : std::string();
+}
+
+// A stock level's sky from a mod: level/lv_<c>/sky_HOB|HMT.
+inline std::string stockSkyPath(const std::string& path, int level, const std::set<std::string>& have) {
+    return skyPath(path, level, std::string("lv_") + levelChar(level), have);
+}
+
+// The mod level's own copy of a template file it ships (have): "level/lv_<t>/<f>", "cuts/id<t>_intro|extro" and the template's sky
+// -> "level/<folder>/<f>", "cuts/<folder>_intro|extro", "level/<folder>/sky_HOB|HMT"; empty = keep the template's.
 inline std::string remapPath(const std::string& path, const ModLevel& l, const std::set<std::string>& have) {
-    const char c = (char)(l.tmpl < 10 ? '0' + l.tmpl : 'a' + l.tmpl - 10);
-    const std::string dir = std::string("level/lv_") + c + "/", cut = "cuts/id" + std::to_string(l.tmpl) + "_";
+    const std::string dir = std::string("level/lv_") + levelChar(l.tmpl) + "/", cut = "cuts/id" + std::to_string(l.tmpl) + "_";
     std::string out;
     if (path.rfind(dir, 0) == 0) {
         out = "level/" + l.folder + "/" + path.substr(dir.size());
     } else if (path == cut + "intro" || path == cut + "extro") {
         out = "cuts/" + l.folder + "_" + path.substr(cut.size());
+    } else {
+        return skyPath(path, l.tmpl, l.folder, have);
     }
     return have.count(out) ? out : std::string();
 }

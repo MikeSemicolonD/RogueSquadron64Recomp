@@ -1918,9 +1918,23 @@ extern "C" int rs64_mod_levels_entry_medal(uint8_t* rdram, uint32_t index)
 extern "C" uint32_t rs64_mod_levels_lookup(uint8_t* rdram, uint32_t name)
 {
 
-    if ((s_current_mod_level < 0 && !s_playing_crawl) || (name & 0xFF800000u) != 0x80000000u) return name;
+    if ((s_current_mod_level < 0 && !s_playing_crawl && s_mod_level_files.empty()) || (name & 0xFF800000u) != 0x80000000u) return name;
 
     const std::string cur = rstr(rdram, name, 255);
+
+    // A stock level's own sky from a mod, by the level byte the sky loader reads (gGameSettings currentLevel); the medal ceremony forces a sky of its own.
+    if (s_current_mod_level < 0 && !s_playing_crawl)
+    {
+        const std::string sky = rb(rdram, 0x80130B38u) ? std::string() : rs64levels::stockSkyPath(cur, rb(rdram, 0x80130B40u), s_mod_level_files);
+
+        if (sky.empty()) return name;
+
+        wstr(rdram, kLookupName, rs64levels::manifestPath(sky).substr(0, 0xFF));
+
+        fprintf(stderr, "[levels] %s -> %s\n", cur.c_str(), sky.c_str());
+
+        return kLookupName;
+    }
 
     if (s_playing_crawl)
     {
