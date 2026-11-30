@@ -131,7 +131,7 @@ inline bool polled(When w)
 }
 
 // ---- Conditions: "destroyed(gate) and not objective_done(2) or kills >= 3", read-only checks the runner answers ----
-enum class Check { Destroyed, Entered, Health, ObjectiveDone, ObjectiveFailed, Time, Flag, Counter, Variable, Mod };
+enum class Check { Destroyed, Entered, Health, ObjectiveDone, ObjectiveFailed, Time, Flag, Counter, Variable, Mod, Timer, Distance, Hitpoints, Speed, Difficulty, FirstFrame, Random };
 enum class Op { None, Lt, Le, Gt, Ge, Eq, Ne };
 
 // name: an object, variable or a native mod's check (add_rule_condition); index: an objective, flag or counter; arg: the text inside a mod check's "()".
@@ -440,6 +440,9 @@ private:
             { "destroyed", { Check::Destroyed, 0 } }, { "entered", { Check::Entered, 0 } }, { "health", { Check::Health, 0 } },
             { "objective_done", { Check::ObjectiveDone, 4 } }, { "objective_failed", { Check::ObjectiveFailed, 4 } },
             { "flag", { Check::Flag, 128 } }, { "counter", { Check::Counter, 128 } },
+            { "timer", { Check::Timer, 7 } }, { "distance", { Check::Distance, 0 } }, { "hitpoints", { Check::Hitpoints, 0 } },
+            { "random", { Check::Random, 32767 } }, { "speed", { Check::Speed, -1 } }, { "difficulty", { Check::Difficulty, -1 } },
+            { "first_frame", { Check::FirstFrame, -1 } },
         };
 
         static const char* const kReserved[] = { "and", "or", "not", "true", "false" };
@@ -462,9 +465,12 @@ private:
         }
 
         auto c = std::make_shared<Cond>();
-        const auto found = kChecks.find(w);
+        auto found = kChecks.find(w);
 
         skip();
+
+        // The checks added with stock mission scripts (timer and after) need their "(": without one the word stays a variable name.
+        if (found != kChecks.end() && found->second.first >= Check::Timer && (pos_ >= s_.size() || s_[pos_] != '(')) found = kChecks.end();
 
         // Any other word followed by "(" is a check a native mod adds; its argument may be empty.
         const bool modCheck = w != "time" && found == kChecks.end() && pos_ < s_.size() && s_[pos_] == '(';
@@ -481,12 +487,19 @@ private:
         {
             c->atom.check = found->second.first;
 
-            if (!inner(c->atom, 1, found->second.second)) return nullptr;
+            if (!inner(c->atom, found->second.first == Check::Timer ? 0 : 1, found->second.second)) return nullptr;
+
+            if (found->second.second < 0 && !c->atom.arg.empty())
+            {
+                fail("\"" + w + "()\" takes nothing inside \"()\"");
+                return nullptr;
+            }
         }
 
         c->op = op();
 
-        const bool needsOp = c->atom.check == Check::Health || c->atom.check == Check::Counter || c->atom.check == Check::Time;
+        const Check k = c->atom.check;
+        const bool needsOp = k == Check::Health || k == Check::Counter || k == Check::Time || (k >= Check::Timer && k != Check::FirstFrame);
 
         if (c->op == Op::None && needsOp)
         {
@@ -614,7 +627,7 @@ inline void condRefsInto(const CondPtr& c, CondRefs& out)
 
     out.checks++;
 
-    if (k == Check::Destroyed || k == Check::Entered || k == Check::Health) add(out.objects, c->atom.name);
+    if (k == Check::Destroyed || k == Check::Entered || k == Check::Health || k == Check::Distance || k == Check::Hitpoints) add(out.objects, c->atom.name);
     else if (k == Check::Variable) add(out.variables, c->atom.name);
     else if (k == Check::Mod) add(out.mods, c->atom.name);
     else if (k == Check::ObjectiveDone || k == Check::ObjectiveFailed) out.objectives = true;
@@ -1069,7 +1082,144 @@ inline bool parseAction(const std::string& line, Action& a, std::string& err)
         return ok;
     };
 
-    if (k == "voice") return one("voice", "id", w.size() == 2 && wholeNumber(w[1], 0, 65535, n));
+    if (k == "voice")
+    {
+        const bool ok = (w.size() == 2 || (w.size() == 4 && w[2] == "after" && seconds(w[3], s))) && wholeNumber(w[1], 0, 65535, n);
+
+        a = { "voice", { { "id", w.size() > 1 ? w[1] : "" } } };
+
+        if (w.size() == 4) a.params.push_back({ "after", w[3] });
+
+        if (!ok) err = "expected \"voice <id>\" or \"voice <id> after <seconds>\"";
+
+        return ok;
+    }
+
+    if (k == "stop" && w.size() == 2 && w[1] == "voices")
+    {
+        a = { "stopVoices", {} };
+        return true;
+    }
+
+    // The stock mission script's own calls (show or hide an objective's line, a sound cue, damage, a mission timer, the music, tracking, an effect, a path).
+    const auto num = [](const std::string& t, double& out) {
+
+        char* end = nullptr;
+
+        out = std::strtod(t.c_str(), &end);
+
+        return !t.empty() && *end == '\0';
+    };
+
+    // Words from..(size - tail) as one name (unit and music item names hold no runs of spaces).
+    const auto join = [&](size_t from, size_t tail) {
+
+        std::string out;
+
+        for (size_t i = from; i + tail < w.size(); i++) out += (out.empty() ? "" : " ") + w[i];
+
+        return out;
+    };
+
+    double d0 = 0;
+    double d1 = 0;
+    const std::string lastWord = w.size() > 1 ? w.back() : "";
+
+    if ((k == "show" || k == "hide") && w.size() >= 2 && w[1] == "objective")
+    {
+        const bool ok = w.size() == 3 && wholeNumber(w[2], 1, 4, n);
+
+        a = { k == "show" ? "objectiveShow" : "objectiveHide", { { "objective", w.size() > 2 ? w[2] : "" } } };
+
+        if (!ok) err = "expected \"" + k + " objective <1-4>\"";
+
+        return ok;
+    }
+
+    if (k == "sound") return one("sound", "cue", w.size() == 2 && wholeNumber(w[1], 0, 255, n));
+
+    if (k == "tracking") return one("tracking", "scale", w.size() == 2 && seconds(w[1], s) && s > 0);
+
+    if (k == "damage")
+    {
+        const bool ok = w.size() >= 3 && wholeNumber(lastWord, 0, 2147483647, n);
+
+        a = { "damage", { { "unit", join(1, 1) }, { "amount", lastWord } } };
+
+        if (!ok) err = "expected \"damage <unit> <amount>\"";
+
+        return ok;
+    }
+
+    if (k == "timer")
+    {
+        const bool ok = w.size() == 3 && wholeNumber(w[1], 0, 7, n) && seconds(w[2], s);
+
+        a = { "timer", { { "timer", w.size() > 1 ? w[1] : "" }, { "seconds", w.size() > 2 ? w[2] : "" } } };
+
+        if (!ok) err = "expected \"timer <0-7> <seconds>\"";
+
+        return ok;
+    }
+
+    if (k == "song" && w.size() >= 2 && w[1] == "variable")
+    {
+        const bool ok = w.size() == 4 && wholeNumber(w[2], 0, 31, n) && wholeNumber(w[3], 0, 255, v);
+
+        a = { "songVariable", { { "index", w.size() > 2 ? w[2] : "" }, { "value", w.size() > 3 ? w[3] : "" } } };
+
+        if (!ok) err = "expected \"song variable <0-31> <0-255>\"";
+
+        return ok;
+    }
+
+    if (k == "song" && w.size() >= 2 && (w[1] == "state" || w[1] == "ambient"))
+    {
+        const bool ok = w.size() >= 4 && wholeNumber(lastWord, 0, 255, v);
+
+        a = { w[1] == "state" ? "songState" : "songAmbient", { { "name", join(2, 1) }, { "value", lastWord } } };
+
+        if (!ok) err = "expected \"song " + w[1] + " <music item> <0-255>\"";
+
+        return ok;
+    }
+
+    if (k == "effect")
+    {
+        const bool five = w.size() >= 5;
+        const bool ok = five && num(w[w.size() - 3], d0) && wholeNumber(w[w.size() - 2], -32768, 32767, n) && num(w.back(), d1);
+
+        a = { "effect", { { "unit", join(1, 3) }, { "a", five ? w[w.size() - 3] : "" }, { "b", five ? w[w.size() - 2] : "" }, { "c", lastWord } } };
+
+        if (!ok) err = "expected \"effect <unit> <number> <whole number> <number>\"";
+
+        return ok;
+    }
+
+    if (k == "send")
+    {
+        const size_t to = line.find(" to ");
+        const std::string unit = to == std::string::npos ? "" : trim(line.substr(w[0].size(), to - w[0].size()));
+        const std::string path = to == std::string::npos ? "" : trim(line.substr(to + 4));
+        const bool ok = !unit.empty() && !path.empty();
+
+        a = { "send", { { "unit", unit }, { "path", path } } };
+
+        if (!ok) err = "expected \"send <unit> to <path>\"";
+
+        return ok;
+    }
+
+    if (k == "counter" && w.size() == 4 && w[2] == "=")
+    {
+        const bool ok = wholeNumber(w[1], 1, 128, n) && wholeNumber(w[3], -2147483647, 2147483647, v);
+
+        a = { "counterSet", { { "counter", w[1] }, { "value", w[3] } } };
+
+        if (!ok) err = "expected \"counter <1-128> = <value>\"";
+
+        return ok;
+    }
 
     if (k == "music") return one("music", "song", w.size() == 2 && wholeNumber(w[1], 0, 255, n));
 
@@ -1463,6 +1613,15 @@ struct Facts {
 
     // A native mod's check: (name, arg).
     std::function<double(const std::string&, const std::string&)> mod;
+
+    // Mission timer seconds, distance to the player and hit points of a unit, the craft's scaled speed, the difficulty, the mission's first frame, a random 0 to n-1.
+    std::function<double(int)> timer;
+    std::function<double(const std::string&)> distance;
+    std::function<int(const std::string&)> hitpoints;
+    std::function<double()> speed;
+    std::function<int()> difficulty;
+    std::function<bool()> firstFrame;
+    std::function<int(int)> random;
 };
 
 class Runner {
@@ -1735,6 +1894,13 @@ private:
             case Check::Counter: return facts.counter ? facts.counter(a.index) : 0;
             case Check::Variable: return variable(a.name);
             case Check::Mod: return facts.mod ? facts.mod(a.name, a.arg) : 0;
+            case Check::Timer: return facts.timer ? facts.timer(a.index) : 0;
+            case Check::Distance: return facts.distance ? facts.distance(a.name) : 0;
+            case Check::Hitpoints: return has(destroyed_, a.name) ? 0 : (facts.hitpoints ? facts.hitpoints(a.name) : 0);
+            case Check::Speed: return facts.speed ? facts.speed() : 0;
+            case Check::Difficulty: return facts.difficulty ? facts.difficulty() : 0;
+            case Check::FirstFrame: return facts.firstFrame && facts.firstFrame();
+            case Check::Random: return facts.random ? facts.random(a.index) : 0;
         }
 
         return 0;

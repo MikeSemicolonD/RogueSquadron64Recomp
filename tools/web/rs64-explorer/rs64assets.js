@@ -198,6 +198,8 @@ function rs64Lib()
     { when: 'objectiveDone', on: 'level', label: 'An objective is completed', objectives: true, params: [{ key: 'value', picker: 'objective' }] },
     { when: 'objectiveFailed', on: 'level', label: 'An objective fails', objectives: true, params: [{ key: 'value', picker: 'objective' }] },
     { when: 'true', on: 'level', label: 'Conditions become true' },
+    { when: 'frame', on: 'level', label: 'Every frame (advanced)' },
+    { when: 'run', on: 'level', label: 'Another rule runs it', params: [{ key: 'name', picker: 'text' }] },
     { when: 'flagIs', on: 'level', label: 'Flag is set (advanced)', params: [{ key: 'value', picker: 'flag' }] },
     {
       when: 'counterAtLeast',
@@ -225,6 +227,25 @@ function rs64Lib()
     { do: 'add', label: 'Add to variable', params: [{ key: 'variable', picker: 'variable' }, { key: 'value', picker: 'number' }] },
     { do: 'flag', label: 'Set flag (advanced)', params: [{ key: 'flag', picker: 'flag' }, { key: 'value', picker: 'number' }] },
     { do: 'counter', label: 'Add to counter (advanced)', params: [{ key: 'counter', picker: 'flag' }, { key: 'add', picker: 'number' }] },
+    { do: 'counterSet', label: 'Set counter (advanced)', params: [{ key: 'counter', picker: 'flag' }, { key: 'value', picker: 'number' }] },
+    { do: 'stopVoices', label: 'Stop voice lines' },
+    { do: 'objectiveShow', label: 'Show objective line', params: [{ key: 'objective', picker: 'number' }] },
+    { do: 'objectiveHide', label: 'Hide objective line', params: [{ key: 'objective', picker: 'number' }] },
+    { do: 'sound', label: 'Play sound cue', params: [{ key: 'cue', picker: 'number' }] },
+    { do: 'damage', label: 'Damage unit', params: [{ key: 'unit', picker: 'unit' }, { key: 'amount', picker: 'number' }] },
+    { do: 'send', label: 'Send unit along path', params: [{ key: 'unit', picker: 'unit' }, { key: 'path', picker: 'path' }] },
+    { do: 'timer', label: 'Set mission timer (advanced)', params: [{ key: 'timer', picker: 'number' }, { key: 'seconds', picker: 'seconds' }] },
+    { do: 'songVariable', label: 'Set song variable (advanced)', params: [{ key: 'index', picker: 'number' }, { key: 'value', picker: 'number' }] },
+    { do: 'songState', label: 'Set music state (advanced)', params: [{ key: 'name', picker: 'text' }, { key: 'value', picker: 'number' }] },
+    { do: 'songAmbient', label: 'Set music ambience (advanced)', params: [{ key: 'name', picker: 'text' }, { key: 'value', picker: 'number' }] },
+    { do: 'tracking', label: 'Set tracking scale (advanced)', params: [{ key: 'scale', picker: 'number' }] },
+    {
+      do: 'effect',
+      label: 'Effect on unit (advanced)',
+      params: [{ key: 'unit', picker: 'unit' }, { key: 'a', picker: 'number' }, { key: 'b', picker: 'number' }, { key: 'c', picker: 'number' }]
+    },
+    { do: 'run', label: 'Run named rule', params: [{ key: 'name', picker: 'text' }, { key: 'after', picker: 'seconds' }] },
+    { do: 'stop', label: 'Stop this rule' },
   ];
 
   const RULE_OBJECT_PICKERS = new Set(['area', 'path', 'unit', 'camera']);
@@ -439,7 +460,16 @@ function rs64Lib()
     objective_done: { hi: 4, objectives: true },
     objective_failed: { hi: 4, objectives: true },
     flag: { hi: 128 },
-    counter: { hi: 128, needsOp: true }
+    counter: { hi: 128, needsOp: true },
+
+    // Added with stock mission scripts (fresh): without their "(" these words stay variable names. empty: nothing goes inside "()".
+    timer: { lo: 0, hi: 7, needsOp: true, fresh: true },
+    distance: { kind: 'unit', needsOp: true, fresh: true },
+    hitpoints: { kind: 'unit', needsOp: true, fresh: true },
+    random: { hi: 32767, needsOp: true, fresh: true },
+    speed: { empty: true, needsOp: true, fresh: true },
+    difficulty: { empty: true, needsOp: true, fresh: true },
+    first_frame: { empty: true, fresh: true }
   };
 
   const COND_RESERVED = ['and', 'or', 'not', 'true', 'false'];
@@ -522,8 +552,9 @@ function rs64Lib()
       skip();
 
       // Any other word followed by "(" is a check a native mod adds (add_rule_condition); its argument may be empty.
+      const known = COND_CHECKS[w] && !(COND_CHECKS[w].fresh && text[pos] !== '(') ? COND_CHECKS[w] : null;
       const modCheck = w !== 'time' && !COND_CHECKS[w] && text[pos] === '(';
-      const spec = modCheck ? { mod: true } : COND_CHECKS[w];
+      const spec = modCheck ? { mod: true } : known;
       const atom = { check: modCheck ? 'mod' : (w === 'time' || spec ? w : 'variable'), word: { from: at, to: end }, from: at, to: end };
 
       if (atom.check === 'variable')
@@ -554,10 +585,14 @@ function rs64Lib()
 
         if (spec.mod)
           Object.assign(atom, { name: w, arg: name });
+        else if (spec.empty && name)
+          return fail(from, from + name.length, `"${w}()" takes nothing inside "()"`);
+        else if (spec.empty)
+          atom.index = 0;
         else if (!name)
           return fail(at, pos, 'nothing inside "()"');
-        else if (spec.hi && !(/^\d+$/.test(name) && +name >= 1 && +name <= spec.hi))
-          return fail(from, from + name.length, `"${name}" is not a number from 1 to ${spec.hi}`);
+        else if (spec.hi && !(/^\d+$/.test(name) && +name >= (spec.lo ?? 1) && +name <= spec.hi))
+          return fail(from, from + name.length, `"${name}" is not a number from ${spec.lo ?? 1} to ${spec.hi}`);
         else if (spec.hi)
           atom.index = +name;
         else
@@ -580,7 +615,7 @@ function rs64Lib()
       const w = peekWord();
       const at = pos;
 
-      if (!w || /^[0-9]/.test(w) || COND_RESERVED.includes(w) || w === 'time' || (COND_CHECKS[w] && w !== 'flag' && w !== 'counter'))
+      if (!w || /^[0-9]/.test(w) || COND_RESERVED.includes(w) || w === 'time' || (COND_CHECKS[w] && !COND_CHECKS[w].fresh && w !== 'flag' && w !== 'counter'))
         return false;
 
       if (w === 'flag' || w === 'counter')
@@ -1012,8 +1047,19 @@ function rs64Lib()
     flag: ['flag', 'value'],
     counter: ['counter', 'add'],
     set: ['variable', 'value'],
-    add: ['variable', 'value']
+    add: ['variable', 'value'],
+    sound: ['cue'],
+    tracking: ['scale'],
+    timer: ['timer', 'seconds']
   };
+
+  // Actions whose names sit between fixed words: [do, first words, keys of the trailing words]; the name takes what is left (key unit or name).
+  const ACTION_NAMED = [
+    ['damage', ['damage'], 'unit', ['amount']],
+    ['songState', ['song', 'state'], 'name', ['value']],
+    ['songAmbient', ['song', 'ambient'], 'name', ['value']],
+    ['effect', ['effect'], 'unit', ['a', 'b', 'c']]
+  ];
 
   // An action line as the explorer's action object, or null when it is not one.
   function actionParse(line)
@@ -1024,6 +1070,62 @@ function rs64Lib()
 
     if ((k === 'win' || k === 'fail' || k === 'stop') && w.length === 1)
       return { do: k };
+
+    if (k === 'voice' && w[2] === 'after' && w.length === 4)
+      return { do: 'voice', id: ruleValue(w[1]), after: ruleValue(w[3]) };
+
+    if (k === 'stop' && w[1] === 'voices' && w.length === 2)
+      return { do: 'stopVoices' };
+
+    if ((k === 'show' || k === 'hide') && w[1] === 'objective' && w.length <= 3)
+    {
+      const a = { do: k === 'show' ? 'objectiveShow' : 'objectiveHide' };
+
+      if (w[2] !== undefined)
+        a.objective = ruleValue(w[2]);
+
+      return a;
+    }
+
+    if (k === 'counter' && w[2] === '=' && w.length === 4)
+      return { do: 'counterSet', counter: ruleValue(w[1]), value: ruleValue(w[3]) };
+
+    if (k === 'song' && w[1] === 'variable' && w.length <= 4)
+    {
+      const a = { do: 'songVariable' };
+
+      if (w[2] !== undefined)
+        a.index = ruleValue(w[2]);
+
+      if (w[3] !== undefined)
+        a.value = ruleValue(w[3]);
+
+      return a;
+    }
+
+    if (k === 'send')
+    {
+      const m = /^send (.+?) to (.+)$/.exec(line);
+
+      return m ? { do: 'send', unit: m[1], path: m[2] } : { do: 'send' };
+    }
+
+    const named = ACTION_NAMED.find(([, head]) => head.every((h, i) => w[i] === h));
+
+    if (named)
+    {
+      const [kind, head, key, tail] = named;
+      const a = { do: kind };
+      const name = w.slice(head.length, Math.max(head.length, w.length - tail.length)).join(' ');
+
+      if (name)
+        a[key] = name;
+
+      if (w.length - head.length > tail.length)
+        tail.forEach((t, i) => (a[t] = ruleValue(w[w.length - tail.length + i])));
+
+      return a;
+    }
 
     if (k === 'run' && w.length <= 4)
     {
@@ -1114,6 +1216,29 @@ function rs64Lib()
 
     if (a.do === 'run')
       return collapse(`run ${v(a.name)}${a.after !== undefined ? ' after ' + a.after : ''}`);
+
+    if (a.do === 'voice' && a.after !== undefined)
+      return collapse(`voice ${v(a.id)} after ${a.after}`);
+
+    if (a.do === 'stopVoices')
+      return 'stop voices';
+
+    if (a.do === 'objectiveShow' || a.do === 'objectiveHide')
+      return collapse(`${a.do === 'objectiveShow' ? 'show' : 'hide'} objective ${v(a.objective)}`);
+
+    if (a.do === 'counterSet')
+      return collapse(`counter ${v(a.counter)} = ${v(a.value)}`);
+
+    if (a.do === 'songVariable')
+      return collapse(`song variable ${v(a.index)} ${v(a.value)}`);
+
+    if (a.do === 'send')
+      return collapse(`send ${v(a.unit)} to ${v(a.path)}`);
+
+    const named = ACTION_NAMED.find(([kind]) => kind === a.do);
+
+    if (named)
+      return collapse([...named[1], v(a[named[2]]), ...named[3].map((t) => v(a[t]))].join(' '));
 
     const form = ACTION_FORMS[a.do];
 
@@ -1335,7 +1460,19 @@ function rs64Lib()
         return whole(l, '"wait" cannot be inside "if"; use "run <name> after <seconds>"');
 
       const expected = {
-        voice: () => !isNumber(a.id, 0, 65535) && 'voice <id>',
+        voice: () => (!isNumber(a.id, 0, 65535) || !(a.after === undefined || isNumber(a.after, 0, 86400, false))) && 'voice <id> [after <seconds>]',
+        objectiveShow: () => !isNumber(a.objective, 1, 4) && 'show objective <1-4>',
+        objectiveHide: () => !isNumber(a.objective, 1, 4) && 'hide objective <1-4>',
+        sound: () => !isNumber(a.cue, 0, 255) && 'sound <0-255>',
+        tracking: () => !(isNumber(a.scale, 0, 86400, false) && a.scale > 0) && 'tracking <scale>',
+        timer: () => (!isNumber(a.timer, 0, 7) || !isNumber(a.seconds, 0, 86400, false)) && 'timer <0-7> <seconds>',
+        damage: () => (!a.unit || !isNumber(a.amount, 0, 2147483647)) && 'damage <unit> <amount>',
+        songVariable: () => (!isNumber(a.index, 0, 31) || !isNumber(a.value, 0, 255)) && 'song variable <0-31> <0-255>',
+        songState: () => (!a.name || !isNumber(a.value, 0, 255)) && 'song state <music item> <0-255>',
+        songAmbient: () => (!a.name || !isNumber(a.value, 0, 255)) && 'song ambient <music item> <0-255>',
+        effect: () => (!a.unit || typeof a.a !== 'number' || !isNumber(a.b, -32768, 32767) || typeof a.c !== 'number') && 'effect <unit> <number> <whole number> <number>',
+        send: () => (!a.unit || !a.path) && 'send <unit> to <path>',
+        counterSet: () => (!isNumber(a.counter, 1, 128) || !isNumber(a.value, -2147483647, 2147483647)) && 'counter <1-128> = <value>',
         music: () => !isNumber(a.song, 0, 255) && 'music <song>',
         wait: () => !isNumber(a.seconds, 0, 86400, false) && 'wait <seconds>',
         recording: () => !a.file && 'recording <file>',
@@ -1357,12 +1494,30 @@ function rs64Lib()
       if (a.do === 'set' && typeof a.value === 'string' && VARIABLE_NAME.test(a.value) && ctx.strictVariables !== false && !vctx.variables.has(a.value))
         mark(l, t.lastIndexOf(a.value), t.length, `no rule sets "${a.value}"`);
 
-      const known = ['win', 'fail', 'stop', 'run', 'spawn', 'wave', ...Object.keys(ACTION_FORMS), 'message', 'objectiveDone', 'objectiveFail'];
+      const known = [
+        'win',
+        'fail',
+        'stop',
+        'run',
+        'spawn',
+        'wave',
+        ...Object.keys(ACTION_FORMS),
+        ...ACTION_NAMED.map((n) => n[0]),
+        'message',
+        'objectiveDone',
+        'objectiveFail',
+        'stopVoices',
+        'objectiveShow',
+        'objectiveHide',
+        'counterSet',
+        'songVariable',
+        'send'
+      ];
 
       if (ctx.ext && !known.includes(a.do) && !ctx.ext.some((e) => e.kind === 'action' && e.name === a.do))
         mark(l, 0, k.length, `"${k}" needs a mod that adds it`);
 
-      if (a.do === 'destroy')
+      if (a.do === 'destroy' || a.do === 'damage' || a.do === 'effect' || a.do === 'send')
         object(l, a.unit, 'unit', t.indexOf(a.unit, k.length));
 
       if (a.do === 'camera')

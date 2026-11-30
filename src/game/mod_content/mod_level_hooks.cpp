@@ -1139,6 +1139,9 @@ bool s_rules_pending = false;
 float s_rules_elapsed = 0;
 constexpr uint32_t kRuleName = RS64_HR_RULE_NAME;
 
+// The second name of a two-name call (send <unit> to <path>).
+constexpr uint32_t kRuleName2 = RS64_HR_RULE_NAME_2;
+
 int rule_int(const rs64rules::Action& a, const char* key, int fallback = 0)
 {
     return rs64rules::paramNumber(a, key, fallback);
@@ -1147,6 +1150,11 @@ int rule_int(const rs64rules::Action& a, const char* key, int fallback = 0)
 std::string rule_str(const rs64rules::Action& a, const char* key)
 {
     return rs64rules::paramText(a, key);
+}
+
+float rule_float(const rs64rules::Action& a, const char* key)
+{
+    return std::strtof(rs64rules::paramText(a, key).c_str(), nullptr);
 }
 
 // Voice ids the speech table has (mod_level_voice_carrier scans the same range).
@@ -1202,7 +1210,7 @@ bool rule_do(uint8_t* rdram, recomp_context* ctx, const rs64rules::Action& a, co
     {
         const int voice = level_voice(rdram, s_rules_folder, rule_int(a, "id", -1), rule_str(a, "file"));
 
-        if (voice >= 0) rs64::mips::mips_call(rdram, ctx, 0x800C7D1Cu, { (uint32_t)voice, 0u });
+        if (voice >= 0) rs64::mips::mips_call(rdram, ctx, 0x800C7D1Cu, { (uint32_t)voice, float_bits(rule_float(a, "after")) });
     }
     else if (k == "music")
     {
@@ -1248,6 +1256,36 @@ bool rule_do(uint8_t* rdram, recomp_context* ctx, const rs64rules::Action& a, co
     }
     else if (k == "destroy") destroy_level_object(rdram, ctx, rule_str(a, "unit"), tag);
     else if (k == "camera") cut_to_camera(rdram, ctx, rule_str(a, "camera"), kRuleName);
+    else if (k == "counterSet") rs64::mips::mips_call(rdram, ctx, 0x800C75C0u, { (uint32_t)rule_int(a, "counter"), (uint32_t)rule_int(a, "value") });
+
+    // initSpeechPlaybackState through dispatchHudEffectUpdate: the queued and playing voice lines stop.
+    else if (k == "stopVoices") rs64::mips::mips_call(rdram, ctx, 0x800C7D44u, {});
+
+    // setObjectiveHiddenFlag(hidden, objective): the pause list's line for that objective.
+    else if (k == "objectiveShow" || k == "objectiveHide") rs64::mips::mips_call(rdram, ctx, 0x800C7660u, { k == "objectiveHide" ? 1u : 0u, (uint32_t)rule_int(a, "objective") });
+    else if (k == "sound") rs64::mips::mips_call(rdram, ctx, 0x800C7D98u, { (uint32_t)rule_int(a, "cue") });
+
+    // The 8 mission timers (f32 at 0x8010C9F8) that timer(n) reads.
+    else if (k == "timer") rs64::mips::mips_call(rdram, ctx, 0x800C76FCu, { (uint32_t)rule_int(a, "timer"), float_bits(rule_float(a, "seconds")) });
+
+    // The song variable table at 0x801399F8 that stepActiveSongTracks reads.
+    else if (k == "songVariable") rs64::mips::mips_call(rdram, ctx, 0x800C7648u, { (uint32_t)rule_int(a, "index"), (uint32_t)rule_int(a, "value") });
+    else if (k == "tracking") rs64::mips::mips_call(rdram, ctx, 0x800C7CECu, {}, {}, rule_float(a, "scale"));
+    else if (k == "damage" || k == "songState" || k == "songAmbient" || k == "effect" || k == "send")
+    {
+        // Named calls: the name in kRuleName (and send's path in kRuleName2); a song item is a DAT music item such as MUSICRNG_LevelSettings.
+        wstr(rdram, kRuleName, rule_str(a, k == "damage" || k == "effect" || k == "send" ? "unit" : "name").substr(0, 0x3F));
+
+        if (k == "damage") rs64::mips::mips_call(rdram, ctx, 0x800C7390u, { kRuleName, (uint32_t)rule_int(a, "amount") });
+        else if (k == "songState") rs64::mips::mips_call(rdram, ctx, 0x800C7D60u, { kRuleName, (uint32_t)rule_int(a, "value") });
+        else if (k == "songAmbient") rs64::mips::mips_call(rdram, ctx, 0x800C7D7Cu, { kRuleName, (uint32_t)rule_int(a, "value") });
+        else if (k == "effect") rs64::mips::mips_call(rdram, ctx, 0x800C7978u, { kRuleName, float_bits(rule_float(a, "a")), (uint32_t)rule_int(a, "b"), float_bits(rule_float(a, "c")) });
+        else
+        {
+            wstr(rdram, kRuleName2, rule_str(a, "path").substr(0, 0x3F));
+            rs64::mips::mips_call(rdram, ctx, 0x800C7AB0u, { kRuleName, kRuleName2 });
+        }
+    }
     else if (!run_mod_rule_action(rdram, ctx, a))
     {
         fprintf(stderr, "%s: no action %s; skipped\n", tag.c_str(), k.c_str());
@@ -1256,6 +1294,28 @@ bool rule_do(uint8_t* rdram, recomp_context* ctx, const rs64rules::Action& a, co
     }
 
     return true;
+}
+
+// The reads the stock mission scripts make, for timer(), distance(), hitpoints(), speed(), difficulty(), first_frame() and random().
+void rules_game_facts(uint8_t* rdram, recomp_context* ctx, rs64rules::Facts& facts)
+{
+
+    const auto named = [rdram, ctx](uint32_t fn, const std::string& name) {
+
+        wstr(rdram, kRuleName, name.substr(0, 0x3F));
+
+        return rs64::mips::mips_call(rdram, ctx, fn, { kRuleName });
+    };
+
+    facts.timer = [rdram](int i) { return (double)rs64::mips::rf(rdram, 0x8010C9F8u + (uint32_t)i * 4u); };
+    facts.distance = [named](const std::string& n) { return (double)named(0x800C78A0u, n).f0; };
+    facts.hitpoints = [named](const std::string& n) { return (int)named(0x800C7B60u, n).v0; };
+    facts.speed = [rdram, ctx] { return (double)rs64::mips::mips_call(rdram, ctx, 0x800C794Cu, {}).f0; };
+
+    // The difficulty word, and mainGameLoop's byte that is 0 until the mission's first frame has run.
+    facts.difficulty = [rdram] { return (int)rw(rdram, 0x80137CE4u); };
+    facts.firstFrame = [rdram] { return rb(rdram, 0x80137CE0u) == 0; };
+    facts.random = [rdram, ctx](int n) { return (int)rs64::mips::mips_call(rdram, ctx, 0x800C77D0u, { (uint32_t)n }).v0; };
 }
 
 void rules_run(uint8_t* rdram, recomp_context* ctx)
@@ -1739,6 +1799,7 @@ extern "C" void rs64_rules_frame(uint8_t* rdram, recomp_context* ctx)
     };
 
     facts.mod = [&](const std::string& name, const std::string& arg) { return rs64::host::rule_condition(name.c_str(), rdram, ctx, arg.c_str()); };
+    rules_game_facts(rdram, ctx, facts);
 
     for (const auto& [name, object] : rs64::host::take_rule_events()) s_rules.event({ rs64rules::When::Custom, object, "", name });
 

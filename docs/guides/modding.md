@@ -232,7 +232,8 @@ A rule is a `when` line, one action a line, then `end`; `#` starts a comment and
 
 | Action | Does |
 | --- | --- |
-| `voice <id>` / `recording <file>` | play a stock voice line / a MORT recording in the level's folder |
+| `voice <id> [after <seconds>]` / `recording <file>` | play a stock voice line (after a delay) / a MORT recording in the level's folder |
+| `stop voices` | stop the voice lines playing and queued |
 | `message <1-10> <text>` | show the text as a subtitle for that many seconds |
 | `music <song>` | play a song id |
 | `camera <name>` / `destroy <unit>` | cut to a camera position / destroy a unit |
@@ -243,6 +244,13 @@ A rule is a `when` line, one action a line, then `end`; `#` starts a comment and
 | `run <name>` / `run <name> after <seconds>` | fire the `when run <name>` rules now / that long from now, while the rest goes on |
 | `set <variable> <number, true, false, variable, flag(n) or counter(n)>` / `add <variable> <number>` | change a variable |
 | `flag <1-128> [value]` / `counter <1-128> [add]` | set an objective flag (default 1) / add to an objective counter (default 1) |
+| `counter <1-128> = <value>` | set an objective counter |
+| `show objective <1-4>` / `hide objective <1-4>` | show or hide that objective's line on the pause screen |
+| `sound <cue>` / `damage <unit> <amount>` | play a stock sound cue / take that much health off a unit |
+| `send <unit> to <path>` | send a unit, such as a wingman, along a path |
+| `timer <0-7> <seconds>` | set a mission timer, which counts up from there |
+| `song variable <0-31> <value>` / `song state <music item> <value>` / `song ambient <music item> <value>` | set a song variable / a music item's state (such as `MUSICRNG_LevelSettings`) / its ambience |
+| `tracking <scale>` / `effect <unit> <number> <whole number> <number>` | the stock scripts' tracking scale / their effect on a unit (the smoke on the Kessel train), numbers passed as the scripts give them |
 | `<name> key=value ...` | a native mod's action; `spawn` (a wave the explorer adds) uses this form too |
 | `craft.speed times=<n>` / `craft.guns on=<0 or 1>` | the player craft's speed times n (1 = normal) / its guns off or on, for the rest of the mission |
 | `craft.animation at=<0-1>` / `craft.ready` | pose a new ship's special animation (-1 = the special's own) / end the special and its cooldown |
@@ -255,6 +263,10 @@ Any `when` line except `when true:` can end in `if <condition>`: the rule only f
 | `health(<unit>) < 50` | the unit's health compares true (0 once destroyed) |
 | `objective_done(<1-4>)` / `objective_failed(<1-4>)` | that objective is done / failed |
 | `time > 120` | that many seconds have passed |
+| `timer(<0-7>) >= 12` | a mission timer compares true |
+| `distance(<unit>) <= 16` / `hitpoints(<unit>) < 200` | the unit's distance from the player / its hit points compare true |
+| `speed() < -0.3` / `difficulty() == 2` / `random(<n>) == 0` | the craft's speed / the difficulty setting / a random 0 to n-1 compares true |
+| `first_frame()` | the mission is on its first frame |
 | `<variable>` / `<variable> >= 3` | the variable is not 0 / compares true |
 | `flag(<1-128>)` / `counter(<1-128>) >= 2` | an objective flag is set / a counter compares true |
 | `<check>(<text>)`, such as `shields(player) < 30` | a check a native mod adds is true or compares true |

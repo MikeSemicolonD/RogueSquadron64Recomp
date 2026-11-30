@@ -717,6 +717,23 @@ int main()
         CHECK(fired(r).empty());
     }
 
+    // facts_new_conditions: timer, distance, hitpoints, speed, difficulty, first_frame and random read the game through Facts
+    {
+        Runner r;
+        Facts f;
+
+        f.timer = [](int i) { return i == 7 ? 12.5 : 0.0; };
+        f.distance = [](const std::string& n) { return n == "AT_PT_01" ? 10.0 : 99.0; };
+        f.hitpoints = [](const std::string& n) { return n == "MOFF_SEERDON" ? 150 : 1000; };
+        f.speed = [] { return -0.5; };
+        f.difficulty = [] { return 3; };
+        f.firstFrame = [] { return true; };
+        f.random = [](int n) { return n - 1; };
+        load(r, "when true: timer(7) >= 12 and distance(AT_PT_01) <= 16 and hitpoints(MOFF_SEERDON) < 202 and speed() < -0.3 and difficulty() == 3 and first_frame() and random(4) == 3\n    voice 1\nend\nwhen true: distance(far) <= 16\n    voice 2\nend\n");
+        r.tick(0.1f, 0.1f, f);
+        CHECK(fired(r) == Fired({ "voice:1" }));
+    }
+
     std::printf("level_rules_test: ok\n");
 
     return 0;

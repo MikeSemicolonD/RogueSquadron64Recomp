@@ -88,5 +88,23 @@
     "text": "when start\n    if flag(1)\n        wait 2\n    end\nend\n",
     "rules": 0,
     "errorLines": [3]
+  },
+  {
+    "name": "new_actions",
+    "text": "when start\n    voice 549 after 0.5\n    stop voices\n    show objective 2\n    hide objective 3\n    sound 4\n    damage Han_Solo_Stationary 99999\n    timer 7 0\n    song variable 1 1\n    song state MUSICRNG_LevelSettings 2\n    song ambient MUSICRNG_LevelSettings 0\n    tracking 7.5\n    effect train_1_engine 0.025 0 5\n    send wingman_speeder1 to wingman_to_big_battle\n    counter 115 = 6\nend\n",
+    "rules": 1,
+    "errorLines": []
+  },
+  {
+    "name": "new_conditions",
+    "text": "when true: timer(7) >= 12 and distance(AT_PT_01) <= 16 and hitpoints(MOFF_SEERDON) < 202 and speed() < -0.3 and difficulty() == 3 and first_frame() and random(4) == 0\n    win\nend\n",
+    "rules": 1,
+    "errorLines": []
+  },
+  {
+    "name": "bad_new_actions",
+    "text": "when start\n    timer 9 1\nend\nwhen start\n    send wingman\nend\nwhen true: speed(fast) > 1\n    win\nend\n",
+    "rules": 0,
+    "errorLines": [2, 5, 7]
   }
 ]
