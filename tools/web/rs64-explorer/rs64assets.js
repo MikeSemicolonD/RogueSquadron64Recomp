@@ -350,7 +350,8 @@ function rs64Lib()
 
   // The level objects a rule names: its object (the when's), a named activator, and object-picker action params.
   // ext: rulesExtParse entries, so a mod action's object parameters count too.
-  function ruleRefs(rule, ext = []) {
+  function ruleRefs(rule, ext = [])
+  {
     const out = [];
     const w = RULE_WHENS.find((x) => x.when === rule.when);
 
@@ -364,13 +365,26 @@ function rs64Lib()
       if (a.kind)
         out.push({ field: 'if', name: a.name });
 
-    (rule.actions ?? []).forEach((a, k) => {
+    // An "if" action's condition and body are walked too; field paths run through the body (actions.2.actions.0.unit).
+    const walk = (actions, path) => actions.forEach((a, k) => {
+      const at = `${path}.${k}`;
       const params = RULE_ACTIONS.find((x) => x.do === a.do)?.params ?? ext.find((e) => e.kind === 'action' && e.name === a.do)?.params ?? [];
 
       for (const p of params)
         if (RULE_OBJECT_PICKERS.has(p.picker) && a[p.key])
-          out.push({ field: `actions.${k}.${p.key}`, name: a[p.key] });
+          out.push({ field: `${at}.${p.key}`, name: a[p.key] });
+
+      if (a.do === 'if')
+      {
+        for (const c of condScan(a.if ?? '').atoms)
+          if (c.kind)
+            out.push({ field: `${at}.if`, name: c.name });
+
+        walk(a.actions ?? [], `${at}.actions`);
+      }
     });
+
+    walk(rule.actions ?? [], 'actions');
 
     return out;
   }
@@ -383,10 +397,16 @@ function rs64Lib()
         if (ref.name !== from)
           continue;
 
-        const [head, k, key] = ref.field.split('.');
+        const path = ref.field.split('.');
+        const head = path[0];
 
         if (head === 'actions')
-          r.actions[+k][key] = to;
+        {
+          const key = path.at(-1);
+          const a = path.slice(0, -1).reduce((x, p) => x[p], r);
+
+          a[key] = key === 'if' ? condRename(a.if, from, to) : to;
+        }
         else if (head === 'if')
           r.if = condRename(r.if, from, to);
         else
@@ -549,10 +569,39 @@ function rs64Lib()
       if (!op && (w === 'time' || spec?.needsOp))
         return fail(at, pos, `"${w}" needs a comparison, like ${w}${w === 'time' ? '' : '(...)'} > 10`);
 
-      if (op && !taken(/^(true|false)\b|^-?[0-9.]+/))
+      if (op && !taken(/^(true|false)\b|^-?[0-9.]+/) && !rhs())
         return fail(pos, pos + 1, 'expected a number after the comparison');
 
       atoms.push(atom);
+    };
+
+    // A comparison's right side that is not a number: a variable, flag(n) or counter(n).
+    const rhs = () => {
+      const w = peekWord();
+      const at = pos;
+
+      if (!w || /^[0-9]/.test(w) || COND_RESERVED.includes(w) || w === 'time' || (COND_CHECKS[w] && w !== 'flag' && w !== 'counter'))
+        return false;
+
+      if (w === 'flag' || w === 'counter')
+      {
+        const m = /^(flag|counter) *\( *(\d+) *\)/.exec(text.slice(pos));
+
+        if (!m || +m[2] < 1 || +m[2] > 128)
+          return false;
+
+        pos += m[0].length;
+
+        return ++checks <= 64;
+      }
+
+      if (/^ *\(/.test(text.slice(pos + w.length)))
+        return false;
+
+      pos += w.length;
+      atoms.push({ check: 'variable', name: w, word: { from: at, to: pos }, from: at, to: pos });
+
+      return ++checks <= 64;
     };
 
     const unary = (depth) => {
@@ -664,13 +713,21 @@ function rs64Lib()
     return out;
   }
 
-  // Rules (header, body, end line indices, comment lines just above) and stray lines, as the game walks them.
+  // Rules (header, body, end line indices, comment lines just above), remove lines and stray lines, as the game walks them. A body holds
+  // its nested "if" and "end" lines; a rule left open names its innermost open "if" (openIf).
   function rulesBlocks(lines)
   {
     const blocks = [];
     let cur = null;
     let junk = null;
     let comment = [];
+
+    const unclosed = () => {
+      cur.noEnd = true;
+
+      if (cur.ifs.length)
+        cur.openIf = cur.ifs.at(-1);
+    };
 
     lines.forEach(({ text: t }, i) => {
       if (!t)
@@ -692,9 +749,9 @@ function rs64Lib()
       if (/^(when|every)( |$)/.test(t))
       {
         if (cur)
-          cur.noEnd = true;
+          unclosed();
 
-        cur = { header: i, body: [], end: null, comment };
+        cur = { header: i, body: [], end: null, comment, ifs: [] };
         junk = null;
         comment = [];
         blocks.push(cur);
@@ -704,13 +761,28 @@ function rs64Lib()
 
       comment = [];
 
-      if (t === 'end' && cur)
+      if (t === 'end' && cur && cur.ifs.length)
+      {
+        cur.ifs.pop();
+        cur.body.push(i);
+      }
+      else if (t === 'end' && cur)
       {
         cur.end = i;
         cur = null;
       }
       else if (cur)
+      {
+        if (/^if( |$)/.test(t))
+          cur.ifs.push(i);
+
         cur.body.push(i);
+      }
+      else if (/^remove( |$)/.test(t))
+      {
+        junk = null;
+        blocks.push({ remove: i });
+      }
       else if (junk)
       {
         junk.lines.push(i);
@@ -729,10 +801,15 @@ function rs64Lib()
     });
 
     if (cur)
-      cur.noEnd = true;
+      unclosed();
 
     return blocks;
   }
+
+  const STOCK_ID = /^stock_[0-9a-f]{8}$/;
+
+  // A rule name for "as", "run" and "remove", as the game reads it: stock_ and 8 lowercase hex digits, or a variable-style name.
+  const ruleId = (s, stockOnly = false) => (String(s).startsWith('stock_') ? STOCK_ID.test(s) : !stockOnly && VARIABLE_NAME.test(String(s)) && ![...COND_RESERVED, 'time'].includes(s));
 
   const ruleValue = (s) => (/^-?\d+(\.\d+)?$/.test(s) ? Number(s) : s);
   const collapse = (s) => s.replace(/ +/g, ' ').trim();
@@ -747,6 +824,14 @@ function rs64Lib()
     {
       r.every = true;
       s = s.slice(0, -11).trim();
+    }
+
+    const asName = / as (\S+)$/.exec(s);
+
+    if (asName && s.split(/ +/).length >= 3)
+    {
+      r.as = asName[1];
+      s = s.slice(0, asName.index).trim();
     }
 
     if (s.startsWith('when true:'))
@@ -772,6 +857,16 @@ function rs64Lib()
     const w = s.split(/ +/);
     const rest = w.slice(2).join(' ');
     const set = (key, v) => v !== '' && v !== undefined && (r[key] = ruleValue(v));
+
+    if (w[0] === 'every' && w[1] === 'frame')
+    {
+      if (r.every || w.length > 2)
+        return null;
+
+      r.when = 'frame';
+
+      return r;
+    }
 
     if (w[0] === 'every')
     {
@@ -840,6 +935,13 @@ function rs64Lib()
       set('value', m ? m[1] : rest);
       set('count', m?.[2]);
     }
+    else if (kind === 'run')
+    {
+      r.when = 'run';
+
+      if (rest)
+        r.name = rest;
+    }
     else if (kind === 'custom')
     {
       const forAt = rest.indexOf(' for ');
@@ -878,6 +980,10 @@ function rs64Lib()
       s = `when counter ${v(r.value)} reaches ${v(r.count)}`;
     else if (r.when === 'custom')
       s = `when custom ${v(r.custom)}${r.object ? ' for ' + r.object : ''}`;
+    else if (r.when === 'frame')
+      s = 'every frame';
+    else if (r.when === 'run')
+      s = `when run ${v(r.name)}`;
     else
       s = `when ${r.when ?? 'start'}`;
 
@@ -885,6 +991,9 @@ function rs64Lib()
 
     if (r.if && r.when !== 'true')
       s += ` if ${r.if}`;
+
+    if (r.as !== undefined)
+      s += ` as ${r.as}`;
 
     if (r.every && r.when !== 'after')
       s += ' every time';
@@ -913,8 +1022,24 @@ function rs64Lib()
     const k = w[0];
     const rest = w.slice(1).join(' ');
 
-    if ((k === 'win' || k === 'fail') && w.length === 1)
+    if ((k === 'win' || k === 'fail' || k === 'stop') && w.length === 1)
       return { do: k };
+
+    if (k === 'run' && w.length <= 4)
+    {
+      const a = { do: 'run' };
+
+      if (w[1] !== undefined)
+        a.name = w[1];
+
+      if (w[2] !== undefined && (w[2] !== 'after' || w[3] === undefined))
+        return null;
+
+      if (w[3] !== undefined)
+        a.after = ruleValue(w[3]);
+
+      return a;
+    }
 
     if ((k === 'complete' || k === 'fail') && w[1] === 'objective' && w.length <= 3)
     {
@@ -987,6 +1112,9 @@ function rs64Lib()
     if (a.do === 'message')
       return collapse(`message ${v(a.seconds)} ${v(a.text)}`);
 
+    if (a.do === 'run')
+      return collapse(`run ${v(a.name)}${a.after !== undefined ? ' after ' + a.after : ''}`);
+
     const form = ACTION_FORMS[a.do];
 
     if (form)
@@ -1024,21 +1152,49 @@ function rs64Lib()
         continue;
       }
 
+      if (b.remove !== undefined)
+      {
+        const m = /^remove (\S+)$/.exec(collapse(lines[b.remove].text));
+
+        rules.push(m && ruleId(m[1], true) ? { remove: m[1], line: b.remove + 1 } : { raw: lines[b.remove].raw, line: b.remove + 1 });
+        continue;
+      }
+
       const last = b.end ?? b.body.at(-1) ?? b.header;
       const head = lines[b.header].text;
       const r = headerParse(head);
 
-      if (!r || collapse(headerWrite(r)) !== collapse(head))
+      if (!r || b.openIf !== undefined || collapse(headerWrite(r)) !== collapse(head))
       {
         rules.push({ ...comment, raw: rawOf(b.header, last), line: b.header + 1 });
         continue;
       }
 
-      r.actions = b.body.map((i) => {
-        const a = actionParse(lines[i].text);
+      // Body lines into a tree: an "if" line opens a list its "end" closes.
+      r.actions = [];
 
-        return a && collapse(actionWrite(a)) === collapse(lines[i].text) ? a : { raw: lines[i].text };
-      });
+      const open = [r.actions];
+
+      for (const i of b.body)
+      {
+        const t = lines[i].text;
+
+        if (t === 'end')
+          open.pop();
+        else if (/^if( |$)/.test(t))
+        {
+          const a = { do: 'if', if: t.slice(2).trim(), actions: [] };
+
+          open.at(-1).push(a);
+          open.push(a.actions);
+        }
+        else
+        {
+          const a = actionParse(t);
+
+          open.at(-1).push(a && collapse(actionWrite(a)) === collapse(t) ? a : { raw: t });
+        }
+      }
 
       rules.push({ ...comment, ...r, line: b.header + 1 });
     }
@@ -1048,13 +1204,23 @@ function rs64Lib()
 
   function rulesScriptWrite(doc)
   {
+    // Four spaces a level; an "if" writes its condition, its actions one level in, then "end".
+    const body = (actions, depth) => actions.flatMap((a) => {
+      const pad = '    '.repeat(depth);
+
+      return a.do === 'if' ? [`${pad}if ${a.if ?? ''}`.trimEnd(), ...body(a.actions ?? [], depth + 1), `${pad}end`] : [pad + actionWrite(a)];
+    });
+
     const one = (r) => {
       const comment = r.comment ? r.comment + '\n' : '';
 
       if (r.raw !== undefined)
         return comment + r.raw;
 
-      return comment + [headerWrite(r), ...(r.actions ?? []).map((a) => '    ' + actionWrite(a)), 'end'].join('\n');
+      if (r.remove !== undefined)
+        return comment + `remove ${r.remove}`;
+
+      return comment + [headerWrite(r), ...body(r.actions ?? [], 1), 'end'].join('\n');
     };
 
     return doc.rules.length ? doc.rules.map(one).join('\n\n') + '\n' : '';
@@ -1097,7 +1263,16 @@ function rs64Lib()
       const w = t.split(' ');
 
       if (!r)
-        return whole(l, /^every /.test(t) && / every time$/.test(t) ? '"every N seconds" already repeats; drop "every time"' : `"${w[1] ?? w[0]}" is not something a rule can wait for`);
+      {
+        const repeats = /^every /.test(t) && / every time$/.test(t);
+
+        return whole(l, repeats ? `"every ${w[1] === 'frame' ? 'frame' : 'N seconds'}" already repeats; drop "every time"` : `"${w[1] ?? w[0]}" is not something a rule can wait for`);
+      }
+
+      if (r.as !== undefined && !ruleId(r.as))
+        whole(l, 'expected "as stock_<8 hex digits>" or a name');
+      else if (r.as !== undefined && ctx.stockIds && STOCK_ID.test(r.as) && !ctx.stockIds.has(r.as))
+        whole(l, `no stock rule ${r.as} on this level`);
 
       if (r.when === 'true')
       {
@@ -1119,6 +1294,7 @@ function rs64Lib()
         objectiveFailed: () => !isNumber(r.value, 1, 4) && 'expected "when objective <1-4> failed"',
         flagIs: () => !isNumber(r.value, 1, 128) && 'expected "when flag <1-128>"',
         counterAtLeast: () => (!isNumber(r.value, 1, 128) || !isNumber(r.count, -2147483647, 2147483647)) && 'expected "when counter <1-128> reaches <count>"',
+        run: () => (!r.name || / /.test(r.name) || !ruleId(r.name)) && 'expected "when run <name>"',
         custom: () => (!r.custom || / /.test(String(r.custom))) && 'expected "when custom <event> [for <object>]"'
       }[r.when]?.();
 
@@ -1140,13 +1316,23 @@ function rs64Lib()
       }
     };
 
-    const action = (l) => {
+    // What set may copy: a number, true or false, a variable, flag(n) or counter(n).
+    const setSource = (v) => {
+      const m = /^(flag|counter)\((\d+)\)$/.exec(String(v));
+
+      return typeof v === 'boolean' || isNumber(v, -2147483647, 2147483647) || (m ? +m[2] >= 1 && +m[2] <= 128 : typeof v === 'string' && ruleId(v) && !v.startsWith('stock_'));
+    };
+
+    const action = (l, inIf) => {
       const t = lines[l].text;
       const a = actionParse(t);
       const k = t.split(' ')[0];
 
       if (!a || collapse(actionWrite(a)) !== collapse(t))
         return mark(l, 0, k.length, `"${k}" is not an action`);
+
+      if (inIf && a.do === 'wait')
+        return whole(l, '"wait" cannot be inside "if"; use "run <name> after <seconds>"');
 
       const expected = {
         voice: () => !isNumber(a.id, 0, 65535) && 'voice <id>',
@@ -1158,7 +1344,8 @@ function rs64Lib()
         message: () => (!isNumber(a.seconds, 1, 10) || !a.text) && 'message <1-10 seconds> <text>',
         flag: () => (!isNumber(a.flag, 1, 128) || !(a.value === undefined || isNumber(a.value, -2147483647, 2147483647))) && 'flag <1-128> [value]',
         counter: () => (!isNumber(a.counter, 1, 128) || !(a.add === undefined || isNumber(a.add, -2147483647, 2147483647))) && 'counter <1-128> [add]',
-        set: () => (!VARIABLE_NAME.test(a.variable ?? '') || COND_RESERVED.includes(a.variable) || a.variable === 'time' || !(typeof a.value === 'boolean' || isNumber(a.value, -2147483647, 2147483647))) && 'set <variable> <number, true or false>',
+        set: () => (!VARIABLE_NAME.test(a.variable ?? '') || COND_RESERVED.includes(a.variable) || a.variable === 'time' || !setSource(a.value)) && 'set <variable> <number, true, false, a variable, flag(n) or counter(n)>',
+        run: () => (!ruleId(a.name ?? '') || !(a.after === undefined || isNumber(a.after, 0, 86400, false))) && 'run <name> [after <seconds>]',
         add: () => (!VARIABLE_NAME.test(a.variable ?? '') || COND_RESERVED.includes(a.variable) || a.variable === 'time' || !isNumber(a.value, -2147483647, 2147483647)) && 'add <variable> <number>',
         objectiveDone: () => !isNumber(a.objective, 1, 4) && 'complete objective <1-4>',
         objectiveFail: () => !isNumber(a.objective, 1, 4) && 'fail objective <1-4>'
@@ -1167,7 +1354,10 @@ function rs64Lib()
       if (expected)
         return whole(l, `expected "${expected}"`);
 
-      const known = ['win', 'fail', 'spawn', 'wave', ...Object.keys(ACTION_FORMS), 'message', 'objectiveDone', 'objectiveFail'];
+      if (a.do === 'set' && typeof a.value === 'string' && VARIABLE_NAME.test(a.value) && ctx.strictVariables !== false && !vctx.variables.has(a.value))
+        mark(l, t.lastIndexOf(a.value), t.length, `no rule sets "${a.value}"`);
+
+      const known = ['win', 'fail', 'stop', 'run', 'spawn', 'wave', ...Object.keys(ACTION_FORMS), 'message', 'objectiveDone', 'objectiveFail'];
 
       if (ctx.ext && !known.includes(a.do) && !ctx.ext.some((e) => e.kind === 'action' && e.name === a.do))
         mark(l, 0, k.length, `"${k}" needs a mod that adds it`);
@@ -1199,16 +1389,51 @@ function rs64Lib()
         continue;
       }
 
+      if (b.remove !== undefined)
+      {
+        const m = /^remove (\S+)$/.exec(collapse(lines[b.remove].text));
+
+        if (!m || !ruleId(m[1], true))
+          whole(b.remove, 'expected "remove stock_<8 hex digits>"');
+        else if (ctx.stockIds && !ctx.stockIds.has(m[1]))
+          whole(b.remove, `no stock rule ${m[1]} on this level`);
+
+        continue;
+      }
+
       const before = marks.length;
 
       for (const l of [b.header, ...b.body].filter((i) => lines[i].text.length > 1024))
         whole(l, 'the line is over 1024 characters');
 
       header(b.header);
-      b.body.forEach(action);
+
+      // Body lines with their "if" depth: an "if" line's condition is checked, an "end" closes it.
+      let depth = 0;
+
+      for (const l of b.body)
+      {
+        const t = lines[l].text;
+
+        if (t === 'end')
+          depth--;
+        else if (/^if( |$)/.test(t))
+        {
+          depth++;
+
+          if (depth > 16)
+            whole(l, '"if" nested more than 16 deep');
+          else if (t === 'if')
+            whole(l, 'expected "if <condition>"');
+          else
+            cond(l, t.slice(2).trim(), 2 + (t.slice(2).length - t.slice(2).trimStart().length));
+        }
+        else
+          action(l, depth > 0);
+      }
 
       if (b.noEnd)
-        whole(b.header, 'no "end" for this rule');
+        whole(b.openIf ?? b.header, b.openIf !== undefined ? 'no "end" for this "if"' : 'no "end" for this rule');
 
       if (marks.length === before && ++count > 512)
         whole(b.header, 'more than 512 rules; the game stops reading here');
