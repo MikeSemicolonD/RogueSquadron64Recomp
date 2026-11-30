@@ -5221,10 +5221,40 @@ function levelEventsList()
     const script = levelScript(dir);
     const hasRaw = (l) => l.some((a) => a.raw !== undefined || hasRaw(a.actions ?? []));
 
-    const stockRows = (script?.rules ?? []).filter((r) => r.when !== 'start' || r.actions.length).map((r) => elem('details', {
-      className: 'stock' + (hasRaw(r.actions ?? []) ? ' bad' : ''),
-      title: hasRaw(r.actions ?? []) ? 'Part of this the rules cannot say yet' : 'The stock mission, read from your ROM'
-    }, elem('summary', { className: 'item', textContent: stockRuleLabel(script, r) }), elem('pre', { textContent: ruleBody(r) })));
+    // On a proven level a stock rule can be edited (a copy in the mod's rules.txt, "as" its id) or taken out ("remove" its id).
+    const stockLevel = parseInt(stockDir(dir)?.match(/\/lv_([0-9a-k])$/)?.[1] ?? '', 36);
+    const editable = STOCK_RULES_PROVEN.includes(stockLevel);
+    const removed = new Set(doc.rules.filter((r) => r.remove).map((r) => r.remove));
+    const replaced = new Set(doc.rules.filter((r) => r.as).map((r) => r.as));
+
+    const change = async (label, add) => {
+      doc.rules.push(add);
+      await writeRules(dir, doc, label);
+      rulesChanged();
+    };
+
+    const stockTools = (r) => elem('div', { className: 'shotRow' },
+      iconButton('edit', 'Edit a copy of this rule in your mod', async () => {
+        const { id, stock, line, ...rest } = r;
+
+        await change(`Edit stock rule: ${ruleHead(r)}`, { ...rest, as: id });
+        asText = true;
+        store('rs64.rulesScript', true);
+        render();
+      }),
+      iconButton('delete', 'Take this rule out of the mission in your mod', () => change(`Remove stock rule: ${ruleHead(r)}`, { remove: r.id })));
+
+    const stockRows = (script?.rules ?? []).filter((r) => r.when !== 'start' || r.actions.length).map((r) => {
+      const changed = removed.has(r.id) ? ' (taken out by your mod)' : (replaced.has(r.id) ? ' (your mod edits it)' : '');
+
+      return elem('details', {
+        className: 'stock' + (hasRaw(r.actions ?? []) ? ' bad' : ''),
+        title: hasRaw(r.actions ?? []) ? 'Part of this the rules cannot say yet' : 'The stock mission, read from your ROM'
+      }, elem('summary', {
+        className: 'item',
+        textContent: stockRuleLabel(script, r) + changed
+      }), elem('pre', { textContent: ruleBody(r) }), ...(editable && !changed ? [stockTools(r)] : []));
+    });
 
     if (stockRows.length)
       list.append(elem('b', { textContent: 'Stock mission' }), ...stockRows);

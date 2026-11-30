@@ -684,18 +684,17 @@ int main()
         CHECK(fired(r) == Fired({ "voice:1" }));
     }
 
-    // runner_run_after: "run x after 3" fires "when run x" on the third one-second tick, not the second
+    // runner_run_after: "run x after 3", started on the first one-second tick, counts down from the second and fires on the fourth
     {
         Runner r;
 
         load(r, "when start\n    run x after 3\nend\nwhen run x\n    voice 1\nend\n");
         r.tickWatchers(1.0f, 1.0f, kNone);
-        CHECK(fired(r).empty());
-
         r.tickWatchers(1.0f, 2.0f, kNone);
+        r.tickWatchers(1.0f, 3.0f, kNone);
         CHECK(fired(r).empty());
 
-        r.tickWatchers(1.0f, 3.0f, kNone);
+        r.tickWatchers(1.0f, 4.0f, kNone);
         CHECK(fired(r) == Fired({ "voice:1" }));
     }
 
@@ -715,6 +714,27 @@ int main()
 
         r.tickWatchers(1.0f, 4.0f, f);
         CHECK(fired(r).empty());
+    }
+
+    // runner_slots: with the game's handler slots, a watcher's first new timer reuses its slot (already walked this tick) and the second takes a
+    // later one, counted down the same tick, so the second fires a tick before the first
+    {
+        Runner r;
+        Facts f;
+        Fired seen;
+
+        f.flag = [](int i) { return i == 5 ? 1 : 0; };
+        r.setSlots(true);
+        load(r, "when flag 5\n    run x after 1\n    run y after 1\nend\nwhen run x\n    voice 1\nend\nwhen run y\n    voice 2\nend\n");
+
+        for (int k = 1; k <= 3; k++)
+        {
+            r.tickWatchers(0.5f, 0.5f * k, f);
+
+            for (const auto& a : fired(r)) seen.push_back(std::to_string(k) + a);
+        }
+
+        CHECK(seen == Fired({ "2voice:2", "3voice:1" }));
     }
 
     // runner_start_then_watch: start() runs only the start rules; a flag rule waits for the next tickWatchers, which runs no start rule again

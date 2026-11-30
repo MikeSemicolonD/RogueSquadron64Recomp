@@ -1447,6 +1447,7 @@ int stock_rules_init(uint8_t* rdram, recomp_context* ctx)
     }
 
     s_stock_tag = "[stock] " + folder;
+    s_stock.setSlots(true);
 
     for (const auto& e : s_stock.reset(rules, [](const std::string&) { return true; }, true))
     {
@@ -2099,6 +2100,9 @@ extern "C" void rs64_mission_log(uint8_t* rdram, recomp_context* ctx, const char
     const uint32_t f = rs64_ls_mission_frame();
 
     if (std::strcmp(what, "camera") == 0) fprintf(stderr, "[mission] f=%u camera %s\n", f, rstr(rdram, (uint32_t)ctx->r4, 63).c_str());
+
+    // playObjectiveVoiceLine1 is playObjectiveVoiceLine2 with no delay, so both log as "voice <id> <delay>".
+    else if (std::strcmp(what, "voice") == 0 && args == 1) fprintf(stderr, "[mission] f=%u voice %d 0\n", f, (int32_t)ctx->r4);
     else if (args == 2) fprintf(stderr, "[mission] f=%u %s %d %d\n", f, what, (int32_t)ctx->r4, (int32_t)ctx->r5);
     else if (args == 1) fprintf(stderr, "[mission] f=%u %s %d\n", f, what, (int32_t)ctx->r4);
     else fprintf(stderr, "[mission] f=%u %s\n", f, what);

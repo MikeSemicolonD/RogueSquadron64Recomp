@@ -67,6 +67,11 @@ check('defection_at_corellia', () => {
   assert.ok(cut.actions.some((a) => a.do === 'flag' && a.flag === 19 && a.value === 1));
   assert.ok(cut.actions.some((a) => a.do === 'flag' && a.flag === 20 && a.value === 1));
   assert.equal(docs[3].score, 'friendlies saved = (100 - (counter(27) + counter(28)))');
+
+  // A float moved from an FPU register to a GPR (mfc1) keeps its bit pattern: func_80103160's lines wait half a second.
+  const later = rules.find((r) => r.id === 'stock_80103160');
+
+  assert.ok(later.actions.some((a) => a.do === 'voice' && a.id === 4 && a.after === 0.5), text(later));
 });
 
 check('escape_from_fest_early_return', () => {
@@ -108,6 +113,17 @@ check('refs', () => {
   assert.ok(refs.flagSets.get(19).some((r) => r.id === 'stock_80103384'));
   assert.ok(refs.cameras.some((c) => c.name === 'Camera_HL_Shuttle'));
   assert.ok(refs.flagReads.get(26).some((r) => r.when === 'flagIs'));
+});
+
+// The levels a mod may edit are the same in the explorer and the game.
+check('proven_lists_agree', () => {
+  const header = readFileSync(new URL('../../../../src/game/mod_content/stock_rules.h', import.meta.url), 'utf8');
+  const game = /kProven\[\] = \{([^}]*)\}/.exec(header)[1].split(',').map((x) => +x.trim()).filter((x) => x >= 0);
+
+  assert.deepEqual([...RS64.STOCK_RULES_PROVEN].sort((a, b) => a - b), game.sort((a, b) => a - b));
+
+  for (const lv of RS64.STOCK_RULES_PROVEN)
+    assert.ok(!docs[lv].rules.flatMap(actionsOf).some((a) => a.raw !== undefined), `proven level ${lv} has raw lines`);
 });
 
 // --cpp <stock_rules_test exe>: the game's reader (src/game/mod_content/stock_rules.h) gives the same text for every level.

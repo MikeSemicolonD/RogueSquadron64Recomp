@@ -1683,8 +1683,22 @@ public:
         objDone_ = 0;
         objFailed_ = 0;
         started_ = false;
+        slots_.assign(kSlots, Slot{});
+
+        // With slots, each polled rule holds a handler slot from the start, in file order, as a mission script registers its watchers.
+        for (size_t i = 0; slotsOn_ && i < rules_.size(); i++)
+        {
+            if (polled(rules_[i].when)) takeSlot(Slot{ true, (int)i });
+        }
 
         return dropped;
+    }
+
+    // Before reset. On: polled rules and "run … after" live in the game's 48 handler slots, walked in order each tickWatchers as
+    // checkObjectiveHandles walks a script's; a new timer takes the lowest free slot, so one past the walk's place counts down this tick.
+    void setSlots(bool on)
+    {
+        slotsOn_ = on;
     }
 
     // Set: actions run as they are reached, so a later test in the same run sees an earlier write; take() then returns nothing.
@@ -1728,6 +1742,20 @@ public:
         begin(facts);
         elapsed_ = elapsed;
 
+        // "run … after" counts down from the tick after the one that started it, as the game's handler slots do (a new timer takes the slot just
+        // freed, which this tick's walk has passed); it fires once the time left is 0 or less.
+        auto timers = std::move(timers_);
+
+        timers_.clear();
+
+        for (auto& t : timers)
+        {
+            t.second -= dt;
+
+            if (t.second <= 0) call(t.first, 0);
+            else timers_.push_back(t);
+        }
+
         const auto events = std::move(queued_);
 
         queued_.clear();
@@ -1770,15 +1798,9 @@ public:
                 if (ok) fire(i);
             }
 
-            if (!polled(r.when)) continue;
+            if (!polled(r.when) || slotsOn_) continue;
 
-            bool now = r.when == When::True;
-
-            if (r.when == When::HealthBelow) now = value({ Check::Health, r.object, 0 }) < r.value;
-            else if (r.when == When::FlagIs) now = value({ Check::Flag, "", r.value }) != 0;
-            else if (r.when == When::CounterAtLeast) now = value({ Check::Counter, "", r.value }) >= r.count;
-
-            now = now && holds(r);
+            const bool now = triggered(r);
 
             // Every-time polled rules fire when the condition turns true again, not on each tick it holds.
             if (now && !held_[i]) fire(i);
@@ -1786,17 +1808,28 @@ public:
             held_[i] = now;
         }
 
-        // A "run … after" counts down from the tick that started it.
-        auto timers = std::move(timers_);
-
-        timers_.clear();
-
-        for (auto& t : timers)
+        // The handler slots in order: a slot is freed before its rule or timer runs, so what that starts can take it again.
+        for (size_t s = 0; slotsOn_ && s < slots_.size(); s++)
         {
-            t.second -= dt;
+            Slot& slot = slots_[s];
 
-            if (t.second <= 0) call(t.first, 0);
-            else timers_.push_back(t);
+            if (!slot.active) continue;
+
+            if (slot.rule >= 0)
+            {
+                if (!triggered(rules_[(size_t)slot.rule])) continue;
+
+                slot.active = false;
+                fire((size_t)slot.rule);
+                continue;
+            }
+
+            slot.left -= dt;
+
+            if (slot.left > 0) continue;
+
+            slot.active = false;
+            call(slot.timer, 0);
         }
 
         started_ = true;
@@ -1831,6 +1864,12 @@ public:
     // "run <name>": every "when run <name>" rule now, or once the seconds pass.
     void call(const std::string& name, float after)
     {
+
+        if (after > 0 && slotsOn_)
+        {
+            takeSlot(Slot{ true, -1, name, after });
+            return;
+        }
 
         if (after > 0)
         {
@@ -1875,6 +1914,38 @@ private:
         size_t rule, next;
         float left;
     };
+
+    // A handler slot: a polled rule (rule >= 0) or a "run … after" timer with its time left.
+    struct Slot {
+        bool active = false;
+        int rule = -1;
+        std::string timer;
+        float left = 0;
+    };
+
+    static constexpr size_t kSlots = 48;
+
+    // The lowest free slot, as addBooleanCountHandle / addTimerHandle take one; with none free the handler is dropped, as in the game.
+    void takeSlot(const Slot& s)
+    {
+
+        const auto free = std::find_if(slots_.begin(), slots_.end(), [](const Slot& x) { return !x.active; });
+
+        if (free != slots_.end()) *free = s;
+    }
+
+    // A polled rule's own test (its flag, counter or health, or the when true: condition) and its "if".
+    bool triggered(const Rule& r)
+    {
+
+        bool now = r.when == When::True;
+
+        if (r.when == When::HealthBelow) now = value({ Check::Health, r.object, 0 }) < r.value;
+        else if (r.when == When::FlagIs) now = value({ Check::Flag, "", r.value }) != 0;
+        else if (r.when == When::CounterAtLeast) now = value({ Check::Counter, "", r.value }) >= r.count;
+
+        return now && holds(r);
+    }
 
     void begin(const Facts& facts)
     {
@@ -2020,6 +2091,7 @@ private:
     std::vector<float> nextAt_;
     std::vector<Pending> pending_;
     std::vector<std::pair<std::string, float>> timers_;
+    std::vector<Slot> slots_;
     std::vector<Event> queued_;
     std::vector<Action> out_;
     std::map<std::string, int32_t> vars_;
@@ -2031,6 +2103,7 @@ private:
     int depth_ = 0;
     unsigned objDone_ = 0, objFailed_ = 0;
     bool started_ = false;
+    bool slotsOn_ = false;
 };
 
 }

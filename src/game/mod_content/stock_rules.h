@@ -17,7 +17,7 @@ constexpr uint32_t kImageEnd = 0x8010B6D0u;
 constexpr uint32_t kVarsEnd = 0x8010E000u;
 
 // Levels whose derived rules replayed the same as the stock script (tools/debug/recordings/stock-rules-ab.ps1), solo and in co-op.
-constexpr int kProven[] = { -1 };
+constexpr int kProven[] = { 0, 1, 3, 5, 7, 9, 13, 14, 17, 18 };
 
 namespace detail {
 
@@ -975,7 +975,20 @@ inline void Reader::exec(Fn& fn, Block& b, State& st)
 
             if (rs == 4) return set(fs, isNum(c) ? num(f32(toUint32(c->n))) : c);
 
-            if (rs == 0) return set(r(rt), get(fs));
+            // mfc1: a GPR holds the float's bit pattern, which a call taking a float in a GPR reads back.
+            if (rs == 0)
+            {
+                const V x = get(fs);
+
+                if (!isNum(x)) return set(r(rt), x);
+
+                const float fv = (float)x->n;
+                int32_t bits;
+
+                std::memcpy(&bits, &fv, 4);
+
+                return set(r(rt), num(bits));
+            }
 
             if (rs == 0x10 || rs == 0x11 || rs == 0x14)
             {

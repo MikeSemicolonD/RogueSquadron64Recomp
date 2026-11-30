@@ -51,7 +51,9 @@ A rule can also bring in a new wave of enemies: the **Spawn** action. It starts 
 
 The **Level-wide events** list shows every flag the level uses, such as *When flag 2 is set, spawn …*. Click one to give it a name (the name replaces the number everywhere), see what sets it, and spawn more units with it: search, tick the units, or tick **All shown**, then **Spawn**. The spawn pickers in **When destroyed** work the same way.
 
-Below them, **Stock mission** lists the level's own mission script as rules, read from your ROM: what it does at the start, what it checks every frame, and what it does when each flag or counter is reached. Open a row to see its actions. A flag's window says which stock rules set it and what the mission does when it is set. A red row holds something the rules cannot say yet. These rows are read-only.
+Below them, **Stock mission** lists the level's own mission script as rules, read from your ROM: what it does at the start, what it checks every frame, and what it does when each flag or counter is reached. Open a row to see its actions. A flag's window says which stock rules set it and what the mission does when it is set. A red row holds something the rules cannot say yet.
+
+On Ambush at Mos Eisley, Rendezvous on Barkhesh, Defection at Corellia, The Jade Moon, Assault on Kile II, Prisons of Kessel, Raid on Sullust, Moff Seerdon's Revenge, The Death Star Trench Run and The Battle of Hoth, an opened row has two buttons: **Edit** copies the rule into your mod's rules, where you change it in the script view, and **Remove** takes it out of the mission. Your mod then holds only those changes; the game reads the rest of the mission from the player's own copy. On other levels the rows are read-only.
 
 ## Flight paths
 
