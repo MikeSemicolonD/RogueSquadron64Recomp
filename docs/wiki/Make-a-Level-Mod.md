@@ -39,7 +39,7 @@ In Objects or Events mode:
 - **Ctrl+D** duplicates, **Delete** removes (refused, with the reason, if the mission needs it).
 - A window beside the panel lists its objectives and level events: its rules, when it spawns and what destroying it spawns.
 
-**Add to level** (the bar along the bottom, which scrolls sideways): pick an item and click where it goes, or drag it in by its grip. Enemies keep placing until **Esc**. *From another level* items are copied from that mission. A **Camera** is added at your view.
+**Add to level** (the bar along the bottom, which scrolls sideways): pick an item and click where it goes, or drag it in by its grip. Enemies keep placing until **Esc**. A flying enemy hovers at the height the level's own flyers use, shown by the cursor; hold **Shift** and move the mouse up or down to change it. *From another level* items are copied from that mission. A **Camera** is added at your view.
 
 ## Enemies and flags
 

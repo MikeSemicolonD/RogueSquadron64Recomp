@@ -2715,20 +2715,6 @@ function rebuildTerrain(box = null)
   return bytes;
 }
 
-// Ground height (game units, Y-down) at world x/z, bilinear on a grid's 0.5-unit vertex spacing.
-function groundAt(hts, g, scale, wx, wz)
-{
-  const fx = Math.min(g.W - 1, Math.max(0, wx * 2));
-  const fz = Math.min(g.H - 1, Math.max(0, wz * 2));
-  const x0 = Math.min(g.W - 2, Math.floor(fx));
-  const z0 = Math.min(g.H - 2, Math.floor(fz));
-  const tx = fx - x0;
-  const tz = fz - z0;
-  const at = (x, z) => hts[z * g.W + x];
-
-  return ((at(x0, z0) * (1 - tx) + at(x0 + 1, z0) * tx) * (1 - tz) + (at(x0, z0 + 1) * (1 - tx) + at(x0 + 1, z0 + 1) * tx) * tz) * scale;
-}
-
 // Placed objects (DAT type 0) keep their height above the ground: each one moves by however much the ground under it moved since
 // the last commit (undo moves them back). NPCs that the game drops onto the terrain itself are moved too, which is harmless.
 async function followGround(before) {

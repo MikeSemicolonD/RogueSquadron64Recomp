@@ -698,3 +698,6 @@ main:has(#selHud:not(:empty)) #legend { max-height: calc(100% - var(--scene-h, 2
 
 /* "Copy from another level": a search box over the stock paths. */
 .pathCopy { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
+
+/* The flying height by the cursor while a flyer is placed. */
+.flyHeight { position: fixed; pointer-events: none; z-index: 20; padding: 2px 6px; border-radius: 4px; font-size: 12px; background: var(--panel); color: var(--text); border: 1px solid var(--line); }

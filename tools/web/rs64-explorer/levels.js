@@ -6072,7 +6072,8 @@ function renderAddList()
   if (!placing)
     dropGhost();
 
-  const hint = placingNeedsPath() ? 'Click a path to fly, or the ground for a new path' : (placeTurns() ? 'Click the ground to place, drag to turn it' : 'Click the ground to place');
+  const height = placingFlyer() ? ', Shift + move for height' : '';
+  const hint = (placingNeedsPath() ? 'Click a path to fly, or the ground for a new path' : (placeTurns() ? 'Click the ground to place, drag to turn it' : 'Click the ground to place')) + height;
 
   $('addOverlayText').textContent = `${hint}: ${addEntries.find((e) => e.key === placing)?.label ?? 'it'}`;
 }
@@ -6099,6 +6100,7 @@ let ghost = null;
 function dropGhost() {
   ghost?.removeFromParent();
   ghost = null;
+  showFlyGuide(null, null);
 }
 
 const placingTemplate = () => (placing && !placing.startsWith('enemy:') ? addTemplates.get(placing)?.it ?? addTemplates.get(placing) : null);
@@ -6147,12 +6149,14 @@ function placeGhost(e, zone)
     return;
 
   const path = placingPath(e);
-  const hit = path ? new THREE.Vector3(...path.points[1]) : cursorGround(e);
+  const hit = path ? new THREE.Vector3(...path.points[1]) : placePoint(e);
 
   ghost.visible = !!hit;
 
   if (hit)
     ghost.position.copy(hit);
+
+  showFlyGuide(e, path ? null : hit);
 }
 
 function seeThrough(obj)
@@ -6208,6 +6212,101 @@ function cursorGround(e) {
 
   return hit ? markers.worldToLocal(hit.point.clone()) : null;
 }
+
+// ---- Flying units are placed at a height above the ground: the level's stock flying height to start, Shift + move to change it ----
+let flyLand = null;
+let flyShift = null;
+const flyHeights = new Map();
+
+function placingFlyer()
+{
+  return !!placing?.startsWith('enemy:') && FLYING_UNITS.has(+placing.slice(6));
+}
+
+// The open level's ground and stock flying height, read once per level while a flyer is being placed.
+async function loadFlyLand(dir)
+{
+  const hdv = await rom.read(dir + '/hmp');
+  const land = flyerHeight(parseDAT(await rom.read(dir + '/dat')).items, hmpGrid(parseHMP(hdv)), hdv.getFloat32(0x10));
+
+  if (selected === dir)
+    flyLand = { dir, ...land };
+}
+
+// Where a click would place: the ground under the cursor, or for a flyer that far below the flying height (up is -y), held still while Shift
+// is down so moving the mouse changes the height instead.
+function placePoint(e)
+{
+  if (!placingFlyer())
+    return cursorGround(e);
+
+  if (flyLand?.dir !== selected)
+  {
+    loadFlyLand(selected);
+
+    return cursorGround(e);
+  }
+
+  const height = flyHeights.get(selected) ?? flyLand.height;
+
+  if (e.shiftKey && (flyShift || cursorGround(e)))
+  {
+    flyShift ??= { at: cursorGround(e), y: e.clientY, height };
+    flyHeights.set(selected, Math.max(0, Math.min(200, flyShift.height + (flyShift.y - e.clientY) * 0.05)));
+  }
+  else
+    flyShift = null;
+
+  const at = flyShift?.at ?? cursorGround(e);
+
+  return at && new THREE.Vector3(at.x, flyLand.ground(at.x, at.z) - (flyHeights.get(selected) ?? flyLand.height), at.z);
+}
+
+// The flying height shown while placing: a see-through disc at the unit, a line down to the ground and the height by the cursor.
+let flyGuide = null;
+
+function showFlyGuide(e, p)
+{
+  const markers = root?.getObjectByName('markers');
+
+  if (!p || !placingFlyer() || flyLand?.dir !== selected || !markers)
+  {
+    flyGuide?.removeFromParent();
+    flyGuide = null;
+    $('flyHeight').hidden = true;
+
+    return;
+  }
+
+  if (!flyGuide || flyGuide.parent !== markers)
+  {
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(3, 40).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({
+      color: 0x66ccff,
+      transparent: true,
+      opacity: 0.25,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    }));
+
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(),
+      new THREE.Vector3()
+    ]), new THREE.LineBasicMaterial({ color: 0x66ccff }));
+
+    flyGuide = new THREE.Group().add(disc, line);
+    flyGuide.traverse((o) => (o.raycast = () => {}));
+    markers.add(flyGuide);
+  }
+
+  const ground = flyLand.ground(p.x, p.z);
+
+  flyGuide.children[0].position.copy(p);
+  flyGuide.children[1].geometry.setFromPoints([new THREE.Vector3(p.x, ground, p.z), p.clone()]);
+  Object.assign($('flyHeight'), { hidden: false, textContent: `${(ground - p.y).toFixed(1)} above ${flyLand.sky ? 'the start' : 'ground'}` });
+  Object.assign($('flyHeight').style, { left: e.clientX + 16 + 'px', top: e.clientY + 12 + 'px' });
+}
+
+addEventListener('keyup', (e) => e.key === 'Shift' && (flyShift = null));
 
 canvas.addEventListener('pointermove', (e) => zoneDrag || placeGhost(e));
 
@@ -6310,7 +6409,7 @@ canvas.addEventListener('pointerdown', (e) => {
   if (e.button !== 0 || placeBusy || gizmo.axis || !placeTurns())
     return;
 
-  const a = cursorGround(e);
+  const a = placePoint(e);
 
   if (!a)
     return;
@@ -7278,6 +7377,16 @@ function editClick(e)
 
     if (path)
       return placeEnemy(placing, null, path), true;
+
+    if (placingFlyer())
+    {
+      const p = placePoint(e);
+
+      if (p)
+        placeKind(placing, p.toArray());
+
+      return true;
+    }
 
     const terrain = root.getObjectByName('terrain');
     const hit = pick(e, terrain ? [terrain] : [root]);

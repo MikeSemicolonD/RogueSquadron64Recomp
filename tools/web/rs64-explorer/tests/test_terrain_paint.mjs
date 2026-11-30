@@ -247,6 +247,23 @@ if (romPath)
     assert.deepEqual(lv.tex, tex);
     assert.deepEqual(lv.grid.tex, texIds);
   });
+
+  // Where a flyer is placed by default: its level's stock flight paths' typical height above the ground under them (above the player
+  // start on Battle Above Taloraan, which has no ground to speak of).
+  await check('flyer height', async () => {
+    const height = async (id) => {
+      const hdv = await rom.read(`data/level/lv_${id}/hmp`);
+
+      return RS64.flyerHeight(RS64.parseDAT(await rom.read(`data/level/lv_${id}/dat`)).items, RS64.hmpGrid(RS64.parseHMP(hdv)), hdv.getFloat32(0x10));
+    };
+
+    const eisley = await height('0');
+    const taloraan = await height('a');
+
+    assert.ok(eisley.height > 2 && eisley.height < 8 && !eisley.sky, JSON.stringify(eisley));
+    assert.ok(taloraan.sky && taloraan.height > 0 && taloraan.height < 30, JSON.stringify(taloraan));
+    assert.ok((await height('i')).height < eisley.height, 'Hoth flies lower than Mos Eisley');
+  });
 }
 
 if (failed)
