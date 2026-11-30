@@ -1797,7 +1797,7 @@ const WEBMCP_TOOLS = [
   {
     name: 'rs64_terrain_brush',
     edit: true,
-    description: 'Shapes the open level\'s terrain with one brush stroke at (x, z), radius in level units, falling off smoothly to the edge: "raise" / "lower" by amount level units at the centre; "flatten" toward height (a level Y; default the height at the centre) by strength 0-1 (1 = all the way at the centre); "smooth" by strength 0-1, passes times; "paint" sets texture (a tile texture id from rs64_terrain_get) on the tiles in the radius; "blend" soft-paints texture over the ground with the same falloff, strength 0-1 its opacity at the centre, not tied to tiles (triplanar: true wraps it along slopes instead of stretching it down cliffs). square: true covers a square of half-size radius; hard: true keeps full strength to the edge (flat pads). Raising or lowering past the level\'s height range (heightRange in rs64_terrain_get) grows the range, up to about 4x the tallest stock level\'s, and the whole level\'s height steps get coarser. Placed objects keep their height above the ground unless followObjects is false. One undo step; refused if the reshaped terrain no longer fits the level\'s tile budget.',
+    description: 'Shapes the open level\'s terrain with one brush stroke at (x, z), radius in level units, falling off smoothly to the edge: "raise" / "lower" by amount level units at the centre; "flatten" toward height (a level Y; default the height at the centre) by strength 0-1 (1 = all the way at the centre); "smooth" by strength 0-1, passes times; "paint" sets texture (a tile texture id from rs64_terrain_get, or a list of them: each tile takes one at random) on the tiles in the radius; "blend" soft-paints texture over the ground with the same falloff, strength 0-1 its opacity at the centre, not tied to tiles (triplanar: true wraps it along slopes instead of stretching it down cliffs). square: true covers a square of half-size radius; hard: true keeps full strength to the edge (flat pads). Raising or lowering past the level\'s height range (heightRange in rs64_terrain_get) grows the range, up to about 4x the tallest stock level\'s, and the whole level\'s height steps get coarser. Placed objects keep their height above the ground unless followObjects is false. One undo step; refused if the reshaped terrain no longer fits the level\'s tile budget.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1820,7 +1820,7 @@ const WEBMCP_TOOLS = [
           minimum: 1,
           maximum: 50
         },
-        texture: { type: 'integer' },
+        texture: { type: ['integer', 'array'], items: { type: 'integer' } },
         square: { type: 'boolean' },
         hard: { type: 'boolean' },
         triplanar: { type: 'boolean' },

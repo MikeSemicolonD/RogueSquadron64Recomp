@@ -20,7 +20,7 @@ In Terrain mode, pick a **Tool** and drag:
 ![The Terrain mode panel](images/level-terrain.png)
 
 - **Raise**, **Lower**, **Flatten**, **Smooth**, with **Radius** and **Strength**.
-- **Paint texture** paints the picked swatch, and **Soft paint** blends it over the ground with soft edges. **Pick texture** or **Alt+drag** picks one up. The list above the swatches shows another level's textures: click one to add it to this level and paint with it.
+- **Paint texture** paints the picked swatch, and **Soft paint** blends it over the ground with soft edges. **Pick texture** or **Alt+drag** picks one up. **Ctrl+click** more swatches to paint a mix: each tile takes one of them at random. The list above the swatches shows another level's textures: click one to add it to this level and paint with it.
 - The two shape buttons make the brush round or square. Flatten's **Height** sets the level (empty: where you start).
 - Keys: **1**-**6** tools, **[** **]** brush size, **Shift+drag** swaps Raise and Lower.
 - **Objects follow** keeps things on the ground. **Show tiles** outlines tiles.
@@ -57,7 +57,7 @@ An opened row has two buttons: **Edit** copies the rule into your mod's rules, w
 
 ## Flight paths
 
-Pick a path in the unit's panel. *(then attacks the player)* marks paths ending in an attack run. **Copy from another level…** or **New path** add one; both end in an attack, since a path leading nowhere crashes the game.
+Pick a path in the unit's panel. *(then attacks the player)* marks paths ending in an attack run. **Copy from another level…** (type to search by level, path or craft) or **New path** add one; both end in an attack, since a path leading nowhere crashes the game.
 
 In Events mode, drag a path's points (**Shift+drag**: height, **Ctrl+click**: add after, **Alt+click**: delete, minimum 4). Craft fly from the second point to the second-last.
 

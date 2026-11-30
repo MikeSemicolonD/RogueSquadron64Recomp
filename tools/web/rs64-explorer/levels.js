@@ -3315,14 +3315,26 @@ function npcPathSelect(it, dv, none, noneLabel)
       return editItem(it, (bytes) => npcSetPath(bytes, it, path.value), `Path: ${it.name} -> ${path.value}`, dir);
 
     const cat = await getPathCatalog();
+    const level = (c) => missionNames[parseInt(c.dir.split('_').pop(), 36)] ?? c.dir.split('/').pop();
+    const search = elem('input', { type: 'search', placeholder: 'Search paths, levels or craft' });
 
-    const from = selectOf([
-      ['', 'Pick a path to copy…'],
-      ...cat.map((c, k) => [k, `${c.dir.split('/').pop()} ${c.name} (${c.kinds})`])
-    ], null, { title: 'A stock flight path to copy into this level' });
+    const from = selectOf(cat.map((c, k) => [
+      k,
+      `${level(c)}: ${c.name} (${c.kinds})`
+    ]), null, { size: 8, title: 'A stock flight path to copy into this level' });
 
-    from.onchange = () => (from.value ? copyPathFor(it, cat[+from.value]) : syncSelPanel());
-    path.replaceWith(from);
+    // Typing narrows the list; Esc puts the path picker back.
+    search.oninput = () => {
+      const q = search.value.trim().toLowerCase();
+
+      for (const o of from.options)
+        o.hidden = !!q && !o.text.toLowerCase().includes(q);
+    };
+
+    search.onkeydown = (e) => e.key === 'Escape' && syncSelPanel();
+    from.onchange = () => copyPathFor(it, cat[+from.value]);
+    path.replaceWith(elem('div', { className: 'pathCopy' }, search, from));
+    search.focus();
   };
 
   return path;

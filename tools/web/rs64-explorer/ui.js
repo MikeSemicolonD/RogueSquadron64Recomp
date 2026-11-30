@@ -2136,6 +2136,7 @@ async function addSculptTex(bankIndex)
     $('sculptTool').value = 'paint';
 
   sculpt.tex = out.id;
+  sculpt.mix = [];
   fillSculptPalette();
 }
 
@@ -2150,16 +2151,23 @@ function fillSculptPalette() {
     if (id === undefined || id >= PAINT_MARK)
       return;
 
-    const c = elem('canvas', { width: 64, height: 64, title: 'Paint with this texture', role: 'option' });
+    const c = elem('canvas', { width: 64, height: 64, title: 'Paint with this texture (Ctrl+click: mix it in, each tile takes one at random)', role: 'option' });
 
     c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(decodeTerrainTex(sculpt.bank, id)), 64, 64), 0, 0);
     c.dataset.tex = k;
 
-    c.onclick = () => {
+    c.onclick = (e) => {
       if ($('sculptTool').value !== 'blend')
         $('sculptTool').value = 'paint';
 
-      setSculptTex(k);
+      if ((e.ctrlKey || e.metaKey) && sculpt.tex != null && k !== sculpt.tex)
+        sculpt.mix = sculpt.mix?.includes(k) ? sculpt.mix.filter((x) => x !== k) : [...(sculpt.mix ?? []), k];
+      else {
+        sculpt.mix = [];
+        setSculptTex(k);
+      }
+
+      showSculptMix();
       sculptToolChanged();
     };
 
@@ -2178,6 +2186,14 @@ function setSculptTex(k)
     c.setAttribute('aria-selected', String(+c.dataset.tex === k));
 
   $('sculptPalette').querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' });
+  showSculptMix();
+}
+
+// The textures mixed in with the picked one are outlined too.
+function showSculptMix()
+{
+  for (const c of $('sculptPalette').children)
+    c.classList.toggle('mix', !!sculpt.mix?.includes(+c.dataset.tex));
 }
 
 // Grid point under the cursor, with the stroke modifiers: Shift swaps raise and lower, Alt picks a texture.
@@ -2503,12 +2519,16 @@ function growHeightRange(v)
   return k;
 }
 
-// Paints texture on every tile whose centre is within the brush.
-function brushPaint(g, gx, gy, r, texture, square = false) {
+// Paints texture on every tile whose centre is within the brush. A list of textures gives each tile one of them by a hash of its place, so
+// going over a tile again keeps its pick.
+function brushPaint(g, gx, gy, r, texture, square = false)
+{
+  const pick = (tx, ty) => (Array.isArray(texture) ? texture[(Math.imul(tx * 73856093 ^ ty * 19349663, 0x9E3779B1) >>> 0) % texture.length] : texture);
+
   for (let ty = 0; ty < g.h; ty++)
     for (let tx = 0; tx < g.w; tx++) {
       if (brushDist(tx * 4 + 2 - gx, ty * 4 + 2 - gy, square) <= r)
-        g.tex[ty * g.w + tx] = texture;
+        g.tex[ty * g.w + tx] = pick(tx, ty);
     }
 
   return brushBox(g, gx, gy, r);
@@ -2622,7 +2642,7 @@ function brush(h)
   }
 
   if (tool === 'paint')
-    return sculpt.tex != null && brushPaint(g, gx, gy, r, sculpt.tex, brushShape().square);
+    return sculpt.tex != null && brushPaint(g, gx, gy, r, sculpt.mix?.length ? [sculpt.tex, ...sculpt.mix] : sculpt.tex, brushShape().square);
 
   return brushHeights(g, gx, gy, r, tool, { amount: s, flat: sculpt.flat, mix: s * 0.1, ...brushShape() });
 }
