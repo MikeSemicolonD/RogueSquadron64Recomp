@@ -5076,8 +5076,11 @@ function spawnWaveButton(a, dir, done) {
         await editAsset(dir + '/dat', (bytes) => {
           const out = datAddEnemy(bytes, rec, [path.pos[0] + n * 3, path.pos[1], path.pos[2]]);
           const enemy = parseDAT(new DataView(out.buffer)).items.filter((x) => x.type === 0).at(-1);
+          const waved = waveSet(out, enemy, { flag, path: a.path });
+          const side = UNIT_SIDES.find(([, label]) => label.toLowerCase() === a.side)?.[0];
 
-          return waveSet(out, enemy, { flag, path: a.path });
+          // waveSet writes the path name into the record, which can move it.
+          return side === undefined ? waved : unitSideSet(waved, parseDAT(new DataView(waved.buffer, waved.byteOffset, waved.byteLength)).items.filter((x) => x.type === 0).at(-1), side);
         }, `Spawn wave ${name}`);
       }
 

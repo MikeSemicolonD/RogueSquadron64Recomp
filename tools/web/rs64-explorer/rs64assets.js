@@ -214,7 +214,11 @@ function rs64Lib()
     { do: 'voice', label: 'Play voice line', params: [{ key: 'id', picker: 'voice' }] },
     { do: 'recording', label: 'Play recording', params: [{ key: 'file', picker: 'recording' }] },
     { do: 'message', label: 'Show message', params: [{ key: 'text', picker: 'text' }, { key: 'seconds', picker: 'seconds' }] },
-    { do: 'spawn', label: 'Spawn', params: [{ key: 'kind', picker: 'enemyKind' }, { key: 'count', picker: 'number' }, { key: 'path', picker: 'path' }] },
+    {
+      do: 'spawn',
+      label: 'Spawn',
+      params: [{ key: 'kind', picker: 'enemyKind' }, { key: 'count', picker: 'number' }, { key: 'path', picker: 'path' }, { key: 'side', picker: 'unitSide' }]
+    },
     { do: 'music', label: 'Play music', params: [{ key: 'song', picker: 'song' }] },
     { do: 'camera', label: 'Cut to camera', params: [{ key: 'camera', picker: 'camera' }] },
     { do: 'destroy', label: 'Destroy unit', params: [{ key: 'unit', picker: 'unit' }] },

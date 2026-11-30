@@ -49,7 +49,7 @@ A unit that doesn't start in the level has a **Spawns** level event saying when 
 
 A flag is a switch in the mission: something sets it (an area entered, a unit destroyed) and every unit waiting for it spawns. A trigger area sets one with **Set flag** in its **When entered** level event; **New flag…** makes one with a name.
 
-A rule can also bring in a new wave of enemies: the **Spawn** action. It starts with your last kind, count (up to 8) and path; change them or click a path in the view with the pin, then **Create wave**.
+A rule can also bring in a new wave of enemies: the **Spawn** action. It starts with your last kind, count (up to 8) and path, and a **side** makes the wave Rebel or Civilian instead of Imperial; change them or click a path in the view with the pin, then **Create wave**.
 
 The **Level-wide events** list shows every flag the level uses, such as *When flag 2 is set, spawn …*. Click one to give it a name (the name replaces the number everywhere), see what sets it, and spawn more units with it: search, tick the units, or tick **All shown**, then **Spawn**. The spawn pickers in **When destroyed** work the same way.
 
