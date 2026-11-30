@@ -4098,6 +4098,98 @@ function rs64Lib()
     return out;
   }
 
+  // A path event's own values by subtype, [key, record offset, type]: speed and weave (value, mode 0 sets / 1 multiplies, ease seconds), hold
+  // (seconds, 9000 and up for good), landing pitch (1 landing / 0 take-off, seconds), craft action (mode, then two values that depend on it).
+  const PATH_EVENT_VALUES = {
+    0x1B: [['value', 0x44, 'f32'], ['mode', 0x48, 'u32'], ['ease', 0x4C, 'f32']],
+    0x1C: [['value', 0x44, 'f32'], ['mode', 0x48, 'u32'], ['ease', 0x4C, 'f32']],
+    0x22: [['seconds', 0x44, 'f32']],
+    0x23: [['landing', 0x44, 'u32'], ['seconds', 0x48, 'f32']],
+    0x1A: [['mode', 0x44, 'u32'], ['a', 0x48, 'f32'], ['b', 0x4C, 'f32']]
+  };
+
+  const pathEventGet = (dv, item) => Object.fromEntries((PATH_EVENT_VALUES[item.sub] ?? []).map(([key, off, kind]) => [
+    key,
+    kind === 'f32' ? dv.getFloat32(item.offset + off) : dv.getUint32(item.offset + off)
+  ]));
+
+  function pathEventSet(bytes, item, key, value)
+  {
+    const [, off, kind] = PATH_EVENT_VALUES[item.sub].find(([k]) => k === key);
+    const out = bytes.slice();
+    const dv = viewOf(out);
+
+    if (kind === 'f32')
+      dv.setFloat32(item.offset + off, value);
+    else
+      dv.setUint32(item.offset + off, value);
+
+    return out;
+  }
+
+  // A stock path event record as a new one: its conditions and its flag and counter changes (+0x28 to +0x43) cleared, since they are its old level's.
+  function pathEventBlank(record)
+  {
+    const out = record.slice();
+
+    out.fill(0, 0x28, 0x44);
+
+    return out;
+  }
+
+  // Adds an event record (a type 7 trigger) to the DAT and hooks it on the path at fraction `at`, keeping the events in path order.
+  function splineAddEvent(bytes, item, at, record)
+  {
+    const dv0 = viewOf(bytes);
+    const { nodes, refs } = splineEvents(dv0, item);
+    const node = { at, k: refs.length };
+    const before = nodes.findIndex((n) => n.at > at);
+    const out = datAddItem(bytes, 7, record);
+    const dv = viewOf(out);
+    const now = parseDAT(dv).items.find((x) => x.type === 3 && x.index === item.index);
+
+    return datReplaceItem(out, 3, item.index, splineRecord(dv, now, {
+      nodes: before < 0 ? [...nodes, node] : [...nodes.slice(0, before), node, ...nodes.slice(before)],
+      refs: [...refs, { type: 7, index: dv0.getUint32(7 * 8) }]
+    }));
+  }
+
+  // Removes a path event: unhooked from every path that fires it (its node and its reference), then its trigger record deleted.
+  function datRemovePathEvent(bytes, trigger)
+  {
+    let out = bytes;
+
+    for (;;)
+    {
+      const dv = viewOf(out);
+      const s = parseDAT(dv).items.find((x) => x.type === 3 && x.events?.some((e) => e.trigger === trigger));
+
+      if (!s)
+        break;
+
+      const { nodes, refs } = splineEvents(dv, s);
+      const gone = refs.findIndex((r) => r.type === 7 && r.index === trigger);
+
+      out = datReplaceItem(out, 3, s.index, splineRecord(dv, s, {
+        nodes: nodes.filter((n) => n.k !== gone).map((n) => ({ at: n.at, k: n.k > gone ? n.k - 1 : n.k })),
+        refs: refs.filter((_, k) => k !== gone)
+      }));
+    }
+
+    return datRemoveIndexed(out, 7, trigger);
+  }
+
+  // Removes a path, and the events no other path fires.
+  function datRemovePath(bytes, index)
+  {
+    const items = parseDAT(viewOf(bytes)).items;
+    const path = items.find((x) => x.type === 3 && x.index === index);
+    const others = new Set(items.filter((x) => x.type === 3 && x !== path).flatMap((s) => (s.events ?? []).map((e) => e.trigger)));
+    const own = [...new Set((path.events ?? []).map((e) => e.trigger))].filter((t) => !others.has(t)).sort((a, b) => b - a);
+
+    return own.reduce((out, t) => datRemoveIndexed(out, 7, t), datRemoveItem(bytes, 3, index));
+  }
+
   const TRAIN_UNITS = new Set([0x2F, 0x30, 0x31, 0x34, 0x35]);
 
   // Record offsets of a train unit's links to the next unit: a 1, an 8, then that unit's type-0 index (units are the level's type-0 items).
@@ -10644,7 +10736,7 @@ function rs64Lib()
     return { current, history };
   }
 
-  globalThis.RS64 = { orderSetTarget, recordSetName, shotDropCameras, openRom, FONT_STRIP_HEADER, MOD_KINDS, modChangeKind, LIGHTS_ANY_LEVEL, spriteKeys, lightsParse, lightsWrite, hobMeshKey, meshKeyName, lightsMeshMatches, lightNew, menuItemKey, menuItemKeys, menuLinks, exportPlan, menuParse, menuWrite, menuWriteSubset, menuMerge, menuLayout, menuFontGaps, NATIVE_MENUS, MENU_DEFAULT_BUTTONS, menuWithDefaults, fontCovers, gameFonts, glyphPackParse, glyphPackWrite, langChars, encodeJpeg, CRAWL_STOCK_CAMERA, crawlCameraAt, CRAWL_PLANETS, CRAWL_PATH, crawlFontGaps, stockCrawls, crawlParse, crawlWrite, crawlFont, crawlLayout, parseShadowTextures, cutClips, cutDragClip, zipRead, zipUnpack, applyBPS, projectWrite, projectRead, createHistory, parseCutscene, writeCutscene, CUT_LIMITS, CUT_ACTOR_EVENTS, cutRecomputeSlopes, cutAddEvent, cutRemoveEvent, cutMoveEvent, cutSetKey, cutRemoveKey, cutAddActor, cutAnimateActor, cutSetActorName, cutRemoveActor, cutAddCamera, cutRemoveCamera, cutSetLength, cutBlank, cutSetChannelSpan, cutCurve, cutQuatToAxisAngle, cutAxisAngleToQuat, cutBakeActorPath, cutActorPose, cutBakeCameraPath, cutBakeCameraMode, cutShootAt, cutRetimeSnaps, cutUnbake, cutBake, cutBakedEvents, cutSyncModeSpans, shotLinkGet, shotLinkSet, shotDestroyGet, shotDestroySet, shotSwapGet, shotSwapSet, shotRename, splineLoops, splineLoopBlocked, splineSetLoop, datRenameItem, triggerSetActivators, nameListGet, PATH_LINK_FIELDS, cutsceneValue, encodeTexture, encodeBPS, zipStore, crc32, hmpGrid, writeHMP, hmpResize, hmpShiftLights, datShift, cutsceneShift, hmpSetSun, datAddItem, datRemoveItem, datReplaceItem, datLookup, datRebuildNameMap, modLevelsParse, modLevelsWrite, modLevelNew, modLevelAliases, stockSkyAliases, SHIP_TEMPLATES, SHIP_SPOTS, shipsParse, shipsWrite, shipBehaviours, SHIP_MAX, shipPos, shipFreeSpot, shipNew, shipAliases, hobSetObjectName, hmtOwnTextures, hudIconSize, hudIconWrite, blueprintWrite, texFileRename, shipStandAt, shipSpotAt, shipHangarRemove, shipHangarAdd, medalInfo, MEDALS_SIMPLE, objectivesApply, objectiveTargets, levelUsedObjectiveSlots, isUnit, isTriggerArea, isFlightPath, datBlank, hmpFlat, datWaterGet, datWaterSet, datFlightInset, ENV_PATH, envParse, envWrite, recordInert, npcPathGet, npcSetPath, npcPathField, datRemoveIndexed, parseMusicCues, musicZoneSet, musicZoneEdit, musicConditionSources, musicGaps, musicRegionBox, musicMargin, musicAddTrigger, datNameItem, RULE_WHENS, RULE_ACTIONS, RULES_PATH, RULES_JSON_PATH, rulesParse, rulesExtParse, CRAFT_RULE_EXT, modChecksOf, menuExtParse, rulesWrite, ruleRefs, rulesRename, rulesBroken, rulesScriptParse, rulesScriptWrite, rulesScriptCheck, rulesComplete, rulesVariables, condCheck, condRename, splinePoints, splineSetPoints, splineAt, splineEvents, splineCopy, splineNew, splineAttackEnd, splineSetAttackEnd, uniqueName, PATH_EVENT_KEEP, PATH_ATTACK_AT, WAVE_FIELDS, waveGet, waveSet, missionScript, scriptUnits, arrowWrite, arrowSources, unitDeath, levelUsedObjectiveSlots, levelUsedFlags, waveFlagFor, triggerWave, unitGate, unitGateSet, unitDeathSet, unitHasEvents, UNITS_ANY_LEVEL, UNITS_NEED_PATH, UNITS_OWN_PATH, UNIT_RECORD_FROM, MODEL_UNITS, PACKAGES_PATH, unitModelName, datAddDevastatorGuns, hmtRenameTextures, hmtRestoreNames, TRAIN_UNITS, datAddTrain, datRemoveUnit, trainOf, trainLinks, datAddEnemy, hobSetPartGeometry, craftImportSlots, hobImportCraft, craftImportPlacement, craftClipBake, hobMoveHardpoints, parseSpriteAnim, inflate, parseHMT, parseHOB, parseHMP, parseDAT, parseTexTable, decodeTerrainTex, encodeTerrainTex, TERRAIN_TEX_BYTES, PAINT_MARK, paintPath, terrainTexRGBA, paintApply, paintBudget, modAssetFile, parseVoiceLines, parseAnim, writeAnim, DAT_TYPES,
+  globalThis.RS64 = { orderSetTarget, recordSetName, shotDropCameras, openRom, FONT_STRIP_HEADER, MOD_KINDS, modChangeKind, LIGHTS_ANY_LEVEL, spriteKeys, lightsParse, lightsWrite, hobMeshKey, meshKeyName, lightsMeshMatches, lightNew, menuItemKey, menuItemKeys, menuLinks, exportPlan, menuParse, menuWrite, menuWriteSubset, menuMerge, menuLayout, menuFontGaps, NATIVE_MENUS, MENU_DEFAULT_BUTTONS, menuWithDefaults, fontCovers, gameFonts, glyphPackParse, glyphPackWrite, langChars, encodeJpeg, CRAWL_STOCK_CAMERA, crawlCameraAt, CRAWL_PLANETS, CRAWL_PATH, crawlFontGaps, stockCrawls, crawlParse, crawlWrite, crawlFont, crawlLayout, parseShadowTextures, cutClips, cutDragClip, zipRead, zipUnpack, applyBPS, projectWrite, projectRead, createHistory, parseCutscene, writeCutscene, CUT_LIMITS, CUT_ACTOR_EVENTS, cutRecomputeSlopes, cutAddEvent, cutRemoveEvent, cutMoveEvent, cutSetKey, cutRemoveKey, cutAddActor, cutAnimateActor, cutSetActorName, cutRemoveActor, cutAddCamera, cutRemoveCamera, cutSetLength, cutBlank, cutSetChannelSpan, cutCurve, cutQuatToAxisAngle, cutAxisAngleToQuat, cutBakeActorPath, cutActorPose, cutBakeCameraPath, cutBakeCameraMode, cutShootAt, cutRetimeSnaps, cutUnbake, cutBake, cutBakedEvents, cutSyncModeSpans, shotLinkGet, shotLinkSet, shotDestroyGet, shotDestroySet, shotSwapGet, shotSwapSet, shotRename, splineLoops, splineLoopBlocked, splineSetLoop, datRenameItem, triggerSetActivators, nameListGet, PATH_LINK_FIELDS, cutsceneValue, encodeTexture, encodeBPS, zipStore, crc32, hmpGrid, writeHMP, hmpResize, hmpShiftLights, datShift, cutsceneShift, hmpSetSun, datAddItem, datRemoveItem, datReplaceItem, datLookup, datRebuildNameMap, modLevelsParse, modLevelsWrite, modLevelNew, modLevelAliases, stockSkyAliases, SHIP_TEMPLATES, SHIP_SPOTS, shipsParse, shipsWrite, shipBehaviours, SHIP_MAX, shipPos, shipFreeSpot, shipNew, shipAliases, hobSetObjectName, hmtOwnTextures, hudIconSize, hudIconWrite, blueprintWrite, texFileRename, shipStandAt, shipSpotAt, shipHangarRemove, shipHangarAdd, medalInfo, MEDALS_SIMPLE, objectivesApply, objectiveTargets, levelUsedObjectiveSlots, isUnit, isTriggerArea, isFlightPath, datBlank, hmpFlat, datWaterGet, datWaterSet, datFlightInset, ENV_PATH, envParse, envWrite, recordInert, npcPathGet, npcSetPath, npcPathField, datRemoveIndexed, datRemovePathEvent, datRemovePath, PATH_EVENT_VALUES, pathEventGet, pathEventSet, pathEventBlank, splineAddEvent, parseMusicCues, musicZoneSet, musicZoneEdit, musicConditionSources, musicGaps, musicRegionBox, musicMargin, musicAddTrigger, datNameItem, RULE_WHENS, RULE_ACTIONS, RULES_PATH, RULES_JSON_PATH, rulesParse, rulesExtParse, CRAFT_RULE_EXT, modChecksOf, menuExtParse, rulesWrite, ruleRefs, rulesRename, rulesBroken, rulesScriptParse, rulesScriptWrite, rulesScriptCheck, rulesComplete, rulesVariables, condCheck, condRename, splinePoints, splineSetPoints, splineAt, splineEvents, splineCopy, splineNew, splineAttackEnd, splineSetAttackEnd, uniqueName, PATH_EVENT_KEEP, PATH_ATTACK_AT, WAVE_FIELDS, waveGet, waveSet, missionScript, scriptUnits, arrowWrite, arrowSources, unitDeath, levelUsedObjectiveSlots, levelUsedFlags, waveFlagFor, triggerWave, unitGate, unitGateSet, unitDeathSet, unitHasEvents, UNITS_ANY_LEVEL, UNITS_NEED_PATH, UNITS_OWN_PATH, UNIT_RECORD_FROM, MODEL_UNITS, PACKAGES_PATH, unitModelName, datAddDevastatorGuns, hmtRenameTextures, hmtRestoreNames, TRAIN_UNITS, datAddTrain, datRemoveUnit, trainOf, trainLinks, datAddEnemy, hobSetPartGeometry, craftImportSlots, hobImportCraft, craftImportPlacement, craftClipBake, hobMoveHardpoints, parseSpriteAnim, inflate, parseHMT, parseHOB, parseHMP, parseDAT, parseTexTable, decodeTerrainTex, encodeTerrainTex, TERRAIN_TEX_BYTES, PAINT_MARK, paintPath, terrainTexRGBA, paintApply, paintBudget, modAssetFile, parseVoiceLines, parseAnim, writeAnim, DAT_TYPES,
     parseSdir, decodeMusyxAdpcm, wavBytes, parseSpeech, decodeMort, encodeMort, parseVoiceTable, parseMenuVoice, parseFrontText, parseCutsceneVoice, parsePool, parseSfxTable, renderSfx, triggerVoiceIds, parseSongTable, parseSongGroups, parseSong, resolveNote, parseMixTables, renderVoice, renderSong, applyMusyxReverb };
 }
 

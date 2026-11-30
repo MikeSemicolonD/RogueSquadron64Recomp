@@ -2219,6 +2219,94 @@ const eventSubs = (bytes, s) => {
   return (s.events ?? []).map((e) => items.find((x) => x.type === 7 && x.index === e.trigger)).map((t) => (t.sub === 0x4E ? '78:' + t.pathEvent.target : t.sub));
 };
 
+// What each path fires, as the events' subtypes in order: unchanged for every path an edit doesn't touch.
+const pathEventSubs = (bytes) => {
+  const items = RS64.parseDAT(new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)).items;
+  const t7 = new Map(items.filter((x) => x.type === 7).map((x) => [x.index, x.sub]));
+
+  return new Map(items.filter((x) => x.type === 3).map((s) => [s.name, (s.events ?? []).map((e) => t7.get(e.trigger))]));
+};
+
+await check('a path event deletes from its path, and a path deletes with the events only it fires', async () => {
+  const orig = bytesOf(await rom.read('data/level/lv_0/dat'));
+  const items = RS64.parseDAT(new DataView(orig.buffer)).items;
+  const count = (bytes, type) => RS64.parseDAT(new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)).items.filter((x) => x.type === type).length;
+  const path = items.find((x) => x.type === 3 && x.events?.length >= 2);
+  const before = pathEventSubs(orig);
+
+  assert.throws(() => RS64.datRemoveIndexed(orig, 7, path.events[0].trigger), /fires it/);
+
+  const noEvent = RS64.datRemovePathEvent(orig, path.events[0].trigger);
+  const after = pathEventSubs(noEvent);
+
+  assert.equal(count(noEvent, 7), count(orig, 7) - 1);
+  assert.deepEqual(after.get(path.name), before.get(path.name).slice(1));
+
+  for (const [name, subs] of before)
+    if (name !== path.name)
+      assert.deepEqual(after.get(name), subs, name);
+
+  const noPath = RS64.datRemovePath(orig, path.index);
+  const left = pathEventSubs(noPath);
+
+  assert.equal(count(noPath, 3), count(orig, 3) - 1);
+
+  // An event another path also fires stays.
+  const shared = new Set(items.filter((x) => x.type === 3 && x !== path).flatMap((s) => (s.events ?? []).map((e) => e.trigger)));
+
+  assert.equal(count(noPath, 7), count(orig, 7) - new Set(path.events.map((e) => e.trigger).filter((t) => !shared.has(t))).size);
+  assert.ok(!left.has(path.name));
+
+  for (const [name, subs] of before)
+    if (name !== path.name)
+      assert.deepEqual(left.get(name), subs, name);
+});
+
+await check('a path takes a new event of any kind, with its values set and no conditions', async () => {
+  const orig = bytesOf(await rom.read('data/level/lv_0/dat'));
+  const view = (b) => new DataView(b.buffer, b.byteOffset, b.byteLength);
+  const before = pathEventSubs(orig);
+  const path = RS64.parseDAT(view(orig)).items.find((x) => x.type === 3 && x.events?.length >= 2);
+
+  // A stock record of each kind, from whichever level has one.
+  const stock = new Map();
+
+  for (const p of [...rom.assets.keys()].filter((k) => /^data\/level\/lv_.\/dat$/.test(k)))
+  {
+    const dv = await rom.read(p);
+
+    for (const t of RS64.parseDAT(dv).items.filter((x) => x.pathEvent && !stock.has(x.sub)))
+      stock.set(t.sub, new Uint8Array(dv.buffer, dv.byteOffset + t.offset, dv.getUint32(t.offset + 8)).slice());
+  }
+
+  for (const sub of Object.keys(RS64.PATH_EVENT_VALUES).map(Number))
+  {
+    assert.ok(stock.has(sub), 'stock event ' + sub.toString(16));
+
+    const out = RS64.splineAddEvent(orig, path, 0.5, RS64.pathEventBlank(stock.get(sub)));
+    const items = RS64.parseDAT(view(out)).items;
+    const now = items.find((x) => x.type === 3 && x.name === path.name);
+    const added = items.filter((x) => x.type === 7).at(-1);
+    const after = pathEventSubs(out);
+
+    assert.equal(now.events.length, path.events.length + 1);
+    assert.deepEqual(now.events.map((e) => e.at), [...path.events.map((e) => e.at), 0.5].sort((a, b) => a - b));
+    assert.equal(now.events.find((e) => e.at === 0.5).trigger, added.index);
+    assert.equal(added.sub, sub);
+    assert.deepEqual([added.pathEvent.flag, added.pathEvent.counter, added.pathEvent.addCounter, added.pathEvent.setFlag], [0, 0, 0, 0]);
+
+    for (const [name, subs] of before)
+      if (name !== path.name)
+        assert.deepEqual(after.get(name), subs, name);
+
+    const [key, , kind] = RS64.PATH_EVENT_VALUES[sub][0];
+    const set = RS64.pathEventSet(out, added, key, kind === 'f32' ? 2.5 : 1);
+
+    assert.equal(RS64.pathEventGet(view(set), added)[key], kind === 'f32' ? 2.5 : 1);
+    assert.equal(set.length, out.length);
+  }
+});
+
 await check('a path copied from another level keeps its shape and safe events, under a findable unique name', async () => {
   const from = await lv3();
   const to = bytesOf(await rom.read('data/level/lv_0/dat'));

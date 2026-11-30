@@ -2518,6 +2518,167 @@ async function getAttackTemplate()
   return attackTemplate;
 }
 
+// A new path event's record: a stock one of its kind with its old level's conditions cleared (pathEventBlank).
+const pathEventTemplates = new Map();
+
+async function getPathEventTemplate(sub)
+{
+  for (const p of [...rom.assets.keys()].filter((p) => /^data\/level\/lv_.\/dat$/.test(p)).sort())
+  {
+    if (pathEventTemplates.has(sub))
+      break;
+
+    const dv = await rom.read(p);
+    const t = parseDAT(dv).items.find((x) => x.type === 7 && x.sub === sub && x.pathEvent);
+
+    if (t)
+      pathEventTemplates.set(sub, pathEventBlank(new Uint8Array(dv.buffer, dv.byteOffset + t.offset, dv.getUint32(t.offset + 8)).slice()));
+  }
+
+  return pathEventTemplates.get(sub);
+}
+
+// What a path can be given, in the order of the legend's path events.
+const PATH_EVENT_ADD = [
+  [0x1B, 'Speed change'],
+  [0x22, 'Hold'],
+  [0x20, 'Attack order'],
+  [0x1A, 'Craft action'],
+  [0x4E, 'Fly-to order'],
+  [0x1C, 'Weave change'],
+  [0x23, 'Landing or take-off']
+];
+
+// The events each kind of unit obeys, by its update code (setupNpcUpdateFunctions): speed, weave and landing pitch go to the path follower, the
+// rest are orders its own code has to take. action is its craft action's mode. From the game code and what stock levels give each kind.
+const PATH_EVENT_UNITS = [
+  { subs: [0x0C, 0x12, 0x13, 0x29, 0x43], events: [0x1B, 0x1C, 0x1A, 0x4E], action: 0 },
+  { subs: [0x24, 0x2C, 0x48, 0x4D], events: [0x1B, 0x1C, 0x23, 0x1A, 0x22, 0x4E], action: 1 },
+  { subs: [0x27], events: [0x1B, 0x1C, 0x1A, 0x22, 0x20], action: 2 },
+  { subs: [0x0F, 0x1F, 0x47, 0x25], events: [0x1B, 0x22, 0x20] },
+  { subs: [0x2B, 0x2D, 0x2E, 0x3B, 0x3C, 0x3D, 0x50, 0x3E, 0x40, 0x2F, 0x30, 0x31, 0x34, 0x35, 0x37, 0x21], events: [0x1B, 0x22] }
+];
+
+// The units that name this path (a path they only continue into names none: every event stays on offer then).
+const pathFlyers = (it) => editObjects().map(([, x]) => x).filter((x) => x.type === 0 && x.model === it.name);
+
+// Adds an event half way along the path and selects it, to be slid into place and set.
+function pathAddEventRow(it)
+{
+  const kinds = pathFlyers(it).map((u) => PATH_EVENT_UNITS.find((k) => k.subs.includes(u.sub))).filter(Boolean);
+  const obeys = (sub) => !kinds.length || kinds.some((k) => k.events.includes(sub));
+
+  const box = selectOf([
+    ['', 'Add event…'],
+    ...PATH_EVENT_ADD.map(([sub, label]) => Object.assign(new Option(label, String(sub)), {
+      title: obeys(sub) ? TYPES[PATH_KINDS[sub]].tip : 'No unit flying this path does this',
+      disabled: !obeys(sub)
+    }))
+  ], '', {
+    title: 'Adds an event half way along this path. Slide it along the path, then set what it does'
+  });
+
+  box.onchange = async () => {
+    const sub = +box.value;
+    const tpl = await getPathEventTemplate(sub);
+    const dir = selected;
+    let index = -1;
+
+    if (!tpl)
+      return;
+
+    await editAsset(dir + '/dat', (bytes) => {
+      let out = splineAddEvent(bytes, it, 0.5, tpl);
+      const added = parseDAT(dvOf(out)).items.filter((x) => x.type === 7).at(-1);
+
+      index = added.index;
+
+      // A stock order names something in its old level: a new one starts with no target.
+      if (ORDER_TARGETS[sub])
+        out = orderSetTarget(out, added, ORDER_TARGETS[sub].none[0]);
+
+      // A craft action does what the path's craft can: a bombing run, the wings, or the wingman effect.
+      const mode = kinds.find((k) => k.action != null)?.action;
+
+      if (sub === 0x1A && mode != null)
+        out = pathEventSet(out, added, 'mode', mode);
+
+      return out;
+    }, `Add ${PATH_EVENT_ADD.find(([s]) => s === sub)[1].toLowerCase()}: ${it.name || 'path'}`);
+
+    await reloadLevel(dir);
+    select(editObjects().find(([, x]) => x.type === 7 && x.index === index)?.[0] ?? null);
+  };
+
+  const row = elem('div', { className: 'shotRow' });
+
+  row.append(box);
+
+  return row;
+}
+
+// A path event's values as fields, per kind: [key, label, a list of [value, label] choices or null for a number, tooltip, shown = stored x this].
+const PATH_EVENT_MODES = [[0, 'Set to'], [1, 'Multiply by']];
+
+const PATH_EVENT_FIELDS = {
+  0x1B: () => [
+    ['mode', 'Speed', PATH_EVENT_MODES],
+    ['value', '', null, 'The new speed, or what the speed is multiplied by'],
+    ['ease', 'Eased over (s)', null, 'How long the change takes']
+  ],
+  0x1C: () => [
+    ['mode', 'Weave', PATH_EVENT_MODES],
+    ['value', '', null, 'How far the craft sways side to side, or what its sway is multiplied by', 0.25],
+    ['ease', 'Eased over (s)', null, 'How long the change takes']
+  ],
+  0x22: () => [['seconds', 'Hold for (s)', null, '9000 or more holds the unit here for good']],
+  0x23: () => [['landing', 'Craft', [[1, 'Pitches up to land'], [0, 'Levels out to take off']]], ['seconds', 'Over (s)', null, 'How long the turn takes']],
+  0x1A: (v) => [
+    ['mode', 'Action', [[0, 'Bombing run (TIE bombers)'], [1, 'Wings or landing (shuttles)'], [2, 'Effect (wingmen)']]],
+    ...[
+      [['a', 'Bombs', null, 'How many bombs it drops'], ['b', 'Every (s)', null, 'Time between bombs']],
+      [['a', 'Direction', [[1, 'Forward'], [0, 'Backward']]], ['b', 'Over (s)', null, 'How long the animation takes']],
+      [['a', 'Effect', [[1, 'First'], [0, 'Second']]]]
+    ][v.mode] ?? []
+  ]
+};
+
+function pathEventValueRows(it)
+{
+  const dir = selected;
+
+  // The scene's item carries its record's bytes as parsed; modes are stored as any non-zero value.
+  const e = it.pathEvent;
+  const now = Object.fromEntries(PATH_EVENT_VALUES[it.sub].map(([key, off, kind]) => [key, kind === 'f32' ? e.fl[(off - 0x44) / 4] : e.w[(off - 0x44) / 4]]));
+
+  const set = async (key, value) => {
+    await editAsset(dir + '/dat', (bytes) => pathEventSet(bytes, it, key, value), 'Path event');
+    await reloadLevel(dir);
+    select(editObjects().find(([, x]) => x.type === it.type && x.index === it.index)?.[0] ?? null);
+  };
+
+  return PATH_EVENT_FIELDS[it.sub](now).map(([key, label, choices, tip = '', shown = 1]) => {
+    const row = elem('label', { className: 'shotRow', title: tip });
+
+    if (choices)
+    {
+      const box = selectOf(choices, now[key] ? (choices.some(([v]) => v === now[key]) ? now[key] : 1) : 0, {});
+
+      box.onchange = () => set(key, +box.value);
+      row.append(label, box);
+
+      return row;
+    }
+
+    const inp = elem('input', { type: 'number', step: 'any', value: +(now[key] * shown).toFixed(3) });
+
+    inp.onchange = () => !Number.isNaN(+inp.value) && inp.value !== '' && set(key, +inp.value / shown);
+    row.append(label, inp);
+
+    return row;
+  });
+}
+
 function pathAttackRow(it) {
   const label = elem('label', {
     className: 'shotPersonal',
@@ -6663,6 +6824,9 @@ function syncSelPanel()
 
     if (ORDER_TARGETS[it.sub])
       f.append(orderTargetRow(it));
+
+    if (PATH_EVENT_FIELDS[it.sub])
+      f.append(...pathEventValueRows(it));
   }
   else if (sel && !sel.fixed)
     for (const [label, , key] of PLACE_FIELDS)
@@ -6759,7 +6923,7 @@ function syncSelPanel()
     $('selInfo').append(' ', eventHelpLink(it));
 
   if (sel && editMode === 'events' && isFlightPath(it) && !sel.pathNode)
-    f.append(pathLoopRow(it), pathAttackRow(it));
+    f.append(pathLoopRow(it), pathAttackRow(it), pathAddEventRow(it));
 
   $('btnDup').disabled = !sel || !!sel.fixed || !!it.pathEvent;
   $('btnDel').disabled = !sel || !canDelete(it);

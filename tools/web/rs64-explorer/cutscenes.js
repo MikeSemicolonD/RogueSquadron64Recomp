@@ -5983,6 +5983,9 @@ async function deleteItem(item)
     return;
   }
 
+  if (it.type === 3 || it.pathEvent)
+    return deletePathItem(dir, it);
+
   const dv = await rom.read(dir + '/dat');
   const bytes = u8(dv);
 
@@ -6051,5 +6054,38 @@ async function deleteItem(item)
   await reloadLevel(dir);
 }
 
-const canDelete = (it) => !it.pathEvent && [0, 6, 7].includes(it.type);
+// A path goes with the events only it fires; a path event leaves its path. A craft on a missing path, or at the end of one that leads
+// nowhere, crashes the game, so a path something still uses is refused and the attack at a path's end asks first.
+async function deletePathItem(dir, it)
+{
+  const dv = await rom.read(dir + '/dat');
+  const bytes = u8(dv);
+  const items = parseDAT(dv).items;
+
+  if (it.type === 3)
+  {
+    const user = it.name && items.find((x) => x.offset !== it.offset && nameUses(bytes.subarray(x.offset, x.offset + dv.getUint32(x.offset + 8)), it.name, 0, 0));
+
+    if (user)
+      return alert(`${user.name ? `"${user.name}"` : 'Another item'} ${user.type === 3 ? 'continues into' : 'uses'} this path, and a craft sent to a missing path crashes the game. Give it another path first.`);
+  }
+  else
+  {
+    const at = items.find((x) => x.type === 3 && x.events?.some((e) => e.trigger === it.index))?.events.find((e) => e.trigger === it.index).at;
+    const endAttack = it.sub === 0x4E && !it.pathEvent.target && at >= 0.9;
+
+    if (endAttack && !confirm('A craft that reaches the end of a path that leads nowhere crashes the game. Delete this only if the path continues into another one or the craft is sent off it before the end. Delete the attack?'))
+      return;
+  }
+
+  try {
+    await editAsset(dir + '/dat', (b) => (it.type === 3 ? datRemovePath(b, it.index) : datRemovePathEvent(b, it.index)), `Delete ${it.name || (it.type === 3 ? 'path' : 'path event')}`);
+  } catch (e) {
+    return alert(`${e.message}, so it cannot be deleted.`);
+  }
+
+  await reloadLevel(dir);
+}
+
+const canDelete = (it) => [0, 3, 6, 7].includes(it.type);
 
