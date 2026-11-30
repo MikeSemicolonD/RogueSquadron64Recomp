@@ -1175,11 +1175,22 @@ inline bool parseAction(const std::string& line, Action& a, std::string& err)
 
     if (k == "song" && w.size() >= 2 && (w[1] == "state" || w[1] == "ambient"))
     {
-        const bool ok = w.size() >= 4 && wholeNumber(lastWord, 0, 255, v);
+        const bool ok = w.size() >= 4 && (wholeNumber(lastWord, 0, 255, v) || (w[1] == "state" && variableName(lastWord)));
 
         a = { w[1] == "state" ? "songState" : "songAmbient", { { "name", join(2, 1) }, { "value", lastWord } } };
 
-        if (!ok) err = "expected \"song " + w[1] + " <music item> <0-255>\"";
+        if (!ok) err = w[1] == "state" ? "expected \"song state <music item> <0-255 or a variable>\"" : "expected \"song ambient <music item> <0-255>\"";
+
+        return ok;
+    }
+
+    if (k == "count_down")
+    {
+        const bool ok = w.size() == 2 && variableName(w[1]);
+
+        a = { "countDown", { { "variable", w.size() > 1 ? w[1] : "" } } };
+
+        if (!ok) err = "expected \"count_down <variable>\"";
 
         return ok;
     }
@@ -1358,7 +1369,7 @@ inline std::vector<Rule> parseScript(const std::string& input, std::vector<std::
 
         forEachAction(cur.actions, [&](const Action& a) {
 
-            if (a.kind == "set" || a.kind == "add") refs.variables.push_back(paramOf(a, "variable"));
+            if (a.kind == "set" || a.kind == "add" || a.kind == "countDown") refs.variables.push_back(paramOf(a, "variable"));
 
             condRefsInto(a.cond, refs);
         });
@@ -1639,7 +1650,7 @@ public:
         {
             forEachAction(r.actions, [&](const Action& a) {
 
-                if (a.kind == "set" || a.kind == "add") written.push_back(paramOf(a, "variable"));
+                if (a.kind == "set" || a.kind == "add" || a.kind == "countDown") written.push_back(paramOf(a, "variable"));
             });
         }
 
@@ -1732,7 +1743,7 @@ public:
     {
 
         tickWatchers(dt, elapsed, facts);
-        tickFrame(facts);
+        tickFrame(dt, facts);
     }
 
     // Events, waits, start, timed, polled and "run … after" rules: everything but "every frame".
@@ -1741,6 +1752,7 @@ public:
 
         begin(facts);
         elapsed_ = elapsed;
+        dt_ = dt;
 
         // "run … after" counts down from the tick after the one that started it, as the game's handler slots do (a new timer takes the slot just
         // freed, which this tick's walk has passed); it fires once the time left is 0 or less.
@@ -1836,10 +1848,11 @@ public:
     }
 
     // The "every frame" rules, in file order, each run from the top.
-    void tickFrame(const Facts& facts)
+    void tickFrame(float dt, const Facts& facts)
     {
 
         begin(facts);
+        dt_ = dt;
 
         for (size_t i = 0; i < rules_.size(); i++)
         {
@@ -1896,6 +1909,13 @@ public:
     }
 
     int32_t variable(const std::string& name) const
+    {
+
+        return (int32_t)variableValue(name);
+    }
+
+    // A variable can hold a fraction once count_down has run on it.
+    double variableValue(const std::string& name) const
     {
 
         const auto it = vars_.find(name);
@@ -1959,7 +1979,7 @@ private:
 
         const auto has = [](const std::vector<std::string>& list, const std::string& n) { return std::find(list.begin(), list.end(), n) != list.end(); };
 
-        if (!facts_) return a.check == Check::Variable ? variable(a.name) : 0;
+        if (!facts_) return a.check == Check::Variable ? variableValue(a.name) : 0;
 
         const Facts& facts = *facts_;
 
@@ -1978,7 +1998,7 @@ private:
             case Check::Time: return elapsed_;
             case Check::Flag: return facts.flag ? facts.flag(a.index) : 0;
             case Check::Counter: return facts.counter ? facts.counter(a.index) : 0;
-            case Check::Variable: return variable(a.name);
+            case Check::Variable: return variableValue(a.name);
             case Check::Mod: return facts.mod ? facts.mod(a.name, a.arg) : 0;
             case Check::Timer: return facts.timer ? facts.timer(a.index) : 0;
             case Check::Distance: return facts.distance ? facts.distance(a.name) : 0;
@@ -2066,10 +2086,35 @@ private:
 
         if (a.kind == "set" || a.kind == "add")
         {
-            const int64_t base = a.kind == "add" ? variable(paramOf(a, "variable")) : 0;
-            const int64_t amount = a.cond ? (int64_t)value(a.cond->atom) : paramNumber(a, "value", 0);
+            const double base = a.kind == "add" ? variableValue(paramOf(a, "variable")) : 0;
+            const double amount = a.cond ? value(a.cond->atom) : (double)paramNumber(a, "value", 0);
 
-            vars_[paramOf(a, "variable")] = (int32_t)std::clamp<int64_t>(base + amount, INT32_MIN, INT32_MAX);
+            vars_[paramOf(a, "variable")] = std::clamp<double>(base + amount, INT32_MIN, INT32_MAX);
+
+            return true;
+        }
+
+        // In float, as the stock scripts' countdowns are, so a stock countdown ends on the same frame.
+        if (a.kind == "countDown")
+        {
+            const std::string name = paramOf(a, "variable");
+
+            vars_[name] = (double)((float)variableValue(name) - dt_);
+
+            return true;
+        }
+
+        if (a.kind == "songState" && script::variableName(paramOf(a, "value")))
+        {
+            Action sent = a;
+
+            for (auto& p : sent.params)
+            {
+                if (p.key == "value") p.value = std::to_string(variable(paramOf(a, "value")));
+            }
+
+            if (exec_) exec_(sent);
+            else out_.push_back(sent);
 
             return true;
         }
@@ -2094,12 +2139,13 @@ private:
     std::vector<Slot> slots_;
     std::vector<Event> queued_;
     std::vector<Action> out_;
-    std::map<std::string, int32_t> vars_;
+    std::map<std::string, double> vars_;
     std::map<std::string, int> health_;
     std::vector<std::string> destroyed_, entered_;
     std::function<void(const Action&)> exec_;
     const Facts* facts_ = nullptr;
     float elapsed_ = 0;
+    float dt_ = 0;
     int depth_ = 0;
     unsigned objDone_ = 0, objFailed_ = 0;
     bool started_ = false;

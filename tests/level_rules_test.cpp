@@ -667,7 +667,7 @@ int main()
             if (a.kind == "flag") flags[std::atoi(param(a, "flag").c_str())] = param(a, "value") != "0";
         });
 
-        r.tickFrame(f);
+        r.tickFrame(0.1f, f);
         CHECK(ran == Fired({ "flag", "voice:7" }));
         CHECK(fired(r).empty());
     }
@@ -677,11 +677,38 @@ int main()
         Runner r;
 
         load(r, "every frame\n    if time >= 0\n        voice 1\n        stop\n    end\n    voice 2\nend\n");
-        r.tickFrame(kNone);
+        r.tickFrame(0.1f, kNone);
         CHECK(fired(r) == Fired({ "voice:1" }));
 
-        r.tickFrame(kNone);
+        r.tickFrame(0.1f, kNone);
         CHECK(fired(r) == Fired({ "voice:1" }));
+    }
+
+    // runner_count_down: each frame takes its seconds off the variable, in float as the stock script's own countdown does
+    {
+        Runner r;
+
+        load(r, "when start\n    set left 1\nend\nevery frame\n    count_down left\n    if left <= 0\n        voice 1\n    end\nend\n");
+        r.start(kNone);
+        r.tickFrame(0.25f, kNone);
+        r.tickFrame(0.25f, kNone);
+        r.tickFrame(0.25f, kNone);
+        CHECK(fired(r).empty());
+
+        r.tickFrame(0.25f, kNone);
+        CHECK(fired(r) == Fired({ "voice:1" }));
+    }
+
+    // runner_song_state_variable: "song state" with a variable sends the variable's value
+    {
+        Runner r;
+
+        load(r, "every frame\n    set stage 2\n    song state MUSICRNG_LevelSettings stage\nend\n");
+        r.tickFrame(0.1f, kNone);
+
+        const auto out = r.take();
+
+        CHECK(out.size() == 1 && param(out[0], "value") == "2");
     }
 
     // runner_run_after: "run x after 3", started on the first one-second tick, counts down from the second and fires on the fourth

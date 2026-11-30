@@ -243,13 +243,14 @@ A rule is a `when` line, one action a line, then `end`; `#` starts a comment and
 | `if <condition>` ... `end` / `stop` | run the actions inside only while the condition holds / end this run of the rule |
 | `run <name>` / `run <name> after <seconds>` | fire the `when run <name>` rules now / that long from now, while the rest goes on |
 | `set <variable> <number, true, false, variable, flag(n) or counter(n)>` / `add <variable> <number>` | change a variable |
+| `count_down <variable>` | take this frame's seconds off a variable, for a countdown tested with `if <variable> <= 0` |
 | `flag <1-128> [value]` / `counter <1-128> [add]` | set an objective flag (default 1) / add to an objective counter (default 1) |
 | `counter <1-128> = <value>` | set an objective counter |
 | `show objective <1-4>` / `hide objective <1-4>` | show or hide that objective's line on the pause screen |
 | `sound <cue>` / `damage <unit> <amount>` | play a stock sound cue / take that much health off a unit |
 | `send <unit> to <path>` | send a unit, such as a wingman, along a path |
 | `timer <0-7> <seconds>` | set a mission timer, which counts up from there |
-| `song variable <0-31> <value>` / `song state <music item> <value>` / `song ambient <music item> <value>` | set a song variable / a music item's state (such as `MUSICRNG_LevelSettings`) / its ambience |
+| `song variable <0-31> <value>` / `song state <music item> <value or variable>` / `song ambient <music item> <value>` | set a song variable / a music item's state (such as `MUSICRNG_LevelSettings`) / its ambience |
 | `tracking <scale>` / `effect <unit> <number> <whole number> <number>` | the stock scripts' tracking scale / their effect on a unit (the smoke on the Kessel train), numbers passed as the scripts give them |
 | `<name> key=value ...` | a native mod's action; `spawn` (a wave the explorer adds) uses this form too |
 | `craft.speed times=<n>` / `craft.guns on=<0 or 1>` | the player craft's speed times n (1 = normal) / its guns off or on, for the rest of the mission |

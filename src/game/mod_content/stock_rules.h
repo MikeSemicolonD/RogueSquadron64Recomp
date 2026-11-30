@@ -17,7 +17,7 @@ constexpr uint32_t kImageEnd = 0x8010B6D0u;
 constexpr uint32_t kVarsEnd = 0x8010E000u;
 
 // Levels whose derived rules replayed the same as the stock script (tools/debug/recordings/stock-rules-ab.ps1), solo and in co-op.
-constexpr int kProven[] = { 0, 1, 3, 5, 7, 9, 13, 14, 17, 18 };
+constexpr int kProven[] = { 0, 1, 3, 5, 7, 8, 9, 11, 12, 13, 14, 17, 18 };
 
 namespace detail {
 
@@ -31,9 +31,9 @@ struct Leaf {
 };
 
 // A number, an atom (flag, counter, var, timer, distance, hitpoints, health, speed, difficulty, firstbyte, random), a test, an xor,
-// a variable plus a number, or text only a raw line can hold.
+// a variable plus a number, text only a raw line can hold, or a variable less the frame time (a).
 struct Val {
-    enum class K { Num, Atom, Cmp, Xor, Sum, Text } k = K::Num;
+    enum class K { Num, Atom, Cmp, Xor, Sum, Text, Countdown } k = K::Num;
     double n = 0;
     std::string atom, name, text;
     double i = 0;
@@ -138,6 +138,7 @@ inline std::string key(const V& v)
         case Val::K::Xor: return "x(" + key(v->a) + "," + key(v->b) + ")";
         case Val::K::Sum: return "s(" + key(v->a) + "," + jsNum(v->n) + ")";
         case Val::K::Text: return "t" + v->text;
+        case Val::K::Countdown: return "d(" + key(v->a) + ")";
     }
 
     return "?";
@@ -199,7 +200,7 @@ inline std::optional<std::string> leafText(const Leaf& c)
 
     const bool rZero = isNum(r) && r->n == 0;
 
-    if (isAtom(l) && l->atom == "firstbyte" && rZero && (op == "==" || op == "!=")) return std::string(op == "==" ? "first_frame()" : "not first_frame()");
+    if (isAtom(l) && l->atom == "firstbyte" && rZero && (op == "==" || op == "!=")) return std::string(op == "==" ? "not first_frame()" : "first_frame()");
 
     if (isAtom(l) && l->atom == "flag" && rZero && (op == "!=" || op == "=="))
     {
@@ -332,7 +333,7 @@ struct Ctx {
 
 class Reader {
 public:
-    Reader(std::span<const uint8_t> rom, int level) : rom_(rom), level_(level) {}
+    Reader(std::span<const uint8_t> rom, int level) : rom_(rom), level_(level), frameFns_{ slot(3) } {}
 
     bool ok() const
     {
@@ -407,6 +408,9 @@ private:
     std::map<std::string, std::shared_ptr<Rule>> runRules_, watchRules_;
     std::vector<std::pair<uint32_t, int>> varWidth_;
     std::map<uint32_t, std::unique_ptr<Fn>> decoded_;
+
+    // Functions entered with the frame's seconds in $f12, the step the objective timers advance by: the every frame function and what it calls with $f12 untouched.
+    std::set<uint32_t> frameFns_;
 
     static std::string id(uint32_t a)
     {
@@ -784,7 +788,10 @@ inline void Reader::exec(Fn& fn, Block& b, State& st)
         {
             const std::string kind = name == "delegateToLevelStageTick" ? "state" : "ambient";
 
-            known({ str(A[0]).has_value(), isNum(A[1]) }, isNum(A[1]) ? act("song", "song " + kind + " " + str(A[0]).value_or("") + " " + n(A[1])) : Act{});
+            const bool byVar = kind == "state" && isAtom(A[1]) && A[1]->atom == "var";
+            const bool ok = isNum(A[1]) || byVar;
+
+            known({ str(A[0]).has_value(), ok }, ok ? act("song", "song " + kind + " " + str(A[0]).value_or("") + " " + (byVar ? A[1]->name : n(A[1]))) : Act{});
         }
         else if (name == "setLevelObjectTrackingScalar")
         {
@@ -808,6 +815,8 @@ inline void Reader::exec(Fn& fn, Block& b, State& st)
         else if (to >= 0x80100000u && to < kTable)
         {
             Op o;
+
+            if (isAtom(get("f12")) && get("f12")->atom == "frametime") frameFns_.insert(to);
 
             o.k = Op::K::Call;
             o.fn = to;
@@ -957,6 +966,8 @@ inline void Reader::exec(Fn& fn, Block& b, State& st)
 
             if (v && v->k == Val::K::Sum && v->a->name == target->name) return pushAct(act("add", "add " + target->name + " " + jsNum(v->n), 0, target->name));
 
+            if (v && v->k == Val::K::Countdown && v->a->name == target->name) return pushAct(act("countDown", "count_down " + target->name, 0, target->name));
+
             if (isNum(v) || (isAtom(v) && (v->atom == "flag" || v->atom == "counter" || v->atom == "var")))
             {
                 return pushAct(act("set", "set " + target->name + " " + (isNum(v) ? jsNum(v->n) : atomText(v).value_or("")), 0, target->name));
@@ -995,6 +1006,16 @@ inline void Reader::exec(Fn& fn, Block& b, State& st)
                 const V x = get(fs);
                 const V y = get(ft);
 
+                if (fn6 == 1 && isAtom(x) && x->atom == "var" && isAtom(y) && y->atom == "frametime")
+                {
+                    auto d = std::make_shared<Val>();
+
+                    d->k = Val::K::Countdown;
+                    d->a = x;
+
+                    return set(fd, d);
+                }
+
                 if (fn6 <= 3)
                 {
                     static const char* const kOps[] = { "+", "-", "*", "/" };
@@ -1013,7 +1034,10 @@ inline void Reader::exec(Fn& fn, Block& b, State& st)
                     const uint32_t k = fn6 & 7;
                     const char* o = (k == 2 || k == 3) ? "==" : (k == 4 || k == 5) ? "<" : (k == 6 || k == 7) ? "<=" : nullptr;
 
-                    return set("fcc", o ? cmpVal(x, o, y) : nullptr);
+                    // A countdown is stored back to its variable before the branch reads the test (in its delay slot), so the test reads the variable.
+                    const auto stored = [](const V& v) { return v && v->k == Val::K::Countdown ? v->a : v; };
+
+                    return set("fcc", o ? cmpVal(stored(x), o, stored(y)) : nullptr);
                 }
             }
         }
@@ -1277,7 +1301,19 @@ inline Fn& Reader::decode(uint32_t start)
 
         State st;
 
-        if (!d) st["r0"] = num(0);
+        if (!d)
+        {
+            st["r0"] = num(0);
+
+            if (frameFns_.count(start))
+            {
+                auto t = std::make_shared<Val>();
+
+                t->k = Val::K::Atom;
+                t->atom = "frametime";
+                st["f12"] = t;
+            }
+        }
         else
         {
             const State& first = edgeState(b->preds[0]);
@@ -1776,7 +1812,7 @@ inline std::vector<Act> Reader::seq(Fn& fn, Block* b, Block* stop, Ctx ctx, bool
                         if (x.kind == "if") flat(x.body);
                         else if (x.kind == "flag") w.insert("flag(" + jsNum(x.n) + ")");
                         else if (x.kind == "counter" || x.kind == "counterSet") w.insert("counter(" + jsNum(x.n) + ")");
-                        else if (x.kind == "set" || x.kind == "add") w.insert(x.var);
+                        else if (x.kind == "set" || x.kind == "add" || x.kind == "countDown") w.insert(x.var);
                         else w.insert("");
                     }
                 };

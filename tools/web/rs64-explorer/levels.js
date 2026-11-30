@@ -4092,7 +4092,7 @@ function rulesSection(owner) {
 
     const [doc, dv] = await Promise.all([readRules(dir), rom.read(dir + '/dat')]);
     const items = parseDAT(dv).items;
-    const variables = [...new Set(doc.rules.flatMap((r) => (r.actions ?? []).filter((a) => (a.do === 'set' || a.do === 'add') && a.variable).map((a) => a.variable)))];
+    const variables = [...new Set(doc.rules.flatMap((r) => (r.actions ?? []).filter((a) => (a.do === 'set' || a.do === 'add' || a.do === 'countDown') && a.variable).map((a) => a.variable)))];
     const ctx = { dir, items, variables };
     const own = !!modLevelOf(dir)?.objectives?.length;
     const kinds = ruleObjectKinds(items);

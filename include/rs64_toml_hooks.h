@@ -220,6 +220,7 @@ void rs64_th_playObjectiveVoiceLine2_entry(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_activateObjectiveCompleteFlag_entry(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_setObjectiveHiddenFlag_entry(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_setObjectiveTimer_entry(uint8_t* rdram, recomp_context* ctx);
+void rs64_th_delegateToLevelStageTick_entry(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_checkObjectiveHandles_entry(uint8_t* rdram, recomp_context* ctx);
 void rs64_stock_rules_watch(uint8_t* rdram, recomp_context* ctx);
 void rs64_mission_log(uint8_t* rdram, recomp_context* ctx, const char* what, int args);

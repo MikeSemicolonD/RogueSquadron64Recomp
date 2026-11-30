@@ -2072,6 +2072,11 @@ void rs64_th_setObjectiveTimer_entry(uint8_t* rdram, recomp_context* ctx)
     rs64_mission_log(rdram, ctx, "timer", 2);
 }
 
+void rs64_th_delegateToLevelStageTick_entry(uint8_t* rdram, recomp_context* ctx)
+{
+    rs64_mission_log(rdram, ctx, "song", 2);
+}
+
 // checkObjectiveHandles: the stock rules' watchers run where the script's handlers are polled.
 void rs64_th_checkObjectiveHandles_entry(uint8_t* rdram, recomp_context* ctx)
 {

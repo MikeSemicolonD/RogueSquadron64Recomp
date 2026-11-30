@@ -33,7 +33,7 @@ const text = (r) => RS64.rulesScriptWrite({ rules: [r] });
 const strip = ({ id, stock, line, ...r }) => r;
 
 // Raw lines each level may still have (what the rules cannot say yet); a level's count may only go down.
-const RAW_ALLOWED = { 2: 1, 6: 1, 8: 2, 11: 4, 12: 6, 15: 8, 16: 4, 20: 4 };
+const RAW_ALLOWED = { 2: 1, 6: 1, 15: 2, 20: 4 };
 
 check('every_level_reads', () => {
   docs.forEach((d, lv) => {
@@ -105,6 +105,15 @@ check('raw_lines', () => {
     if (raws.length)
       console.log(`     lv ${lv}: ${raws.length} raw`);
   });
+});
+
+// Beggar's Canyon's opening lines test isLevelStateByteZero() == 0, which holds once the first frame is past; its countdowns and song states read.
+check('first_frame_and_countdowns', () => {
+  const lv16 = docs[16].rules.map(text).join('\n');
+
+  assert.match(lv16, /if not first_frame\(\) and var_8010d1c8 == 0/);
+  assert.match(lv16, /song state MUSICRNG_LevelSettings var_8010d1c0/);
+  assert.match(docs[12].rules.map(text).join('\n'), /count_down var_8010d140\n\s+if var_8010d140 <= 0/);
 });
 
 check('refs', () => {

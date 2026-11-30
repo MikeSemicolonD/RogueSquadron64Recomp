@@ -2005,7 +2005,7 @@ extern "C" int rs64_mod_levels_objectives_tick(uint8_t* rdram, recomp_context* c
     if (!objs && s_stock_on)
     {
         stock_executor(rdram, ctx);
-        s_stock.tickFrame(rules_facts(rdram, ctx));
+        s_stock.tickFrame(ctx->f12.fl, rules_facts(rdram, ctx));
 
         return 1;
     }
@@ -2100,6 +2100,7 @@ extern "C" void rs64_mission_log(uint8_t* rdram, recomp_context* ctx, const char
     const uint32_t f = rs64_ls_mission_frame();
 
     if (std::strcmp(what, "camera") == 0) fprintf(stderr, "[mission] f=%u camera %s\n", f, rstr(rdram, (uint32_t)ctx->r4, 63).c_str());
+    else if (std::strcmp(what, "song") == 0) fprintf(stderr, "[mission] f=%u song %s %d\n", f, rstr(rdram, (uint32_t)ctx->r4, 63).c_str(), (int32_t)ctx->r5);
 
     // playObjectiveVoiceLine1 is playObjectiveVoiceLine2 with no delay, so both log as "voice <id> <delay>".
     else if (std::strcmp(what, "voice") == 0 && args == 1) fprintf(stderr, "[mission] f=%u voice %d 0\n", f, (int32_t)ctx->r4);

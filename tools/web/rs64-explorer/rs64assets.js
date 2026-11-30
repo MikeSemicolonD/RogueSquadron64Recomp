@@ -225,6 +225,7 @@ function rs64Lib()
     { do: 'wait', label: 'Wait', params: [{ key: 'seconds', picker: 'seconds' }] },
     { do: 'set', label: 'Set variable', params: [{ key: 'variable', picker: 'variable' }, { key: 'value', picker: 'number' }] },
     { do: 'add', label: 'Add to variable', params: [{ key: 'variable', picker: 'variable' }, { key: 'value', picker: 'number' }] },
+    { do: 'countDown', label: 'Count variable down by the frame time', params: [{ key: 'variable', picker: 'variable' }] },
     { do: 'flag', label: 'Set flag (advanced)', params: [{ key: 'flag', picker: 'flag' }, { key: 'value', picker: 'number' }] },
     { do: 'counter', label: 'Add to counter (advanced)', params: [{ key: 'counter', picker: 'flag' }, { key: 'add', picker: 'number' }] },
     { do: 'counterSet', label: 'Set counter (advanced)', params: [{ key: 'counter', picker: 'flag' }, { key: 'value', picker: 'number' }] },
@@ -1077,6 +1078,9 @@ function rs64Lib()
     if (k === 'stop' && w[1] === 'voices' && w.length === 2)
       return { do: 'stopVoices' };
 
+    if (k === 'count_down' && w.length <= 2)
+      return w[1] === undefined ? { do: 'countDown' } : { do: 'countDown', variable: w[1] };
+
     if ((k === 'show' || k === 'hide') && w[1] === 'objective' && w.length <= 3)
     {
       const a = { do: k === 'show' ? 'objectiveShow' : 'objectiveHide' };
@@ -1223,6 +1227,9 @@ function rs64Lib()
     if (a.do === 'stopVoices')
       return 'stop voices';
 
+    if (a.do === 'countDown')
+      return collapse(`count_down ${v(a.variable)}`);
+
     if (a.do === 'objectiveShow' || a.do === 'objectiveHide')
       return collapse(`${a.do === 'objectiveShow' ? 'show' : 'hide'} objective ${v(a.objective)}`);
 
@@ -1352,7 +1359,7 @@ function rs64Lib()
   }
 
   // Variables some rule sets or adds to.
-  const rulesVariables = (text) => [...new Set([...(text || '').matchAll(/^[ \t]*(?:set|add)[ \t]+([A-Za-z_][A-Za-z0-9_]*)/gm)].map((m) => m[1]))];
+  const rulesVariables = (text) => [...new Set([...(text || '').matchAll(/^[ \t]*(?:set|add|count_down)[ \t]+([A-Za-z_][A-Za-z0-9_]*)/gm)].map((m) => m[1]))];
 
   const isNumber = (x, lo, hi, whole = true) => typeof x === 'number' && (!whole || Number.isInteger(x)) && x >= lo && x <= hi;
 
@@ -1468,7 +1475,8 @@ function rs64Lib()
         timer: () => (!isNumber(a.timer, 0, 7) || !isNumber(a.seconds, 0, 86400, false)) && 'timer <0-7> <seconds>',
         damage: () => (!a.unit || !isNumber(a.amount, 0, 2147483647)) && 'damage <unit> <amount>',
         songVariable: () => (!isNumber(a.index, 0, 31) || !isNumber(a.value, 0, 255)) && 'song variable <0-31> <0-255>',
-        songState: () => (!a.name || !isNumber(a.value, 0, 255)) && 'song state <music item> <0-255>',
+        songState: () => (!a.name || !(isNumber(a.value, 0, 255) || VARIABLE_NAME.test(String(a.value)))) && 'song state <music item> <0-255 or a variable>',
+        countDown: () => (!VARIABLE_NAME.test(a.variable ?? '') || COND_RESERVED.includes(a.variable) || a.variable === 'time') && 'count_down <variable>',
         songAmbient: () => (!a.name || !isNumber(a.value, 0, 255)) && 'song ambient <music item> <0-255>',
         effect: () => (!a.unit || typeof a.a !== 'number' || !isNumber(a.b, -32768, 32767) || typeof a.c !== 'number') && 'effect <unit> <number> <whole number> <number>',
         send: () => (!a.unit || !a.path) && 'send <unit> to <path>',
@@ -1511,7 +1519,8 @@ function rs64Lib()
         'objectiveHide',
         'counterSet',
         'songVariable',
-        'send'
+        'send',
+        'countDown'
       ];
 
       if (ctx.ext && !known.includes(a.do) && !ctx.ext.some((e) => e.kind === 'action' && e.name === a.do))
@@ -7463,7 +7472,7 @@ function rs64Lib()
 
   // Levels whose stock rules replayed the same as the stock script (stock-rules-ab.ps1), which a mod may edit: the same list as kProven in
   // src/game/mod_content/stock_rules.h (test_stock_rules.mjs checks they agree).
-  const STOCK_RULES_PROVEN = [0, 1, 3, 5, 7, 9, 13, 14, 17, 18];
+  const STOCK_RULES_PROVEN = [0, 1, 3, 5, 7, 8, 9, 11, 12, 13, 14, 17, 18];
 
   const STOCK_CALLS = {
     0x800C7540: 'setObjectiveBoolean', 0x800C759C: 'getObjectiveBoolean', 0x800C75EC: 'increaseObjectiveCount', 0x800C761C: 'getObjectiveCount',
@@ -7477,7 +7486,7 @@ function rs64Lib()
     0x800C7514: 'getSceneStatePtr', 0x800C77A0: 'isLevelStateByteZero', 0x800C77D0: 'randMod'
   };
 
-  // Reads that become checks: [check, takes a name, returns a float]. isLevelStateByteZero returns mainGameLoop's byte at 0x80137CE0, 0 on a mission's first frame.
+  // Reads that become checks: [check, takes a name, returns a float]. isLevelStateByteZero returns 1 while mainGameLoop's byte at 0x80137CE0 is 0, so a script's test of it == 0 is not first_frame().
   const STOCK_GETTERS = {
     getObjectiveBoolean: ['flag'],
     getObjectiveCount: ['counter'],
@@ -7586,7 +7595,7 @@ function rs64Lib()
         [l, op, r] = [r, FLIP_OP[op], l];
 
       if (l?.atom === 'firstbyte' && r === 0 && (op === '==' || op === '!='))
-        return op === '==' ? 'first_frame()' : 'not first_frame()';
+        return op === '==' ? 'not first_frame()' : 'first_frame()';
 
       if (l?.atom === 'flag' && r === 0 && (op === '!=' || op === '=='))
         return op === '!=' ? `flag(${l.i})` : `not flag(${l.i})`;
@@ -7653,6 +7662,9 @@ function rs64Lib()
 
     // ---- One function: blocks, each with its ops and how it ends, from a symbolic walk of its MIPS ----
     const decoded = new Map();
+
+    // Functions entered with the frame's seconds in $f12, the step the objective timers advance by: the every frame function and what it calls with $f12 untouched.
+    const frameFns = new Set([word(STOCK_TABLE + level * 16 + 12)]);
 
     // An edge's block: its own copy when the join it leads to was copied per path, else the block at its address.
     const node = (fn, e) => e.node ?? fn.byAt.get(e.to) ?? null;
@@ -7800,7 +7812,15 @@ function rs64Lib()
           else if (name === 'getAndSetByteAtLevelStateTable')
             act({ do: 'songVariable', index: A[0], value: A[1] }, num(A[0]) || undefined, num(A[1]) || undefined);
           else if (name === 'delegateToLevelStageTick' || name === 'triggerNamedAssetCue')
-            act({ do: name === 'delegateToLevelStageTick' ? 'songState' : 'songAmbient', name: str(A[0]), value: A[1] }, str(A[0]), num(A[1]) || undefined);
+          {
+            const byVar = name === 'delegateToLevelStageTick' && A[1]?.atom === 'var';
+
+            act({
+              do: name === 'delegateToLevelStageTick' ? 'songState' : 'songAmbient',
+              name: str(A[0]),
+              value: byVar ? A[1].name : A[1]
+            }, str(A[0]), byVar || num(A[1]) || undefined);
+          }
           else if (name === 'setLevelObjectTrackingScalar')
             act({ do: 'tracking', scale: get('f12') }, num(get('f12')) || undefined);
           else if (name === 'spawnEffectOnNamedDatItem')
@@ -7818,7 +7838,12 @@ function rs64Lib()
           else if (name === 'setFriendliesSaved')
             b.ops.push({ score: A[0] });
           else if (to >= 0x80100000 && to < STOCK_TABLE)
+          {
+            if (get('f12')?.atom === 'frametime')
+              frameFns.add(to);
+
             b.ops.push({ call: to });
+          }
           else
             raw(`${name ?? 'call ' + hex(to)}(…)`);
 
@@ -7945,6 +7970,9 @@ function rs64Lib()
             if (v?.sum && v.sum[0].name === target.name)
               return b.ops.push({ action: { do: 'add', variable: target.name, value: v.sum[1] } });
 
+            if (v?.countdown?.name === target.name)
+              return b.ops.push({ action: { do: 'countDown', variable: target.name } });
+
             if (num(v) || v?.atom === 'flag' || v?.atom === 'counter' || v?.atom === 'var')
               return b.ops.push({ action: { do: 'set', variable: target.name, value: num(v) ? v : atomText(v) } });
 
@@ -7970,6 +7998,9 @@ function rs64Lib()
               const y = get(ft);
               const ops = { 0: '+', 1: '-', 2: '*', 3: '/' };
 
+              if (fn6 === 1 && x?.atom === 'var' && y?.atom === 'frametime')
+                return set(fd, { countdown: x });
+
               if (fn6 in ops)
                 return set(fd, num(x) && num(y) ? eval_(x, ops[fn6], y) : bin(x, ops[fn6], y));
 
@@ -7984,7 +8015,8 @@ function rs64Lib()
                 const k = fn6 & 7;
                 const o = k === 2 || k === 3 ? '==' : (k === 4 || k === 5 ? '<' : (k === 6 || k === 7 ? '<=' : null));
 
-                return set('fcc', o ? cmp(x, o, y) : undefined);
+                // A countdown is stored back to its variable before the branch reads the test (in its delay slot), so the test reads the variable.
+                return set('fcc', o ? cmp(x?.countdown ?? x, o, y?.countdown ?? y) : undefined);
               }
             }
           }
@@ -8167,7 +8199,8 @@ function rs64Lib()
         // At a join only values every predecessor agrees on are known.
         const edgeState = (p) => (p.taken && p.succ[0]?.to === b.at ? p.taken : endState.get(p));
         const ends = b.preds.map(edgeState);
-        const st = d ? new Map([...ends[0]].filter(([k, v]) => ends.every((e) => JSON.stringify(e.get(k)) === JSON.stringify(v)))) : new Map([['r0', 0]]);
+        const entry = frameFns.has(start) ? [['r0', 0], ['f12', { atom: 'frametime' }]] : [['r0', 0]];
+        const st = d ? new Map([...ends[0]].filter(([k, v]) => ends.every((e) => JSON.stringify(e.get(k)) === JSON.stringify(v)))) : new Map(entry);
 
         exec(b, st);
 
@@ -8499,7 +8532,7 @@ function rs64Lib()
         {
           // An if / else: the arm that writes nothing the test reads goes first, so the second test sees the same values.
           const written = (a) => new Set(seq(fn, a.to, join, { ...ctx, record: false }, false, depth + 1).flatMap(function flat(x) {
-            return x.do === 'if' ? x.actions.flatMap(flat) : [x.do === 'flag' ? `flag(${x.flag})` : (x.do === 'counter' || x.do === 'counterSet' ? `counter(${x.counter})` : (x.do === 'set' || x.do === 'add' ? x.variable : ''))];
+            return x.do === 'if' ? x.actions.flatMap(flat) : [x.do === 'flag' ? `flag(${x.flag})` : (x.do === 'counter' || x.do === 'counterSet' ? `counter(${x.counter})` : (x.do === 'set' || x.do === 'add' || x.do === 'countDown' ? x.variable : ''))];
           }));
 
           const testReads = (c) => (c.leaf ? [c.leaf.l, c.leaf.r].map(atomText) : (c.and ?? c.or).flatMap(testReads));

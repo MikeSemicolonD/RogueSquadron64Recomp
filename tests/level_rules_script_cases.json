@@ -96,6 +96,12 @@
     "errorLines": []
   },
   {
+    "name": "count_down_and_song_state_from_a_variable (count_down takes no amount)",
+    "text": "every frame\n    count_down left\n    song state MUSICRNG_LevelSettings stage\nend\nevery frame\n    count_down left 2\nend\n",
+    "rules": 1,
+    "errorLines": [6]
+  },
+  {
     "name": "new_conditions",
     "text": "when true: timer(7) >= 12 and distance(AT_PT_01) <= 16 and hitpoints(MOFF_SEERDON) < 202 and speed() < -0.3 and difficulty() == 3 and first_frame() and random(4) == 0\n    win\nend\n",
     "rules": 1,
