@@ -1958,6 +1958,7 @@ int rs64_th_runInMissionFrame_800FA94C(uint8_t* rdram, recomp_context* ctx) {
 void rs64_th_runInMissionFrame_800FAAC4(uint8_t* rdram, recomp_context* ctx) {
 
     rs64_hook(RS64_HOOK_MISSION_FRAME_CAMERA, rdram, ctx);
+    rs64_mission_camera(rdram);
 }
 
 // endMissionCleanup 0x800FB9E4

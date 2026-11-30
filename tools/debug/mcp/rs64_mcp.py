@@ -956,6 +956,37 @@ class Game:
             found.append({"slot": slot, "kind": label, "handler": handler, "pos": [round(v, 2) for v in p] if p else None})
         return {"counts": dict(sorted(counts.items(), key=lambda kv: -kv[1])), "total": sum(counts.values()), "objects": found[:limit], "matched": len(found)}
 
+    def focus_ctx(self, target):
+        """The NPC context of a level object name (a DAT item, case-insensitive) or an NPC slot number."""
+        ram = RamReader(self)
+        u32, u16, ok = ram.u32, ram.u16, ram.ok
+        table = u32(0x80130BB0)
+        slot = target if isinstance(target, int) else None
+        if slot is None:
+            dat = u32(0x801375D8)
+            n = u32(dat) if ok(dat, 8) else 0
+            lst = u32(dat + 4) if n else 0
+            for i in range(min(n, 4096)):
+                it = u32(lst + i * 4)
+                if ok(it, 0x10) and ram.cstr(u32(it + 0xC)).lower() == str(target).lower():
+                    slot = u16(it + 6)
+                    break
+            else:
+                raise GameError(f"no level object named {target}")
+            if slot == 0xFFFF:
+                raise GameError(f"{target} is not spawned (units stream in near the player)")
+        ctx = u32(table + slot * 8) if slot < 0x800 else 0
+        if not ok(ctx, 0x40):
+            raise GameError(f"slot {slot} holds no object")
+        return ctx
+
+    def focus(self, params):
+        """Send a focus change; on a held frame, step three so it is drawn (the picture trails the game by two)."""
+        r = self.call("focus", params)
+        if self.call("frame_info").get("held"):
+            self.call("step", {"frames": 3, "clock": "dl", "timeout_s": 30}, 45)
+        return r
+
     KILL_LINE = re.compile(r"\[kill\] (\S+) (\S+) sub ([0-9A-F]+) side (\d+)(?: \(enemy\))? kills (\d+) handler ([0-9A-F]+) at (\S+)")
 
     def kills(self, since=0):
@@ -1744,6 +1775,52 @@ def serve():
     def kills(since: int = 0) -> dict:
         """Units destroyed since launch, oldest first: clock (e.g. mission-1234), level object name, subtype, side (2 = enemy, which counts toward the medal kills), the kill count after it, its kind (handler) and where. since skips that many, to read only new ones."""
         return game.kills(since)
+
+    @tool()
+    def focus(target: str | int | list[float] | None = None, yaw: float | None = None, pitch: float | None = None, dist: float | None = None, pan: list[float] | None = None, off: bool = False) -> dict:
+        """Point the mission camera at a level object and orbit it, while the craft flies on as before. target is a level object name (objectives, kills), an NPC slot (targets, objects) or a world point [x, y, z];
+        omit it to change the view of the current focus. yaw (deg, the targets heading), pitch (deg, + looks down from above), dist and pan [x, y, z] (world units, world Y down; the chase camera sits about 1 behind the craft).
+        The camera follows the object until it dies, then holds its last place. Units stream in around the player, so far from the craft few are drawn. On a held frame it steps three frames, as the picture trails the game by two. off=true gives the camera back."""
+        p = {}
+        if off:
+            p["off"] = True
+        elif isinstance(target, list):
+            p["at"] = target
+        elif target is not None:
+            p["ctx"] = game.focus_ctx(int(target) if isinstance(target, int) or str(target).isdigit() else target)
+        for k, v in (("yaw", yaw), ("pitch", pitch), ("dist", dist), ("pan", pan)):
+            if v is not None:
+                p[k] = v
+        return game.focus(p)
+
+    @tool()
+    def orbit(dyaw: float = 0, dpitch: float = 0, ddist: float = 0, dpan: list[float] | None = None) -> dict:
+        """Move the focus camera relative to its view now: turn around the object (dyaw + turns right, dpitch + looks down more), zoom (ddist + backs away) and pan (dpan [x, y, z], world units). On a held frame it steps three frames."""
+        p = {"dyaw": dyaw, "dpitch": dpitch, "ddist": ddist}
+        if dpan is not None:
+            p["dpan"] = dpan
+        return game.focus(p)
+
+    @tool()
+    def vr_head(yaw: float | None = None, pitch: float | None = None, pos: list[float] | None = None, dyaw: float = 0, dpitch: float = 0, dpos: list[float] | None = None) -> dict:
+        """Aim the fake VR head without a headset or the XR simulator: needs launch(env={"ROGUESQ_VR_FAKE_YAW": "0"}) with VR on. yaw (deg, + left), pitch (deg, + up), pos [x, y, z] (meters from the start, y up, z back);
+        dyaw/dpitch/dpos change them. Mono view with VR culls and HUD; stereo, OpenXR and the hands still need the simulator. No arguments reads the head's pose. A held frame redraws with the new pose, no step needed."""
+        p = {}
+        for k, v in (("yaw", yaw), ("pitch", pitch), ("pos", pos), ("dpos", dpos)):
+            if v is not None:
+                p[k] = v
+        if dyaw:
+            p["dyaw"] = dyaw
+        if dpitch:
+            p["dpitch"] = dpitch
+        return game.call("vr_head", p)
+
+    @tool()
+    def medals() -> dict:
+        """The current level's medal thresholds (bronze, silver, gold: at most minutes, at least kills, accuracy %, friendlies saved and bonus pickups; a playing mod level's own from its levels.json)
+        and the mission's stats so far: minutes, kills, shots, hits, accuracy (hits * 100 / shots, as the game judges it), friendlies, bonus. Each tier lists what is still missing,
+        and medal_if_ended_now is the medal the debrief would give at this moment. Friendlies are set by the mission script, most levels only when the mission ends."""
+        return game.call("medals")
 
     @tool()
     def objectives() -> dict:

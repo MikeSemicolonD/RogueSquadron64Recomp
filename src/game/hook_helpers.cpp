@@ -1438,6 +1438,21 @@ extern "C" void rs64_log_kill(uint8_t* rdram, uint32_t npc)
         kills, rw(rdram, npc), ok(at) ? rf(rdram, at) : 0.0f, ok(at) ? rf(rdram, at + 4u) : 0.0f, ok(at) ? rf(rdram, at + 8u) : 0.0f);
 }
 
+#ifdef RS64_MCP
+extern "C" void rs64_mcp_focus_camera(uint8_t* rdram);
+#endif
+
+// After the mods' RS64_HOOK_MISSION_FRAME_CAMERA: the MCP focus tool's orbit replaces the drawn view.
+extern "C" void rs64_mission_camera(uint8_t* rdram)
+{
+
+#ifdef RS64_MCP
+    rs64_mcp_focus_camera(rdram);
+#else
+    (void)rdram;
+#endif
+}
+
 // A player's A/START ended the crawl (the toml hook at the game's skip branch): the host flag counts them, which co-op reads.
 extern "C" void rs64_scene_skipped(const char* flag)
 {

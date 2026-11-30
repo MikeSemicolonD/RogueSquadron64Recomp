@@ -920,3 +920,11 @@ const rs64::assets::Override* rs64::assets::find(const std::string& path)
 uint32_t rs64::assets::silence_rom(int seconds) {
     return (seconds >= 1 && seconds <= 10) ? s_silence_rom[seconds - 1] : 0;
 }
+
+std::vector<uint8_t> rs64::assets::rom_asset(const std::string& path)
+{
+
+    auto files = rom_assets(recomp::get_rom(), [&path](const std::string& p) { return p == path; });
+
+    return files.empty() ? std::vector<uint8_t>{} : std::move(files.begin()->second);
+}

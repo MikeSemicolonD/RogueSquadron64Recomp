@@ -637,6 +637,19 @@ extern "C" int rs64_mod_levels_playing() {
     return s_current_mod_level >= 0;
 }
 
+// The playing mod level as "mod/id" and its own medal_info records (none when it keeps the template's); empty when no mod level plays.
+std::string rs64_mod_levels_medals(std::vector<uint8_t>* records)
+{
+
+    if (s_current_mod_level < 0) return {};
+
+    const auto& l = s_mod_levels[s_current_mod_level];
+
+    if (l.hasMedals) *records = rs64levels::medalRecords(l);
+
+    return l.mod + "/" + l.id;
+}
+
 // SELECT LEVEL confirmed a walker level, whose CHICKEN start needs no craft.
 extern "C" int rs64_mod_levels_walker_pick() {
     return s_walker_bit;
