@@ -3224,8 +3224,11 @@ const CUT_PARAM_NAMES = {
 // sound pan (centre). The panel shows and writes the value that plays, so a stored 0 never reads as silence.
 const CUT_BYTE_PARAMS = { '1:1': 0x7f, '3:1': 0x7f, '3:2': 0x40 };
 
-// A new music or sound event with none of its kind to copy: a stock cutscene's usual volume and pan.
-const CUT_NEW_PARAMS = { 1: [0, 0x7d, 0, 0], 3: [0, 0x64, 0x40, 0] };
+// Voice ids with a recording: an id mapped to speech 0 plays a one-frame silence.
+const cutVoiceIds = () => [...(audioBank?.voiceMap ?? [])].map((speech, v) => (speech ? v : -1)).filter((v) => v >= 0);
+
+// A new event with none of its kind to copy: a stock cutscene's usual music and sound volume and pan, and the first voice line that has a recording.
+const cutNewParams = (type) => ({ 0: [cutVoiceIds()[0] ?? 0, 0, 0, 0], 1: [0, 0x7d, 0, 0], 3: [0, 0x64, 0x40, 0] })[type] ?? [0, 0, 0, 0];
 
 function cutEventInfo(e, data)
 {
@@ -5558,7 +5561,7 @@ $('cutAddKind').onchange = async () => {
   if (await editCutFile('Add ' + (TL_KIND[type] ?? 'event'), (f) => (at = cutAddEvent(f, {
     type,
     frame,
-    p: [...(like?.p ?? CUT_NEW_PARAMS[type] ?? [0, 0, 0, 0])]
+    p: [...(like?.p ?? cutNewParams(type))]
   }))))
     selectCutEvent(at);
 };
@@ -5609,17 +5612,17 @@ function cutParamPicker(e, k)
   const f = cut.file;
   const opts = (list) => list.map(([v, l]) => `<option value="${v}"${v === e.p[k] ? ' selected' : ''}>${esc(l)}</option>`).join('');
 
+  // Only what plays: voice ids with a recording (cutVoiceIds) and cues whose song exists, plus whatever the event holds now.
   if (k === 0 && e.type === 0)
-    return opts([...new Set([
-      e.p[0],
-      ...(audioBank?.voiceMap ?? []).map((_, v) => v)
-    ])].sort((a, b) => a - b).map((v) => [
+    return opts([...new Set([e.p[0], ...cutVoiceIds()])].sort((a, b) => a - b).map((v) => [
       v,
-      `${v} ${voiceLine(v) ?? ''}`.slice(0, 70)
+      `${v} ${voiceOptionText(v, audioBank?.voiceMap ?? [])}`.slice(0, 70)
     ]));
 
   if (k === 0 && e.type === 1)
-    return opts([...Array(64).keys()].map((n) => [n, audioBank?.music.find((m) => m.index === cutSong({ p: [n] }))?.name ?? `cue ${n}`]));
+    return opts([...Array(64).keys()]
+      .map((n) => [n, audioBank?.music.find((m) => m.index === cutSong({ p: [n] }))?.name ?? (n === e.p[0] ? `cue ${n} (no song)` : null)])
+      .filter(([, name]) => name));
 
   if (k === 0 && e.type === 3)
     return opts([...Array(CUT_SFX_COUNT).keys()].map((n) => [n, cutSfxLabel(n)]));
@@ -5725,7 +5728,7 @@ async function cutAddAudioEvent(type, p0, frame)
   if (await editCutFile('Add ' + TL_KIND[type], (f) => (at = cutAddEvent(f, {
     type,
     frame,
-    p: [p0, ...(like?.p ?? CUT_NEW_PARAMS[type] ?? [0, 0, 0, 0]).slice(1)]
+    p: [p0, ...(like?.p ?? cutNewParams(type)).slice(1)]
   }))))
     selectCutEvent(at);
 }

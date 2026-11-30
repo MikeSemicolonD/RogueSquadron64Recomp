@@ -1102,8 +1102,20 @@ async function newModLevel(fromDir, blank = false, named = null)
   return made;
 }
 
-// A voice-line picker: None, the level briefings, then every other line with audio (lines without a subtitle get the Audio tab's
-// description, by speech index).
+// A voice-line picker: None, the level briefings, then every other line with audio (lines without a subtitle get the Audio tab's description, by speech index).
+// A voice line's words in a picker: its subtitle, else what it is (the Audio tab's category and levels, by speech index).
+function voiceOptionText(v, voiceMap)
+{
+  const words = (voiceWords(v) ?? '').trim();
+
+  if (words)
+    return words;
+
+  const [cat, levels] = (globalThis.RS64_VOICE_CATS ?? {})[voiceMap[v]] ?? ['', []];
+
+  return levels.length ? `(${cat.split(': ').pop()}, ${levels.map(lvName).join(', ')})` : (cat ? `(${cat})` : '(no subtitle)');
+}
+
 async function fillVoiceSelect(sel)
 {
   sel.append(new Option('None', ''));
@@ -1120,18 +1132,11 @@ async function fillVoiceSelect(sel)
   others.label = 'Other voice lines';
 
   const voiceMap = parseVoiceTable(romBytes, await rom.read('data/voice_TXT')).voiceMap;
-  const cats = globalThis.RS64_VOICE_CATS ?? {};
-
-  const unsubtitled = (v) => {
-    const [cat, levels] = cats[voiceMap[v]] ?? ['', []];
-
-    return levels.length ? `(${cat.split(': ').pop()}, ${levels.map(lvName).join(', ')})` : (cat ? `(${cat})` : '(no subtitle)');
-  };
 
   // Ids mapped to speech 0 (a one-frame silence) have no audio.
   for (let v = 0; v < 0x2F4; v++)
     if ((v < 0x279 || v > 0x28B) && voiceMap[v] && voiceLine(v))
-      others.append(new Option(`${v} ${voiceLine(v).trim() || unsubtitled(v)}`.slice(0, 90), String(v)));
+      others.append(new Option(`${v} ${voiceOptionText(v, voiceMap)}`.slice(0, 90), String(v)));
 
   sel.append(briefing, others);
 }
