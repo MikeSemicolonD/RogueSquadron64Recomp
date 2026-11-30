@@ -3756,7 +3756,7 @@ async function rulePicker(p, value, set, ctx)
     return sel(named((it) => it.pathEvent), 'obj');
 
   if (p.picker === 'unit')
-    return sel(namedByKind(items, isUnit), 'obj');
+    return sel(namedByKind(items, p.sideSwitch ? (it) => isUnit(it) && unitSwitchesSide(it) : isUnit), 'obj');
 
   if (p.picker === 'camera')
     return sel(named((it) => it.type === 0 && it.sub === 0x26), 'obj');
@@ -4367,8 +4367,11 @@ function levelRulesPanel()
     const [text, doc, dv] = await Promise.all([virtualText(RULES_PATH(folder)), readRules(dir), rom.read(dir + '/dat')]);
     const value = text || rulesScriptWrite(doc);
 
+    const items = parseDAT(dv).items;
+
     Object.assign(scriptCtx, {
-      objects: ruleObjectKinds(parseDAT(dv).items),
+      objects: ruleObjectKinds(items),
+      fixedSide: new Set(items.filter((it) => it.name && isUnit(it) && !unitSwitchesSide(it)).map((it) => it.name)),
       objectives: !!modLevelOf(dir)?.objectives?.length,
       ext: ruleExt.length ? [...ruleExt, ...CRAFT_RULE_EXT] : null
     });

@@ -249,7 +249,7 @@ A rule is a `when` line, one action a line, then `end`; `#` starts a comment and
 | `show objective <1-4>` / `hide objective <1-4>` | show or hide that objective's line on the pause screen |
 | `sound <cue>` / `damage <unit> <amount>` | play a stock sound cue / take that much health off a unit |
 | `send <unit> to <path>` | send a unit, such as a wingman, along a path |
-| `side <unit> rebel`, `imperial` or `civilian` | switch the side a unit fights on, as the game's own defections do |
+| `side <unit> rebel`, `imperial` or `civilian` | switch the side a unit fights on (probe droids, radar dishes, power generators, buildings and the World Devastator keep theirs); a unit not loaded yet is skipped |
 | `timer <0-7> <seconds>` | set a mission timer, which counts up from there |
 | `song variable <0-31> <value>` / `song state <music item> <value or variable>` / `song ambient <music item> <value>` | set a song variable / a music item's state (such as `MUSICRNG_LevelSettings`) / its ambience |
 | `tracking <scale>` / `effect <unit> <number> <whole number> <number>` | the stock scripts' tracking scale / their effect on a unit (the smoke on the Kessel train), numbers passed as the scripts give them |

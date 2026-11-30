@@ -153,6 +153,17 @@ check('check_marks_objects_and_objectives', () => {
   assert.deepEqual(marks.sort(), ['bridge_zone', 'gate', 'nothing_here', 'objective_done'].sort());
 });
 
+check('check_marks_units_that_keep_their_side', () => {
+  const objects = new Map([['probe', 'unit'], ['walker', 'unit']]);
+  const text = 'when start\n    side probe rebel\n    side walker rebel\nend\n';
+  const marks = RS64.rulesScriptCheck(text, { objects, fixedSide: new Set(['probe']) }).map((m) => text.slice(m.from, m.to));
+
+  assert.deepEqual(marks, ['probe']);
+  assert.equal(RS64.unitSwitchesSide({ type: 0, sub: 0x0E }), false, 'probe droids keep their side');
+  assert.equal(RS64.unitSwitchesSide({ type: 0, sub: 0x1F }), true, 'AT-STs switch');
+  assert.equal(RS64.unitSwitchesSide({ type: 0, sub: 0x14 }), false, 'buildings keep their side');
+});
+
 check('complete_by_slot', () => {
   const ctx = { objects: new Map([['gate', 'unit'], ['garage_zone', 'area'], ['bridge_zone', 'area']]), objectives: true };
   const head = 'when start\n    set bridge_held true\nend\n';
