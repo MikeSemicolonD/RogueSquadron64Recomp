@@ -109,7 +109,7 @@
   },
   {
     "name": "new_conditions",
-    "text": "when true: timer(7) >= 12 and distance(AT_PT_01) <= 16 and hitpoints(MOFF_SEERDON) < 202 and speed() < -0.3 and difficulty() == 3 and first_frame() and random(4) == 0\n    win\nend\n",
+    "text": "when true: timer(7) >= 12 and distance(AT_PT_01) <= 16 and hitpoints(MOFF_SEERDON) < 202 and speed() < -0.3 and difficulty() == 3 and restarted() and random(4) == 0\n    win\nend\n",
     "rules": 1,
     "errorLines": []
   },

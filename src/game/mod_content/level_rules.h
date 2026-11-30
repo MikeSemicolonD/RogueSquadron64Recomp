@@ -131,7 +131,7 @@ inline bool polled(When w)
 }
 
 // ---- Conditions: "destroyed(gate) and not objective_done(2) or kills >= 3", read-only checks the runner answers ----
-enum class Check { Destroyed, Entered, Health, ObjectiveDone, ObjectiveFailed, Time, Flag, Counter, Variable, Mod, Timer, Distance, Hitpoints, Speed, Difficulty, FirstFrame, Random };
+enum class Check { Destroyed, Entered, Health, ObjectiveDone, ObjectiveFailed, Time, Flag, Counter, Variable, Mod, Timer, Distance, Hitpoints, Speed, Difficulty, Restarted, Random };
 enum class Op { None, Lt, Le, Gt, Ge, Eq, Ne };
 
 // name: an object, variable or a native mod's check (add_rule_condition); index: an objective, flag or counter; arg: the text inside a mod check's "()".
@@ -450,7 +450,7 @@ private:
             { "flag", { Check::Flag, 128 } }, { "counter", { Check::Counter, 128 } },
             { "timer", { Check::Timer, 7 } }, { "distance", { Check::Distance, 0 } }, { "hitpoints", { Check::Hitpoints, 0 } },
             { "random", { Check::Random, 32767 } }, { "speed", { Check::Speed, -1 } }, { "difficulty", { Check::Difficulty, -1 } },
-            { "first_frame", { Check::FirstFrame, -1 } },
+            { "restarted", { Check::Restarted, -1 } },
         };
 
         static const char* const kReserved[] = { "and", "or", "not", "true", "false" };
@@ -509,7 +509,7 @@ private:
         c->op = op();
 
         const Check k = c->atom.check;
-        const bool needsOp = k == Check::Health || k == Check::Counter || k == Check::Time || (k >= Check::Timer && k != Check::FirstFrame);
+        const bool needsOp = k == Check::Health || k == Check::Counter || k == Check::Time || (k >= Check::Timer && k != Check::Restarted);
 
         if (c->op == Op::None && needsOp)
         {
@@ -1690,7 +1690,7 @@ struct Facts {
     std::function<int(const std::string&)> hitpoints;
     std::function<double()> speed;
     std::function<int()> difficulty;
-    std::function<bool()> firstFrame;
+    std::function<bool()> restarted;
     std::function<int(int)> random;
 };
 
@@ -2063,7 +2063,7 @@ private:
             case Check::Hitpoints: return has(destroyed_, a.name) ? 0 : (facts.hitpoints ? facts.hitpoints(a.name) : 0);
             case Check::Speed: return facts.speed ? facts.speed() : 0;
             case Check::Difficulty: return facts.difficulty ? facts.difficulty() : 0;
-            case Check::FirstFrame: return facts.firstFrame && facts.firstFrame();
+            case Check::Restarted: return facts.restarted && facts.restarted();
             case Check::Random: return facts.random ? facts.random(a.index) : 0;
         }
 

@@ -6,8 +6,11 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <functional>
+#include <regex>
 #include <set>
 #include <span>
+#include <sstream>
 
 namespace rs64stock {
 
@@ -30,7 +33,7 @@ struct Leaf {
     V r;
 };
 
-// A number, an atom (flag, counter, var, timer, distance, hitpoints, health, speed, difficulty, firstbyte, random), a test, an xor,
+// A number, an atom (flag, counter, var, timer, distance, hitpoints, health, speed, difficulty, restarted, random), a test, an xor,
 // a variable plus a number, text only a raw line can hold, a variable less the frame time (a), a sum of signed terms, or a shifted left by n.
 struct Val {
     enum class K { Num, Atom, Cmp, Xor, Sum, Text, Countdown, Expr, Shl } k = K::Num;
@@ -283,14 +286,14 @@ inline std::optional<std::string> leafText(const Leaf& c)
 
     const bool rZero = isNum(r) && r->n == 0;
 
-    if (isAtom(l) && l->atom == "firstbyte" && rZero && (op == "==" || op == "!=")) return std::string(op == "==" ? "not first_frame()" : "first_frame()");
+    if (isAtom(l) && l->atom == "restarted" && rZero && (op == "==" || op == "!=")) return std::string(op == "==" ? "not restarted()" : "restarted()");
 
     if (isAtom(l) && l->atom == "flag" && rZero && (op == "!=" || op == "=="))
     {
         return (op == "!=" ? "flag(" : "not flag(") + jsNum(l->i) + ")";
     }
 
-    if (!isAtom(l) || l->atom == "firstbyte" || !(isNum(r) || (isAtom(r) && r->atom != "firstbyte"))) return std::nullopt;
+    if (!isAtom(l) || l->atom == "restarted" || !(isNum(r) || (isAtom(r) && r->atom != "restarted"))) return std::nullopt;
 
     return atomText(l).value_or("null") + " " + op + " " + atomText(r).value_or("null");
 }
@@ -474,7 +477,122 @@ public:
             out += "end";
         }
 
-        return out.empty() ? out : out + "\n";
+        return out.empty() ? out : named(out + "\n");
+    }
+
+    // The script's variables under names from the rules text: by what they count or hold, a once-only guard by the most telling action it
+    // guards, else value_1, value_2. The explorer's reader (stockVariableNames in rs64assets.js) names them the same way.
+    static std::string named(const std::string& text)
+    {
+
+        static const std::regex kVariable(R"(\b(?:var|random)_[0-9a-f]{8}\b)");
+
+        std::vector<std::string> lines;
+        std::istringstream in(text);
+
+        for (std::string l; std::getline(in, l);) lines.push_back(l);
+
+        const auto trim = [](const std::string& s) {
+
+            const size_t a = s.find_first_not_of(' ');
+
+            return a == std::string::npos ? std::string() : s.substr(a);
+        };
+
+        const auto indent = [](const std::string& s) { return s.find_first_not_of(' ') == std::string::npos ? s.size() : s.find_first_not_of(' '); };
+        const auto words = [](const std::string& s) {
+
+            std::vector<std::string> w;
+            std::istringstream ws(s);
+
+            for (std::string x; ws >> x;) w.push_back(x);
+
+            return w;
+        };
+
+        const auto guarded = [&](const std::string& v) -> std::optional<std::string> {
+
+            size_t at = 0;
+
+            while (at < lines.size() && !(trim(lines[at]).rfind("if ", 0) == 0 && lines[at].find(v + " == 0") != std::string::npos)) at++;
+
+            if (at == lines.size()) return std::nullopt;
+
+            std::vector<std::vector<std::string>> said;
+            bool sets = false;
+
+            for (size_t i = at + 1; i < lines.size() && indent(lines[i]) > indent(lines[at]); i++)
+            {
+                said.push_back(words(lines[i]));
+                sets |= trim(lines[i]) == "set " + v + " 1";
+            }
+
+            if (!sets) return std::nullopt;
+
+            static const std::pair<const char*, int> kKinds[] = { { "win", 0 }, { "fail", 0 }, { "voice", 1 }, { "camera", 2 }, { "complete", 3 }, { "song", 4 }, { "flag", 5 }, { "counter", 6 }, { "sound", 7 }, { "timer", 8 } };
+
+            for (const auto& [word, kind] : kKinds)
+            {
+                for (const auto& w : said)
+                {
+                    if (w.empty() || w[0] != word) continue;
+
+                    std::string arg = w.size() > 1 ? w[1] : "";
+
+                    if (kind == 2) std::transform(arg.begin(), arg.end(), arg.begin(), [](unsigned char c) { return (char)std::tolower(c); });
+
+                    switch (kind)
+                    {
+                        case 0: return std::string("mission_over");
+                        case 1: return "voice_" + arg + "_played";
+                        case 2: return arg + "_shown";
+                        case 3: return "objective_" + (w.size() > 2 ? w[2] : "") + "_done";
+                        case 4: return std::string("music_set");
+                        case 5: return "flag_" + arg + "_set";
+                        case 6: return "counter_" + arg + "_added";
+                        case 7: return "sound_" + arg + "_played";
+                        default: return "timer_" + arg + "_set";
+                    }
+                }
+            }
+
+            return std::string("done");
+        };
+
+        std::map<std::string, std::string> names;
+        std::map<std::string, int> used;
+
+        for (auto it = std::sregex_iterator(text.begin(), text.end(), kVariable); it != std::sregex_iterator(); ++it)
+        {
+            const std::string v = it->str();
+
+            if (names.count(v)) continue;
+
+            std::string base = "value";
+
+            const auto any = [&](const std::function<bool(const std::string&)>& f) { return std::any_of(lines.begin(), lines.end(), [&](const std::string& l) { return f(trim(l)); }); };
+
+            if (any([&](const std::string& l) { return l == "count_down " + v; })) base = "countdown";
+            else if (any([&](const std::string& l) { return l.rfind("song state ", 0) == 0 && l.size() > v.size() && l.compare(l.size() - v.size() - 1, v.size() + 1, " " + v) == 0; })) base = "music_state";
+            else if (v.rfind("random_", 0) == 0) base = "random_pick";
+            else base = guarded(v).value_or("value");
+
+            const int n = ++used[base];
+
+            names[v] = base == "value" ? "value_" + std::to_string(n) : (n > 1 ? base + "_" + std::to_string(n) : base);
+        }
+
+        std::string out;
+        auto last = text.cbegin();
+
+        for (auto it = std::sregex_iterator(text.begin(), text.end(), kVariable); it != std::sregex_iterator(); ++it)
+        {
+            out.append(last, text.cbegin() + it->position());
+            out += names[it->str()];
+            last = text.cbegin() + it->position() + it->length();
+        }
+
+        return out.append(last, text.cend());
     }
 
 private:
@@ -768,7 +886,7 @@ inline void Reader::exec(Fn& fn, Block& b, State& st)
             { "getObjectiveTimer", { "timer", false, true } }, { "randMod", { "random", false, false } },
             { "calculateDatItemDistanceToPlayer", { "distance", true, true } }, { "getDatItemHealth", { "hitpoints", true, false } },
             { "getDatItemHealthPercentage", { "health", true, true } }, { "getScaledPlayerCraftSpeed", { "speed", false, true } },
-            { "getSceneStatePtr", { "difficulty", false, false } }, { "isLevelStateByteZero", { "firstbyte", false, false } },
+            { "getSceneStatePtr", { "difficulty", false, false } }, { "isLevelStateByteZero", { "restarted", false, false } },
         };
 
         const auto named = kCalls.find(to);
@@ -802,7 +920,7 @@ inline void Reader::exec(Fn& fn, Block& b, State& st)
                 v->name = s.value_or("");
                 res = s ? V(v) : nullptr;
             }
-            else if (check == "speed" || check == "difficulty" || check == "firstbyte") res = v;
+            else if (check == "speed" || check == "difficulty" || check == "restarted") res = v;
             else if (isNum(A[0]))
             {
                 v->i = A[0]->n;

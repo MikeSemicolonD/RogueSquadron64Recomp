@@ -80,7 +80,7 @@ check('escape_from_fest_early_return', () => {
   assert.deepEqual(frame.actions[0], { do: 'if', if: 'counter(86) >= 3', actions: [{ do: 'fail' }, { do: 'voice', id: 363, after: 1 }, { do: 'stop' }] });
 
   // A likely branch's delay-slot store runs only when its test holds.
-  assert.ok(text(frame).includes('    if var_8010d134 == 1\n        if timer(7) >= 12\n            set var_8010d134 0\n'));
+  assert.ok(text(frame).includes('    if voice_586_played_2 == 1\n        if timer(7) >= 12\n            set voice_586_played_2 0\n'));
 });
 
 check('round_trip', () => {
@@ -107,13 +107,20 @@ check('raw_lines', () => {
   });
 });
 
+// Beggar's Canyon plays its opening lines when isLevelStateByteZero() == 0, a fresh start rather than a restart after a lost life; its countdowns and song states read.
 // Beggar's Canyon's opening lines test isLevelStateByteZero() == 0, which holds once the first frame is past; its countdowns and song states read.
-check('first_frame_and_countdowns', () => {
+check('restarted_and_countdowns', () => {
   const lv16 = docs[16].rules.map(text).join('\n');
 
-  assert.match(lv16, /if not first_frame\(\) and var_8010d1c8 == 0/);
-  assert.match(lv16, /song state MUSICRNG_LevelSettings var_8010d1c0/);
-  assert.match(docs[12].rules.map(text).join('\n'), /count_down var_8010d140\n\s+if var_8010d140 <= 0/);
+  assert.match(lv16, /if not restarted\(\) and voice_382_played == 0/);
+  assert.match(lv16, /song state MUSICRNG_LevelSettings music_state/);
+  assert.match(docs[12].rules.map(text).join('\n'), /count_down countdown\n\s+if countdown <= 0/);
+});
+
+// Every stock watcher is registered by a level's init, so the game's handler slots (taken at reset in file order) match; a watcher armed later
+// would need to take its slot when armed.
+check('no_late_watchers', () => {
+  docs.forEach((d, lv) => assert.ok(!d.rules.some((r) => /armed_/.test(text(r))), `lv ${lv} arms a watcher after the start`));
 });
 
 check('refs', () => {

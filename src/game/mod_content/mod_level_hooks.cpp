@@ -1320,7 +1320,7 @@ bool rule_do(uint8_t* rdram, recomp_context* ctx, const rs64rules::Action& a, co
 }
 
 // What the rules read from the game: flags (the byte, as the stock scripts compare it), counters, a unit's health, a mod's checks, and the reads
-// the stock mission scripts make (timer(), distance(), hitpoints(), speed(), difficulty(), first_frame(), random()).
+// the stock mission scripts make (timer(), distance(), hitpoints(), speed(), difficulty(), restarted(), random()).
 rs64rules::Facts rules_facts(uint8_t* rdram, recomp_context* ctx)
 {
 
@@ -1352,10 +1352,10 @@ rs64rules::Facts rules_facts(uint8_t* rdram, recomp_context* ctx)
     facts.distance = [named](const std::string& n) { return (double)named(0x800C78A0u, n).f0; };
     facts.hitpoints = [named](const std::string& n) { return (int)named(0x800C7B60u, n).v0; };
     facts.speed = [rdram, ctx] { return (double)rs64::mips::mips_call(rdram, ctx, 0x800C794Cu, {}).f0; };
-
+    // The difficulty word, and mainGameLoop's byte at 0x80137CE0: 1 on a fresh mission start, 0 once a lost life has restarted it.
     // The difficulty word, and mainGameLoop's byte that is 0 until the mission's first frame has run.
     facts.difficulty = [rdram] { return (int)rw(rdram, 0x80137CE4u); };
-    facts.firstFrame = [rdram] { return rb(rdram, 0x80137CE0u) == 0; };
+    facts.restarted = [rdram] { return rb(rdram, 0x80137CE0u) == 0; };
     facts.random = [rdram, ctx](int n) { return (int)rs64::mips::mips_call(rdram, ctx, 0x800C77D0u, { (uint32_t)n }).v0; };
 
     return facts;

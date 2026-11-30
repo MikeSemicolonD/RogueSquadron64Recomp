@@ -470,7 +470,7 @@ function rs64Lib()
     random: { hi: 32767, needsOp: true, fresh: true },
     speed: { empty: true, needsOp: true, fresh: true },
     difficulty: { empty: true, needsOp: true, fresh: true },
-    first_frame: { empty: true, fresh: true }
+    restarted: { empty: true, fresh: true }
   };
 
   const COND_RESERVED = ['and', 'or', 'not', 'true', 'false'];
@@ -7498,7 +7498,7 @@ function rs64Lib()
     0x800C7514: 'getSceneStatePtr', 0x800C77A0: 'isLevelStateByteZero', 0x800C77D0: 'randMod'
   };
 
-  // Reads that become checks: [check, takes a name, returns a float]. isLevelStateByteZero returns 1 while mainGameLoop's byte at 0x80137CE0 is 0, so a script's test of it == 0 is not first_frame().
+  // Reads that become checks: [check, takes a name, returns a float]. isLevelStateByteZero returns 1 while mainGameLoop's byte at 0x80137CE0 is 0, which it is after a lost life restarts the mission (1 on a fresh start).
   const STOCK_GETTERS = {
     getObjectiveBoolean: ['flag'],
     getObjectiveCount: ['counter'],
@@ -7509,7 +7509,7 @@ function rs64Lib()
     getDatItemHealthPercentage: ['health', true, true],
     getScaledPlayerCraftSpeed: ['speed', false, true],
     getSceneStatePtr: ['difficulty'],
-    isLevelStateByteZero: ['firstbyte']
+    isLevelStateByteZero: ['restarted']
   };
 
   const NEG_OP = { '==': '!=', '!=': '==', '<': '>=', '>=': '<', '>': '<=', '<=': '>' };
@@ -7563,7 +7563,7 @@ function rs64Lib()
       return null;
     };
 
-    // Values: a number, an atom { atom, i | name } (flag, counter, var, timer, distance, hitpoints, health, speed, difficulty, firstbyte, random), a test { cmp },
+    // Values: a number, an atom { atom, i | name } (flag, counter, var, timer, distance, hitpoints, health, speed, difficulty, restarted, random), a test { cmp },
     // { xor: [a, b] }, { sum: [atom, n] } or { text } for arithmetic only a raw line can hold.
     const isAtom = (v) => v && typeof v === 'object' && v.atom;
     const num = (v) => typeof v === 'number';
@@ -7649,13 +7649,13 @@ function rs64Lib()
         return lt === null || rt === null ? null : `${lt} ${op} ${rt}`;
       }
 
-      if (l?.atom === 'firstbyte' && r === 0 && (op === '==' || op === '!='))
-        return op === '==' ? 'not first_frame()' : 'first_frame()';
+      if (l?.atom === 'restarted' && r === 0 && (op === '==' || op === '!='))
+        return op === '==' ? 'not restarted()' : 'restarted()';
 
       if (l?.atom === 'flag' && r === 0 && (op === '!=' || op === '=='))
         return op === '!=' ? `flag(${l.i})` : `not flag(${l.i})`;
 
-      if (!isAtom(l) || l.atom === 'firstbyte' || !(num(r) || (isAtom(r) && r.atom !== 'firstbyte')))
+      if (!isAtom(l) || l.atom === 'restarted' || !(num(r) || (isAtom(r) && r.atom !== 'restarted')))
         return null;
 
       return `${atomText(l)} ${op} ${atomText(r)}`;
@@ -7860,7 +7860,7 @@ function rs64Lib()
             const [check, named, float] = STOCK_GETTERS[name];
             const n = named ? str(A[0]) : A[0];
 
-            res = named ? (n ? { atom: check, name: n } : undefined) : (check === 'speed' || check === 'difficulty' || check === 'firstbyte' ? { atom: check } : (num(n) ? { atom: check, i: n } : undefined));
+            res = named ? (n ? { atom: check, name: n } : undefined) : (check === 'speed' || check === 'difficulty' || check === 'restarted' ? { atom: check } : (num(n) ? { atom: check, i: n } : undefined));
             clobber();
             set(float ? 'f0' : 'r2', res);
 
@@ -8694,8 +8694,98 @@ function rs64Lib()
     start.actions.unshift(...inits.map(([a, v]) => ({ do: 'set', variable: 'var_' + hex(a), value: v })));
 
     const ordered = [start, frame, ...rules.filter((r) => r !== start && r !== frame)];
+    const doc = { rules: ordered, score: score === null ? null : `friendlies saved = ${score}`, refs: { writes, cameras, voices, reads } };
+    const names = stockVariableNames(rulesScriptWrite({ rules: ordered }));
 
-    return { rules: ordered, score: score === null ? null : `friendlies saved = ${score}`, refs: { writes, cameras, voices, reads } };
+    // Every string in the rules (actions, tests, variable names) and the score, with the script's variables under their names.
+    const rename = (o) => {
+      for (const [k, v] of Object.entries(o))
+      {
+        if (typeof v === 'string')
+          o[k] = v.replace(STOCK_VARIABLE, (m) => names.get(m) ?? m);
+        else if (Array.isArray(v) && k === 'actions')
+          v.forEach(rename);
+      }
+    };
+
+    ordered.forEach(rename);
+    doc.score &&= doc.score.replace(STOCK_VARIABLE, (m) => names.get(m) ?? m);
+
+    return doc;
+  }
+
+  const STOCK_VARIABLE = /\b(?:var|random)_[0-9a-f]{8}\b/g;
+
+  // Names for a stock script's variables, from the rules text: by what they count or hold, a once-only guard by the first thing it guards, else
+  // value_1, value_2. The game's reader (stock_rules.h) names them the same way.
+  function stockVariableNames(text)
+  {
+    const lines = text.split('\n');
+    const indent = (l) => l.length - l.trimStart().length;
+    const used = new Map();
+    const names = new Map();
+
+    const guarded = (v) => {
+      const at = lines.findIndex((l) => l.trimStart().startsWith('if ') && l.includes(`${v} == 0`));
+
+      if (at < 0)
+        return null;
+
+      const block = [];
+
+      for (let i = at + 1; i < lines.length && indent(lines[i]) > indent(lines[at]); i++)
+        block.push(lines[i]);
+
+      if (!block.some((l) => l.trim() === `set ${v} 1`))
+        return null;
+
+      // The most telling action it guards: an ending, then a voice line, a camera cut, an objective, the music, a flag, a counter, a sound, a timer.
+      const said = block.map((l) => l.trim().split(' '));
+
+      const kinds = [
+        ['win', () => 'mission_over'],
+        ['fail', () => 'mission_over'],
+        ['voice', (w) => `voice_${w[1]}_played`],
+        ['camera', (w) => `${w[1].toLowerCase()}_shown`],
+        ['complete', (w) => `objective_${w[2]}_done`],
+        ['song', () => 'music_set'],
+        ['flag', (w) => `flag_${w[1]}_set`],
+        ['counter', (w) => `counter_${w[1]}_added`],
+        ['sound', (w) => `sound_${w[1]}_played`],
+        ['timer', (w) => `timer_${w[1]}_set`]
+      ];
+
+      for (const [word, name] of kinds)
+      {
+        const w = said.find((x) => x[0] === word);
+
+        if (w)
+          return name(w);
+      }
+
+      return 'done';
+    };
+
+    for (const v of new Set(text.match(STOCK_VARIABLE) ?? []))
+    {
+      let base = 'value';
+
+      if (lines.some((l) => l.trim() === `count_down ${v}`))
+        base = 'countdown';
+      else if (lines.some((l) => l.trim().startsWith('song state ') && l.trim().endsWith(` ${v}`)))
+        base = 'music_state';
+      else if (v.startsWith('random_'))
+        base = 'random_pick';
+      else
+        base = guarded(v) ?? 'value';
+
+      const n = (used.get(base) ?? 0) + 1;
+
+      used.set(base, n);
+      names.set(v, base === 'value' ? `value_${n}` : (n > 1 ? `${base}_${n}` : base));
+    }
+
+    return names;
   }
 
   // The stock rules' reads and writes by flag and counter, from stockRules' refs: what sets each, what reads it, the cutscene cameras and the voice lines.

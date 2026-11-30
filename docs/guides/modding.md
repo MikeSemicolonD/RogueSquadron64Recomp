@@ -267,7 +267,7 @@ Any `when` line except `when true:` can end in `if <condition>`: the rule only f
 | `timer(<0-7>) >= 12` | a mission timer compares true |
 | `distance(<unit>) <= 16` / `hitpoints(<unit>) < 200` | the unit's distance from the player / its hit points compare true |
 | `speed() < -0.3` / `difficulty() == 2` / `random(<n>) == 0` | the craft's speed / the difficulty setting / a random 0 to n-1 compares true |
-| `first_frame()` | the mission is on its first frame |
+| `restarted()` | the mission restarted after the player lost a life |
 | `<variable>` / `<variable> >= 3` | the variable is not 0 / compares true |
 | `flag(<1-128>)` / `counter(<1-128>) >= 2` | an objective flag is set / a counter compares true |
 | `<check>(<text>)`, such as `shields(player) < 30` | a check a native mod adds is true or compares true |
