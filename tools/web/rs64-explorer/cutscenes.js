@@ -3197,9 +3197,9 @@ const TL_KIND = {
 // What each event's four parameters mean (spawnCutsceneEffectsAndCues, processCutsceneActions; see cutEventInfo): [label, tooltip].
 const CUT_PARAM_NAMES = {
   0: [['Voice line', 'The voice id it plays (with its subtitle)']],
-  1: [['Song', 'A cue of the cutscene song table'], ['Volume', '0-127 (0 = full)']],
+  1: [['Song', 'A cue of the cutscene song table'], ['Volume', '1-127']],
   2: [['Channel', 'The music channel it stops (0-3)']],
-  3: [['Sound', 'An entry of the cutscene sound table'], ['Volume', '0-127 (0 = full)'], ['Pan', '0-127, 64 centre (0 = centre)']],
+  3: [['Sound', 'An entry of the cutscene sound table'], ['Volume', '1-127'], ['Pan', '1-127, 64 centre']],
   4: [['Camera', 'The camera it cuts to']],
   5: [['Actor', 'Where the effect spawns'], null, ['Effect', 'The effect id']],
   6: [['Actor', 'The actor that appears']],
@@ -3219,6 +3219,13 @@ const CUT_PARAM_NAMES = {
   21: [['Flag', 'Effect parameter flag']],
   22: [['On', 'Extra render pass on (1) or off (0)']],
 };
+
+// Parameters the game reads from their low byte with 0 standing for a default ("type:param" -> it): music and sound volume (full) and
+// sound pan (centre). The panel shows and writes the value that plays, so a stored 0 never reads as silence.
+const CUT_BYTE_PARAMS = { '1:1': 0x7f, '3:1': 0x7f, '3:2': 0x40 };
+
+// A new music or sound event with none of its kind to copy: a stock cutscene's usual volume and pan.
+const CUT_NEW_PARAMS = { 1: [0, 0x7d, 0, 0], 3: [0, 0x64, 0x40, 0] };
 
 function cutEventInfo(e, data)
 {
@@ -5548,7 +5555,11 @@ $('cutAddKind').onchange = async () => {
   const like = cut.file.events.filter((e) => e.type === type).sort((a, b) => Math.abs(a.frame - frame) - Math.abs(b.frame - frame))[0];
   let at = -1;
 
-  if (await editCutFile('Add ' + (TL_KIND[type] ?? 'event'), (f) => (at = cutAddEvent(f, { type, frame, p: like ? [...like.p] : [0, 0, 0, 0] }))))
+  if (await editCutFile('Add ' + (TL_KIND[type] ?? 'event'), (f) => (at = cutAddEvent(f, {
+    type,
+    frame,
+    p: [...(like?.p ?? CUT_NEW_PARAMS[type] ?? [0, 0, 0, 0])]
+  }))))
     selectCutEvent(at);
 };
 
@@ -5661,6 +5672,10 @@ function fillCutEvPanel()
 
       const [label, tip] = name ?? [`p${k}`, 'Not read by this event (as far as is traced)'];
       const pick = cutParamPicker(e, k);
+      const byteDefault = CUT_BYTE_PARAMS[`${e.type}:${k}`];
+
+      if (byteDefault)
+        return `<label title="${esc(tip)}">${esc(label)} <input type="number" min="1" max="127" data-k="${k}" data-byte="1" value="${(v & 0xff) || byteDefault}"></label>`;
 
       return `<label title="${esc(tip)}">${esc(label)} ${pick ? `<select data-k="${k}">${pick}</select>` : `<input type="number" data-k="${k}" value="${v}">`}</label>`;
     }).join('') + `<button data-icon="delete" title="Delete this event (Delete key)" id="cutEvDel"></button>`;
@@ -5679,6 +5694,8 @@ function fillCutEvPanel()
       await editCutFile('Edit event', (f) => {
         if (k === 't')
           cutSelEvent = cutMoveEvent(f, i, v * f.fps);
+        else if (inp.dataset.byte)
+          f.events[i].p[+k] = ((f.events[i].p[+k] & ~0xff) | Math.max(1, Math.min(127, Math.round(v)))) >>> 0;
         else
           f.events[i].p[+k] = v >>> 0;
       });
@@ -5705,7 +5722,11 @@ async function cutAddAudioEvent(type, p0, frame)
   const like = cut.file.events.filter((e) => e.type === type).sort((a, b) => Math.abs(a.frame - frame) - Math.abs(b.frame - frame))[0];
   let at = -1;
 
-  if (await editCutFile('Add ' + TL_KIND[type], (f) => (at = cutAddEvent(f, { type, frame, p: [p0, ...(like ? like.p.slice(1) : [0, 0, 0])] }))))
+  if (await editCutFile('Add ' + TL_KIND[type], (f) => (at = cutAddEvent(f, {
+    type,
+    frame,
+    p: [p0, ...(like?.p ?? CUT_NEW_PARAMS[type] ?? [0, 0, 0, 0]).slice(1)]
+  }))))
     selectCutEvent(at);
 }
 
