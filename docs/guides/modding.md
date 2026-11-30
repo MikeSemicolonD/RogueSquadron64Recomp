@@ -242,7 +242,7 @@ A rule is a `when` line, one action a line, then `end`; `#` starts a comment and
 | `wait <seconds>` | hold the next actions (not inside an `if`) |
 | `if <condition>` ... `end` / `stop` | run the actions inside only while the condition holds / end this run of the rule |
 | `run <name>` / `run <name> after <seconds>` | fire the `when run <name>` rules now / that long from now, while the rest goes on |
-| `set <variable> <number, true, false, variable, flag(n) or counter(n)>` / `add <variable> <number>` | change a variable |
+| `set <variable> <number, true, false, variable, flag(n), counter(n) or random(n)>` / `add <variable> <number>` | change a variable |
 | `count_down <variable>` | take this frame's seconds off a variable, for a countdown tested with `if <variable> <= 0` |
 | `flag <1-128> [value]` / `counter <1-128> [add]` | set an objective flag (default 1) / add to an objective counter (default 1) |
 | `counter <1-128> = <value>` | set an objective counter |
@@ -272,7 +272,7 @@ Any `when` line except `when true:` can end in `if <condition>`: the rule only f
 | `flag(<1-128>)` / `counter(<1-128>) >= 2` | an objective flag is set / a counter compares true |
 | `<check>(<text>)`, such as `shields(player) < 30` | a check a native mod adds is true or compares true |
 
-Combine checks with `and`, `or`, `not` and parentheses; comparisons are `<`, `<=`, `>`, `>=`, `==`, `!=`, against a number, a variable, `flag(n)` or `counter(n)`. Variables are whole numbers that start at 0 each mission (`true` is 1, `false` 0), and every enabled mod's rules for a level share them.
+Combine checks with `and`, `or`, `not` and parentheses; comparisons are `<`, `<=`, `>`, `>=`, `==`, `!=`, against a number, a variable, `flag(n)` or `counter(n)`. Either side can add or take away more of those: `counter(10) + counter(11) == 20`, `counter(3) == 15 - counter(2)`. Variables are whole numbers (until `count_down` runs on one) that start at 0 each mission (`true` is 1, `false` 0), and every enabled mod's rules for a level share them.
 
 The game skips a rule with a log line (`[rules] lv_1: line 7: ...`) when it does not read, names an object the level lacks, reads a variable no rule sets, or uses objectives on a level without its own; the others still run. In co-op, rules run on each player's game separately, and the second player's game does not see areas being entered.
 

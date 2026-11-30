@@ -600,6 +600,8 @@ function rs64Lib()
           Object.assign(atom, { name, kind: spec.kind, from, to: from + name.length });
       }
 
+      terms();
+
       const op = taken(/^(<=|>=|==|!=|<|>)/);
 
       if (!op && (w === 'time' || spec?.needsOp))
@@ -608,7 +610,17 @@ function rs64Lib()
       if (op && !taken(/^(true|false)\b|^-?[0-9.]+/) && !rhs())
         return fail(pos, pos + 1, 'expected a number after the comparison');
 
+      terms();
       atoms.push(atom);
+    };
+
+    // "+ <term>" / "- <term>" after a side of a comparison: a number, a variable, flag(n) or counter(n).
+    const terms = () => {
+      while (!error && taken(/^[+-](?= )/))
+      {
+        if (!taken(/^[0-9]+(\.[0-9]+)?\b/) && !rhs())
+          fail(pos, pos + 1, 'expected a number, a variable, flag(n) or counter(n) after "+" or "-"');
+      }
     };
 
     // A comparison's right side that is not a number: a variable, flag(n) or counter(n).
@@ -1448,11 +1460,11 @@ function rs64Lib()
       }
     };
 
-    // What set may copy: a number, true or false, a variable, flag(n) or counter(n).
+    // What set may copy: a number, true or false, a variable, flag(n), counter(n) or random(n).
     const setSource = (v) => {
-      const m = /^(flag|counter)\((\d+)\)$/.exec(String(v));
+      const m = /^(flag|counter|random)\((\d+)\)$/.exec(String(v));
 
-      return typeof v === 'boolean' || isNumber(v, -2147483647, 2147483647) || (m ? +m[2] >= 1 && +m[2] <= 128 : typeof v === 'string' && ruleId(v) && !v.startsWith('stock_'));
+      return typeof v === 'boolean' || isNumber(v, -2147483647, 2147483647) || (m ? +m[2] >= 1 && +m[2] <= (m[1] === 'random' ? 32767 : 128) : typeof v === 'string' && ruleId(v) && !v.startsWith('stock_'));
     };
 
     const action = (l, inIf) => {
@@ -1489,7 +1501,7 @@ function rs64Lib()
         message: () => (!isNumber(a.seconds, 1, 10) || !a.text) && 'message <1-10 seconds> <text>',
         flag: () => (!isNumber(a.flag, 1, 128) || !(a.value === undefined || isNumber(a.value, -2147483647, 2147483647))) && 'flag <1-128> [value]',
         counter: () => (!isNumber(a.counter, 1, 128) || !(a.add === undefined || isNumber(a.add, -2147483647, 2147483647))) && 'counter <1-128> [add]',
-        set: () => (!VARIABLE_NAME.test(a.variable ?? '') || COND_RESERVED.includes(a.variable) || a.variable === 'time' || !setSource(a.value)) && 'set <variable> <number, true, false, a variable, flag(n) or counter(n)>',
+        set: () => (!VARIABLE_NAME.test(a.variable ?? '') || COND_RESERVED.includes(a.variable) || a.variable === 'time' || !setSource(a.value)) && 'set <variable> <number, true, false, a variable, flag(n), counter(n) or random(n)>',
         run: () => (!ruleId(a.name ?? '') || !(a.after === undefined || isNumber(a.after, 0, 86400, false))) && 'run <name> [after <seconds>]',
         add: () => (!VARIABLE_NAME.test(a.variable ?? '') || COND_RESERVED.includes(a.variable) || a.variable === 'time' || !isNumber(a.value, -2147483647, 2147483647)) && 'add <variable> <number>',
         objectiveDone: () => !isNumber(a.objective, 1, 4) && 'complete objective <1-4>',
@@ -7472,7 +7484,7 @@ function rs64Lib()
 
   // Levels whose stock rules replayed the same as the stock script (stock-rules-ab.ps1), which a mod may edit: the same list as kProven in
   // src/game/mod_content/stock_rules.h (test_stock_rules.mjs checks they agree).
-  const STOCK_RULES_PROVEN = [0, 1, 3, 5, 7, 8, 9, 11, 12, 13, 14, 17, 18];
+  const STOCK_RULES_PROVEN = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 20];
 
   const STOCK_CALLS = {
     0x800C7540: 'setObjectiveBoolean', 0x800C759C: 'getObjectiveBoolean', 0x800C75EC: 'increaseObjectiveCount', 0x800C761C: 'getObjectiveCount',
@@ -7571,6 +7583,9 @@ function rs64Lib()
       if (v.sum)
         return `${atomText(v.sum[0])} + ${v.sum[1]}`;
 
+      if (v.expr)
+        return exprText(v.expr);
+
       const t = {
         flag: `flag(${v.i})`,
         counter: `counter(${v.i})`,
@@ -7587,12 +7602,52 @@ function rs64Lib()
       return t ?? null;
     };
 
+    // Sums a condition can hold, { expr: [{ s: 1 | -1, v }] }: each term a number, a flag, a counter or a script variable.
+    const termsOf = (v) => {
+      if (num(v) || (isAtom(v) && ['flag', 'counter', 'var'].includes(v.atom)))
+        return [{ s: 1, v }];
+
+      if (v?.sum?.[0].atom === 'var')
+        return [{ s: 1, v: v.sum[0] }, { s: 1, v: v.sum[1] }];
+
+      return v?.expr ?? null;
+    };
+
+    const sumOf = (a, c, sign) => {
+      const x = termsOf(a);
+      const y = termsOf(c);
+
+      return x && y ? { expr: [...x, ...y.map((t) => ({ s: t.s * sign, v: t.v }))] } : undefined;
+    };
+
+    // "counter(10) + counter(11) - 3"; null when it starts with a term taken away.
+    const exprText = (terms) => {
+      const parts = terms.map((t, k) => {
+        const neg = (t.s < 0) !== (num(t.v) && t.v < 0);
+        const body = num(t.v) ? String(Math.abs(t.v)) : atomText(t.v);
+
+        return k ? `${neg ? '-' : '+'} ${body}` : (neg ? null : body);
+      });
+
+      return parts.includes(null) ? null : parts.join(' ');
+    };
+
+    const leadsWithNumber = (v) => num(v) || num(v?.expr?.[0].v);
+
     // A test on two values: { l, op, r }; text in rules syntax, or null when it cannot be written.
     const leafText = (c) => {
       let { l, op, r } = c;
 
-      if (num(l) && !num(r))
+      if (leadsWithNumber(l) && !leadsWithNumber(r))
         [l, op, r] = [r, FLIP_OP[op], l];
+
+      if (l?.expr || r?.expr)
+      {
+        const lt = leadsWithNumber(l) ? null : atomText(l);
+        const rt = num(r) || isAtom(r) || r?.expr ? atomText(r) : null;
+
+        return lt === null || rt === null ? null : `${lt} ${op} ${rt}`;
+      }
 
       if (l?.atom === 'firstbyte' && r === 0 && (op === '==' || op === '!='))
         return op === '==' ? 'not first_frame()' : 'first_frame()';
@@ -7657,7 +7712,7 @@ function rs64Lib()
       if (!c.leaf)
         return (c.and ?? c.or).flatMap(condReads);
 
-      return [c.leaf.l, c.leaf.r].filter((v) => v?.atom === 'flag' || v?.atom === 'counter').map((v) => ({ [v.atom]: v.i }));
+      return [c.leaf.l, c.leaf.r].flatMap((v) => (v?.expr ? v.expr.map((t) => t.v) : [v])).filter((v) => v?.atom === 'flag' || v?.atom === 'counter').map((v) => ({ [v.atom]: v.i }));
     };
 
     // ---- One function: blocks, each with its ops and how it ends, from a symbolic walk of its MIPS ----
@@ -7675,7 +7730,6 @@ function rs64Lib()
 
       const leaders = new Set([start]);
       let end = start;
-      let loop = false;
 
       const isBranch = (i) => {
         const op = i >>> 26;
@@ -7694,9 +7748,6 @@ function rs64Lib()
           leaders.add(to);
           leaders.add(pc + 8);
           far = Math.max(far, to);
-
-          if (to <= pc)
-            loop = true;
         }
 
         if (i === 0x03E00008 && pc >= far)
@@ -7709,7 +7760,47 @@ function rs64Lib()
       const starts = [...leaders].filter((a) => a >= start && a < end).sort((a, b) => a - b);
       const blocks = starts.map((a, k) => ({ at: a, to: starts[k + 1] ?? end, idx: k, succ: [], preds: [], ops: [], wrote: new Set() }));
       const byAt = new Map(blocks.map((b) => [b.at, b]));
-      const fn = { start, blocks, byAt, loop, clones: [] };
+      const fn = { start, blocks, byAt, loop: false, clones: [] };
+
+      // Where a block can go, from its last branch, jump or return.
+      const exitsOf = (b) => {
+        for (let pc = b.at; pc < b.to; pc += 4)
+        {
+          const i = word(pc);
+
+          if (i >>> 26 === 2)
+            return [(0x80000000 | ((i & 0x03FFFFFF) << 2)) >>> 0];
+
+          if (i === 0x03E00008)
+            return [];
+
+          if (isBranch(i))
+            return [pc + 4 + (((i << 16) >> 16) << 2), pc + 8];
+        }
+
+        return b.to < end ? [b.to] : [];
+      };
+
+      // Blocks in reverse postorder from the entry: a tail the compiler shared by jumping back to it is a join like any other, and only an edge
+      // back to a block still being walked is a loop.
+      const order = [];
+      const seen = new Set();
+
+      const visit = (b) => {
+        seen.add(b);
+
+        for (const t of exitsOf(b).map((a) => byAt.get(a)))
+        {
+          if (t && !seen.has(t))
+            visit(t);
+        }
+
+        order.push(b);
+      };
+
+      visit(blocks[0]);
+      [...order.reverse(), ...blocks.filter((b) => !seen.has(b))].forEach((b, k) => (b.idx = k));
+      blocks.sort((p, q) => p.idx - q.idx);
 
       decoded.set(start, fn);
 
@@ -7780,6 +7871,17 @@ function rs64Lib()
             b.ops.push({ watch: { fn: A[0] >>> 0, flag: A[1], value: A[2], counter: A[3], atLeast: get('s16'), site: pc } });
           else if (name === 'addTimerHandleWrapper')
             b.ops.push({ timer: { fn: A[0] >>> 0, after: fl(A[1]), site: pc } });
+          else if (name === 'setObjectiveBoolean' && A[0]?.sum?.[0].atom === 'random' && num(A[1]))
+          {
+            // A flag picked at random: one draw into a variable, then the flag for each value it can take.
+            const pick = 'random_' + hex(pc);
+            const [{ i: n }, first] = A[0].sum;
+
+            b.ops.push({ action: { do: 'set', variable: pick, value: `random(${n})` } });
+
+            for (let k = 0; k < n; k++)
+              b.ops.push({ action: { do: 'if', if: `${pick} == ${k}`, actions: [{ do: 'flag', flag: first + k, value: A[1] }] } });
+          }
           else if (name === 'setObjectiveBoolean')
             act({ do: 'flag', flag: A[0], value: A[1] }, num(A[0]) || undefined, num(A[1]) || undefined);
           else if (name === 'setObjectiveBooleans' && num(A[0]) && num(A[1]))
@@ -7867,7 +7969,7 @@ function rs64Lib()
             return;
 
           if (op === 9 || op === 8)
-            return set('r' + rt, num(a) ? (a + imm) | 0 : (imm === 0 ? a : (a?.atom === 'var' ? { sum: [a, imm] } : bin(a, '+', imm))));
+            return set('r' + rt, num(a) ? (a + imm) | 0 : (imm === 0 ? a : (a?.atom === 'var' || a?.atom === 'random' ? { sum: [a, imm] } : bin(a, '+', imm))));
 
           if (op === 0x0F)
             return set('r' + rt, (uimm << 16) | 0);
@@ -7896,11 +7998,11 @@ function rs64Lib()
               if (rt === 0 || rs === 0)
                 return set('r' + rd, rt === 0 ? a : c);
 
-              return set('r' + rd, num(a) && num(c) ? (fn6 === 0x25 ? a | c : (a + c) | 0) : bin(a, fn6 === 0x25 ? '|' : '+', c));
+              return set('r' + rd, num(a) && num(c) ? (fn6 === 0x25 ? a | c : (a + c) | 0) : (fn6 === 0x25 ? bin(a, '|', c) : sumOf(a, c, 1) ?? bin(a, '+', c)));
             }
 
             if (fn6 === 0x23 || fn6 === 0x22)
-              return set('r' + rd, num(a) && num(c) ? (a - c) | 0 : bin(a, '-', c));
+              return set('r' + rd, num(a) && num(c) ? (a - c) | 0 : sumOf(a, c, -1) ?? bin(a, '-', c));
 
             if (fn6 === 0x26)
               return set('r' + rd, a === undefined || c === undefined ? undefined : { xor: [a, c] });
@@ -7915,6 +8017,13 @@ function rs64Lib()
 
               return set('r' + rd, cmp(a, '<', c));
             }
+
+            // A shift left then an arithmetic shift right by the same amount is a cast to a narrower signed type, which leaves a game value as it is.
+            if (fn6 === 0 && isAtom(c))
+              return set('r' + rd, { shl: [c, sa] });
+
+            if (fn6 === 3 && c?.shl?.[1] === sa)
+              return set('r' + rd, c.shl[0]);
 
             if (fn6 === 0 || fn6 === 2 || fn6 === 3)
               return set('r' + rd, num(c) ? (fn6 === 0 ? c << sa : (fn6 === 2 ? c >>> sa : c >> sa)) : bin(c, fn6 === 0 ? '<<' : '>>', sa));
@@ -8132,7 +8241,7 @@ function rs64Lib()
             else
               b.succ.push({ to, test: t ?? null }, { to: pc + 8, test: t ? { ...t, op: NEG_OP[t.op] } : null });
 
-            b.end = 'branch';
+            b.end = b.succ.length === 2 ? 'branch' : 'jump';
 
             return;
           }
@@ -8140,7 +8249,7 @@ function rs64Lib()
           one(i, pc);
         }
 
-        if (b.to < blocks.at(-1).to)
+        if (b.to < end)
           b.succ.push({ to: b.to });
       };
 
@@ -8204,17 +8313,27 @@ function rs64Lib()
 
         exec(b, st);
 
-        // In a function with a loop the backward edges are cut, so its writes are still found (its rules text is one raw line).
-        if (loop && b.succ.some((e) => e.to <= b.at))
+        // A block that loops to itself on a test it can work out (a count over constants) runs again, its ops repeated, until the test ends it.
+        for (let n = 0; n < 256 && b.succ.length === 1 && b.succ[0].to === b.at; n++)
         {
-          b.succ = b.succ.filter((e) => e.to > b.at).map((e) => ({ to: e.to }));
+          b.succ = [];
+          exec(b, st);
+        }
+
+        // Any other edge back to a block already walked is a loop: it is cut, so its writes are still found (its rules text is one raw line).
+        const back = (e) => (byAt.get(e.to)?.idx ?? Infinity) <= b.idx;
+
+        if (b.succ.some(back))
+        {
+          fn.loop = true;
+          b.succ = b.succ.filter((e) => !back(e)).map((e) => ({ to: e.to }));
           b.end = b.succ.length ? 'jump' : 'ret';
         }
 
         endState.set(b, st);
 
         // A join that leaves a call or a test unreadable (paths sharing one call with their own arguments) is copied per incoming path.
-        const unreadable = b.preds.length > 1 && (b.ops.some((o) => o.raw) || b.succ.some((e) => e.test === null));
+        const unreadable = b.preds.length > 1 && (b.ops.some((o) => o.raw || (o.timer && !num(o.timer.after))) || b.succ.some((e) => e.test === null));
 
         const parts = !unreadable ? [b] : b.preds.map((p) => {
           const c = { ...b, ops: [], succ: [], wrote: new Set(), preds: [p], taken: undefined, end: undefined };

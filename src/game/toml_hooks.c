@@ -2072,6 +2072,12 @@ void rs64_th_setObjectiveTimer_entry(uint8_t* rdram, recomp_context* ctx)
     rs64_mission_log(rdram, ctx, "timer", 2);
 }
 
+// setObjectiveBooleans: a0 = a zero-ended list of flags, a1 = the value; logged as one "flag" line each, as setObjectiveBoolean is.
+void rs64_th_setObjectiveBooleans_entry(uint8_t* rdram, recomp_context* ctx)
+{
+    rs64_mission_log(rdram, ctx, "flags", 2);
+}
+
 void rs64_th_delegateToLevelStageTick_entry(uint8_t* rdram, recomp_context* ctx)
 {
     rs64_mission_log(rdram, ctx, "song", 2);

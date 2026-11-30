@@ -699,6 +699,30 @@ int main()
         CHECK(fired(r) == Fired({ "voice:1" }));
     }
 
+    // runner_sums: a comparison adds and takes away its terms on both sides
+    {
+        Runner r;
+        Facts f;
+
+        f.counter = [](int i) { return i == 2 ? 5 : (i == 3 ? 10 : 0); };
+        load(r, "every frame\n    if counter(3) == 15 - counter(2) and counter(2) + counter(3) + 1 > 15\n        voice 1\n    end\n    if counter(3) - 1 == counter(2)\n        voice 2\n    end\nend\n");
+        r.tickFrame(0.1f, f);
+        CHECK(fired(r) == Fired({ "voice:1" }));
+    }
+
+    // runner_set_random: "set <variable> random(n)" draws once and keeps the value
+    {
+        Runner r;
+        Facts f;
+        int draws = 0;
+
+        f.random = [&](int n) { return ++draws % n; };
+        load(r, "every frame\n    set pick random(3)\n    if pick == 1\n        voice 1\n    end\n    if pick == 1\n        voice 2\n    end\nend\n");
+        r.tickFrame(0.1f, f);
+        CHECK(draws == 1);
+        CHECK(fired(r) == Fired({ "voice:1", "voice:2" }));
+    }
+
     // runner_song_state_variable: "song state" with a variable sends the variable's value
     {
         Runner r;

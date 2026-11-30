@@ -17,7 +17,7 @@ constexpr uint32_t kImageEnd = 0x8010B6D0u;
 constexpr uint32_t kVarsEnd = 0x8010E000u;
 
 // Levels whose derived rules replayed the same as the stock script (tools/debug/recordings/stock-rules-ab.ps1), solo and in co-op.
-constexpr int kProven[] = { 0, 1, 3, 5, 7, 8, 9, 11, 12, 13, 14, 17, 18 };
+constexpr int kProven[] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 20 };
 
 namespace detail {
 
@@ -31,15 +31,16 @@ struct Leaf {
 };
 
 // A number, an atom (flag, counter, var, timer, distance, hitpoints, health, speed, difficulty, firstbyte, random), a test, an xor,
-// a variable plus a number, text only a raw line can hold, or a variable less the frame time (a).
+// a variable plus a number, text only a raw line can hold, a variable less the frame time (a), a sum of signed terms, or a shifted left by n.
 struct Val {
-    enum class K { Num, Atom, Cmp, Xor, Sum, Text, Countdown } k = K::Num;
+    enum class K { Num, Atom, Cmp, Xor, Sum, Text, Countdown, Expr, Shl } k = K::Num;
     double n = 0;
     std::string atom, name, text;
     double i = 0;
     uint32_t at = 0;
     std::shared_ptr<const Leaf> cmp;
     V a, b;
+    std::vector<std::pair<double, V>> terms;
 };
 
 inline V num(double n)
@@ -139,6 +140,15 @@ inline std::string key(const V& v)
         case Val::K::Sum: return "s(" + key(v->a) + "," + jsNum(v->n) + ")";
         case Val::K::Text: return "t" + v->text;
         case Val::K::Countdown: return "d(" + key(v->a) + ")";
+        case Val::K::Shl: return "h(" + key(v->a) + "," + jsNum(v->n) + ")";
+        case Val::K::Expr:
+        {
+            std::string s = "e(";
+
+            for (const auto& [sign, t] : v->terms) s += (sign < 0 ? "-" : "+") + key(t);
+
+            return s + ")";
+        }
     }
 
     return "?";
@@ -159,6 +169,8 @@ inline std::shared_ptr<const Leaf> negLeaf(const std::shared_ptr<const Leaf>& c)
     return std::make_shared<Leaf>(Leaf{ c->l, negOp(c->op), c->r });
 }
 
+inline std::optional<std::string> exprText(const std::vector<std::pair<double, V>>& terms);
+
 inline std::optional<std::string> atomText(const V& v)
 {
 
@@ -169,6 +181,8 @@ inline std::optional<std::string> atomText(const V& v)
     if (v->k == Val::K::Text) return v->text;
 
     if (v->k == Val::K::Sum) return atomText(v->a).value_or("null") + " + " + jsNum(v->n);
+
+    if (v->k == Val::K::Expr) return exprText(v->terms);
 
     if (v->k != Val::K::Atom) return std::nullopt;
 
@@ -185,6 +199,62 @@ inline std::optional<std::string> atomText(const V& v)
     return std::nullopt;
 }
 
+// Sums a condition can hold: each term a number, a flag, a counter or a script variable.
+inline std::optional<std::vector<std::pair<double, V>>> termsOf(const V& v)
+{
+
+    if (isNum(v) || (isAtom(v) && (v->atom == "flag" || v->atom == "counter" || v->atom == "var"))) return std::vector<std::pair<double, V>>{ { 1, v } };
+
+    if (v && v->k == Val::K::Sum && v->a->atom == "var") return std::vector<std::pair<double, V>>{ { 1, v->a }, { 1, num(v->n) } };
+
+    if (v && v->k == Val::K::Expr) return v->terms;
+
+    return std::nullopt;
+}
+
+inline V sumOf(const V& a, const V& c, double sign)
+{
+
+    const auto x = termsOf(a);
+    const auto y = termsOf(c);
+
+    if (!x || !y) return nullptr;
+
+    auto e = std::make_shared<Val>();
+
+    e->k = Val::K::Expr;
+    e->terms = *x;
+
+    for (const auto& [s, t] : *y) e->terms.push_back({ s * sign, t });
+
+    return e;
+}
+
+// "counter(10) + counter(11) - 3"; none when it starts with a term taken away.
+inline std::optional<std::string> exprText(const std::vector<std::pair<double, V>>& terms)
+{
+
+    std::string out;
+
+    for (size_t k = 0; k < terms.size(); k++)
+    {
+        const auto& [s, t] = terms[k];
+        const bool neg = (s < 0) != (isNum(t) && t->n < 0);
+        const std::string body = isNum(t) ? jsNum(std::fabs(t->n)) : atomText(t).value_or("null");
+
+        if (!k && neg) return std::nullopt;
+
+        out += k ? std::string(neg ? " - " : " + ") + body : body;
+    }
+
+    return out;
+}
+
+inline bool leadsWithNumber(const V& v)
+{
+    return isNum(v) || (v && v->k == Val::K::Expr && isNum(v->terms[0].second));
+}
+
 inline std::optional<std::string> leafText(const Leaf& c)
 {
 
@@ -192,10 +262,23 @@ inline std::optional<std::string> leafText(const Leaf& c)
     V r = c.r;
     std::string op = c.op;
 
-    if (isNum(l) && !isNum(r))
+    if (leadsWithNumber(l) && !leadsWithNumber(r))
     {
         std::swap(l, r);
         op = flipOp(op);
+    }
+
+    const bool lExpr = l && l->k == Val::K::Expr;
+    const bool rExpr = r && r->k == Val::K::Expr;
+
+    if (lExpr || rExpr)
+    {
+        const auto lt = leadsWithNumber(l) ? std::nullopt : atomText(l);
+        const auto rt = isNum(r) || isAtom(r) || rExpr ? atomText(r) : std::nullopt;
+
+        if (!lt || !rt) return std::nullopt;
+
+        return *lt + " " + op + " " + *rt;
     }
 
     const bool rZero = isNum(r) && r->n == 0;
@@ -318,7 +401,7 @@ struct Block {
 };
 
 struct Fn {
-    uint32_t start = 0;
+    uint32_t start = 0, end = 0;
     bool loop = false;
     std::vector<std::unique_ptr<Block>> blocks, clones;
     std::map<uint32_t, Block*> byAt;
@@ -749,6 +832,25 @@ inline void Reader::exec(Fn& fn, Block& b, State& st)
             o.after = fl(A[1]);
             b.ops.push_back(o);
         }
+        else if (name == "setObjectiveBoolean" && A[0] && A[0]->k == Val::K::Sum && A[0]->a->atom == "random" && isNum(A[1]))
+        {
+            // A flag picked at random: one draw into a variable, then the flag for each value it can take.
+            const std::string pick = "random_" + hex(pc);
+            const int count = (int)A[0]->a->i;
+
+            pushAct(act("set", "set " + pick + " random(" + jsNum(A[0]->a->i) + ")", 0, pick));
+
+            for (int k = 0; k < count; k++)
+            {
+                Act x;
+                const double flag = A[0]->n + k;
+
+                x.kind = "if";
+                x.cond = pick + " == " + std::to_string(k);
+                x.body = { act("flag", "flag " + jsNum(flag) + " " + n(A[1]), flag) };
+                pushAct(x);
+            }
+        }
         else if (name == "setObjectiveBoolean") known({ isNum(A[0]), isNum(A[1]) }, isNum(A[0]) && isNum(A[1]) ? act("flag", "flag " + n(A[0]) + " " + n(A[1]), A[0]->n) : Act{});
         else if (name == "setObjectiveBooleans" && isNum(A[0]) && isNum(A[1]))
         {
@@ -850,7 +952,7 @@ inline void Reader::exec(Fn& fn, Block& b, State& st)
 
             if (imm == 0) return set(r(rt), a);
 
-            if (isAtom(a) && a->atom == "var")
+            if (isAtom(a) && (a->atom == "var" || a->atom == "random"))
             {
                 auto s = std::make_shared<Val>();
 
@@ -899,10 +1001,21 @@ inline void Reader::exec(Fn& fn, Block& b, State& st)
 
                 if (isNum(a) && isNum(c)) return set(r(rd), num(fn6 == 0x25 ? (toInt32(a->n) | toInt32(c->n)) : toInt32(a->n + c->n)));
 
-                return set(r(rd), bin(a, fn6 == 0x25 ? "|" : "+", c));
+                if (fn6 == 0x25) return set(r(rd), bin(a, "|", c));
+
+                const V s = sumOf(a, c, 1);
+
+                return set(r(rd), s ? s : bin(a, "+", c));
             }
 
-            if (fn6 == 0x23 || fn6 == 0x22) return set(r(rd), isNum(a) && isNum(c) ? num(toInt32(a->n - c->n)) : bin(a, "-", c));
+            if (fn6 == 0x23 || fn6 == 0x22)
+            {
+                if (isNum(a) && isNum(c)) return set(r(rd), num(toInt32(a->n - c->n)));
+
+                const V s = sumOf(a, c, -1);
+
+                return set(r(rd), s ? s : bin(a, "-", c));
+            }
 
             if (fn6 == 0x26) return set(r(rd), !a || !c ? nullptr : xorVal(a, c));
 
@@ -914,6 +1027,20 @@ inline void Reader::exec(Fn& fn, Block& b, State& st)
 
                 return set(r(rd), cmpVal(a, "<", c));
             }
+
+            // A shift left then an arithmetic shift right by the same amount is a cast to a narrower signed type, which leaves a game value as it is.
+            if (fn6 == 0 && isAtom(c))
+            {
+                auto s = std::make_shared<Val>();
+
+                s->k = Val::K::Shl;
+                s->a = c;
+                s->n = sa;
+
+                return set(r(rd), s);
+            }
+
+            if (fn6 == 3 && c && c->k == Val::K::Shl && c->n == sa) return set(r(rd), c->a);
 
             if (fn6 == 0 || fn6 == 2 || fn6 == 3)
             {
@@ -1165,7 +1292,7 @@ inline void Reader::exec(Fn& fn, Block& b, State& st)
                 b.succ.push_back(Edge{ pc + 8, true, t ? negLeaf(t) : nullptr });
             }
 
-            b.end = "branch";
+            b.end = b.succ.size() == 2 ? "branch" : "jump";
 
             return;
         }
@@ -1173,7 +1300,7 @@ inline void Reader::exec(Fn& fn, Block& b, State& st)
         one(i, pc);
     }
 
-    if (b.to < fn.blocks.back()->to) b.succ.push_back(Edge{ b.to });
+    if (b.to < fn.end) b.succ.push_back(Edge{ b.to });
 }
 
 inline Fn& Reader::decode(uint32_t start)
@@ -1185,7 +1312,6 @@ inline Fn& Reader::decode(uint32_t start)
 
     std::set<uint32_t> leaders = { start };
     uint32_t end = start;
-    bool loop = false;
 
     for (uint32_t pc = start, reach = start; pc < start + 0x8000; pc += 4)
     {
@@ -1199,7 +1325,6 @@ inline Fn& Reader::decode(uint32_t start)
             leaders.insert(pc + 8);
             reach = std::max(reach, to);
 
-            if (to <= pc) loop = true;
         }
 
         if (i == 0x03E00008u && pc >= reach)
@@ -1213,7 +1338,7 @@ inline Fn& Reader::decode(uint32_t start)
     Fn& fn = *fnp;
 
     fn.start = start;
-    fn.loop = loop;
+    fn.end = end;
 
     std::vector<uint32_t> starts;
 
@@ -1232,6 +1357,54 @@ inline Fn& Reader::decode(uint32_t start)
         fn.byAt[b->at] = b.get();
         fn.blocks.push_back(std::move(b));
     }
+
+    // Where a block can go, from its last branch, jump or return.
+    const auto exitsOf = [&](const Block& b) {
+
+        for (uint32_t pc = b.at; pc < b.to; pc += 4)
+        {
+            const uint32_t i = word(pc);
+
+            if (i >> 26 == 2) return std::vector<uint32_t>{ 0x80000000u | ((i & 0x03FFFFFFu) << 2) };
+
+            if (i == 0x03E00008u) return std::vector<uint32_t>{};
+
+            if (isBranch(i)) return std::vector<uint32_t>{ pc + 4 + (uint32_t)((int32_t)(int16_t)(i & 0xFFFF) << 2), pc + 8 };
+        }
+
+        return b.to < end ? std::vector<uint32_t>{ b.to } : std::vector<uint32_t>{};
+    };
+
+    // Blocks in reverse postorder from the entry: a tail the compiler shared by jumping back to it is a join like any other, and only an edge
+    // back to a block still being walked is a loop.
+    std::vector<Block*> order;
+    std::set<Block*> seen;
+
+    const std::function<void(Block*)> visit = [&](Block* b) {
+
+        seen.insert(b);
+
+        for (const uint32_t a : exitsOf(*b))
+        {
+            const auto t = fn.byAt.find(a);
+
+            if (t != fn.byAt.end() && !seen.count(t->second)) visit(t->second);
+        }
+
+        order.push_back(b);
+    };
+
+    visit(fn.blocks[0].get());
+    std::reverse(order.begin(), order.end());
+
+    for (const auto& b : fn.blocks)
+    {
+        if (!seen.count(b.get())) order.push_back(b.get());
+    }
+
+    for (size_t k = 0; k < order.size(); k++) order[k]->idx = (double)k;
+
+    std::sort(fn.blocks.begin(), fn.blocks.end(), [](const auto& p, const auto& q) { return p->idx < q->idx; });
 
     decoded_[start] = std::move(fnp);
 
@@ -1337,16 +1510,31 @@ inline Fn& Reader::decode(uint32_t start)
 
         exec(fn, *b, st);
 
-        // In a function with a loop the backward edges are cut, so its writes are still found (its rules text is one raw line).
-        if (loop && std::any_of(b->succ.begin(), b->succ.end(), [&](const Edge& e) { return e.to <= b->at; }))
+        // A block that loops to itself on a test it can work out (a count over constants) runs again, its ops repeated, until the test ends it.
+        for (int n = 0; n < 256 && b->succ.size() == 1 && b->succ[0].to == b->at; n++)
+        {
+            b->succ.clear();
+            exec(fn, *b, st);
+        }
+
+        // Any other edge back to a block already walked is a loop: it is cut, so its writes are still found (its rules text is one raw line).
+        const auto back = [&](const Edge& e) {
+
+            const auto t = fn.byAt.find(e.to);
+
+            return t != fn.byAt.end() && t->second->idx <= b->idx;
+        };
+
+        if (std::any_of(b->succ.begin(), b->succ.end(), back))
         {
             std::vector<Edge> fwd;
 
             for (const auto& e : b->succ)
             {
-                if (e.to > b->at) fwd.push_back(Edge{ e.to });
+                if (!back(e)) fwd.push_back(Edge{ e.to });
             }
 
+            fn.loop = true;
             b->succ = fwd;
             b->end = fwd.empty() ? "ret" : "jump";
         }
@@ -1354,7 +1542,7 @@ inline Fn& Reader::decode(uint32_t start)
         endState[b] = st;
 
         // A join that leaves a call or a test unreadable is copied per incoming path.
-        const bool rawOp = std::any_of(b->ops.begin(), b->ops.end(), [](const Op& o) { return o.k == Op::K::Raw; });
+        const bool rawOp = std::any_of(b->ops.begin(), b->ops.end(), [](const Op& o) { return o.k == Op::K::Raw || (o.k == Op::K::Timer && !isNum(o.after)); });
         const bool nullTest = std::any_of(b->succ.begin(), b->succ.end(), [](const Edge& e) { return e.tested && !e.test; });
         const bool unreadable = b->preds.size() > 1 && (rawOp || nullTest);
         std::vector<Block*> parts;

@@ -2100,6 +2100,10 @@ extern "C" void rs64_mission_log(uint8_t* rdram, recomp_context* ctx, const char
     const uint32_t f = rs64_ls_mission_frame();
 
     if (std::strcmp(what, "camera") == 0) fprintf(stderr, "[mission] f=%u camera %s\n", f, rstr(rdram, (uint32_t)ctx->r4, 63).c_str());
+    else if (std::strcmp(what, "flags") == 0)
+    {
+        for (uint32_t a = (uint32_t)ctx->r4, k = 0; rb(rdram, a) && k < 128; a++, k++) fprintf(stderr, "[mission] f=%u flag %u %d\n", f, rb(rdram, a), (int32_t)ctx->r5);
+    }
     else if (std::strcmp(what, "song") == 0) fprintf(stderr, "[mission] f=%u song %s %d\n", f, rstr(rdram, (uint32_t)ctx->r4, 63).c_str(), (int32_t)ctx->r5);
 
     // playObjectiveVoiceLine1 is playObjectiveVoiceLine2 with no delay, so both log as "voice <id> <delay>".

@@ -32,8 +32,8 @@ const actionsOf = (r) => walk(r.actions ?? []);
 const text = (r) => RS64.rulesScriptWrite({ rules: [r] });
 const strip = ({ id, stock, line, ...r }) => r;
 
-// Raw lines each level may still have (what the rules cannot say yet); a level's count may only go down.
-const RAW_ALLOWED = { 2: 1, 6: 1, 15: 2, 20: 4 };
+// No level has a raw line (something the rules cannot say).
+const RAW_ALLOWED = {};
 
 check('every_level_reads', () => {
   docs.forEach((d, lv) => {
@@ -66,7 +66,7 @@ check('defection_at_corellia', () => {
   assert.ok(cut.actions.some((a) => a.do === 'camera' && a.camera === 'Camera_HL_Shuttle'));
   assert.ok(cut.actions.some((a) => a.do === 'flag' && a.flag === 19 && a.value === 1));
   assert.ok(cut.actions.some((a) => a.do === 'flag' && a.flag === 20 && a.value === 1));
-  assert.equal(docs[3].score, 'friendlies saved = (100 - (counter(27) + counter(28)))');
+  assert.equal(docs[3].score, 'friendlies saved = 100 - counter(27) - counter(28)');
 
   // A float moved from an FPU register to a GPR (mfc1) keeps its bit pattern: func_80103160's lines wait half a second.
   const later = rules.find((r) => r.id === 'stock_80103160');

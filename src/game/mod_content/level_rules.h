@@ -153,6 +153,14 @@ struct Cond {
 
     // The right side when it is a variable, flag(n) or counter(n) instead of a number.
     std::optional<Atom> rhsAtom;
+
+    // "+ term" / "- term" after each side: a number (atom unset) or a variable, flag(n) or counter(n).
+    struct Term {
+        double sign = 1, n = 0;
+        std::optional<Atom> atom;
+    };
+
+    std::vector<Term> lhsTerms, rhsTerms;
 };
 
 constexpr int kMaxDepth = 16;
@@ -496,6 +504,8 @@ private:
             }
         }
 
+        if (!terms(c->lhsTerms)) return nullptr;
+
         c->op = op();
 
         const Check k = c->atom.check;
@@ -520,7 +530,39 @@ private:
             c->rhsAtom = rhs;
         }
 
+        if (c->op != Op::None && !terms(c->rhsTerms)) return nullptr;
+
         return c;
+    }
+
+    // "+ <term>" / "- <term>": a sign with a space after it, then a number, a variable, flag(n) or counter(n).
+    bool terms(std::vector<Cond::Term>& out)
+    {
+
+        for (skip(); pos_ + 1 < s_.size() && (s_[pos_] == '+' || s_[pos_] == '-') && s_[pos_ + 1] == ' '; skip())
+        {
+            Cond::Term t;
+
+            t.sign = s_[pos_] == '-' ? -1 : 1;
+            pos_++;
+            skip();
+
+            Atom a;
+
+            if (pos_ < s_.size() && s_[pos_] >= '0' && s_[pos_] <= '9' && number(t.n)) out.push_back(t);
+            else if (rhsAtom(a))
+            {
+                t.atom = a;
+                out.push_back(t);
+            }
+            else
+            {
+                fail("expected a number, a variable, flag(n) or counter(n) after \"+\" or \"-\"");
+                return false;
+            }
+        }
+
+        return true;
     }
 
     // A comparison's right side that is not a number: a variable, flag(n) or counter(n).
@@ -586,8 +628,15 @@ inline bool evalCondition(const CondPtr& c, const std::function<double(const Ato
         case Cond::Kind::Test: break;
     }
 
-    const double v = value(c->atom);
-    const double rhs = c->rhsAtom ? value(*c->rhsAtom) : c->rhs;
+    const auto sum = [&](double base, const std::vector<Cond::Term>& terms) {
+
+        for (const auto& t : terms) base += t.sign * (t.atom ? value(*t.atom) : t.n);
+
+        return base;
+    };
+
+    const double v = sum(value(c->atom), c->lhsTerms);
+    const double rhs = sum(c->rhsAtom ? value(*c->rhsAtom) : c->rhs, c->rhsTerms);
 
     switch (c->op)
     {
@@ -633,6 +682,14 @@ inline void condRefsInto(const CondPtr& c, CondRefs& out)
     else if (k == Check::ObjectiveDone || k == Check::ObjectiveFailed) out.objectives = true;
 
     if (c->rhsAtom && c->rhsAtom->check == Check::Variable) add(out.variables, c->rhsAtom->name);
+
+    for (const auto* terms : { &c->lhsTerms, &c->rhsTerms })
+    {
+        for (const auto& t : *terms)
+        {
+            if (t.atom && t.atom->check == Check::Variable) add(out.variables, t.atom->name);
+        }
+    }
 }
 
 inline CondRefs condRefs(const CondPtr& c)
@@ -1307,14 +1364,15 @@ inline bool parseAction(const std::string& line, Action& a, std::string& err)
             const std::string& src = w[2];
             const bool isFlag = src.rfind("flag(", 0) == 0;
             const bool isCounter = src.rfind("counter(", 0) == 0;
+            const bool isRandom = src.rfind("random(", 0) == 0;
             auto c = std::make_shared<Cond>();
 
-            if ((isFlag || isCounter) && src.back() == ')')
+            if ((isFlag || isCounter || isRandom) && src.back() == ')')
             {
                 const size_t open = src.find('(');
 
-                c->atom.check = isFlag ? Check::Flag : Check::Counter;
-                ok = wholeNumber(src.substr(open + 1, src.size() - open - 2), 1, 128, c->atom.index);
+                c->atom.check = isFlag ? Check::Flag : (isCounter ? Check::Counter : Check::Random);
+                ok = wholeNumber(src.substr(open + 1, src.size() - open - 2), 1, isRandom ? 32767 : 128, c->atom.index);
             }
             else if (variableName(src))
             {
@@ -1325,7 +1383,7 @@ inline bool parseAction(const std::string& line, Action& a, std::string& err)
             a.cond = ok ? c : nullptr;
         }
 
-        if (!ok) err = k == "set" ? "expected \"set <variable> <number, true, false, a variable, flag(n) or counter(n)>\"" : "expected \"add <variable> <number>\"";
+        if (!ok) err = k == "set" ? "expected \"set <variable> <number, true, false, a variable, flag(n), counter(n) or random(n)>\"" : "expected \"add <variable> <number>\"";
 
         return ok;
     }

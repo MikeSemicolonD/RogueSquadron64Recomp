@@ -2944,6 +2944,10 @@ func = "delegateToLevelStageTick"
 text = '{ rs64_th_delegateToLevelStageTick_entry(rdram, ctx); }'
 
 [[patches.hook]]
+func = "setObjectiveBooleans"
+text = '{ rs64_th_setObjectiveBooleans_entry(rdram, ctx); }'
+
+[[patches.hook]]
 func = "runPauseMenuStateMachine"
 before_vram = 0x800C2F1C
 text = '{ rs64_th_runPauseMenuStateMachine_800C2F1C(rdram, ctx); }'

@@ -20,12 +20,15 @@ $vars = "ROGUESQ_BOOT_TARGET", "ROGUESQ_LS_REPLAY", "ROGUESQ_FAKE_CONTROLLER", "
 $saved = @{}
 foreach ($v in $vars) { $saved[$v] = [Environment]::GetEnvironmentVariable($v) }
 
-# The level's solo recording: the newest <mission>_<yyyyMMdd_HHmmss>.rec, else one with a .hash baseline (as run-mp-levels.ps1 picks).
+# The level's solo recording: the newest <mission>_<yyyyMMdd_HHmmss>.rec, else one with a .hash baseline (as run-mp-levels.ps1 picks), else any
+# (CHICKEN's agent-played run in ai/).
 function Get-LevelRecording([int]$level) {
-    $folder = Get-ChildItem (Join-Path $root "tools\debug\recordings") -Directory | Where-Object { $_.Name -match ("^{0:D2}-" -f $level) } | Select-Object -First 1
+    $recordings = Join-Path $root "tools\debug\recordings"
+    $folder = @(Get-ChildItem $recordings -Directory) + @(Get-ChildItem (Join-Path $recordings "ai") -Directory -ErrorAction SilentlyContinue) | Where-Object { $_.Name -match ("^{0:D2}-" -f $level) } | Select-Object -First 1
     if (-not $folder) { return $null }
     $rec = Get-ChildItem $folder.FullName -Filter "*.rec" | Where-Object { $_.Name -match "_\d{8}_\d{6}\.rec$" -and $_.Name -notmatch "_coop_client_" } | Sort-Object Name | Select-Object -Last 1
     if (-not $rec) { $rec = Get-ChildItem $folder.FullName -Filter "*.rec" | Where-Object { Test-Path "$($_.FullName).hash" } | Select-Object -First 1 }
+    if (-not $rec) { $rec = Get-ChildItem $folder.FullName -Filter "*.rec" | Select-Object -First 1 }
     return $rec
 }
 

@@ -102,6 +102,12 @@
     "errorLines": [6]
   },
   {
+    "name": "sums_in_conditions_and_set_from_random (a sign needs a term after it)",
+    "text": "every frame\n    if counter(10) + counter(11) + counter(12) == 20 and counter(3) == 15 - counter(2)\n        set pick random(3)\n        flag 1 1\n    end\nend\nwhen true: counter(1) + 2 >= left - flag(3)\nend\nevery frame\n    if counter(1) + == 2\n    end\nend\n",
+    "rules": 2,
+    "errorLines": [10]
+  },
+  {
     "name": "new_conditions",
     "text": "when true: timer(7) >= 12 and distance(AT_PT_01) <= 16 and hitpoints(MOFF_SEERDON) < 202 and speed() < -0.3 and difficulty() == 3 and first_frame() and random(4) == 0\n    win\nend\n",
     "rules": 1,
