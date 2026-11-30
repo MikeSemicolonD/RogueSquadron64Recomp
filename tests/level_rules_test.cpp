@@ -717,6 +717,20 @@ int main()
         CHECK(fired(r).empty());
     }
 
+    // runner_start_then_watch: start() runs only the start rules; a flag rule waits for the next tickWatchers, which runs no start rule again
+    {
+        Runner r;
+        Facts f;
+
+        f.flag = [](int i) { return i == 5 ? 2 : 0; };
+        load(r, "when start\n    voice 1\nend\nwhen flag 5\n    voice 2\nend\nwhen true: flag(5) == 2\n    voice 3\nend\n");
+        r.start(f);
+        CHECK(fired(r) == Fired({ "voice:1" }));
+
+        r.tickWatchers(0.1f, 0.1f, f);
+        CHECK(fired(r) == Fired({ "voice:2", "voice:3" }));
+    }
+
     // facts_new_conditions: timer, distance, hitpoints, speed, difficulty, first_frame and random read the game through Facts
     {
         Runner r;

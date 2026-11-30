@@ -1605,10 +1605,11 @@ inline std::string rulesFolder(const std::string& modFolder, int level)
     return std::string("lv_") + (char)(level < 10 ? '0' + level : 'a' + level - 10);
 }
 
-// What the runner asks the game each tick. health is a percentage; an unset function reads as 0 / false.
+// What the runner asks the game each tick. health is a percentage; flag is the flag's byte (a stock script compares it with == 1); an
+// unset function reads as 0 / false.
 struct Facts {
     std::function<int(const std::string&)> health;
-    std::function<bool(int)> flag;
+    std::function<int(int)> flag;
     std::function<int32_t(int)> counter;
 
     // A native mod's check: (name, arg).
@@ -1813,6 +1814,20 @@ public:
         }
     }
 
+    // The "when start" rules now, as a mission script's init runs; later ticks fire none of them again.
+    void start(const Facts& facts)
+    {
+
+        begin(facts);
+
+        for (size_t i = 0; i < rules_.size(); i++)
+        {
+            if (rules_[i].when == When::Start && holds(rules_[i])) fire(i);
+        }
+
+        started_ = true;
+    }
+
     // "run <name>": every "when run <name>" rule now, or once the seconds pass.
     void call(const std::string& name, float after)
     {
@@ -1890,7 +1905,7 @@ private:
             case Check::ObjectiveDone: return (objDone_ >> (a.index - 1)) & 1u;
             case Check::ObjectiveFailed: return (objFailed_ >> (a.index - 1)) & 1u;
             case Check::Time: return elapsed_;
-            case Check::Flag: return facts.flag && facts.flag(a.index);
+            case Check::Flag: return facts.flag ? facts.flag(a.index) : 0;
             case Check::Counter: return facts.counter ? facts.counter(a.index) : 0;
             case Check::Variable: return variable(a.name);
             case Check::Mod: return facts.mod ? facts.mod(a.name, a.arg) : 0;

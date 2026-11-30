@@ -2901,6 +2901,44 @@ text = '{ if (rs64_th_checkComplexObjectives_entry(rdram, ctx)) return; }'
 func = "calculateFriendliesSaved"
 text = '{ if (rs64_th_calculateFriendliesSaved_entry(rdram, ctx)) return; }'
 
+# Stock mission rules: their watchers and timed runs tick where the script's handlers are polled.
+[[patches.hook]]
+func = "checkObjectiveHandles"
+text = '{ rs64_th_checkObjectiveHandles_entry(rdram, ctx); }'
+
+# ROGUESQ_LOG_MISSION: the mission script's own calls, which the stock script and the stock rules make alike.
+[[patches.hook]]
+func = "setObjectiveBoolean"
+text = '{ rs64_th_setObjectiveBoolean_entry(rdram, ctx); }'
+
+[[patches.hook]]
+func = "increaseObjectiveCount"
+text = '{ rs64_th_increaseObjectiveCount_entry(rdram, ctx); }'
+
+[[patches.hook]]
+func = "setObjectiveCount"
+text = '{ rs64_th_setObjectiveCount_entry(rdram, ctx); }'
+
+[[patches.hook]]
+func = "playObjectiveVoiceLine1"
+text = '{ rs64_th_playObjectiveVoiceLine1_entry(rdram, ctx); }'
+
+[[patches.hook]]
+func = "playObjectiveVoiceLine2"
+text = '{ rs64_th_playObjectiveVoiceLine2_entry(rdram, ctx); }'
+
+[[patches.hook]]
+func = "activateObjectiveCompleteFlag"
+text = '{ rs64_th_activateObjectiveCompleteFlag_entry(rdram, ctx); }'
+
+[[patches.hook]]
+func = "setObjectiveHiddenFlag"
+text = '{ rs64_th_setObjectiveHiddenFlag_entry(rdram, ctx); }'
+
+[[patches.hook]]
+func = "setObjectiveTimer"
+text = '{ rs64_th_setObjectiveTimer_entry(rdram, ctx); }'
+
 [[patches.hook]]
 func = "runPauseMenuStateMachine"
 before_vram = 0x800C2F1C

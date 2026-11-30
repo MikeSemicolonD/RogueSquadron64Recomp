@@ -87,6 +87,13 @@ set_target_properties(level_rules_test PROPERTIES CXX_STANDARD 17 CXX_STANDARD_R
 target_include_directories(level_rules_test PRIVATE ${RS64_ROOT}/src ${RS64_ROOT}/lib/rt64/src/contrib)
 target_compile_definitions(level_rules_test PRIVATE RS64_RULES_CASES="${RS64_ROOT}/tests/level_rules_script_cases.json")
 
+# Needs a ROM, so it is not in RS64_BASE_TESTS: stock_rules_test <rom.z64> prints each level's stock rules for test_stock_rules.mjs --cpp.
+add_executable(stock_rules_test EXCLUDE_FROM_ALL
+    ${RS64_ROOT}/tests/stock_rules_test.cpp
+)
+set_target_properties(stock_rules_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+target_include_directories(stock_rules_test PRIVATE ${RS64_ROOT}/src ${RS64_ROOT}/lib/rt64/src/contrib)
+
 add_executable(level_environment_test EXCLUDE_FROM_ALL
     ${RS64_ROOT}/tests/level_environment_test.cpp
 )

@@ -1,6 +1,7 @@
-// node tools/web/rs64-explorer/tests/test_stock_rules.mjs <rom.z64>   (US v1.0 ROM)
+// node tools/web/rs64-explorer/tests/test_stock_rules.mjs <rom.z64> [--cpp <stock_rules_test exe>]   (US v1.0 ROM)
 // Every stock level's mission script read from the ROM as level rules; nothing derived from it is stored.
 import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 
@@ -108,6 +109,29 @@ check('refs', () => {
   assert.ok(refs.cameras.some((c) => c.name === 'Camera_HL_Shuttle'));
   assert.ok(refs.flagReads.get(26).some((r) => r.when === 'flagIs'));
 });
+
+// --cpp <stock_rules_test exe>: the game's reader (src/game/mod_content/stock_rules.h) gives the same text for every level.
+const cpp = process.argv.indexOf('--cpp');
+
+if (cpp > 0)
+{
+  check('game_reader_matches', () => {
+    const out = execFileSync(process.argv[cpp + 1], [romPath], { encoding: 'utf8', maxBuffer: 64 << 20 });
+    const parts = out.split(/^== (lv_\w) (ok|raw)\n/m).slice(1);
+
+    assert.equal(parts.length, 21 * 3);
+
+    for (let lv = 0; lv < 21; lv++)
+    {
+      const [key, ok, text] = parts.slice(lv * 3, lv * 3 + 3);
+      const raws = docs[lv].rules.flatMap(actionsOf).some((a) => a.raw !== undefined);
+
+      assert.equal(key, 'lv_' + lv.toString(36));
+      assert.equal(text, RS64.rulesScriptWrite(docs[lv]), key);
+      assert.equal(ok === 'raw', raws, `${key}: game reads it ${ok}`);
+    }
+  });
+}
 
 console.log(failed ? `${failed} failed` : 'all ok');
 process.exit(failed ? 1 : 0);

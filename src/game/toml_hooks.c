@@ -1901,6 +1901,8 @@ int rs64_th_runInMissionFrame_800FA7D0(uint8_t* rdram, recomp_context* ctx) {
 int rs64_th_setHudFlagBit40AndStoreArg_entry(uint8_t* rdram, recomp_context* ctx)
 {
 
+    rs64_mission_log(rdram, ctx, "camera", 1);
+
     return rs64_camera_shots_script_cut(rdram, ctx);
 }
 
@@ -2011,6 +2013,8 @@ int rs64_th_datItemSetObjectiveBooleanCount_80065914(uint8_t* rdram, recomp_cont
 // setHudEnableBit4 0x800C7738
 int rs64_th_setHudEnableBit4_800C7738(uint8_t* rdram, recomp_context* ctx) {
 
+    rs64_mission_log(rdram, ctx, "fail", 0);
+
     if (rs64_hook(RS64_HOOK_RESULT_FAIL, rdram, ctx)) return 1;
 
     return 0;
@@ -2019,9 +2023,58 @@ int rs64_th_setHudEnableBit4_800C7738(uint8_t* rdram, recomp_context* ctx) {
 // setHudEnableBit8 0x800C776C
 int rs64_th_setHudEnableBit8_800C776C(uint8_t* rdram, recomp_context* ctx) {
 
+    rs64_mission_log(rdram, ctx, "win", 0);
+
     if (rs64_hook(RS64_HOOK_RESULT_SUCCESS, rdram, ctx)) return 1;
 
     return 0;
+}
+
+// The mission script's own calls, for ROGUESQ_LOG_MISSION: the stock script and the stock rules make them alike.
+void rs64_th_setObjectiveBoolean_entry(uint8_t* rdram, recomp_context* ctx)
+{
+    rs64_mission_log(rdram, ctx, "flag", 2);
+}
+
+void rs64_th_increaseObjectiveCount_entry(uint8_t* rdram, recomp_context* ctx)
+{
+    rs64_mission_log(rdram, ctx, "counter", 2);
+}
+
+void rs64_th_setObjectiveCount_entry(uint8_t* rdram, recomp_context* ctx)
+{
+    rs64_mission_log(rdram, ctx, "counter=", 2);
+}
+
+void rs64_th_playObjectiveVoiceLine1_entry(uint8_t* rdram, recomp_context* ctx)
+{
+    rs64_mission_log(rdram, ctx, "voice", 1);
+}
+
+void rs64_th_playObjectiveVoiceLine2_entry(uint8_t* rdram, recomp_context* ctx)
+{
+    rs64_mission_log(rdram, ctx, "voice", 2);
+}
+
+void rs64_th_activateObjectiveCompleteFlag_entry(uint8_t* rdram, recomp_context* ctx)
+{
+    rs64_mission_log(rdram, ctx, "objective done", 1);
+}
+
+void rs64_th_setObjectiveHiddenFlag_entry(uint8_t* rdram, recomp_context* ctx)
+{
+    rs64_mission_log(rdram, ctx, "objective hidden", 2);
+}
+
+void rs64_th_setObjectiveTimer_entry(uint8_t* rdram, recomp_context* ctx)
+{
+    rs64_mission_log(rdram, ctx, "timer", 2);
+}
+
+// checkObjectiveHandles: the stock rules' watchers run where the script's handlers are polled.
+void rs64_th_checkObjectiveHandles_entry(uint8_t* rdram, recomp_context* ctx)
+{
+    rs64_stock_rules_watch(rdram, ctx);
 }
 
 // npcWingmanUpdate 0x800D9A00
@@ -2965,7 +3018,7 @@ void rs64_th_freeManifestSegmentAssets_80004A80(uint8_t* rdram, recomp_context* 
 // template's handlers; the pause list's line text (v0 at 0x800C2F1C, s4 -> its index) is the level's own.
 int rs64_th_initializeObjectiveTracking_entry(uint8_t* rdram, recomp_context* ctx) {
 
-    return rs64_mod_levels_objectives_init(rdram);
+    return rs64_mod_levels_objectives_init(rdram, ctx);
 }
 int rs64_th_checkComplexObjectives_entry(uint8_t* rdram, recomp_context* ctx)
 {
