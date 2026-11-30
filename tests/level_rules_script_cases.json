@@ -96,6 +96,12 @@
     "errorLines": []
   },
   {
+    "name": "side_action (a unit name may hold spaces; the side is rebel, imperial or civilian)",
+    "text": "when start\n    side TIE_1 rebel\n    side Big Walker imperial\n    side farmer civilian\nend\nwhen start\n    side TIE_1 purple\nend\nwhen start\n    side rebel\nend\n",
+    "rules": 1,
+    "errorLines": [7, 10]
+  },
+  {
     "name": "count_down_and_song_state_from_a_variable (count_down takes no amount)",
     "text": "every frame\n    count_down left\n    song state MUSICRNG_LevelSettings stage\nend\nevery frame\n    count_down left 2\nend\n",
     "rules": 1,

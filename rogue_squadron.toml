@@ -3394,6 +3394,12 @@ func = "executeActorType4Effect"
 before_vram = 0x800F870C
 text = '{ rs64_th_executeActorType4Effect_800F870C(rdram, ctx); }'
 
+# A Rebel-side TIE's attack run goes after the nearest Imperial unit instead of player 0.
+[[patches.hook]]
+func = "executeActorType4Effect"
+before_vram = 0x800F8410
+text = '{ rs64_th_executeActorType4Effect_800F8410(rdram, ctx); }'
+
 [[patches.hook]]
 func = "executeActorType4Effect"
 before_vram = 0x800F90FC

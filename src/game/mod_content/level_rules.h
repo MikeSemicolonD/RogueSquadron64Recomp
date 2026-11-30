@@ -1208,6 +1208,17 @@ inline bool parseAction(const std::string& line, Action& a, std::string& err)
         return ok;
     }
 
+    if (k == "side")
+    {
+        const bool ok = w.size() >= 3 && (lastWord == "rebel" || lastWord == "imperial" || lastWord == "civilian");
+
+        a = { "side", { { "unit", join(1, 1) }, { "side", lastWord } } };
+
+        if (!ok) err = "expected \"side <unit> rebel, imperial or civilian\"";
+
+        return ok;
+    }
+
     if (k == "timer")
     {
         const bool ok = w.size() == 3 && wholeNumber(w[1], 0, 7, n) && seconds(w[2], s);

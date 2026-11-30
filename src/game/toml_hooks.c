@@ -3658,6 +3658,12 @@ void rs64_th_executeActorType4Effect_800F870C(uint8_t* rdram, recomp_context* ct
     if (!rs64_rate_tick()) ctx->r2 -= 1;
 }
 
+// executeActorType4Effect 0x800F8410: $s7 = the run, $v0 = player 0's down flag; nonzero takes the branch that flies at the run's +0xA0
+void rs64_th_executeActorType4Effect_800F8410(uint8_t* rdram, recomp_context* ctx) {
+
+    if (rs64_attack_run_target(rdram, (uint32_t)ctx->r23)) ctx->r2 = 1;
+}
+
 // executeActorType4Effect 0x800F90FC: random heading wobble: $f4 = turn rate * dt, $v0 = rand; a full 30 Hz step on tick frames, none in between
 void rs64_th_executeActorType4Effect_800F90FC(uint8_t* rdram, recomp_context* ctx) {
 

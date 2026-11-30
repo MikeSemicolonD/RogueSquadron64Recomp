@@ -1305,12 +1305,20 @@ bool rule_do(uint8_t* rdram, recomp_context* ctx, const rs64rules::Action& a, co
     // The song variable table at 0x801399F8 that stepActiveSongTracks reads.
     else if (k == "songVariable") rs64::mips::mips_call(rdram, ctx, 0x800C7648u, { (uint32_t)rule_int(a, "index"), (uint32_t)rule_int(a, "value") });
     else if (k == "tracking") rs64::mips::mips_call(rdram, ctx, 0x800C7CECu, {}, {}, rule_float(a, "scale"));
-    else if (k == "damage" || k == "songState" || k == "songAmbient" || k == "effect" || k == "send")
+    else if (k == "damage" || k == "songState" || k == "songAmbient" || k == "effect" || k == "send" || k == "side")
     {
         // Named calls: the name in kRuleName (and send's path in kRuleName2); a song item is a DAT music item such as MUSICRNG_LevelSettings.
-        wstr(rdram, kRuleName, rule_str(a, k == "damage" || k == "effect" || k == "send" ? "unit" : "name").substr(0, 0x3F));
+        wstr(rdram, kRuleName, rule_str(a, k == "songState" || k == "songAmbient" ? "name" : "unit").substr(0, 0x3F));
 
         if (k == "damage") rs64::mips::mips_call(rdram, ctx, 0x800C7390u, { kRuleName, (uint32_t)rule_int(a, "amount") });
+
+        // The game's own side switch (0x800C7C88: message 9, command 8 to the named unit), side 0 rebel, 1 imperial, 2 civilian.
+        else if (k == "side")
+        {
+            const std::string side = rule_str(a, "side");
+
+            rs64::mips::mips_call(rdram, ctx, 0x800C7C88u, { kRuleName, side == "rebel" ? 0u : (side == "imperial" ? 1u : 2u) });
+        }
         else if (k == "songState") rs64::mips::mips_call(rdram, ctx, 0x800C7D60u, { kRuleName, (uint32_t)rule_int(a, "value") });
         else if (k == "songAmbient") rs64::mips::mips_call(rdram, ctx, 0x800C7D7Cu, { kRuleName, (uint32_t)rule_int(a, "value") });
         else if (k == "effect") rs64::mips::mips_call(rdram, ctx, 0x800C7978u, { kRuleName, float_bits(rule_float(a, "a")), (uint32_t)rule_int(a, "b"), float_bits(rule_float(a, "c")) });

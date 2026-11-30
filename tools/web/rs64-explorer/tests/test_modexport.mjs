@@ -3646,6 +3646,15 @@ await check('unit sides read and write by kind', async () => {
   assert.equal(side(first(0x3D).bytes, first(0x3D).it), 2, 'civilians are civilians');
   assert.ok([0, 1, 2].includes(side(prop.bytes, prop.it)));
   assert.equal(side(first(0x01).bytes, first(0x01).it), null, 'the player start has no side');
+  assert.equal(side(first(0x2B).bytes, first(0x2B).it), 0, 'rebel transports are rebels');
+  assert.equal(side(first(0x2D).bytes, first(0x2D).it), 1, 'cargo transports are imperial');
+  assert.equal(side(first(0x48).bytes, first(0x48).it), 1, "Moff Seerdon's shuttle is imperial");
+  assert.equal(side(first(0x2A).bytes, first(0x2A).it), 1, 'radar dishes are imperial');
+  assert.equal(side(first(0x4A).bytes, first(0x4A).it), 1, 'power generators are imperial');
+  assert.ok([0, 1, 2].includes(side(first(0x21).bytes, first(0x21).it)));
+  assert.ok([0, 1, 2].includes(side(first(0x24).bytes, first(0x24).it)));
+  assert.ok([0, 1, 2].includes(side(first(0x43).bytes, first(0x43).it)));
+  assert.equal(side(first(0x32).bytes, first(0x32).it), null, 'shields have no side');
 
   const out = RS64.unitSideSet(tie.bytes, tie.it, 0);
 

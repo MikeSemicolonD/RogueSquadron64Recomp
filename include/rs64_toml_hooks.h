@@ -509,6 +509,8 @@ void rs64_th_npcShieldUpdate_8007B2B0(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_executeActorType4Effect_800F8694(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_executeActorType4Effect_800F870C(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_executeActorType4Effect_800F90FC(uint8_t* rdram, recomp_context* ctx);
+void rs64_th_executeActorType4Effect_800F8410(uint8_t* rdram, recomp_context* ctx);
+int rs64_attack_run_target(uint8_t* rdram, uint32_t run);
 void rs64_th_npcTieVariantSteerToward_800DA8CC(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_checkAndReturnByteFlagAsU8_entry(uint8_t* rdram, recomp_context* ctx);
 void rs64_state_cutscene_note(uint32_t level, uint32_t kind);

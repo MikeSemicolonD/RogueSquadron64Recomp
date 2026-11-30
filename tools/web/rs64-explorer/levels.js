@@ -3767,6 +3767,9 @@ async function rulePicker(p, value, set, ctx)
   if (p.picker === 'enemyKind')
     return sel(ENEMY_GROUPS.flatMap(([, subs]) => subs.filter((s) => WAVE_FIELDS[s]).map((s) => [s, SUBTYPES[s]])));
 
+  if (p.picker === 'unitSide')
+    return sel([['rebel', 'Rebel'], ['imperial', 'Imperial'], ['civilian', 'Civilian']]);
+
   if (p.picker === 'objective')
     return sel((modLevelOf(ctx.dir)?.objectives ?? []).map((o, i) => [i + 1, `${i + 1}: ${o.text}`]));
 

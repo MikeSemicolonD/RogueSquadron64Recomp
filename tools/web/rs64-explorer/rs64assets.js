@@ -235,6 +235,7 @@ function rs64Lib()
     { do: 'sound', label: 'Play sound cue', params: [{ key: 'cue', picker: 'number' }] },
     { do: 'damage', label: 'Damage unit', params: [{ key: 'unit', picker: 'unit' }, { key: 'amount', picker: 'number' }] },
     { do: 'send', label: 'Send unit along path', params: [{ key: 'unit', picker: 'unit' }, { key: 'path', picker: 'path' }] },
+    { do: 'side', label: 'Switch unit side', params: [{ key: 'unit', picker: 'unit' }, { key: 'side', picker: 'unitSide' }] },
     { do: 'timer', label: 'Set mission timer (advanced)', params: [{ key: 'timer', picker: 'number' }, { key: 'seconds', picker: 'seconds' }] },
     { do: 'songVariable', label: 'Set song variable (advanced)', params: [{ key: 'index', picker: 'number' }, { key: 'value', picker: 'number' }] },
     { do: 'songState', label: 'Set music state (advanced)', params: [{ key: 'name', picker: 'text' }, { key: 'value', picker: 'number' }] },
@@ -256,6 +257,7 @@ function rs64Lib()
     'pathPoint',
     'song',
     'enemyKind',
+    'unitSide',
     'objective',
     'voice',
     'recording',
@@ -1066,12 +1068,15 @@ function rs64Lib()
     timer: ['timer', 'seconds']
   };
 
+  const UNIT_SIDE_NAMES = ['rebel', 'imperial', 'civilian'];
+
   // Actions whose names sit between fixed words: [do, first words, keys of the trailing words]; the name takes what is left (key unit or name).
   const ACTION_NAMED = [
     ['damage', ['damage'], 'unit', ['amount']],
     ['songState', ['song', 'state'], 'name', ['value']],
     ['songAmbient', ['song', 'ambient'], 'name', ['value']],
-    ['effect', ['effect'], 'unit', ['a', 'b', 'c']]
+    ['effect', ['effect'], 'unit', ['a', 'b', 'c']],
+    ['side', ['side'], 'unit', ['side']]
   ];
 
   // An action line as the explorer's action object, or null when it is not one.
@@ -1492,6 +1497,7 @@ function rs64Lib()
         songAmbient: () => (!a.name || !isNumber(a.value, 0, 255)) && 'song ambient <music item> <0-255>',
         effect: () => (!a.unit || typeof a.a !== 'number' || !isNumber(a.b, -32768, 32767) || typeof a.c !== 'number') && 'effect <unit> <number> <whole number> <number>',
         send: () => (!a.unit || !a.path) && 'send <unit> to <path>',
+        side: () => (!a.unit || !UNIT_SIDE_NAMES.includes(a.side)) && 'side <unit> rebel, imperial or civilian',
         counterSet: () => (!isNumber(a.counter, 1, 128) || !isNumber(a.value, -2147483647, 2147483647)) && 'counter <1-128> = <value>',
         music: () => !isNumber(a.song, 0, 255) && 'music <song>',
         wait: () => !isNumber(a.seconds, 0, 86400, false) && 'wait <seconds>',
@@ -1538,7 +1544,7 @@ function rs64Lib()
       if (ctx.ext && !known.includes(a.do) && !ctx.ext.some((e) => e.kind === 'action' && e.name === a.do))
         mark(l, 0, k.length, `"${k}" needs a mod that adds it`);
 
-      if (a.do === 'destroy' || a.do === 'damage' || a.do === 'effect' || a.do === 'send')
+      if (a.do === 'destroy' || a.do === 'damage' || a.do === 'effect' || a.do === 'send' || a.do === 'side')
         object(l, a.unit, 'unit', t.indexOf(a.unit, k.length));
 
       if (a.do === 'camera')
@@ -8932,16 +8938,15 @@ function rs64Lib()
   // A unit's side (0 rebel, 1 imperial, 2 civilian): the record field its kind's spawn code passes to the game's set-side (0x800F2830, which
   // also sets the unit's side bits the kill count reads), matched against live units in six missions. Buildings and props read a u16.
   const UNIT_SIDE_FIELDS = Object.fromEntries([
-    ...[0x0C, 0x12, 0x13, 0x29, 0x37].map((s) => [s, 0xB4]),
+    ...[0x0C, 0x12, 0x13, 0x29, 0x37, 0x43].map((s) => [s, 0xB4]),
     ...[0x0F, 0x1F, 0x47, 0x25, 0x3B, 0x3C, 0x3D, 0x50].map((s) => [s, 0xA0]),
-    ...[0x0D, 0x1E, 0x28, 0x41, 0x42].map((s) => [s, 0x8C]),
+    ...[0x0D, 0x1E, 0x28, 0x41, 0x42, 0x2A, 0x4A].map((s) => [s, 0x8C]),
     [0x0E, 0x90],
     [0x27, 0xAC],
     [0x46, 0xAC],
-    [0x2C, 0xBC],
-    [0x4D, 0xBC],
-    ...[0x2F, 0x30, 0x31, 0x34, 0x35].map((s) => [s, 0xA4]),
-    ...[0x3E, 0x40].map((s) => [s, 0xA8]),
+    ...[0x24, 0x2C, 0x48, 0x4D].map((s) => [s, 0xBC]),
+    ...[0x21, 0x2F, 0x30, 0x31, 0x34, 0x35].map((s) => [s, 0xA4]),
+    ...[0x2B, 0x2D, 0x2E, 0x3E, 0x40].map((s) => [s, 0xA8]),
     [0x14, 0x8A]
   ]);
 
