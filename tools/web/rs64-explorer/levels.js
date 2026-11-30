@@ -3975,6 +3975,58 @@ const ORDER_TARGETS = {
   0x4E: { none: ['', 'The player'], kind: PICK_AREA, title: 'Where this order sends the craft' }
 };
 
+// What an attack order sends the unit after, on the side it is not on (the unit's Side); categories 7-10 are 0-3 with a flag not yet traced.
+const ORDER_CATEGORIES = [
+  [0, 'The player'],
+  [1, 'Ground units'],
+  [2, 'Craft'],
+  [3, 'Buildings and turrets'],
+  [4, 'Everything on the other side'],
+  [5, 'Special targets'],
+  [6, 'Only the target named below']
+];
+
+function orderCategoryRow(it)
+{
+  const dir = selected;
+  const row = elem('div', { className: 'shotRow' });
+
+  rom.read(dir + '/dat').then((dv) => {
+    const cur = orderCategoryGet(dv, it);
+    const known = ORDER_CATEGORIES.find(([v]) => v === cur);
+    const pairs = known ? ORDER_CATEGORIES : [[cur, `${ORDER_CATEGORIES[cur - 7]?.[1] ?? 'Category ' + cur} (variant)`], ...ORDER_CATEGORIES];
+    const box = selectOf(pairs, cur, { title: 'What this order sends the unit after on the other side' });
+
+    box.onchange = () => editItem(it, (b) => orderCategorySet(b, it, +box.value), `Attack order: ${pairs.find(([v]) => String(v) === box.value)[1]}`, dir);
+    row.append('Goes after', box);
+  });
+
+  return row;
+}
+
+// A unit's side: which units its attack orders go after, which side shoots it, its radar colour and whether destroying it is a kill.
+const UNIT_SIDES = [[0, 'Rebel'], [1, 'Imperial'], [2, 'Civilian']];
+
+function sideRow(it)
+{
+  const dir = selected;
+  const row = elem('div', { className: 'shotRow' });
+
+  rom.read(dir + '/dat').then((dv) => {
+    const cur = unitSideGet(dv, it);
+
+    if (cur === null)
+      return;
+
+    const box = selectOf(UNIT_SIDES, cur, { title: 'The side it fights on' });
+
+    box.onchange = () => editItem(it, (b) => unitSideSet(b, it, +box.value), `Side: ${it.name || SUBTYPES[it.sub]} -> ${UNIT_SIDES[+box.value][1]}`, dir);
+    row.append('Side', box);
+  });
+
+  return row;
+}
+
 function orderTargetRow(it)
 {
   const { none, kind, title } = ORDER_TARGETS[it.sub];
@@ -6982,6 +7034,9 @@ function syncSelPanel()
     row.append(inp);
     f.append(row);
 
+    if (it.sub === 0x20)
+      f.append(orderCategoryRow(it));
+
     if (ORDER_TARGETS[it.sub])
       f.append(orderTargetRow(it));
 
@@ -7064,6 +7119,9 @@ function syncSelPanel()
 
   if (sel && editMode === 'objects' && it.type === 0 && WAVE_FIELDS[it.sub])
     f.append(waveEnemyRow(it));
+
+  if (sel && editMode === 'objects' && it.type === 0)
+    f.append(sideRow(it));
 
   if (sel && editMode === 'events' && it.type === 0 && it.sub === 0x27)
     f.append(npcPathRow(it, 'None (stays put)'));

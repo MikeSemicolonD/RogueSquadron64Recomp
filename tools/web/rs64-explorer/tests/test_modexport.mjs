@@ -3622,5 +3622,54 @@ await check('new ship: ships.json entry, hangar records moved to its spot, model
   assert.equal(RS64.parseHOB(new DataView(hob.buffer)).objects?.[0]?.name ?? new TextDecoder().decode(hob.subarray(8, 16)), 'red_wing');
 });
 
+// A unit's side is a field of its record that its kind's spawn code reads (0 rebel, 1 imperial, 2 civilian), checked in game against live units.
+await check('unit sides read and write by kind', async () => {
+  const levels = await Promise.all(Array.from({ length: 19 }, async (_, l) => {
+    const dv = await rom.read(`data/level/lv_${l.toString(36)}/dat`);
+
+    return { bytes: new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength).slice(), units: RS64.parseDAT(dv).items.filter((x) => x.type === 0) };
+  }));
+
+  const first = (sub) => {
+    const lv = levels.find((l) => l.units.some((x) => x.sub === sub));
+
+    return { bytes: lv.bytes, it: lv.units.find((x) => x.sub === sub) };
+  };
+
+  const side = (b, it) => RS64.unitSideGet(new DataView(b.buffer, b.byteOffset, b.byteLength), it);
+  const tie = first(0x0C);
+  const prop = first(0x14);
+
+  assert.equal(side(tie.bytes, tie.it), 1);
+  assert.equal(side(first(0x3B).bytes, first(0x3B).it), 1, 'stormtroopers are imperial');
+  assert.equal(side(first(0x3C).bytes, first(0x3C).it), 0, 'rebel pilots are rebels');
+  assert.equal(side(first(0x3D).bytes, first(0x3D).it), 2, 'civilians are civilians');
+  assert.ok([0, 1, 2].includes(side(prop.bytes, prop.it)));
+  assert.equal(side(first(0x01).bytes, first(0x01).it), null, 'the player start has no side');
+
+  const out = RS64.unitSideSet(tie.bytes, tie.it, 0);
+
+  assert.equal(side(out, tie.it), 0);
+  assert.equal(out.length, tie.bytes.length);
+  assert.ok([...out].filter((b, i) => b !== tie.bytes[i]).length <= 1, 'only the side changed');
+  assert.equal(side(RS64.unitSideSet(prop.bytes, prop.it, 1), prop.it), 1);
+});
+
+// An attack order's target category (+0x47, its fallback +0x4B): what kind of unit on the other side it sends the unit after.
+await check('attack order categories read and write', async () => {
+  const dv = await rom.read('data/level/lv_8/dat');
+  const bytes = new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength).slice();
+  const order = RS64.parseDAT(dv).items.find((x) => x.type === 7 && x.sub === 0x20);
+
+  assert.equal(RS64.orderCategoryGet(dv, order), 4);
+
+  const out = RS64.orderCategorySet(bytes, order, 1);
+  const odv = new DataView(out.buffer);
+
+  assert.equal(RS64.orderCategoryGet(odv, order), 1);
+  assert.equal(odv.getInt8(order.offset + 0x4B), 1, 'the fallback follows');
+  assert.equal(RS64.parseDAT(odv).items.find((x) => x.index === order.index && x.type === 7).pathEvent.target, order.pathEvent.target, 'the named target stays');
+});
+
 if (failed) { console.log(`${failed} failed`); process.exit(1); }
 console.log('all passed');
