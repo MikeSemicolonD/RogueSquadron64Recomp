@@ -9,13 +9,14 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <type_traits>
 #include <vector>
 
 namespace rs64rules {
 
-enum class When { Enter, Leave, PathPoint, Destroyed, HealthBelow, Start, After, ObjectiveDone, ObjectiveFailed, FlagIs, CounterAtLeast, Custom, True };
+enum class When { Enter, Leave, PathPoint, Destroyed, HealthBelow, Start, After, ObjectiveDone, ObjectiveFailed, FlagIs, CounterAtLeast, Custom, True, Frame, Run };
 
 struct Cond;
 
@@ -28,10 +29,14 @@ struct Param {
 struct Action {
     std::string kind;
     std::vector<Param> params;
+
+    // "if": its condition and the actions it guards. "set" from a check (set a flag(22)): the check, as a lone test.
+    std::vector<Action> body;
+    CondPtr cond;
 };
 
-// object: the area, path event (a path point, named by the explorer) or unit; who: the activator ("" anyone, "player"; an event that
-// cannot tell matches any); value: health %, objective, flag or counter.
+// object: the area, path event (a path point, named by the explorer), unit or, for "when run", the rule name; who: the activator ("" anyone,
+// "player"; an event that cannot tell matches any); value: health %, objective, flag or counter. id: the "as" name a mod's edit replaces.
 struct Rule {
     When when = When::Start;
     std::string object, who, custom;
@@ -46,7 +51,19 @@ struct Rule {
     // rules.txt only: the "if" (or a when true: rule's condition), and the header's line.
     CondPtr cond;
     int line = 0;
+    std::string id;
 };
+
+// Every action of a list, then each "if" body's, in order.
+inline void forEachAction(const std::vector<Action>& actions, const std::function<void(const Action&)>& fn)
+{
+
+    for (const auto& a : actions)
+    {
+        fn(a);
+        forEachAction(a.body, fn);
+    }
+}
 
 struct Event {
     When when = When::Start;
@@ -133,6 +150,9 @@ struct Cond {
     Atom atom;
     Op op = Op::None;
     double rhs = 0;
+
+    // The right side when it is a variable, flag(n) or counter(n) instead of a number.
+    std::optional<Atom> rhsAtom;
 };
 
 constexpr int kMaxDepth = 16;
@@ -476,11 +496,50 @@ private:
 
         if (c->op != Op::None && !number(c->rhs))
         {
-            fail("expected a number after the comparison");
-            return nullptr;
+            Atom rhs;
+
+            if (!rhsAtom(rhs))
+            {
+                fail("expected a number after the comparison");
+                return nullptr;
+            }
+
+            c->rhsAtom = rhs;
         }
 
         return c;
+    }
+
+    // A comparison's right side that is not a number: a variable, flag(n) or counter(n).
+    bool rhsAtom(Atom& a)
+    {
+
+        static const char* const kNotVariables[] = { "and", "or", "not", "true", "false", "time", "destroyed", "entered", "health", "objective_done", "objective_failed" };
+
+        const std::string w = peekWord();
+
+        if (w.empty() || (w[0] >= '0' && w[0] <= '9')) return false;
+
+        for (const char* r : kNotVariables)
+        {
+            if (w == r) return false;
+        }
+
+        pos_ += w.size();
+        skip();
+
+        if (w == "flag" || w == "counter")
+        {
+            a.check = w == "flag" ? Check::Flag : Check::Counter;
+
+            return ++checks_ <= kMaxChecksPerCond && inner(a, 1, 128);
+        }
+
+        if (pos_ < s_.size() && s_[pos_] == '(') return false;
+
+        a = { Check::Variable, w, 0 };
+
+        return ++checks_ <= kMaxChecksPerCond;
     }
 };
 
@@ -515,16 +574,17 @@ inline bool evalCondition(const CondPtr& c, const std::function<double(const Ato
     }
 
     const double v = value(c->atom);
+    const double rhs = c->rhsAtom ? value(*c->rhsAtom) : c->rhs;
 
     switch (c->op)
     {
         case Op::None: return v != 0;
-        case Op::Lt: return v < c->rhs;
-        case Op::Le: return v <= c->rhs;
-        case Op::Gt: return v > c->rhs;
-        case Op::Ge: return v >= c->rhs;
-        case Op::Eq: return v == c->rhs;
-        case Op::Ne: return v != c->rhs;
+        case Op::Lt: return v < rhs;
+        case Op::Le: return v <= rhs;
+        case Op::Gt: return v > rhs;
+        case Op::Ge: return v >= rhs;
+        case Op::Eq: return v == rhs;
+        case Op::Ne: return v != rhs;
     }
 
     return false;
@@ -558,6 +618,8 @@ inline void condRefsInto(const CondPtr& c, CondRefs& out)
     else if (k == Check::Variable) add(out.variables, c->atom.name);
     else if (k == Check::Mod) add(out.mods, c->atom.name);
     else if (k == Check::ObjectiveDone || k == Check::ObjectiveFailed) out.objectives = true;
+
+    if (c->rhsAtom && c->rhsAtom->check == Check::Variable) add(out.variables, c->rhsAtom->name);
 }
 
 inline CondRefs condRefs(const CondPtr& c)
@@ -772,6 +834,15 @@ inline bool variableName(const std::string& s)
     return std::none_of(std::begin(kReserved), std::end(kReserved), [&](const char* r) { return s == r; });
 }
 
+// A rule name for "as", "run" and "remove": stock_ and 8 lowercase hex digits (a stock handler's address), or a variable-style name.
+inline bool ruleId(const std::string& s, bool stockOnly = false)
+{
+
+    if (s.rfind("stock_", 0) == 0) return s.size() == 14 && std::all_of(s.begin() + 6, s.end(), [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); });
+
+    return !stockOnly && variableName(s);
+}
+
 inline bool endsWith(const std::string& s, const std::string& tail)
 {
     return s.size() >= tail.size() && s.compare(s.size() - tail.size(), tail.size(), tail) == 0;
@@ -794,6 +865,20 @@ inline bool parseHeader(std::string t, Rule& r, std::string& err)
     {
         everyTime = true;
         t = trim(t.substr(0, t.size() - 11));
+    }
+
+    const auto tw = words(t);
+
+    if (tw.size() >= 3 && tw[tw.size() - 2] == "as")
+    {
+        r.id = tw.back();
+        t = trim(t.substr(0, t.rfind(" as ")));
+
+        if (!ruleId(r.id))
+        {
+            err = "expected \"as stock_<8 hex digits>\" or a name";
+            return false;
+        }
     }
 
     if (t.rfind("when true:", 0) == 0)
@@ -830,6 +915,17 @@ inline bool parseHeader(std::string t, Rule& r, std::string& err)
     const std::string rest = after(head, 2);
 
     r.every = everyTime;
+
+    if (w[0] == "every" && kind == "frame")
+    {
+        if (w.size() != 2) err = "expected \"every frame\"";
+        else if (everyTime) err = "\"every frame\" already repeats; drop \"every time\"";
+
+        r.when = When::Frame;
+        r.every = true;
+
+        return err.empty();
+    }
 
     if (w[0] == "every")
     {
@@ -893,6 +989,13 @@ inline bool parseHeader(std::string t, Rule& r, std::string& err)
         {
             err = "expected \"when counter <1-128> reaches <count>\"";
         }
+    }
+    else if (kind == "run")
+    {
+        r.when = When::Run;
+        r.object = rest;
+
+        if (w.size() != 3 || !ruleId(w[2])) err = "expected \"when run <name>\"";
     }
     else if (kind == "custom")
     {
@@ -978,10 +1081,21 @@ inline bool parseAction(const std::string& line, Action& a, std::string& err)
 
     if (k == "destroy") return one("destroy", "unit", !rest.empty());
 
-    if ((k == "win" || k == "fail") && w.size() == 1)
+    if ((k == "win" || k == "fail" || k == "stop") && w.size() == 1)
     {
         a = { k, {} };
         return true;
+    }
+
+    if (k == "run")
+    {
+        const bool ok = (w.size() == 2 || (w.size() == 4 && w[2] == "after" && seconds(w[3], s))) && ruleId(w[1]);
+
+        a = { "run", { { "name", w.size() > 1 ? w[1] : "" }, { "after", w.size() == 4 ? w[3] : "0" } } };
+
+        if (!ok) err = "expected \"run <name>\" or \"run <name> after <seconds>\"";
+
+        return ok;
     }
 
     if ((k == "complete" || k == "fail") && w.size() == 3 && w[1] == "objective" && wholeNumber(w[2], 1, 4, n))
@@ -1022,11 +1136,35 @@ inline bool parseAction(const std::string& line, Action& a, std::string& err)
     if (k == "set" || k == "add")
     {
         const std::string value = w.size() == 3 ? (w[2] == "true" ? "1" : (w[2] == "false" ? "0" : w[2])) : "";
-        const bool ok = w.size() == 3 && variableName(w[1]) && wholeNumber(value, -2147483647, 2147483647, v) && (k == "set" || value == w[2]);
+        bool ok = w.size() == 3 && variableName(w[1]) && wholeNumber(value, -2147483647, 2147483647, v) && (k == "set" || value == w[2]);
 
         a = { k, { { "variable", w.size() > 1 ? w[1] : "" }, { "value", value } } };
 
-        if (!ok) err = k == "set" ? "expected \"set <variable> <number, true or false>\"" : "expected \"add <variable> <number>\"";
+        // set <variable> <variable | flag(n) | counter(n)>: the value is read when the action runs.
+        if (!ok && k == "set" && w.size() == 3 && variableName(w[1]))
+        {
+            const std::string& src = w[2];
+            const bool isFlag = src.rfind("flag(", 0) == 0;
+            const bool isCounter = src.rfind("counter(", 0) == 0;
+            auto c = std::make_shared<Cond>();
+
+            if ((isFlag || isCounter) && src.back() == ')')
+            {
+                const size_t open = src.find('(');
+
+                c->atom.check = isFlag ? Check::Flag : Check::Counter;
+                ok = wholeNumber(src.substr(open + 1, src.size() - open - 2), 1, 128, c->atom.index);
+            }
+            else if (variableName(src))
+            {
+                c->atom = { Check::Variable, src, 0 };
+                ok = true;
+            }
+
+            a.cond = ok ? c : nullptr;
+        }
+
+        if (!ok) err = k == "set" ? "expected \"set <variable> <number, true, false, a variable, flag(n) or counter(n)>\"" : "expected \"add <variable> <number>\"";
 
         return ok;
     }
@@ -1036,7 +1174,8 @@ inline bool parseAction(const std::string& line, Action& a, std::string& err)
 
 }
 
-inline std::vector<Rule> parseScript(const std::string& input, std::vector<std::string>& errors)
+// removes: where "remove stock_<id>" lines go (unset: they are still read and checked, then dropped).
+inline std::vector<Rule> parseScript(const std::string& input, std::vector<std::string>& errors, std::vector<std::string>* removes = nullptr)
 {
 
     std::vector<Rule> out;
@@ -1067,10 +1206,12 @@ inline std::vector<Rule> parseScript(const std::string& input, std::vector<std::
         auto refs = condRefs(cur.cond);
         std::vector<std::string> fresh;
 
-        for (const auto& a : cur.actions)
-        {
+        forEachAction(cur.actions, [&](const Action& a) {
+
             if (a.kind == "set" || a.kind == "add") refs.variables.push_back(paramOf(a, "variable"));
-        }
+
+            condRefsInto(a.cond, refs);
+        });
 
         for (const auto& v : refs.variables)
         {
@@ -1102,6 +1243,18 @@ inline std::vector<Rule> parseScript(const std::string& input, std::vector<std::
         return true;
     };
 
+    // The open "if"s of the current rule, innermost last, with their lines.
+    std::vector<std::pair<Action, int>> ifs;
+
+    // A rule left open is dropped; the report names its innermost open "if" if it has one.
+    const auto unclosed = [&]() {
+
+        if (ifs.empty()) report(cur.line, "no \"end\" for this rule");
+        else report(ifs.back().second, "no \"end\" for this \"if\"");
+
+        ifs.clear();
+    };
+
     int n = 0;
 
     for (size_t at = 0; at < text.size(); )
@@ -1129,10 +1282,14 @@ inline std::vector<Rule> parseScript(const std::string& input, std::vector<std::
         }
 
         std::string err;
+        const auto w = script::words(line);
+
+        // Actions go to the innermost open "if", else to the rule.
+        auto& into = ifs.empty() ? cur.actions : ifs.back().first.body;
 
         if (script::header(line))
         {
-            if (open) report(cur.line, "no \"end\" for this rule");
+            if (open) unclosed();
 
             cur = Rule{};
             cur.line = n;
@@ -1141,6 +1298,13 @@ inline std::vector<Rule> parseScript(const std::string& input, std::vector<std::
             bad = !script::parseHeader(line, cur, err);
 
             if (bad) report(n, err);
+        }
+        else if (line == "end" && open && !ifs.empty())
+        {
+            Action done = std::move(ifs.back().first);
+
+            ifs.pop_back();
+            (ifs.empty() ? cur.actions : ifs.back().first.body).push_back(std::move(done));
         }
         else if (line == "end")
         {
@@ -1152,6 +1316,22 @@ inline std::vector<Rule> parseScript(const std::string& input, std::vector<std::
 
             skipping = false;
         }
+        else if (open && w[0] == "if")
+        {
+            Action a{ "if", {} };
+
+            if ((int)ifs.size() >= kMaxDepth) err = "\"if\" nested more than " + std::to_string(kMaxDepth) + " deep";
+            else if (w.size() < 2) err = "expected \"if <condition>\"";
+            else a.cond = parseCondition(script::after(line, 1), err);
+
+            if (!bad && !err.empty())
+            {
+                report(n, err);
+                bad = true;
+            }
+
+            ifs.push_back({ std::move(a), n });
+        }
         else if (open)
         {
             Action a;
@@ -1161,8 +1341,23 @@ inline std::vector<Rule> parseScript(const std::string& input, std::vector<std::
                 report(n, err);
                 bad = true;
             }
+            else if (!bad && a.kind == "wait" && !ifs.empty())
+            {
+                report(n, "\"wait\" cannot be inside \"if\"; use \"run <name> after <seconds>\"");
+                bad = true;
+            }
 
-            cur.actions.push_back(std::move(a));
+            into.push_back(std::move(a));
+        }
+        else if (w[0] == "remove")
+        {
+            if (w.size() == 2 && script::ruleId(w[1], true))
+            {
+                if (removes) removes->push_back(w[1]);
+            }
+            else report(n, "expected \"remove stock_<8 hex digits>\"");
+
+            skipping = false;
         }
         else if (!skipping)
         {
@@ -1171,7 +1366,7 @@ inline std::vector<Rule> parseScript(const std::string& input, std::vector<std::
         }
     }
 
-    if (open) report(cur.line, "no \"end\" for this rule");
+    if (open) unclosed();
 
     return out;
 }
@@ -1282,22 +1477,29 @@ public:
 
         for (const auto& r : rules)
         {
-            for (const auto& a : r.actions)
-            {
+            forEachAction(r.actions, [&](const Action& a) {
+
                 if (a.kind == "set" || a.kind == "add") written.push_back(paramOf(a, "variable"));
-            }
+            });
         }
 
         rules_.clear();
 
         for (auto& r : rules)
         {
-            const auto refs = condRefs(r.cond);
+            auto refs = condRefs(r.cond);
+            bool objectiveActions = false;
+
+            forEachAction(r.actions, [&](const Action& a) {
+
+                condRefsInto(a.cond, refs);
+                objectiveActions = objectiveActions || a.kind == "objectiveDone" || a.kind == "objectiveFail";
+            });
+
             const auto unknown = std::find_if(refs.objects.begin(), refs.objects.end(), [&](const std::string& n) { return !known(n); });
             const auto unset = std::find_if(refs.variables.begin(), refs.variables.end(), [&](const std::string& v) { return std::find(written.begin(), written.end(), v) == written.end(); });
             const auto noMod = std::find_if(refs.mods.begin(), refs.mods.end(), [&](const std::string& m) { return knownMod && !knownMod(m); });
-            const bool usesObjectives = refs.objectives || r.when == When::ObjectiveDone || r.when == When::ObjectiveFailed
-                || std::any_of(r.actions.begin(), r.actions.end(), [](const Action& a) { return a.kind == "objectiveDone" || a.kind == "objectiveFail"; });
+            const bool usesObjectives = refs.objectives || r.when == When::ObjectiveDone || r.when == When::ObjectiveFailed || objectiveActions;
             const std::string where = r.line ? "line " + std::to_string(r.line) + ": " : "";
 
             if (namesObject(r.when) && !known(r.object)) dropped.push_back(where + "rule on \"" + r.object + "\": no such object in the level");
@@ -1312,6 +1514,7 @@ public:
         held_.assign(rules_.size(), false);
         nextAt_.assign(rules_.size(), 0.0f);
         pending_.clear();
+        timers_.clear();
         queued_.clear();
         out_.clear();
         vars_.clear();
@@ -1322,6 +1525,12 @@ public:
         started_ = false;
 
         return dropped;
+    }
+
+    // Set: actions run as they are reached, so a later test in the same run sees an earlier write; take() then returns nothing.
+    void setExecutor(std::function<void(const Action&)> exec)
+    {
+        exec_ = std::move(exec);
     }
 
     // Remembered for the conditions, and matched against the rules on the next tick.
@@ -1344,39 +1553,21 @@ public:
         queued_.push_back(e);
     }
 
-    // dt and elapsed are game time; facts answers the game reads.
+    // dt and elapsed are game time; facts answers the game reads. Everything: the watchers, then the "every frame" rules.
     void tick(float dt, float elapsed, const Facts& facts)
     {
 
-        std::map<std::string, int> health;
+        tickWatchers(dt, elapsed, facts);
+        tickFrame(facts);
+    }
 
-        const auto value = [&](const Atom& a) -> double {
+    // Events, waits, start, timed, polled and "run … after" rules: everything but "every frame".
+    void tickWatchers(float dt, float elapsed, const Facts& facts)
+    {
 
-            const auto has = [](const std::vector<std::string>& list, const std::string& n) { return std::find(list.begin(), list.end(), n) != list.end(); };
+        begin(facts);
+        elapsed_ = elapsed;
 
-            switch (a.check)
-            {
-                case Check::Destroyed: return has(destroyed_, a.name);
-                case Check::Entered: return has(entered_, a.name);
-                case Check::Health:
-                    if (has(destroyed_, a.name)) return 0;
-
-                    if (!health.count(a.name)) health[a.name] = facts.health ? facts.health(a.name) : 0;
-
-                    return health[a.name];
-                case Check::ObjectiveDone: return (objDone_ >> (a.index - 1)) & 1u;
-                case Check::ObjectiveFailed: return (objFailed_ >> (a.index - 1)) & 1u;
-                case Check::Time: return elapsed;
-                case Check::Flag: return facts.flag && facts.flag(a.index);
-                case Check::Counter: return facts.counter ? facts.counter(a.index) : 0;
-                case Check::Variable: return variable(a.name);
-                case Check::Mod: return facts.mod ? facts.mod(a.name, a.arg) : 0;
-            }
-
-            return 0;
-        };
-
-        const auto holds = [&](const Rule& r) { return evalCondition(r.cond, value); };
         const auto events = std::move(queued_);
 
         queued_.clear();
@@ -1435,7 +1626,55 @@ public:
             held_[i] = now;
         }
 
+        // A "run … after" counts down from the tick that started it.
+        auto timers = std::move(timers_);
+
+        timers_.clear();
+
+        for (auto& t : timers)
+        {
+            t.second -= dt;
+
+            if (t.second <= 0) call(t.first, 0);
+            else timers_.push_back(t);
+        }
+
         started_ = true;
+    }
+
+    // The "every frame" rules, in file order, each run from the top.
+    void tickFrame(const Facts& facts)
+    {
+
+        begin(facts);
+
+        for (size_t i = 0; i < rules_.size(); i++)
+        {
+            if (rules_[i].when == When::Frame && holds(rules_[i])) run(i, 0);
+        }
+    }
+
+    // "run <name>": every "when run <name>" rule now, or once the seconds pass.
+    void call(const std::string& name, float after)
+    {
+
+        if (after > 0)
+        {
+            timers_.push_back({ name, after });
+            return;
+        }
+
+        // A rule that runs itself stops here rather than recursing without end.
+        if (depth_ >= kMaxDepth) return;
+
+        depth_++;
+
+        for (size_t i = 0; i < rules_.size(); i++)
+        {
+            if (rules_[i].when == When::Run && rules_[i].object == name && holds(rules_[i])) run(i, 0);
+        }
+
+        depth_--;
     }
 
     std::vector<Action> take()
@@ -1463,6 +1702,54 @@ private:
         float left;
     };
 
+    void begin(const Facts& facts)
+    {
+
+        facts_ = &facts;
+        health_.clear();
+    }
+
+    double value(const Atom& a)
+    {
+
+        const auto has = [](const std::vector<std::string>& list, const std::string& n) { return std::find(list.begin(), list.end(), n) != list.end(); };
+
+        if (!facts_) return a.check == Check::Variable ? variable(a.name) : 0;
+
+        const Facts& facts = *facts_;
+
+        switch (a.check)
+        {
+            case Check::Destroyed: return has(destroyed_, a.name);
+            case Check::Entered: return has(entered_, a.name);
+            case Check::Health:
+                if (has(destroyed_, a.name)) return 0;
+
+                if (!health_.count(a.name)) health_[a.name] = facts.health ? facts.health(a.name) : 0;
+
+                return health_[a.name];
+            case Check::ObjectiveDone: return (objDone_ >> (a.index - 1)) & 1u;
+            case Check::ObjectiveFailed: return (objFailed_ >> (a.index - 1)) & 1u;
+            case Check::Time: return elapsed_;
+            case Check::Flag: return facts.flag && facts.flag(a.index);
+            case Check::Counter: return facts.counter ? facts.counter(a.index) : 0;
+            case Check::Variable: return variable(a.name);
+            case Check::Mod: return facts.mod ? facts.mod(a.name, a.arg) : 0;
+        }
+
+        return 0;
+    }
+
+    bool holds(const CondPtr& c)
+    {
+        return evalCondition(c, [&](const Atom& a) { return value(a); });
+    }
+
+    bool holds(const Rule& r)
+    {
+        return holds(r.cond);
+    }
+
     static bool matches(const Rule& r, const Event& e)
     {
 
@@ -1487,6 +1774,7 @@ private:
         run(i, 0);
     }
 
+    // A rule's actions from one index on; a "wait" (top level only) parks the rest, a "stop" ends the run.
     void run(size_t i, size_t from)
     {
 
@@ -1502,27 +1790,64 @@ private:
                 return;
             }
 
-            if (a.kind == "set" || a.kind == "add")
-            {
-                const int64_t base = a.kind == "add" ? variable(paramOf(a, "variable")) : 0;
-                const int64_t sum = base + paramNumber(a, "value", 0);
+            if (!step(a)) return;
+        }
+    }
 
-                vars_[paramOf(a, "variable")] = (int32_t)std::clamp<int64_t>(sum, INT32_MIN, INT32_MAX);
-                continue;
+    // One action; false once a "stop" ends the rule's run.
+    bool step(const Action& a)
+    {
+
+        if (a.kind == "stop") return false;
+
+        if (a.kind == "if")
+        {
+            if (!holds(a.cond)) return true;
+
+            for (const auto& b : a.body)
+            {
+                if (!step(b)) return false;
             }
 
-            out_.push_back(a);
+            return true;
         }
+
+        if (a.kind == "set" || a.kind == "add")
+        {
+            const int64_t base = a.kind == "add" ? variable(paramOf(a, "variable")) : 0;
+            const int64_t amount = a.cond ? (int64_t)value(a.cond->atom) : paramNumber(a, "value", 0);
+
+            vars_[paramOf(a, "variable")] = (int32_t)std::clamp<int64_t>(base + amount, INT32_MIN, INT32_MAX);
+
+            return true;
+        }
+
+        if (a.kind == "run")
+        {
+            call(paramOf(a, "name"), std::strtof(paramOf(a, "after").c_str(), nullptr));
+            return true;
+        }
+
+        if (exec_) exec_(a);
+        else out_.push_back(a);
+
+        return true;
     }
 
     std::vector<Rule> rules_;
     std::vector<bool> fired_, held_;
     std::vector<float> nextAt_;
     std::vector<Pending> pending_;
+    std::vector<std::pair<std::string, float>> timers_;
     std::vector<Event> queued_;
     std::vector<Action> out_;
     std::map<std::string, int32_t> vars_;
+    std::map<std::string, int> health_;
     std::vector<std::string> destroyed_, entered_;
+    std::function<void(const Action&)> exec_;
+    const Facts* facts_ = nullptr;
+    float elapsed_ = 0;
+    int depth_ = 0;
     unsigned objDone_ = 0, objFailed_ = 0;
     bool started_ = false;
 };

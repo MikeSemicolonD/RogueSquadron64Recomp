@@ -223,6 +223,8 @@ A rule is a `when` line, one action a line, then `end`; `#` starts a comment and
 | `when point <path event>` | an NPC passes the path event |
 | `when destroyed <unit>` / `when health <unit> below <percent>` | the unit is destroyed / its health drops below that |
 | `when start` / `when after <seconds>` / `every <seconds> seconds` | the mission starts / that long after it started / that often |
+| `every frame` | every game frame, its actions from the top each time |
+| `when run <name>` | another rule runs `run <name>` |
 | `when objective <1-4> done` / `failed` | that objective of a level with its own `objectives` completes or fails |
 | `when true: <condition>` | the condition becomes true |
 | `when flag <1-128>` / `when counter <1-128> reaches <count>` | an objective flag is set / an objective counter reaches the count |
@@ -236,8 +238,10 @@ A rule is a `when` line, one action a line, then `end`; `#` starts a comment and
 | `camera <name>` / `destroy <unit>` | cut to a camera position / destroy a unit |
 | `win` / `fail` | end the mission |
 | `complete objective <1-4>` / `fail objective <1-4>` | mark an objective (levels with their own objectives) |
-| `wait <seconds>` | hold the next actions |
-| `set <variable> <number, true or false>` / `add <variable> <number>` | change a variable |
+| `wait <seconds>` | hold the next actions (not inside an `if`) |
+| `if <condition>` ... `end` / `stop` | run the actions inside only while the condition holds / end this run of the rule |
+| `run <name>` / `run <name> after <seconds>` | fire the `when run <name>` rules now / that long from now, while the rest goes on |
+| `set <variable> <number, true, false, variable, flag(n) or counter(n)>` / `add <variable> <number>` | change a variable |
 | `flag <1-128> [value]` / `counter <1-128> [add]` | set an objective flag (default 1) / add to an objective counter (default 1) |
 | `<name> key=value ...` | a native mod's action; `spawn` (a wave the explorer adds) uses this form too |
 | `craft.speed times=<n>` / `craft.guns on=<0 or 1>` | the player craft's speed times n (1 = normal) / its guns off or on, for the rest of the mission |
@@ -255,7 +259,7 @@ Any `when` line except `when true:` can end in `if <condition>`: the rule only f
 | `flag(<1-128>)` / `counter(<1-128>) >= 2` | an objective flag is set / a counter compares true |
 | `<check>(<text>)`, such as `shields(player) < 30` | a check a native mod adds is true or compares true |
 
-Combine checks with `and`, `or`, `not` and parentheses; comparisons are `<`, `<=`, `>`, `>=`, `==`, `!=`. Variables are whole numbers that start at 0 each mission (`true` is 1, `false` 0), and every enabled mod's rules for a level share them.
+Combine checks with `and`, `or`, `not` and parentheses; comparisons are `<`, `<=`, `>`, `>=`, `==`, `!=`, against a number, a variable, `flag(n)` or `counter(n)`. Variables are whole numbers that start at 0 each mission (`true` is 1, `false` 0), and every enabled mod's rules for a level share them.
 
 The game skips a rule with a log line (`[rules] lv_1: line 7: ...`) when it does not read, names an object the level lacks, reads a variable no rule sets, or uses objectives on a level without its own; the others still run. In co-op, rules run on each player's game separately, and the second player's game does not see areas being entered.
 

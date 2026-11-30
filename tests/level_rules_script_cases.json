@@ -31,7 +31,7 @@
   },
   {
     "name": "bad_rules_dropped",
-    "text": "when start\n    win\n    wiat 4\nend\nwhen start\n    win\nend\nwhen true: x if y\nend\nevery 5 seconds every time\nend\nwhen start\n    set x maybe\nend\nwhen destroyed\nend\nwhen explode x\nend\nwhen start\n    win\n",
+    "text": "when start\n    win\n    wiat 4\nend\nwhen start\n    win\nend\nwhen true: x if y\nend\nevery 5 seconds every time\nend\nwhen start\n    set x flag(999)\nend\nwhen destroyed\nend\nwhen explode x\nend\nwhen start\n    win\n",
     "rules": 1,
     "errorLines": [3, 8, 10, 13, 15, 17, 19]
   },
@@ -52,5 +52,41 @@
     "text": "\u0000\u0001when start\nwin\nend\nÿþ garbage\nwhen start\nwin\nend\n",
     "rules": 1,
     "errorLines": [1, 4]
+  },
+  {
+    "name": "nested_if_stop",
+    "text": "every frame\n    if counter(86) >= 3\n        fail\n        voice 363\n        stop\n    end\n    if flag(22) and var_d10c == var_d108\n        if not flag(70)\n            flag 70 1\n        end\n        win\n        stop\n    end\nend\n",
+    "rules": 1,
+    "errorLines": []
+  },
+  {
+    "name": "named_rules",
+    "text": "when flag 26 as stock_80103424\n    run stock_80103384 after 3\nend\nwhen run stock_80103384\n    camera Camera_HL_Shuttle\nend\nremove stock_80103508\n",
+    "rules": 2,
+    "errorLines": []
+  },
+  {
+    "name": "value_expressions",
+    "text": "when start\n    set a flag(22)\n    set b a\n    set c counter(4)\nend\nwhen true: a == b and c != counter(5)\n    win\nend\n",
+    "rules": 2,
+    "errorLines": []
+  },
+  {
+    "name": "bad_nesting",
+    "text": "every frame\n    if flag(1)\n        voice 1\nwhen start\n    voice 2\nend\nstop\n",
+    "rules": 1,
+    "errorLines": [2, 7]
+  },
+  {
+    "name": "bad_id",
+    "text": "when flag 3 as stock_xyz\n    win\nend\nremove 80103508\nwhen start\n    win\nend\n",
+    "rules": 1,
+    "errorLines": [1, 4]
+  },
+  {
+    "name": "wait_in_if",
+    "text": "when start\n    if flag(1)\n        wait 2\n    end\nend\n",
+    "rules": 0,
+    "errorLines": [3]
   }
 ]

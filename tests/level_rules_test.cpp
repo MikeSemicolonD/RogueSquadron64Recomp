@@ -650,6 +650,73 @@ int main()
         CHECK(dropped.size() == 1);
     }
 
+    // runner_executes_immediately: with an executor, a test after a write in the same run sees the write
+    {
+        Runner r;
+        Facts f;
+        std::map<int, bool> flags;
+        Fired ran;
+
+        f.flag = [&](int i) { return flags[i]; };
+        load(r, "every frame\n    flag 70 1\n    if flag(70)\n        voice 7\n    end\nend\n");
+
+        r.setExecutor([&](const Action& a) {
+
+            ran.push_back(param(a, "id").empty() ? a.kind : a.kind + ":" + param(a, "id"));
+
+            if (a.kind == "flag") flags[std::atoi(param(a, "flag").c_str())] = param(a, "value") != "0";
+        });
+
+        r.tickFrame(f);
+        CHECK(ran == Fired({ "flag", "voice:7" }));
+        CHECK(fired(r).empty());
+    }
+
+    // runner_stop: "stop" ends this frame's run of the rule
+    {
+        Runner r;
+
+        load(r, "every frame\n    if time >= 0\n        voice 1\n        stop\n    end\n    voice 2\nend\n");
+        r.tickFrame(kNone);
+        CHECK(fired(r) == Fired({ "voice:1" }));
+
+        r.tickFrame(kNone);
+        CHECK(fired(r) == Fired({ "voice:1" }));
+    }
+
+    // runner_run_after: "run x after 3" fires "when run x" on the third one-second tick, not the second
+    {
+        Runner r;
+
+        load(r, "when start\n    run x after 3\nend\nwhen run x\n    voice 1\nend\n");
+        r.tickWatchers(1.0f, 1.0f, kNone);
+        CHECK(fired(r).empty());
+
+        r.tickWatchers(1.0f, 2.0f, kNone);
+        CHECK(fired(r).empty());
+
+        r.tickWatchers(1.0f, 3.0f, kNone);
+        CHECK(fired(r) == Fired({ "voice:1" }));
+    }
+
+    // runner_armed_watcher: a watcher gated on a variable waits for the rule that arms it, then fires once
+    {
+        Runner r;
+        Facts f;
+
+        f.flag = [](int i) { return i == 5; };
+        load(r, "when flag 5 if armed_a\n    voice 1\nend\nwhen after 2\n    set armed_a 1\nend\n");
+        r.tickWatchers(1.0f, 1.0f, f);
+        CHECK(fired(r).empty());
+
+        r.tickWatchers(1.0f, 2.0f, f);
+        r.tickWatchers(1.0f, 3.0f, f);
+        CHECK(fired(r) == Fired({ "voice:1" }));
+
+        r.tickWatchers(1.0f, 4.0f, f);
+        CHECK(fired(r).empty());
+    }
+
     std::printf("level_rules_test: ok\n");
 
     return 0;
