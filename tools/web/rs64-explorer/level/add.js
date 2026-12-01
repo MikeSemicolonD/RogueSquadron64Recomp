@@ -508,6 +508,50 @@ canvas.addEventListener('pointerup', (e) => {
 
 // Objects are pressed into place: a click puts one down, and dragging before letting go turns it to face the cursor.
 let placeDrag = null;
+let placeArrow = null;
+
+// The item just placed ([type, index]): its level events window stays shut until something is picked by hand (pickedByHand).
+let lastPlaced = null;
+
+const isLastPlaced = (it) => !!lastPlaced && (lastPlaced[0] === 'pending' || (it?.type === lastPlaced[0] && it.index === lastPlaced[1]));
+const rememberPlaced = () => (lastPlaced = sel ? [sel.it.type, sel.it.index] : null);
+
+// While dragging, a flat arrow from the placement point shows which way the object will face (yaw in radians, null removes it).
+function showPlaceArrow(at, yaw)
+{
+  const markers = root?.getObjectByName('markers');
+
+  if (yaw === null || !markers)
+  {
+    placeArrow?.removeFromParent();
+    placeArrow = null;
+
+    return;
+  }
+
+  if (!placeArrow || placeArrow.parent !== markers)
+  {
+    // Drawn pointing +Z (the way models face), in the ground plane: a stem and a head, 3 units long, white edged in black for any terrain.
+    const points = [[-0.15, 0], [0.15, 0], [0.15, 2], [0.6, 2], [0, 3], [-0.6, 2], [-0.15, 2]].map(([x, y]) => new THREE.Vector2(x, y));
+    const over = { side: THREE.DoubleSide, depthTest: false, depthWrite: false, transparent: true };
+    const fill = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(points)).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, ...over }));
+    const edge = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(points.map((p) => new THREE.Vector3(p.x, 0, p.y))), new THREE.LineBasicMaterial({ color: 0x000000, ...over }));
+
+    fill.renderOrder = 10;
+    edge.renderOrder = 11;
+    placeArrow = new THREE.Group().add(fill, edge);
+    placeArrow.traverse((o) => (o.raycast = () => {}));
+    markers.add(placeArrow);
+  }
+
+  placeArrow.position.copy(at);
+  placeArrow.rotation.set(0, yaw, 0);
+
+  // A constant size on screen, like the markers: about an eighth of the view's height at any zoom.
+  const far = camera.position.distanceTo(placeArrow.getWorldPosition(new THREE.Vector3()));
+
+  placeArrow.scale.setScalar((far * 0.04) / markers.getWorldScale(new THREE.Vector3()).x);
+}
 
 const placeTurns = () => {
   const unit = placing?.startsWith('enemy:') && !TRAIN_UNITS.has(+placing.slice(6));
@@ -521,8 +565,15 @@ function placeKind(kind, at, rot = null)
     return placeEnemy(kind, at, null, rot);
 
   placing = null;
+  lastPlaced = ['pending'];
   renderAddList();
-  addItem(sel && String(markerKind(sel.it)) === kind && (kind !== 'zmus' || sel.it.musicTrigger) ? sel.it : addTemplates.get(kind), at, undefined, rot);
+
+  const src = sel && String(markerKind(sel.it)) === kind && (kind !== 'zmus' || sel.it.musicTrigger) ? sel.it : addTemplates.get(kind);
+
+  return Promise.resolve(addItem(src, at, undefined, rot)).finally(() => {
+    rememberPlaced();
+    syncSelPanel();
+  });
 }
 
 canvas.addEventListener('pointerdown', (e) => {
@@ -552,7 +603,10 @@ canvas.addEventListener('pointermove', (e) => {
     return;
 
   // Models look down +Z, so the yaw toward the cursor is atan2(dx, dz) in game space.
-  placeDrag.rot = [0, THREE.MathUtils.radToDeg(Math.atan2(b.x - a.x, b.z - a.z)), 0];
+  const yaw = Math.atan2(b.x - a.x, b.z - a.z);
+
+  placeDrag.rot = [0, THREE.MathUtils.radToDeg(yaw), 0];
+  showPlaceArrow(a, yaw);
 
   if (ghost)
     ghost.quaternion.setFromRotationMatrix(placementRotation(placeDrag.rot));
@@ -566,6 +620,7 @@ canvas.addEventListener('pointerup', (e) => {
   const { a, rot, q } = placeDrag;
 
   placeDrag = null;
+  showPlaceArrow(null, null);
   controls.enabled = true;
 
   if (q)
@@ -665,6 +720,7 @@ async function placeEnemy(kind, at, path, rot = null)
 
   try {
     await (kind.startsWith('prop:') ? addProp(kind, at, rot) : addEnemy(+kind.slice(6), at, path, rot));
+    rememberPlaced();
   } finally {
     placeBusy = false;
     renderAddList();

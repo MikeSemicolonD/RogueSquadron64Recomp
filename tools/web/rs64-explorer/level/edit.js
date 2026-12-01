@@ -243,6 +243,7 @@ function editPickList(e)
     if (modeOf.get(o) !== editMode)
       setEditMode(modeOf.get(o));
 
+    lastPlaced = null;
     select(o);
   };
 
@@ -914,6 +915,8 @@ function editObjects() {
 // Selects the level object of that name (a unit in Objects mode) and moves the view onto it.
 function selectNamed(name)
 {
+  lastPlaced = null;
+
   const find = () => editObjects().find(([, x]) => x.name === name)?.[0];
   let o = find();
 
@@ -1032,10 +1035,10 @@ function syncSelPanel()
   const ruleKind = !sel ? null : (editMode === 'events' && it.type === 7 && it.pathEvent ? 'path' : (editMode === 'events' && it.type === 7 && it.onEnter ? 'area' : (editMode === 'objects' && isUnit(it) ? 'unit' : null)));
 
   // The object's level events, when it appears and what destroying it brings in sit in their own window beside this panel; not while
-  // placing, where each placed unit is selected in turn (stopPlacing shows it for the last one).
+  // placing or for what was just placed, which placing selects, only once an object is picked by hand.
   const links = $('linksPanel');
   const eventsMode = editMode === 'objects' || editMode === 'events';
-  const linked = !levelEventsOn && sel && !sel.pathNode && eventsMode && !placing;
+  const linked = !levelEventsOn && sel && !sel.pathNode && eventsMode && !placing && !isLastPlaced(it);
 
   links.replaceChildren();
   links.hidden = levelEventsOn ? !eventsMode : !linked || !ruleKind;
@@ -1192,6 +1195,7 @@ function editClick(e)
   if (next && next.mode !== editMode)
     setEditMode(next.mode);
 
+  lastPlaced = null;
   select(hit);
 
   return true;

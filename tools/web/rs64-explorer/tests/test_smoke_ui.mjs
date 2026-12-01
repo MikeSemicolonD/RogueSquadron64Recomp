@@ -114,6 +114,48 @@ await check('level_edit_modes', async () => {
   await page.evaluate(() => setEditMode(null));
 }, 2000);
 
+// Placing a stormtrooper with a drag: an arrow shows its facing while dragging, and its level events window opens only once it is picked by hand.
+await check('placing', async () => {
+  await page.evaluate(() => {
+    $('editTab').click();
+    setEditMode('objects');
+    placing = 'enemy:59';
+    renderAddList();
+  });
+
+  const box = await page.locator('#view').boundingBox();
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height * 0.65;
+  const shut = () => page.evaluate(() => $('linksPanel').hidden);
+
+  await page.mouse.move(x, y);
+  await page.waitForTimeout(600);
+  await page.mouse.down();
+  await page.mouse.move(x + 60, y + 10, { steps: 5 });
+
+  const arrow = await page.evaluate(() => !!placeArrow?.parent && placeDrag?.rot?.[1]);
+
+  await page.mouse.up();
+  await page.waitForTimeout(2000);
+
+  const placedShut = await shut();
+
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(600);
+
+  const stoppedShut = await shut();
+  const name = await page.evaluate(() => (placeArrow ? 'arrow left behind' : sel?.it?.name));
+
+  await page.evaluate((n) => selectNamed(n), name);
+  await page.waitForTimeout(600);
+
+  const pickedShut = await shut();
+
+  await page.evaluate(() => setEditMode(null));
+  assert.ok(typeof arrow === 'number', 'an arrow shows the facing while dragging');
+  assert.deepEqual([placedShut, stoppedShut, pickedShut], [true, true, false], 'shut after placing and after stopping, open once picked');
+});
+
 // The Delete button on Barkhesh (it has paths nothing names): a unit the mission's script doesn't name, then such a path.
 await open('level', 'data/level/lv_1');
 await page.waitForTimeout(2500);
