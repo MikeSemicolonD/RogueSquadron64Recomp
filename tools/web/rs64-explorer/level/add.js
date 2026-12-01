@@ -645,14 +645,53 @@ $('addList').addEventListener('wheel', (e) => {
 }, { passive: false });
 
 // The bar fills the gap between the controls help and the scene panel, whose sizes change with the mode.
+// How far each side edge is pulled in from the gap (dragging a side handle), remembered; the bar keeps ADD_BAR_MIN_W of width.
+const ADD_BAR_MIN_W = 280;
+let addInsets = stored('rs64.addInsets', { l: 0, r: 0 });
+
 function layoutAddBar()
 {
   const bar = $('addBar');
   const help = $('help').hidden ? $('helpShow') : $('help');
   const scene = $('scene');
+  const left = help.offsetLeft + help.offsetWidth + 10;
+  const right = scene.offsetWidth ? bar.parentElement.clientWidth - scene.offsetLeft + 10 : 10;
 
-  bar.style.left = `${help.offsetLeft + help.offsetWidth + 10}px`;
-  bar.style.right = `${scene.offsetWidth ? bar.parentElement.clientWidth - scene.offsetLeft + 10 : 10}px`;
+  // A narrow window gives the insets up before the bar goes under its minimum.
+  const room = Math.max(0, bar.parentElement.clientWidth - left - right - ADD_BAR_MIN_W);
+  const k = addInsets.l + addInsets.r > room ? room / (addInsets.l + addInsets.r) : 1;
+
+  bar.style.left = `${left + addInsets.l * k}px`;
+  bar.style.right = `${right + addInsets.r * k}px`;
+}
+
+for (const side of ['l', 'r'])
+{
+  const handle = $(side === 'l' ? 'addResizeL' : 'addResizeR');
+
+  handle.onpointerdown = (e) => {
+    const start = addInsets[side];
+
+    handle.setPointerCapture(e.pointerId);
+
+    handle.onpointermove = (m) => {
+      const moved = side === 'l' ? m.clientX - e.clientX : e.clientX - m.clientX;
+
+      addInsets = { ...addInsets, [side]: Math.max(0, start + moved) };
+      layoutAddBar();
+    };
+
+    handle.onpointerup = () => {
+      handle.onpointermove = handle.onpointerup = null;
+      store('rs64.addInsets', addInsets);
+    };
+  };
+
+  handle.ondblclick = () => {
+    addInsets = { ...addInsets, [side]: 0 };
+    store('rs64.addInsets', addInsets);
+    layoutAddBar();
+  };
 }
 
 // Dragging the bar's top edge makes it taller, and each category then runs down more rows, so it gets narrower and more fit across.

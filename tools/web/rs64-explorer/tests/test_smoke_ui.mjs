@@ -143,6 +143,34 @@ await check('movable_axes_and_hidable_help', async () => {
   assert.deepEqual([hidden, shown], [[true, false], [false, true]], 'the help hides to its button and comes back');
 });
 
+// The Add to level bar narrows by dragging a side edge, and a double-click on that edge widens it again.
+await check('add_bar_width', async () => {
+  await page.evaluate(() => {
+    $('editTab').click();
+    setEditMode('objects');
+  });
+
+  await page.waitForTimeout(800);
+
+  const width = () => page.evaluate(() => $('addBar').offsetWidth);
+  const full = await width();
+  const edge = await page.locator('#addResizeR').boundingBox();
+
+  await page.mouse.move(edge.x + edge.width / 2, edge.y + edge.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(edge.x + edge.width / 2 - 80, edge.y + edge.height / 2, { steps: 5 });
+  await page.mouse.up();
+
+  const narrowed = await width();
+
+  await page.dblclick('#addResizeR');
+
+  const back = await width();
+
+  await page.evaluate(() => setEditMode(null));
+  assert.ok(Math.abs(full - narrowed - 80) < 4 && back === full, `widths ${full} -> ${narrowed} -> ${back}`);
+});
+
 // Placing a stormtrooper with a drag: an arrow shows its facing while dragging, and its level events window opens only once it is picked by hand.
 await check('placing', async () => {
   await page.evaluate(() => {
@@ -337,6 +365,44 @@ await check('rules_script_marks', async () => {
   await page.evaluate(() => store('rs64.rulesScript', false));
   assert.ok(p.marks.includes(probe) && /keeps its side/.test(p.note), `probe droid not marked: ${JSON.stringify(p)}`);
   assert.deepEqual(t.marks, [], `stormtrooper marked: ${JSON.stringify(t)}`);
+});
+
+// Where the axis window was put, whether the controls are hidden and how far the Add bar was narrowed all come back after a reload.
+await check('remembers_placement', async () => {
+  await open('level', 'data/level/lv_0');
+  await page.waitForTimeout(2500);
+
+  await page.evaluate(() => {
+    $('editTab').click();
+    setEditMode('objects');
+  });
+
+  await page.waitForTimeout(800);
+
+  const drag = async (sel, dx, dy) => {
+    const b = await page.locator(sel).boundingBox();
+
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(b.x + b.width / 2 + dx, b.y + b.height / 2 + dy, { steps: 5 });
+    await page.mouse.up();
+  };
+
+  await drag('#viewGrip', 150, -100);
+  await drag('#addResizeL', 40, 0);
+  await page.click('#helpHide');
+
+  const state = () => page.evaluate(() => ({ nav: [$('viewNav').style.left, $('viewNav').style.top], help: $('help').hidden, insets: addInsets.l }));
+  const before = await state();
+
+  await page.reload();
+  await page.waitForFunction(() => typeof addInsets !== 'undefined', null, { timeout: 60000 });
+
+  const after = await state();
+
+  await page.evaluate(() => ['rs64.navPos', 'rs64.helpHidden', 'rs64.addInsets'].forEach((k) => localStorage.removeItem(k)));
+  assert.ok(before.nav[0] && before.help && before.insets > 30, `not set before the reload: ${JSON.stringify(before)}`);
+  assert.deepEqual(after, before);
 });
 
 // The music renderer builds the library inside Web Workers from its source text.
