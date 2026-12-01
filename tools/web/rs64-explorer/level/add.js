@@ -653,6 +653,7 @@ function stopPlacing()
   placing = null;
   renderAddList();
   attachGizmo();
+  syncSelPanel();
 }
 
 $('addCancel').onclick = stopPlacing;

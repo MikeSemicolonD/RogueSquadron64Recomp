@@ -173,13 +173,11 @@ await check('level_after_other_views', () => open('level', 'data/level/lv_0'), 2
 await check('second_level', () => open('level', 'data/level/lv_1'), 2000);
 
 // The sky picker draws a thumbnail of every stock sky offscreen.
+// It opens at once (drawing every picture first kept it shut for seconds), then each sky's picture replaces its name.
 await check('sky_picker', async () => {
   await page.click('#skyPick');
-  await page.waitForFunction(() => !$('skyMenu').hidden, null, { timeout: 60000 });
-
-  const [tiles, pictures] = await page.evaluate(() => [$('skyMenu').querySelectorAll('button').length, $('skyMenu').querySelectorAll('img').length]);
-
-  assert.equal(pictures, tiles, 'every sky has a picture');
+  await page.waitForFunction(() => !$('skyMenu').hidden, null, { timeout: 5000 });
+  await page.waitForFunction(() => $('skyMenu').querySelectorAll('img').length === $('skyMenu').querySelectorAll('button').length, null, { timeout: 60000 });
   await page.click('#skyPick');
 });
 

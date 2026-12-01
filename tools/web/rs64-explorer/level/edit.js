@@ -1016,10 +1016,11 @@ function syncSelPanel()
 
   const ruleKind = !sel ? null : (editMode === 'events' && it.type === 7 && it.pathEvent ? 'path' : (editMode === 'events' && it.type === 7 && it.onEnter ? 'area' : (editMode === 'objects' && isUnit(it) ? 'unit' : null)));
 
-  // The object's level events, when it appears and what destroying it brings in sit in their own window beside this panel.
+  // The object's level events, when it appears and what destroying it brings in sit in their own window beside this panel; not while
+  // placing, where each placed unit is selected in turn (stopPlacing shows it for the last one).
   const links = $('linksPanel');
   const eventsMode = editMode === 'objects' || editMode === 'events';
-  const linked = !levelEventsOn && sel && !sel.pathNode && eventsMode;
+  const linked = !levelEventsOn && sel && !sel.pathNode && eventsMode && !placing;
 
   links.replaceChildren();
   links.hidden = levelEventsOn ? !eventsMode : !linked || !ruleKind;

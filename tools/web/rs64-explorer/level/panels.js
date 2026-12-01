@@ -918,7 +918,6 @@ $('skyPick').onclick = async (e) => {
   const button = $('skyPick');
   const dir = selected;
 
-  // Expanded from the click on, while the first open still draws its pictures, so a second click closes it instead of opening it twice.
   if (button.getAttribute('aria-expanded') === 'true')
   {
     menu.hidden = true;
@@ -931,12 +930,13 @@ $('skyPick').onclick = async (e) => {
 
   const now = u8(await rom.read(levelSkyId(dir) + '_HOB'));
   const tiles = [];
+  const pending = [];
+
+  // Each sky shows its name until its picture is drawn, so the menu opens at once (drawing all of them the first time takes seconds).
+  const picture = (tile, id) => tile.replaceChildren(elem('img', { src: skyThumbs.get(id), alt: '' }));
 
   for (const id of STOCK_SKIES())
   {
-    if (!skyThumbs.has(id))
-      skyThumbs.set(id, await drawSkyThumb(id).catch(() => null));
-
     const name = missionNames[parseInt(id.split('sky_')[1], 36)] ?? id;
 
     const tile = elem('button', {
@@ -945,7 +945,12 @@ $('skyPick').onclick = async (e) => {
       className: sameBytes(now, await stockSkyBytes(id + '_HOB')) ? 'active' : ''
     });
 
-    tile.append(skyThumbs.get(id) ? elem('img', { src: skyThumbs.get(id), alt: '' }) : elem('span', { textContent: name }));
+    tile.append(elem('span', { textContent: name }));
+
+    if (skyThumbs.get(id))
+      picture(tile, id);
+    else if (!skyThumbs.has(id))
+      pending.push([tile, id]);
 
     tile.onclick = async () => {
       menu.hidden = true;
@@ -956,7 +961,7 @@ $('skyPick').onclick = async (e) => {
     tiles.push(tile);
   }
 
-  // Closed again (a second click, a click elsewhere) while the pictures were drawing.
+  // Closed again (a second click, a click elsewhere) while the menu was being built.
   if (button.getAttribute('aria-expanded') !== 'true')
     return;
 
@@ -967,6 +972,15 @@ $('skyPick').onclick = async (e) => {
 
   menu.style.left = `${Math.max(10, Math.min(b.left, innerWidth - menu.offsetWidth - 10))}px`;
   menu.style.top = `${Math.max(10, b.top - menu.offsetHeight - 6)}px`;
+
+  for (const [tile, id] of pending)
+  {
+    if (!skyThumbs.has(id))
+      skyThumbs.set(id, await drawSkyThumb(id).catch(() => null));
+
+    if (skyThumbs.get(id))
+      picture(tile, id);
+  }
 };
 
 document.addEventListener('pointerdown', (e) => {

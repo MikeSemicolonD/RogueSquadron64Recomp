@@ -485,7 +485,8 @@ body.composing aside { pointer-events: none; opacity: .45; }
 #skyPick:hover, #skyPick[aria-expanded=true] { border-color: var(--accent); }
 #skyMenu { position: fixed; z-index: 30; display: grid; grid-template-columns: repeat(4, 72px); gap: 4px; }
 #skyMenu[hidden] { display: none; }
-#skyMenu button { padding: 2px; }
+#skyMenu button { padding: 2px; width: 72px; height: 72px; display: flex; align-items: center; justify-content: center; }
+#skyMenu span { font-size: 11px; line-height: 1.2; text-align: center; }
 #skyMenu button.active { border-color: var(--accent); background: var(--sel); }
 #skyMenu img { display: block; width: 64px; height: 64px; }
 #scene output, #fxPanel output { min-width: 2.5em; text-align: right; font-family: ui-monospace, monospace; color: var(--dim); }
