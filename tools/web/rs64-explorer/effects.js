@@ -1420,12 +1420,6 @@ function timelineStart(fx)
   Object.assign(TL, { time: 0, dur, playing: true });
   fx.reset();
   syncTimeline();
-
-  // Held at 0 until the first take's materials are compiled, or the compile stall would eat its opening frames.
-  const warm = (TL.warm = renderer.compileAsync?.(scene, camera).catch(() => {}));
-
-  if (warm)
-    warm.then(() => TL.warm === warm && (TL.warm = null));
 }
 
 function seekTimeline(t) {
@@ -1454,7 +1448,7 @@ function applyEffect(dt)
 {
   dt = (dt > EFFECT_STALL ? 1 / 60 : dt) * +$('optFxSpeed').value;
 
-  if (!effect?.step || !TL.playing || TL.warm)
+  if (!effect?.step || !TL.playing)
     return;
 
   effect.step(dt);
