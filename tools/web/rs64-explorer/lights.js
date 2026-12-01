@@ -4,7 +4,6 @@
 // 512 per cell and the game's record height (16 x the s8 height), which the level view's world (2 per cell, height x the HMP scale) maps
 // to exactly. Each light is a camera-facing bulb icon in its colour at a fixed screen size, picked and dragged with its own gizmo; the
 // panel edits the picked light and its preset. Every change is one history step in mod/roguesq_lights.json, which Export mod ships.
-const { lightsParse, lightsWrite, hobMeshKey, meshKeyName, lightsMeshMatches, lightNew, LIGHTS_ANY_LEVEL } = window.RS64;
 const LIGHTS_FILE = 'mod/roguesq_lights.json';
 const GAME_LIGHTS_FILE = 'roguesq_lights.json';
 

@@ -121,6 +121,29 @@ await check('levels_tab', () => page.click('#tabLevels'));
 await check('level_after_other_views', () => open('level', 'data/level/lv_0'), 2000);
 await check('second_level', () => open('level', 'data/level/lv_1'), 2000);
 
+// The music renderer builds the library inside Web Workers from its source text.
+await check('library_in_a_worker', async () => {
+  const n = await page.evaluate(() => new Promise((ok, fail) => {
+    const src = `${rs64LibSource()}\npostMessage(typeof RS64.renderSong === 'function' ? Object.keys(RS64).length : 0);`;
+    const w = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+
+    w.onmessage = (e) => ok(e.data);
+    w.onerror = (e) => fail(new Error(e.message));
+  }));
+
+  assert.equal(n, await page.evaluate(() => Object.keys(RS64).length), 'the worker builds the same library');
+});
+
+// The page also opens straight from disk, with no server.
+await check('opens_from_file', async () => {
+  const local = await browser.newPage();
+
+  local.on('pageerror', (e) => errors.push(e.message));
+  await local.goto(new URL('../index.html', import.meta.url).href);
+  await local.waitForFunction(() => typeof WEBMCP_TOOLS !== 'undefined' && typeof RS64?.parseDAT === 'function', null, { timeout: 60000 });
+  await local.close();
+});
+
 await browser.close();
 server.close();
 console.log(failed ? `${failed} failed` : 'all ok');

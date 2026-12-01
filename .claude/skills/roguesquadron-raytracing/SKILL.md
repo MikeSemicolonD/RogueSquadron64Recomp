@@ -176,4 +176,4 @@ frames are converted into the texture pool; manifest +8 is not a load address).
 `lib/rt64/src/gbi/rt64_gbi_f5_rdpstate.cpp` (texrect handler), `lib/rt64/src/hle/rt64_rdp.cpp` (load addresses),
 `lib/rt64/src/preset/rt64_preset_light.*`, `lib/rt64/src/hle/rt64_state.cpp` (Lights tab, preset merge),
 `src/video/rt64_render_context.cpp` (file reader + watcher), `src/video/default_lights.json`, `tests/rs64_lights_test.cpp`,
-`tools/web/rs64-explorer/{lights.js,effects.js,rs64assets.js}` + `tests/test_lights.mjs`.
+`tools/web/rs64-explorer/{lights.js,effects.js,lib/mods.js}` + `tests/test_lights.mjs`.

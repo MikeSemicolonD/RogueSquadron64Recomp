@@ -1,6 +1,6 @@
 // node tools/web/rs64-explorer/tests/test_names.mjs   (no ROM needed)
 // Every name the app's plain scripts use must be defined in one of them or by the browser, so code moved between files leaves nothing behind.
-import { readdirSync, existsSync } from 'node:fs';
+import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
@@ -8,10 +8,25 @@ import { join } from 'node:path';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const tsc = fileURLToPath(new URL('./node_modules/typescript/bin/tsc', import.meta.url));
 
-// Browser APIs TypeScript's DOM library lacks, and the library's own global.
-const KNOWN = new Set(['RS64', 'showSaveFilePicker', 'showOpenFilePicker', 'showDirectoryPicker']);
+// Browser APIs TypeScript's DOM library lacks, and the library loader's globals (its Node require makes TypeScript read it as a module).
+const KNOWN = new Set(['RS64', 'RS64_PARTS', 'rs64LibSource', 'require', 'showSaveFilePicker', 'showOpenFilePicker', 'showDirectoryPicker']);
 const scripts = (dir) => (existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.js') && f !== 'voice_cats.js').map((f) => join(dir, f)) : []);
-const files = [...scripts(root), ...scripts(join(root, 'lib'))];
+const parts = scripts(join(root, 'lib'));
+const files = [...scripts(root), ...parts];
+
+// The page makes every name a library part exports (its closing Object.assign(L, { ... })) a global.
+for (const f of parts)
+{
+  const list = /Object\.assign\(L, \{([^}]*)\}\);\s*\};\s*$/.exec(readFileSync(f, 'utf8'));
+
+  if (!list)
+  {
+    console.log('FAIL', f, 'does not end with Object.assign(L, { ... })');
+    process.exit(1);
+  }
+
+  list[1].split(',').map((n) => n.trim()).filter(Boolean).forEach((n) => KNOWN.add(n));
+}
 
 const run = spawnSync(process.execPath, [tsc, '--allowJs', '--checkJs', '--noEmit', '--target', 'es2022', '--lib', 'es2023,dom', '--skipLibCheck', ...files], {
   encoding: 'utf8',

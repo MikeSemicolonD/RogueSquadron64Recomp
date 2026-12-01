@@ -731,7 +731,7 @@ function musicWorkers() {
   musicPool = [];
 
   try {
-    const url = URL.createObjectURL(new Blob([`${rs64Lib}\nrs64Lib();\n${renderStem}\n(${musicWorkerMain})();`], { type: 'text/javascript' }));
+    const url = URL.createObjectURL(new Blob([`${rs64LibSource()}\n${renderStem}\n(${musicWorkerMain})();`], { type: 'text/javascript' }));
     const n = Math.max(2, Math.min(8, (navigator.hardwareConcurrency || 4) - 1));
 
     for (let i = 0; i < n; i++)

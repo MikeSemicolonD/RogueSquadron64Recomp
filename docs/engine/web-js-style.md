@@ -37,3 +37,11 @@ function inspect(hit)
 - A ternary inside a ternary is in parentheses; a chain of three or more reads better as `if` / `else if` (as above).
 - Blank lines separate steps: around multi-line blocks and statements (a guard with its body on the next line counts), where a run of declarations gives way to other statements or back, before a `return` or `throw` that follows other statements, and before a comment that follows code. Never before a closing brace.
 - A file's header comment and reference notes on data formats may run past 2 lines.
+
+## The Explorer's library
+
+`tools/web/rs64-explorer/lib/` holds the file formats and the edits made to them, with no page or renderer in it, one file per topic (`base`, `models`, `audio`, `terrain`, `dat`, `rules`, `stock_rules`, `mods`, `cutscene`). `rs64assets.js` runs them in that order to build `RS64`, which Node tests `require` and the page turns into globals.
+
+- A part starts with `const { ... } = L;` naming what it uses from earlier parts, and ends with `Object.assign(L, { ... });` listing what it gives the page, the tests and later parts. A new function goes in that closing list and nowhere else.
+- A part uses only parts that load before it.
+- `tests/test_names.mjs` fails on a name no file defines, and `tests/test_smoke_ui.mjs <rom>` opens every kind of view in a browser. Run both after moving code.
