@@ -34,7 +34,9 @@ let failed = 0;
 
 page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-page.on('dialog', (d) => d.accept());
+const dialogs = [];
+
+page.on('dialog', (d) => (dialogs.push(d.message()), d.accept()));
 await page.goto(`http://127.0.0.1:${server.address().port}/tools/web/rs64-explorer/index.html`);
 await page.setInputFiles('#romfile', resolve(romPath));
 await page.waitForFunction(() => !document.body.classList.contains('no-rom'), null, { timeout: 120000 });
@@ -111,6 +113,51 @@ await check('level_edit_modes', async () => {
 
   await page.evaluate(() => setEditMode(null));
 }, 2000);
+
+// The Delete button on Barkhesh (it has paths nothing names): a unit the mission's script doesn't name, then such a path.
+await open('level', 'data/level/lv_1');
+await page.waitForTimeout(2500);
+await check('level_delete', async () => {
+  const gone = await page.evaluate(async () => {
+    const free = (x) => x.name && !nameUses(romBytes.subarray(0, BLOB_START), x.name, 0, 0);
+    const dv = await rom.read(selected + '/dat');
+    const items = parseDAT(dv).items;
+    const unit = items.find((x) => isUnit(x) && free(x));
+
+    // A path no unit flies and nothing else in the level names (another path continuing into it would block the delete).
+    const flown = new Set(items.filter((x) => x.type === 0).map((x) => {
+      try {
+        return npcPathGet(dv, x);
+      } catch {
+        return '';
+      }
+    }));
+
+    const unnamed = (x) => !nameUses(u8(dv), x.name, x.offset, x.offset + dv.getUint32(x.offset + 8));
+    const path = items.find((x) => x.type === 3 && free(x) && !flown.has(x.name) && unnamed(x));
+    const out = [];
+
+    $('editTab').click();
+
+    for (const [x, mode] of [[unit, 'objects'], [path, 'events']])
+    {
+      setEditMode(mode);
+      await new Promise((ok) => setTimeout(ok, 500));
+      selectNamed(x.name);
+      await new Promise((ok) => setTimeout(ok, 500));
+      $('btnDel').click();
+      await new Promise((ok) => setTimeout(ok, 2000));
+      out.push((await levelItems(selected)).some((y) => y.name === x.name) ? `${x.name} still there` : null);
+    }
+
+    setEditMode(null);
+
+    return out.filter(Boolean);
+  });
+
+  assert.deepEqual(gone, [], [...gone, ...dialogs].join('; '));
+}, 2000);
+
 await check('model', () => open('model', 'data/imp_stuff/atst'), 100);
 await check('cutscene', () => open('cutscene', 'data/cuts/id0_intro'), 100);
 await check('effects_tab', () => page.click('#tabEffects'));
@@ -134,6 +181,42 @@ await check('sky_picker', async () => {
 
   assert.equal(pictures, tiles, 'every sky has a picture');
   await page.click('#skyPick');
+});
+
+// The rules script view underlines a side switch on a unit whose kind keeps its side (a probe droid), and not one on a stormtrooper.
+await check('rules_script_marks', async () => {
+  await open('level', 'data/level/lv_0');
+  await page.waitForTimeout(2500);
+
+  const [probe, trooper] = await page.evaluate(async () => {
+    const items = await levelItems(selected);
+
+    store('rs64.rulesScript', true);
+    openRulesPanel();
+
+    return [0x0E, 0x3B].map((sub) => items.find((x) => x.type === 0 && x.sub === sub && x.name).name);
+  });
+
+  const box = page.locator('#rulesPanel textarea.codeText').first();
+
+  await box.waitFor({ timeout: 30000 });
+
+  const marked = async (name) => {
+    await box.fill(`when start\n    side ${name} rebel\nend\n`);
+    await page.waitForTimeout(600);
+
+    return page.evaluate(() => ({
+      marks: [...document.querySelectorAll('#rulesPanel .codeMarks mark')].map((m) => m.textContent),
+      note: document.querySelector('#rulesPanel .codeNote')?.textContent ?? ''
+    }));
+  };
+
+  const p = await marked(probe);
+  const t = await marked(trooper);
+
+  await page.evaluate(() => store('rs64.rulesScript', false));
+  assert.ok(p.marks.includes(probe) && /keeps its side/.test(p.note), `probe droid not marked: ${JSON.stringify(p)}`);
+  assert.deepEqual(t.marks, [], `stormtrooper marked: ${JSON.stringify(t)}`);
 });
 
 // The music renderer builds the library inside Web Workers from its source text.
