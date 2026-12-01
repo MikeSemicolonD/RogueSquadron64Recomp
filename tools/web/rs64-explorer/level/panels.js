@@ -868,11 +868,8 @@ async function drawSkyThumb(id)
   lens.lookAt(sphere.center.clone().add(new THREE.Vector3(1, -0.45, 0)));
 
   const target = new THREE.RenderTarget(THUMB_SIZE, THUMB_SIZE, { samples: 4 });
-  const held = renderer.getRenderTarget();
 
-  renderer.setRenderTarget(target);
-  renderer.render(stage, lens);
-  renderer.setRenderTarget(held);
+  renderOffscreen(stage, lens, target, false);
 
   return thumbFromTarget(target);
 }

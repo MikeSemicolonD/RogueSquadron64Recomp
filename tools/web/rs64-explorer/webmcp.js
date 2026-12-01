@@ -197,7 +197,7 @@ const WEBMCP_TOOLS = [
       if (!dir || !rom.assets.has(dir + '/dat'))
         throw new Error(`No level ${dir ?? '(none open)'}: use rs64_list with kind levels`);
 
-      const items = parseDAT(await rom.read(dir + '/dat')).items.filter((it) => type == null || it.type === type);
+      const items = (await levelItems(dir)).filter((it) => type == null || it.type === type);
 
       return { level: dir, total: items.length, items: items.slice(0, limit).map(mcpItem) };
     },
@@ -1066,7 +1066,7 @@ const WEBMCP_TOOLS = [
 
         for (const l of mcpLevels())
         {
-          for (const it of parseDAT(await rom.read(l.id + '/dat')).items)
+          for (const it of await levelItems(l.id))
             if (has(it.name) || has(it.model))
               out.objects.push({ level: l.id, ...mcpItem(it) });
 

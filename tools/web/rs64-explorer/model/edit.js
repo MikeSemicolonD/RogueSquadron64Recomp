@@ -430,18 +430,11 @@ async function topViewPixels(id, w, h, lines = false)
   const bw = Math.ceil((w * big) / 64) * 64;
   const bh = h * big;
   const target = new THREE.RenderTarget(bw, bh, { samples: 4 });
-  const held = renderer.getRenderTarget();
-  const clear = renderer.getClearColor(new THREE.Color());
-  const alpha = renderer.getClearAlpha();
 
   lens.left = -unit * w * (bw / (w * big));
   lens.right = unit * w * (bw / (w * big));
   lens.updateProjectionMatrix();
-  renderer.setRenderTarget(target);
-  renderer.setClearColor(0x000000, 0);
-  renderer.render(stage, lens);
-  renderer.setRenderTarget(held);
-  renderer.setClearColor(clear, alpha);
+  renderOffscreen(stage, lens, target);
 
   const read = await renderer.readRenderTargetPixelsAsync(target, 0, 0, bw, bh);
 

@@ -209,7 +209,7 @@ async function renameObject(it, name, dir = selected)
   if (scriptFinds(old, dir))
     throw new Error(`The game looks "${old}" up by name, so it can't be renamed`);
 
-  if (parseDAT(await rom.read(dir + '/dat')).items.some((x) => x.name === name))
+  if ((await levelItems(dir)).some((x) => x.name === name))
     throw new Error(`"${name}" is already used in this level`);
 
   await historyGroup(`Name ${name}`, async () => {
@@ -302,7 +302,7 @@ async function arrowSet(it, part, mode, names, reload = true)
 
     for (const n of mode === 'units' ? names : [])
     {
-      const unit = parseDAT(await rom.read(dir + '/dat')).items.find((x) => x.name === n && isUnit(x));
+      const unit = (await levelItems(dir)).find((x) => x.name === n && isUnit(x));
       const name = unit && (await ensureRuleName(dir, unit));
 
       if (name)
@@ -1191,7 +1191,7 @@ function spawnWaveButton(a, dir, done) {
 
   b.onclick = async () => {
     const t = await enemyTemplate(a.kind);
-    const items = parseDAT(await rom.read(dir + '/dat')).items;
+    const items = await levelItems(dir);
     const path = items.find((x) => x.type === 3 && x.name === a.path);
 
     if (!t || !path)

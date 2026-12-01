@@ -115,7 +115,7 @@ await check('model', () => open('model', 'data/imp_stuff/atst'), 100);
 await check('cutscene', () => open('cutscene', 'data/cuts/id0_intro'), 100);
 await check('effects_tab', () => page.click('#tabEffects'));
 await check('effect_sheet', () => page.evaluate(() => showEffect('data/explo2_IMGS')), 100);
-await check('effect_simulation', () => page.evaluate(() => showEffect('sim:destroy')), 60);
+await check('effect_simulation', () => page.evaluate(() => showEffect('sim:destroy')), 40);
 await check('effect_textures', () => page.evaluate(() => showEffect('data/gnrc_stuff/tl_clouds')), 100);
 await check('audio_tab', () => page.click('#tabAudio'));
 await check('fonts_tab', () => page.click('#tabFonts'));
@@ -124,6 +124,17 @@ await check('models_tab', () => page.click('#tabModels'));
 await check('levels_tab', () => page.click('#tabLevels'));
 await check('level_after_other_views', () => open('level', 'data/level/lv_0'), 2000);
 await check('second_level', () => open('level', 'data/level/lv_1'), 2000);
+
+// The sky picker draws a thumbnail of every stock sky offscreen.
+await check('sky_picker', async () => {
+  await page.click('#skyPick');
+  await page.waitForFunction(() => !$('skyMenu').hidden, null, { timeout: 60000 });
+
+  const [tiles, pictures] = await page.evaluate(() => [$('skyMenu').querySelectorAll('button').length, $('skyMenu').querySelectorAll('img').length]);
+
+  assert.equal(pictures, tiles, 'every sky has a picture');
+  await page.click('#skyPick');
+});
 
 // The music renderer builds the library inside Web Workers from its source text.
 await check('library_in_a_worker', async () => {

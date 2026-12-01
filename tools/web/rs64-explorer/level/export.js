@@ -10,7 +10,7 @@ async function brokenRuleLines()
   {
     const folder = p.split('/')[3];
     const dir = 'data/level/' + folder;
-    const items = parseDAT(await rom.read(dir + '/dat')).items;
+    const items = await levelItems(dir);
     const text = await virtualText(p);
 
     for (const b of rulesBroken(p.endsWith('.txt') ? rulesScriptParse(text) : rulesParse(text), items, ruleExt))

@@ -6,7 +6,7 @@
 async function enemyTemplate(sub)
 {
   const from = UNIT_RECORD_FROM[sub] ?? sub;
-  const own = parseDAT(await rom.read(selected + '/dat')).items.find((x) => x.type === 0 && x.sub === from);
+  const own = (await levelItems(selected)).find((x) => x.type === 0 && x.sub === from);
 
   if (own)
     return { dir: selected, item: own };
@@ -127,15 +127,8 @@ async function drawEnemyThumb(sub, model0)
   lens.lookAt(sphere.center);
 
   const target = new THREE.RenderTarget(THUMB_SIZE, THUMB_SIZE, { samples: 4 });
-  const held = renderer.getRenderTarget();
-  const clear = renderer.getClearColor(new THREE.Color());
-  const alpha = renderer.getClearAlpha();
 
-  renderer.setRenderTarget(target);
-  renderer.setClearColor(0x000000, 0);
-  renderer.render(stage, lens);
-  renderer.setRenderTarget(held);
-  renderer.setClearColor(clear, alpha);
+  renderOffscreen(stage, lens, target);
 
   return { url: thumbFromTarget(target) };
 }
@@ -354,7 +347,7 @@ function placingFlyer()
 async function loadFlyLand(dir)
 {
   const hdv = await rom.read(dir + '/hmp');
-  const land = flyerHeight(parseDAT(await rom.read(dir + '/dat')).items, hmpGrid(parseHMP(hdv)), hdv.getFloat32(0x10));
+  const land = flyerHeight(await levelItems(dir), hmpGrid(parseHMP(hdv)), hdv.getFloat32(0x10));
 
   if (selected === dir)
     flyLand = { dir, ...land };
@@ -1004,7 +997,7 @@ async function addEnemy(sub, pos, path, rot = null)
       return nameUnit(out, unitsOf(out).at(-1), SUBTYPES[sub]);
     }, label);
 
-    const added = parseDAT(await rom.read(selected + '/dat')).items.filter((x) => x.type === 0).at(-1);
+    const added = (await levelItems(selected)).filter((x) => x.type === 0).at(-1);
 
     // After the unit reads back, so the guns come after it in the list and it stays the one selected below.
     if (sub === 0x37)

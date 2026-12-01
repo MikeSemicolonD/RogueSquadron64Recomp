@@ -36,6 +36,26 @@ function selectOf(pairs, value, props, missing)
 const u8 = (dv) => new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength);
 const dvOf = (bytes) => new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 
+// The items of a level's DAT (dir is the level's folder, as in selected).
+const levelItems = async (dir) => parseDAT(await rom.read(dir + '/dat')).items;
+
+// Draws stage through lens into target, leaving the renderer's own target and clear colour as they were; transparent clears to alpha 0 first.
+function renderOffscreen(stage, lens, target, transparent = true)
+{
+  const held = renderer.getRenderTarget();
+  const clear = renderer.getClearColor(new THREE.Color());
+  const alpha = renderer.getClearAlpha();
+
+  renderer.setRenderTarget(target);
+
+  if (transparent)
+    renderer.setClearColor(0x000000, 0);
+
+  renderer.render(stage, lens);
+  renderer.setRenderTarget(held);
+  renderer.setClearColor(clear, alpha);
+}
+
 // Canvas drawing cannot use the CSS tokens: white (dark theme) or black (light theme) at that opacity.
 const ink = (a) => `rgba(${getComputedStyle(document.documentElement).colorScheme === 'light' ? '0,0,0' : '255,255,255'},${a})`;
 

@@ -1163,46 +1163,52 @@ const ORDER_CATEGORIES = [
   [6, 'Only the target named below']
 ];
 
-function orderCategoryRow(it)
+// A label and a dropdown for one numeric field of a level item. read(dv, it) gives the value (null hides the row); options is a
+// [value, label] list or a function of the current value; write(bytes, it, value) returns the edited DAT; undo(label) names the step.
+function itemFieldRow(it, { label, title, options, read, write, undo })
 {
   const dir = selected;
   const row = elem('div', { className: 'shotRow' });
 
   rom.read(dir + '/dat').then((dv) => {
-    const cur = orderCategoryGet(dv, it);
-    const known = ORDER_CATEGORIES.find(([v]) => v === cur);
-    const pairs = known ? ORDER_CATEGORIES : [[cur, `${ORDER_CATEGORIES[cur - 7]?.[1] ?? 'Category ' + cur} (variant)`], ...ORDER_CATEGORIES];
-    const box = selectOf(pairs, cur, { title: 'What this order sends the unit after on the other side' });
-
-    box.onchange = () => editItem(it, (b) => orderCategorySet(b, it, +box.value), `Attack order: ${pairs.find(([v]) => String(v) === box.value)[1]}`, dir);
-    row.append('Goes after', box);
-  });
-
-  return row;
-}
-
-// A unit's side: which units its attack orders go after, which side shoots it, its radar colour and whether destroying it is a kill.
-const UNIT_SIDES = [[0, 'Rebel'], [1, 'Imperial'], [2, 'Civilian']];
-
-function sideRow(it)
-{
-  const dir = selected;
-  const row = elem('div', { className: 'shotRow' });
-
-  rom.read(dir + '/dat').then((dv) => {
-    const cur = unitSideGet(dv, it);
+    const cur = read(dv, it);
 
     if (cur === null)
       return;
 
-    const box = selectOf(UNIT_SIDES, cur, { title: 'The side it fights on' });
+    const pairs = typeof options === 'function' ? options(cur) : options;
+    const box = selectOf(pairs, cur, { title });
 
-    box.onchange = () => editItem(it, (b) => unitSideSet(b, it, +box.value), `Side: ${it.name || SUBTYPES[it.sub]} -> ${UNIT_SIDES[+box.value][1]}`, dir);
-    row.append('Side', box);
+    box.onchange = () => editItem(it, (b) => write(b, it, +box.value), undo(pairs.find(([v]) => String(v) === box.value)[1]), dir);
+    row.append(label, box);
   });
 
   return row;
 }
+
+const orderCategoryRow = (it) => itemFieldRow(it, {
+  label: 'Goes after',
+  title: 'What this order sends the unit after on the other side',
+  options: (cur) => (ORDER_CATEGORIES.some(([v]) => v === cur) ? ORDER_CATEGORIES : [
+    [cur, `${ORDER_CATEGORIES[cur - 7]?.[1] ?? 'Category ' + cur} (variant)`],
+    ...ORDER_CATEGORIES
+  ]),
+  read: orderCategoryGet,
+  write: orderCategorySet,
+  undo: (v) => `Attack order: ${v}`
+});
+
+// A unit's side: which units its attack orders go after, which side shoots it, its radar colour and whether destroying it is a kill.
+const UNIT_SIDES = [[0, 'Rebel'], [1, 'Imperial'], [2, 'Civilian']];
+
+const sideRow = (it) => itemFieldRow(it, {
+  label: 'Side',
+  title: 'The side it fights on',
+  options: UNIT_SIDES,
+  read: unitSideGet,
+  write: unitSideSet,
+  undo: (v) => `Side: ${it.name || SUBTYPES[it.sub]} -> ${v}`
+});
 
 function orderTargetRow(it)
 {

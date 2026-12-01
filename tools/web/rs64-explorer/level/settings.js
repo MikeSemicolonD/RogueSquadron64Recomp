@@ -956,7 +956,7 @@ function objectiveRow(o, pickNow = false)
       return;
 
     await addItem(src, at.toArray());
-    objItems = parseDAT(await rom.read(objDir + '/dat')).items;
+    objItems = await levelItems(objDir);
     o.targets = [objItems.length - 1];
     fillZones();
     saveObjectives();
