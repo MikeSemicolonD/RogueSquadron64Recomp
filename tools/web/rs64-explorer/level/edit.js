@@ -77,6 +77,21 @@ for (const b of $('editPanel').querySelectorAll('[data-icon]'))
 for (const b of document.querySelectorAll('.histRow [data-icon], #cutEdit, #cutPickRow [data-icon], #cutInspector [data-icon], #viewNav [data-icon]'))
   setEditIcon(b, b.dataset.icon);
 
+// The controls list hides to a help button in its corner, remembered for the next visit.
+function showHelp(on)
+{
+  $('help').hidden = !on;
+  $('helpShow').hidden = on;
+  store('rs64.helpHidden', on ? null : true);
+}
+
+for (const b of [$('helpHide'), $('helpShow')])
+  setEditIcon(b, b.dataset.icon);
+
+$('helpHide').onclick = () => showHelp(false);
+$('helpShow').onclick = () => showHelp(true);
+showHelp(!stored('rs64.helpHidden', false));
+
 // The side panel's and the brush's sliders get step arrows that move them one notch, the same as dragging. The label names its slider, or a click on its text would press the first arrow.
 for (const input of document.querySelectorAll('#opts input[type=range], #sculptRadius, #sculptStrength, #optFogDist, #optSpread'))
 {

@@ -279,7 +279,7 @@ dialog.levelDialog { max-width: min(640px, 92vw); display: grid; gap: 8px; backg
 #selFields > label.field > span:first-child { flex: 0 0 4.8em; }
 header { padding: 12px; border-bottom: 1px solid var(--line); }
 header .titleRow { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
-header h1 { margin: 0; font-size: 17px; letter-spacing: .04em; color: var(--accent); }
+header h1 { margin: 0; font-size: 17px; letter-spacing: .04em; color: var(--accent); white-space: nowrap; }
 #themeBtn { padding: 2px 8px; line-height: 1.2; }
 #goalsBtn { padding: 2px 6px; line-height: 1.2; }
 #goalPanel { top: 10px; left: 50%; transform: translateX(-50%); width: min(320px, calc(100% - 20px)); z-index: 6; display: grid; gap: 6px; }
@@ -337,8 +337,8 @@ input[type=file]::file-selector-button:hover { border-color: var(--control-hover
 #opts output { min-width: 2.5em; text-align: right; font-family: ui-monospace, monospace; color: var(--dim); }
 #opts :is(#lodVal, #terrainLodVal) { min-width: 1ch; }
 #opts:not(.level) .lvl, #opts.level .mdl, #opts.fx .mdl { display: none; }
-#opts .aud, body.audio #opts > :not(.aud), body.audio #view, body.audio #hud, body.audio #legend, body.audio #fxPanel, body.audio #info, body.audio #help, body.audio #tip, body.audio #scene, body.audio #editPanel, body.audio #linksPanel, body.audio #cutPanel, body.audio #cutInspector, body.audio #rulesPanel, body.audio #crawlPanel, body.audio #lookPanel, body.audio #objPanel, body.audio #levelPanel,
-body.fonts #opts, body.fonts #view, body.fonts #hud, body.fonts #legend, body.fonts #fxPanel, body.fonts #info, body.fonts #help, body.fonts #tip, body.fonts #scene, body.fonts #editPanel, body.fonts #linksPanel, body.fonts #cutPanel, body.fonts #cutInspector, body.fonts #rulesPanel, body.fonts #crawlPanel, body.fonts #lookPanel, body.fonts #objPanel, body.fonts #levelPanel { display: none; }
+#opts .aud, body.audio #opts > :not(.aud), body.audio #view, body.audio #hud, body.audio #legend, body.audio #fxPanel, body.audio #info, body.audio #help, body.audio #helpShow, body.audio #tip, body.audio #scene, body.audio #editPanel, body.audio #linksPanel, body.audio #cutPanel, body.audio #cutInspector, body.audio #rulesPanel, body.audio #crawlPanel, body.audio #lookPanel, body.audio #objPanel, body.audio #levelPanel,
+body.fonts #opts, body.fonts #view, body.fonts #hud, body.fonts #legend, body.fonts #fxPanel, body.fonts #info, body.fonts #help, body.fonts #helpShow, body.fonts #tip, body.fonts #scene, body.fonts #editPanel, body.fonts #linksPanel, body.fonts #cutPanel, body.fonts #cutInspector, body.fonts #rulesPanel, body.fonts #crawlPanel, body.fonts #lookPanel, body.fonts #objPanel, body.fonts #levelPanel { display: none; }
 body.audio #opts label.aud { display: flex; }
 body.audio #opts b.aud { display: block; }
 #audioPanel { top: 16px; left: 16px; right: 16px; max-width: 640px; display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 13px; }
@@ -547,6 +547,12 @@ main:has(#selHud:not(:empty)) #legend { max-height: calc(100% - var(--scene-h, 2
 #help { bottom: 10px; left: 10px; display: grid; grid-template-columns: auto auto; gap: 2px 16px; color: var(--dim); pointer-events: none; }
 #help span:nth-child(odd) { color: var(--text); font-family: ui-monospace, monospace; }
 #help span:nth-child(even) { text-align: right; }
+/* The controls list hides to a help button in its corner; the axis window moves by its grip. */
+#help { padding-right: 30px; }
+#help #helpHide { position: absolute; top: 4px; right: 4px; padding: 2px; pointer-events: auto; }
+#helpShow { bottom: 10px; left: 10px; padding: 4px 6px; }
+#viewGrip { display: flex; justify-content: center; color: var(--dim); cursor: move; touch-action: none; }
+.alphaTag { margin-left: 6px; padding: 0 5px; border: 1px solid var(--accent); border-radius: 8px; color: var(--accent); font-size: 9px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; vertical-align: middle; }
 #drop { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; }
 #drop .box { border: 2px dashed var(--line); border-radius: 10px; padding: 40px 48px; max-width: min(640px, calc(100vw - 32px)); cursor: pointer; transition: border-color 0.15s, background 0.15s; }
 #drop.over .box, #drop .box:hover, #drop .box:focus-visible { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); outline: none; }
@@ -564,7 +570,7 @@ main:has(#selHud:not(:empty)) #legend { max-height: calc(100% - var(--scene-h, 2
 #drop.loading .box > :not(.loadingMsg) { display: none; }
 /* A narrow window keeps the editors: the stats, shortcut list and lights panel give way, and editor windows span the view. */
 @media (max-width: 900px) {
-  #hud, #selHud, #help, #lightPanel { display: none !important; }
+  #hud, #selHud, #help, #helpShow, #lightPanel { display: none !important; }
   #cutPanel { left: 10px; right: 10px; }
   #rulesPanel, #lookPanel, #objPanel, #levelPanel { left: 10px; right: 10px; width: auto; background: var(--panel); }
   #crawlPanel { right: 10px; max-width: calc(100% - 20px); background: var(--panel); }

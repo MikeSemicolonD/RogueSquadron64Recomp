@@ -114,6 +114,35 @@ await check('level_edit_modes', async () => {
   await page.evaluate(() => setEditMode(null));
 }, 2000);
 
+// The axis window moves by its grip (double-click puts it back); the controls list hides to a help button and comes back.
+await check('movable_axes_and_hidable_help', async () => {
+  const navAt = () => page.evaluate(() => $('viewNav').getBoundingClientRect().top);
+  const before = await navAt();
+  const grip = await page.locator('#viewGrip').boundingBox();
+
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + 200, grip.y - 150, { steps: 5 });
+  await page.mouse.up();
+
+  const moved = await navAt();
+
+  await page.dblclick('#viewGrip');
+
+  const back = await navAt();
+
+  await page.click('#helpHide');
+
+  const hidden = await page.evaluate(() => [$('help').hidden, $('helpShow').hidden]);
+
+  await page.click('#helpShow');
+
+  const shown = await page.evaluate(() => [$('help').hidden, $('helpShow').hidden]);
+
+  assert.ok(Math.abs(moved - before) > 100 && Math.abs(back - before) < 2, `axis window ${before} -> ${moved} -> ${back}`);
+  assert.deepEqual([hidden, shown], [[true, false], [false, true]], 'the help hides to its button and comes back');
+});
+
 // Placing a stormtrooper with a drag: an arrow shows its facing while dragging, and its level events window opens only once it is picked by hand.
 await check('placing', async () => {
   await page.evaluate(() => {

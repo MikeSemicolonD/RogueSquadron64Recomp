@@ -23,7 +23,7 @@
 <body class="no-rom">
 <aside>
   <header>
-    <div class="titleRow"><h1>RS64 EXPLORER</h1><span class="titleBtns"><button id="goalsBtn" class="needs-rom" data-icon="goals" title="Where to start" aria-label="Where to start"></button><button id="audioBtn" hidden title="Mute the sound" aria-label="Mute the sound"></button><button id="themeBtn" title="Switch between the dark and light theme" aria-label="Switch between the dark and light theme">&#9681;</button></span></div>
+    <div class="titleRow"><h1>RS64 EXPLORER<span class="alphaTag" title="An early version: some things are still rough">Alpha</span></h1><span class="titleBtns"><button id="goalsBtn" class="needs-rom" data-icon="goals" title="Where to start" aria-label="Where to start"></button><button id="audioBtn" hidden title="Mute the sound" aria-label="Mute the sound"></button><button id="themeBtn" title="Switch between the dark and light theme" aria-label="Switch between the dark and light theme">&#9681;</button></span></div>
     <a class="toolLink" id="saveEditorLink" href="save-editor/" target="_blank" rel="noopener" title="The save editor, a separate tool (opens in a new tab)">&larr; Save editor</a>
     <button id="btnBack" hidden style="width:100%;margin-bottom:8px"></button>
     <input type="file" id="romfile" accept=".z64,.v64,.n64">
@@ -68,7 +68,7 @@
   <button id="navToggle" class="needs-rom" title="Hide the sidebar" aria-label="Hide the sidebar" aria-expanded="true"></button>
   <div id="lightPanel" class="panel needs-rom" hidden></div>
   <div id="goalPanel" class="panel needs-rom" hidden></div>
-  <div id="viewNav" class="panel needs-rom" hidden><svg id="viewAxes" viewBox="-36 -36 72 72" width="72" height="72" role="group" aria-label="View axes"></svg><button id="viewOrtho" data-icon="camPersp" title="Perspective view: click for orthographic, which flattens the view for precise placement (numpad 5)"></button></div>
+  <div id="viewNav" class="panel needs-rom" hidden><span id="viewGrip" data-icon="grip" title="Drag to move, double-click to put it back"></span><svg id="viewAxes" viewBox="-36 -36 72 72" width="72" height="72" role="group" aria-label="View axes"></svg><button id="viewOrtho" data-icon="camPersp" title="Perspective view: click for orthographic, which flattens the view for precise placement (numpad 5)"></button></div>
   <div id="topLeft">
     <div id="editPanel" class="panel needs-rom" hidden>
       <div class="editHead"><button id="editTab" data-icon="edit" aria-pressed="false" title="Edit level: switch from viewing to editing terrain, objects and events. Export mod saves the changes"></button><button id="editSpace" data-modes="objects events" title="Global axes"></button><div class="heightBtns" data-modes="terrain"><button id="btnHeightOut" title="Save the terrain as a heightmap image">Export</button><button id="btnHeightIn" title="Load a heightmap image onto the terrain">Import</button></div></div>
@@ -232,7 +232,9 @@
     <span data-modes="terrain">Shift / Alt+drag</span><span data-modes="terrain">raise and lower swapped / pick a texture</span>
     <span data-modes="events" data-when="path">Drag / Shift+drag</span><span data-modes="events" data-when="path">move a point / change its height</span>
     <span data-modes="events" data-when="path">Ctrl / Alt+click</span><span data-modes="events" data-when="path">add a point after / delete a point</span>
+    <button id="helpHide" data-icon="close" title="Hide the controls"></button>
   </div>
+  <button id="helpShow" class="panel needs-rom" data-icon="help" title="Show the controls" hidden></button>
   <div id="busy" role="status" aria-live="polite" hidden><span class="spinner"></span><span id="busyText"></span></div>
   <div id="drop"><div class="box" role="button" tabindex="0" title="Choose a ROM file">
     <h2>Drop your Rogue Squadron (USA v1.0 <code>.z64</code>) ROM here</h2>

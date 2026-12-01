@@ -77,6 +77,48 @@ function store(key, value) {
   } catch {}
 }
 
+// Drags a floating panel by its heading (not its buttons) and double-click puts it back: setPos keeps the position (null = default),
+// place redraws, and key remembers it for the next visit.
+function dragByHead(head, panel, key, setPos, place) {
+  let drag = null;
+  let pos = null;
+
+  head.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('button'))
+      return;
+
+    const r = panel.getBoundingClientRect();
+
+    drag = { dx: e.clientX - r.left, dy: e.clientY - r.top };
+    pos = null;
+    head.setPointerCapture(e.pointerId);
+  });
+
+  head.addEventListener('pointermove', (e) => {
+    if (!drag)
+      return;
+
+    const main = panel.parentElement.getBoundingClientRect();
+
+    pos = { x: e.clientX - main.left - drag.dx, y: e.clientY - main.top - drag.dy };
+    setPos(pos);
+    place();
+  });
+
+  head.addEventListener('pointerup', () => {
+    if (drag && pos)
+      store(key, pos);
+
+    drag = null;
+  });
+
+  head.addEventListener('dblclick', () => {
+    setPos(null);
+    store(key, null);
+    place();
+  });
+}
+
 // File handles and the last ROM go in IndexedDB, which (unlike localStorage) holds them.
 function idbKv(mode, fn) {
   return new Promise((res, rej) => {
@@ -586,6 +628,21 @@ function updateViewNav()
   // Farther ends (more negative view z) first.
   placed.sort((a, b) => a.z - b.z).forEach((p) => $('viewAxes').append(navEnds[p.i]));
 }
+
+// The axis window moves by its grip; with no position kept it sits at the middle of the left edge.
+let navPos = stored('rs64.navPos', null);
+
+function placeViewNav()
+{
+  const nav = $('viewNav');
+
+  nav.style.left = navPos ? `${navPos.x}px` : '';
+  nav.style.top = navPos ? `${navPos.y}px` : '';
+  nav.style.transform = navPos ? 'none' : '';
+}
+
+dragByHead($('viewGrip'), $('viewNav'), 'rs64.navPos', (p) => (navPos = p), placeViewNav);
+placeViewNav();
 
 // Blender's numpad: 1 front, 3 right, 7 top (Ctrl: the opposite side), 5 toggles orthographic.
 addEventListener('keydown', (e) => {

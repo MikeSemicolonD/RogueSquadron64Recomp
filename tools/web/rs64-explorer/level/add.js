@@ -648,7 +648,7 @@ $('addList').addEventListener('wheel', (e) => {
 function layoutAddBar()
 {
   const bar = $('addBar');
-  const help = $('help');
+  const help = $('help').hidden ? $('helpShow') : $('help');
   const scene = $('scene');
 
   bar.style.left = `${help.offsetLeft + help.offsetWidth + 10}px`;
@@ -703,7 +703,7 @@ $('addResize').onpointerdown = (e) => {
 
 const addBarObserver = new ResizeObserver(layoutAddBar);
 
-[$('addBar').parentElement, $('help'), $('scene')].forEach((el) => addBarObserver.observe(el));
+[$('addBar').parentElement, $('help'), $('helpShow'), $('scene')].forEach((el) => addBarObserver.observe(el));
 
 function stopPlacing()
 {

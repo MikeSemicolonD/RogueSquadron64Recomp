@@ -272,48 +272,6 @@ addEventListener('resize', () => {
   placeCutInspector();
 });
 
-// Drags a floating panel by its heading (not its buttons) and double-click puts it back: setPos keeps the position (null = default),
-// place redraws, and key remembers it for the next visit.
-function dragByHead(head, panel, key, setPos, place) {
-  let drag = null;
-  let pos = null;
-
-  head.addEventListener('pointerdown', (e) => {
-    if (e.target.closest('button'))
-      return;
-
-    const r = panel.getBoundingClientRect();
-
-    drag = { dx: e.clientX - r.left, dy: e.clientY - r.top };
-    pos = null;
-    head.setPointerCapture(e.pointerId);
-  });
-
-  head.addEventListener('pointermove', (e) => {
-    if (!drag)
-      return;
-
-    const main = panel.parentElement.getBoundingClientRect();
-
-    pos = { x: e.clientX - main.left - drag.dx, y: e.clientY - main.top - drag.dy };
-    setPos(pos);
-    place();
-  });
-
-  head.addEventListener('pointerup', () => {
-    if (drag && pos)
-      store(key, pos);
-
-    drag = null;
-  });
-
-  head.addEventListener('dblclick', () => {
-    setPos(null);
-    store(key, null);
-    place();
-  });
-}
-
 const insHead = $('insCut').querySelector('h4');
 insHead.title = 'Drag to move, double-click to put it back';
 dragByHead(insHead, $('cutInspector'), 'rs64.insPos', (p) => (insPos = p), placeCutInspector);
