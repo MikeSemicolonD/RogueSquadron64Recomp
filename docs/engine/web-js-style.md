@@ -44,7 +44,7 @@ function inspect(hit)
 
 - A part starts with `const { ... } = L;` naming what it uses from earlier parts, and ends with `Object.assign(L, { ... });` listing what it gives the page, the tests and later parts. A new function goes in that closing list and nowhere else.
 - A part uses only parts that load before it.
-- `tests/test_names.mjs` fails on a name no file defines, and `tests/test_smoke_ui.mjs <rom>` opens every kind of view in a browser. Run both after moving code.
+- `tests/run_all.mjs [--rom <rom.z64>]` runs every Explorer test. Among them `test_names.mjs` fails on a name no file defines, and `test_smoke_ui.mjs` opens every kind of view in a browser. Run it after moving code.
 
 ## The Explorer's page scripts
 
