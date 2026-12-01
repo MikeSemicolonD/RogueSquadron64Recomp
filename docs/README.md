@@ -43,3 +43,11 @@ Reference (reverse-engineering notes, dense by design). Read [reference/README.m
 - [adding-menus-and-buttons.md#internals](guides/adding-menus-and-buttons.md#internals): the front-end and pause menu structures.
 
 [AGENTS.md](../AGENTS.md) holds the project rules written for AI agents, with links into these docs.
+
+## Where a fact goes
+
+Three readers use these docs: players (a download and how to run it), builders (build, run, simple mods) and engine developers (internals, debugging). Each fact lives in one place and the others link to it.
+
+- The README is curated by the maintainer; new sections need asking first. Its build section holds only what a builder needs to act: commands, a gotcha that blocks the build, a link. A runtime caveat is one bullet under Status.
+- Player details (supported GPUs, distro and board lists, save locations, config keys) go in [building-all-platforms.md](guides/building-all-platforms.md#what-players-need).
+- A new doc goes in `guides/` (builders), `engine/` (engine how-to) or `reference/` (RE notes), listed in this index under its reader. Platforms that only build are marked untested.
