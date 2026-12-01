@@ -1152,7 +1152,8 @@ const ORDER_TARGETS = {
   0x4E: { none: ['', 'The player'], kind: PICK_AREA, title: 'Where this order sends the craft' }
 };
 
-// What an attack order sends the unit after, on the side it is not on (the unit's Side); categories 7-10 are 0-3 with a flag not yet traced.
+// What an attack order sends the unit after, on the side it is not on (the unit's Side), once its named target is gone (updateNpcEventTimer
+// targets a named unit first while it is alive); categories 7-10 are 0-3 with a flag not yet traced.
 const ORDER_CATEGORIES = [
   [0, 'The player'],
   [1, 'Ground units'],
@@ -1188,7 +1189,7 @@ function itemFieldRow(it, { label, title, options, read, write, undo })
 
 const orderCategoryRow = (it) => itemFieldRow(it, {
   label: 'Goes after',
-  title: 'What this order sends the unit after on the other side',
+  title: 'What the unit goes after once the target named below is gone, or with none named',
   options: (cur) => (ORDER_CATEGORIES.some(([v]) => v === cur) ? ORDER_CATEGORIES : [
     [cur, `${ORDER_CATEGORIES[cur - 7]?.[1] ?? 'Category ' + cur} (variant)`],
     ...ORDER_CATEGORIES
