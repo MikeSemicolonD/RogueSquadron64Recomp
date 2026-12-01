@@ -393,9 +393,11 @@ function buildClipLanes(tracks)
 
 function buildMarkerLanes(data, tracks, at)
 {
-  // Camera shots: from each cut (type 4) to the next; a cutscene without cuts is one shot.
+  // Camera shots: from each cut (type 4) to the next, after the first used camera's shot up to the first cut (all of it without cuts),
+  // as the edit timeline's clips and playback (cutCameraAt) have them.
   const cuts = data.events.filter((e) => e.type === 4).sort((a, b) => a.frame - b.frame);
-  const shots = cuts.length ? cuts.map((e, i) => [e.frame, cuts[i + 1]?.frame ?? data.frames, e.p[0]]) : [[0, data.frames, data.cameras.findIndex(Boolean)]];
+  const lead = !cuts.length || cuts[0].frame > 0 ? [[0, cuts[0]?.frame ?? data.frames, data.cameras.findIndex(Boolean)]] : [];
+  const shots = [...lead, ...cuts.map((e, i) => [e.frame, cuts[i + 1]?.frame ?? data.frames, e.p[0]])];
 
   shots.forEach(([a, b, cam], i) => tracks.camera.append(elem('div', {
     className: 'tlBand',

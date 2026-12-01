@@ -1149,6 +1149,20 @@ await check('cutClips maps id0_intro', async () => {
   assert.ok(clips.every((k) => k.start >= 0 && k.end <= c.frames && k.end >= k.start));
 });
 
+// Moving the first cut off frame 0 opened a gap played on the default camera, then cut (with the game's 3 black frames) to the same camera.
+await check('the first shot keeps its start at 0', async () => {
+  const c = await cutOf('data/cuts/id1_intro');
+  const first = () => c.events.filter((e) => e.type === 4).sort((a, b) => a.frame - b.frame)[0].frame;
+  const shot = () => RS64.cutClips(c, () => 1).find((k) => k.kind === 'shot');
+
+  assert.equal(first(), 0);
+  assert.equal(shot().lockStart, true);
+  RS64.cutDragClip(c, shot(), 'start', 120);
+  RS64.cutDragClip(c, shot(), 'move', 120);
+  assert.equal(first(), 0);
+  assert.ok(RS64.cutClips(c, () => 1).filter((k) => k.kind === 'shot')[1].lockStart === false, 'later shots still trim at their start');
+});
+
 await check('ripple trim moves only the cut', async () => {
   let c;
 

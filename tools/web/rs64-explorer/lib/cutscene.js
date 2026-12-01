@@ -1619,9 +1619,12 @@
     if (!cuts.length || cuts[0].frame > 0)
       clip('camera', 'shot', 0, cuts[0]?.frame ?? F, { endEvent: cuts[0] ?? null, lockStart: true, lockEnd: !cuts.length });
 
+    // A cut at frame 0 starts the cutscene's first shot (every stock cutscene has one): moving it later would play the default camera
+    // until it, then cut to it with the game's three black frames.
     cuts.forEach((e, i) => clip('camera', 'shot', e.frame, cuts[i + 1]?.frame ?? F, {
       startEvent: e,
       endEvent: cuts[i + 1] ?? null,
+      lockStart: i === 0 && e.frame === 0,
       lockEnd: !cuts[i + 1],
       event: e
     }));
@@ -1690,7 +1693,8 @@
       const len = clip.end - clip.start;
       const d = Math.max(-clip.start, Math.min(F - clip.end, dFrames));
 
-      if (clip.startEvent)
+      // A shot moves by its cut, which a locked start keeps.
+      if (clip.startEvent && !(clip.kind === 'shot' && clip.lockStart))
         at(clip.startEvent, clip.start + d);
 
       if (clip.endEvent && clip.kind !== 'shot')

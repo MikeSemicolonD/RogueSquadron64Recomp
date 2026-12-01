@@ -162,6 +162,33 @@ await check('model', () => open('model', 'data/imp_stuff/atst'), 100);
 await check('cutscene', () => open('cutscene', 'data/cuts/id0_intro'), 100);
 
 // A level's cutscene fills below the sky's horizon with the level view's colour, not black; the fog distance's reset shows off 1x and puts it back.
+// The view timeline draws the shot before a cutscene's first cut, as the edit timeline and playback have it.
+await check('cutscene_lead_shot', async () => {
+  await open('cutscene', 'data/cuts/id1_intro');
+  await page.waitForTimeout(2500);
+
+  // The view timeline (the edit one draws clips), with the first cut moved off frame 0 and then put back.
+  const bands = await page.evaluate(() => {
+    const first = cut.data.events.find((e) => e.type === 4 && e.frame === 0);
+    const editing = cutEditing;
+
+    cutEditing = false;
+    first.frame = 100;
+    buildCutTimeline(cut.data);
+
+    const out = [...document.querySelectorAll('#cutTimeline .tlBand')].map((b) => [b.textContent, b.style.left]);
+
+    first.frame = 0;
+    cutEditing = editing;
+    buildCutTimeline(cut.data);
+
+    return out;
+  });
+
+  assert.deepEqual(bands.map(([t]) => t), ['Cam 0', 'Cam 0', 'Cam 1'], JSON.stringify(bands));
+  assert.equal(parseFloat(bands[0][1]), 0, 'the lead shot starts at 0 s');
+});
+
 await check('cutscene_fill_and_fog_reset', async () => {
   const fill = await page.evaluate(() => [scene.background?.getHexString(), skyColor?.getHexString()]);
 
