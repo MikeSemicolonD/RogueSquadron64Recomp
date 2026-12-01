@@ -288,7 +288,12 @@ await check('opens_from_file', async () => {
   local.on('pageerror', (e) => errors.push(e.message));
   await local.goto(new URL('../index.html', import.meta.url).href);
   await local.waitForFunction(() => typeof WEBMCP_TOOLS !== 'undefined' && typeof RS64?.parseDAT === 'function', null, { timeout: 60000 });
+
+  // Icons load from disk too (the eye toggles once drew with a CSS mask, which Chromium refuses from file://).
+  const icons = await local.evaluate(() => Promise.all([...document.querySelectorAll('.eyes img')].map((i) => i.decode().then(() => i.naturalWidth, () => 0))));
+
   await local.close();
+  assert.ok(icons.length === 4 && icons.every((w) => w > 0), `eye icons from disk: ${icons}`);
 });
 
 await browser.close();
