@@ -1790,9 +1790,10 @@ async function showCutscene(path)
   if (path === 'data/cuts/id19_special')
     cut.logoImages = await buildLogoImages();
 
-  // The game clears a cutscene's frame to black; the view's own colour shows only outside one.
+  // A cutscene over a level keeps the level view's fill below the sky's horizon; with no sky shown the frame clears to black, as the game's.
+  // A copy, since the logo cutscene fades the clear colour in place.
   cut.background = scene.background;
-  scene.background = new THREE.Color(0);
+  scene.background = skyColor && sky?.visible ? skyColor.clone() : new THREE.Color(0);
 
   cut.foils = data.actors.flatMap((_, i) => {
     const model = nodes[i].userData.model;

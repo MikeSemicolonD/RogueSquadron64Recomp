@@ -105,6 +105,21 @@ for (const input of document.querySelectorAll('#opts input[type=range], #sculptR
   input.after(arrow('chevronRight', up, () => input.stepUp(+input.dataset.notch || 1)));
 }
 
+// Fog distance back to 1x (the level's or cutscene's own), shown only when it is elsewhere.
+const fogReset = iconButton('undo', 'Back to the level\'s or cutscene\'s own fog distance (1x)', () => {
+  $('optFogDist').value = 1;
+  $('optFogDist').dispatchEvent(new Event('input'));
+});
+
+const syncFogReset = () => (fogReset.hidden = +$('optFogDist').value === 1);
+
+fogReset.id = 'fogReset';
+fogReset.type = 'button';
+fogReset.className = 'step';
+$('fogVal').after(fogReset);
+$('optFogDist').addEventListener('input', syncFogReset);
+syncFogReset();
+
 // The published site serves the save editor at save-editor/; in the repo it sits beside this folder.
 if (/\/rs64-explorer\/(index\.html)?$/.test(location.pathname))
   $('saveEditorLink').href = '../save-editor/rs64_save_editor.html';

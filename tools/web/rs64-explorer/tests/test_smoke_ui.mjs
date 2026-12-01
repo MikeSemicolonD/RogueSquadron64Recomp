@@ -160,6 +160,30 @@ await check('level_delete', async () => {
 
 await check('model', () => open('model', 'data/imp_stuff/atst'), 100);
 await check('cutscene', () => open('cutscene', 'data/cuts/id0_intro'), 100);
+
+// A level's cutscene fills below the sky's horizon with the level view's colour, not black; the fog distance's reset shows off 1x and puts it back.
+await check('cutscene_fill_and_fog_reset', async () => {
+  const fill = await page.evaluate(() => [scene.background?.getHexString(), skyColor?.getHexString()]);
+
+  assert.ok(fill[1] && fill[0] === fill[1], `background ${fill[0]}, fill ${fill[1]}`);
+
+  const reset = await page.evaluate(async () => {
+    const shown = () => !$('fogReset').hidden;
+    const before = shown();
+
+    $('optFogDist').value = 1.5;
+    $('optFogDist').dispatchEvent(new Event('input'));
+
+    const off = shown();
+
+    $('fogReset').click();
+
+    return [before, off, shown(), $('optFogDist').value];
+  });
+
+  assert.deepEqual(reset, [false, true, false, '1'], 'hidden at 1x, shown at 1.5x, back to 1 and hidden after a click');
+});
+
 await check('effects_tab', () => page.click('#tabEffects'));
 await check('effect_sheet', () => page.evaluate(() => showEffect('data/explo2_IMGS')), 100);
 await check('effect_simulation', () => page.evaluate(() => showEffect('sim:destroy')), 40);
