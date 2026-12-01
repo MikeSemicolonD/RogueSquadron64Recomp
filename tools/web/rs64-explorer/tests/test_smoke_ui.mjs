@@ -39,6 +39,10 @@ await page.goto(`http://127.0.0.1:${server.address().port}/tools/web/rs64-explor
 await page.setInputFiles('#romfile', resolve(romPath));
 await page.waitForFunction(() => !document.body.classList.contains('no-rom'), null, { timeout: 120000 });
 
+// Anything thrown while the scripts load (a name used before the file defining it has run).
+failed += errors.length ? 1 : 0;
+console.log(errors.length ? 'FAIL' : 'ok  ', 'page_load', errors.length ? String(errors[0]).slice(0, 300) : '');
+
 // Distinct colours in the middle of the 3D view: a view showing only its background has a handful.
 const colours = async () => {
   const clip = await page.evaluate(() => {

@@ -249,7 +249,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 
 window.RS64_THREE = { THREE, OrbitControls, TransformControls, GLTFExporter };
-for (const src of ['core.js', 'audio.js', 'effects.js', 'ui.js', 'cutscenes.js', 'levels.js', 'fonts.js', 'menus.js', 'lights.js', 'webmcp.js']) await new Promise((ok, fail) => document.body.append(Object.assign(document.createElement('script'), { src: `${src}?v=${Date.now()}`, onload: ok, onerror: fail })));
+for (const src of ['core.js', 'audio.js', 'effects.js', 'ui.js', 'cutscenes.js', 'level_edit.js', 'level_settings.js', 'level_paths.js', 'level_rules.js', 'level_add.js', 'level_panels.js', 'level_export.js', 'fonts.js', 'menus.js', 'lights.js', 'webmcp.js']) await new Promise((ok, fail) => document.body.append(Object.assign(document.createElement('script'), { src: `${src}?v=${Date.now()}`, onload: ok, onerror: fail })));
 dispatchEvent(new Event('rs64-scripts-loaded'));
 </script>
 </body>
