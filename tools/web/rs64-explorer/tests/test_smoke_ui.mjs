@@ -223,9 +223,19 @@ await check('placing', async () => {
 
   const pickedShut = await shut();
 
+  await page.click('#btnLinks');
+  await page.waitForTimeout(400);
+
+  const buttonShut = await shut();
+
+  await page.click('#btnLinks');
+  await page.waitForTimeout(400);
+
+  const offShut = await shut();
+
   await page.evaluate(() => setEditMode(null));
   assert.ok(typeof arrow === 'number', 'an arrow shows the facing while dragging');
-  assert.deepEqual([placedShut, stoppedShut, pickedShut], [true, true, false], 'shut after placing and after stopping, open once picked');
+  assert.deepEqual([placedShut, stoppedShut, pickedShut, buttonShut, offShut], [true, true, true, false, true], 'shut after placing, stopping and picking; its button opens and shuts it');
 });
 
 // The Delete button on Barkhesh (it has paths nothing names): a unit the mission's script doesn't name, then such a path.

@@ -37,7 +37,7 @@ In Objects or Events mode:
 - **W**, **E**, **R** move, rotate, scale; **X** toggles world / local axes, **F** focuses the view on it. The panel has exact values.
 - **Name** renames it; rules, camera shots and paths follow. The player start and names a stock script uses can't change.
 - **Ctrl+D** duplicates, **Delete** removes (refused, with the reason, if the mission needs it).
-- A window beside the panel lists its objectives and level events: its rules, when it spawns and what destroying it spawns.
+- The events button at the top of the panel opens a window beside it listing the selected object's objectives and level events: its rules, when it spawns and what destroying it spawns. It stays open for each object you pick until you press it again.
 
 **Add to level** (the bar along the bottom, which scrolls sideways): pick an item and click where it goes, or drag it in by its grip. Enemies keep placing until **Esc**. A flying enemy hovers at the height the level's own flyers use, shown by the cursor; hold **Shift** and move the mouse up or down to change it. *From another level* items are copied from that mission. A **Camera** is added at your view.
 

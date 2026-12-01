@@ -77,6 +77,18 @@ for (const b of $('editPanel').querySelectorAll('[data-icon]'))
 for (const b of document.querySelectorAll('.histRow [data-icon], #cutEdit, #cutPickRow [data-icon], #cutInspector [data-icon], #viewNav [data-icon]'))
   setEditIcon(b, b.dataset.icon);
 
+// The selected object's level events window opens with its button (off by default), remembered for the next visit.
+let linksOn = !!stored('rs64.linksOn', false);
+
+$('btnLinks').setAttribute('aria-pressed', linksOn);
+
+$('btnLinks').onclick = () => {
+  linksOn = !linksOn;
+  store('rs64.linksOn', linksOn || null);
+  $('btnLinks').setAttribute('aria-pressed', linksOn);
+  syncSelPanel();
+};
+
 // The controls list hides to a help button in its corner, remembered for the next visit.
 function showHelp(on)
 {
@@ -1049,11 +1061,11 @@ function syncSelPanel()
 
   const ruleKind = !sel ? null : (editMode === 'events' && it.type === 7 && it.pathEvent ? 'path' : (editMode === 'events' && it.type === 7 && it.onEnter ? 'area' : (editMode === 'objects' && isUnit(it) ? 'unit' : null)));
 
-  // The object's level events, when it appears and what destroying it brings in sit in their own window beside this panel; not while
-  // placing or for what was just placed, which placing selects, only once an object is picked by hand.
+  // The object's level events, when it appears and what destroying it brings in sit in their own window beside this panel, while its
+  // button is on; not while placing or for what was just placed (placing selects it), only for an object picked by hand.
   const links = $('linksPanel');
   const eventsMode = editMode === 'objects' || editMode === 'events';
-  const linked = !levelEventsOn && sel && !sel.pathNode && eventsMode && !placing && !isLastPlaced(it);
+  const linked = linksOn && !levelEventsOn && sel && !sel.pathNode && eventsMode && !placing && !isLastPlaced(it);
 
   links.replaceChildren();
   links.hidden = levelEventsOn ? !eventsMode : !linked || !ruleKind;

@@ -69,6 +69,8 @@ main:has(:is(#rulesPanel, #crawlPanel, #lookPanel, #objPanel, #levelPanel, #cutP
 #editPanel { width: 300px; max-height: calc(100vh - 20px); overflow: auto; display: grid; gap: 6px; pointer-events: auto; }
 #editPanel:not(.open) { width: auto; }
 #editPanel .editHead { display: flex; justify-content: space-between; gap: 6px; }
+#editPanel #btnLinks { margin-left: auto; }
+#editPanel #btnLinks[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 #editPanel .heightBtns { display: flex; gap: 4px; align-items: center; }
 #editPanel .heightBtns button { padding: 2px 8px; font-size: 11px; }
 #editPanel button[data-icon] { display: inline-flex; align-items: center; justify-content: center; min-height: 28px; min-width: 32px; }
