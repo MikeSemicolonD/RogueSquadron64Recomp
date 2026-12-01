@@ -201,11 +201,11 @@ main:has(#editPanel[hidden]) #linksPanel, main:has(#editPanel:not(.open)) #links
 #addResize { position: absolute; left: 0; right: 0; top: -4px; height: 8px; cursor: ns-resize; z-index: 3; }
 #addResize::after { content: ""; position: absolute; left: 50%; top: 2px; width: 44px; height: 4px; margin-left: -22px; border-radius: 2px; background: var(--accent); opacity: .7; }
 #addResize:hover::after { opacity: 1; }
-.addSide { position: absolute; top: 0; bottom: 0; width: 8px; cursor: ew-resize; z-index: 3; }
+.addEdge { position: absolute; top: 0; bottom: 0; width: 8px; cursor: ew-resize; z-index: 3; }
 #addResizeL { left: -4px; }
 #addResizeR { right: -4px; }
-.addSide::after { content: ""; position: absolute; top: 50%; left: 2px; width: 4px; height: 44px; margin-top: -22px; border-radius: 2px; background: var(--accent); opacity: .7; }
-.addSide:hover::after { opacity: 1; }
+.addEdge::after { content: ""; position: absolute; top: 50%; left: 2px; width: 4px; height: 44px; margin-top: -22px; border-radius: 2px; background: var(--accent); opacity: .7; }
+.addEdge:hover::after { opacity: 1; }
 #addList .addRow .addThumb { width: 32px; height: 32px; flex: none; object-fit: contain; background: #8f97a6; border-radius: 4px; }
 #addList .addRow:hover { background: var(--sel); }
 #addList .addRow.active { border-color: var(--accent); background: var(--sel); }

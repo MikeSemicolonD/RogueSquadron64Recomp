@@ -154,6 +154,21 @@ await check('add_bar_width', async () => {
 
   const width = () => page.evaluate(() => $('addBar').offsetWidth);
   const full = await width();
+
+  // Its heading and search sit in a row above the list (a class clash once pulled them into the side edge).
+  const layout = await page.evaluate(() => {
+    const head = document.querySelector('#addBar .addHead').getBoundingClientRect();
+    const search = $('addSearch').getBoundingClientRect();
+
+    return {
+      headAbove: head.bottom <= $('addList').getBoundingClientRect().top + 1,
+      sameRow: Math.abs(head.top + head.height / 2 - (search.top + search.height / 2)) < 6,
+      searchWide: search.width > 120
+    };
+  });
+
+  assert.deepEqual(layout, { headAbove: true, sameRow: true, searchWide: true }, 'heading and search in a row above the list');
+
   const edge = await page.locator('#addResizeR').boundingBox();
 
   await page.mouse.move(edge.x + edge.width / 2, edge.y + edge.height / 2);
