@@ -531,11 +531,13 @@ function showPlaceArrow(at, yaw)
 
   if (!placeArrow || placeArrow.parent !== markers)
   {
-    // Drawn pointing +Z (the way models face), in the ground plane: a stem and a head, 3 units long, white edged in black for any terrain.
+    // Drawn pointing +Z (the way models face), in the ground plane: a stem and a head, 3 units long, in the page's accent colour.
     const points = [[-0.15, 0], [0.15, 0], [0.15, 2], [0.6, 2], [0, 3], [-0.6, 2], [-0.15, 2]].map(([x, y]) => new THREE.Vector2(x, y));
-    const over = { side: THREE.DoubleSide, depthTest: false, depthWrite: false, transparent: true };
-    const fill = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(points)).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, ...over }));
-    const edge = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(points.map((p) => new THREE.Vector3(p.x, 0, p.y))), new THREE.LineBasicMaterial({ color: 0x000000, ...over }));
+    const accent = new THREE.Color(getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#e8b84a');
+    const over = { color: accent, side: THREE.DoubleSide, depthTest: false, depthWrite: false, transparent: true };
+    const fill = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(points)).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ ...over, opacity: 0.55 }));
+    const outline = [...points, points[0]].map((p) => new THREE.Vector3(p.x, 0, p.y));
+    const edge = new THREE.Line(new THREE.BufferGeometry().setFromPoints(outline), new THREE.LineBasicMaterial({ ...over, opacity: 0.85 }));
 
     fill.renderOrder = 10;
     edge.renderOrder = 11;
