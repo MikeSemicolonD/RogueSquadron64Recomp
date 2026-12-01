@@ -5,22 +5,11 @@
 // "viewport": [width, height] (default 1400 x 860), "hide": selectors hidden before the capture, "theme": "light" (default dark).
 // "annotations": { "arrow": <selector or [x, y]>, "angle", "length", "size", "offset": [dx, dy], "gap", "text", "textSize" }
 // and { "label": <text>, "at": <selector or [x, y]>, "offset", "size" }; both take "color", "textColor", "outline" (px) and "outlineColor".
-import { chromium } from 'playwright';
-import { createServer } from 'node:http';
 import { readFileSync, mkdirSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
-import { join, extname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join, resolve } from 'node:path';
+import { arg, defaultRom, launchExplorer, repo } from './page.mjs';
 
-const repo = resolve(fileURLToPath(import.meta.url), '../../../../..');
-
-const arg = (name, def) => {
-  const i = process.argv.indexOf(name);
-
-  return i > 0 ? process.argv[i + 1] : def;
-};
-
-const rom = resolve(arg('--rom', join(repo, 'build/Debug/rogue_squadron.z64')));
+const rom = resolve(arg('--rom', defaultRom()));
 const out = resolve(arg('--out', join(repo, 'docs/wiki/images')));
 const only = arg('--only', '')?.split(',').filter(Boolean);
 const shots = JSON.parse(readFileSync(new URL('./wiki_shots.json', import.meta.url))).filter((s) => !only.length || only.includes(s.name));
@@ -113,54 +102,17 @@ function drawAnnotations(list)
   }
 }
 
-// Served from the repo root so the explorer's ../../../src/video/default_lights.json resolves as on the site.
-const types = {
-  '.html': 'text/html',
-  '.js': 'text/javascript',
-  '.mjs': 'text/javascript',
-  '.css': 'text/css',
-  '.json': 'application/json',
-  '.png': 'image/png',
-  '.svg': 'image/svg+xml'
-};
-
-const server = createServer(async (req, res) => {
-  const path = join(repo, decodeURIComponent(new URL(req.url, 'http://x').pathname));
-
-  if (!path.startsWith(repo)) {
-    res.writeHead(403).end();
-
-    return;
-  }
-
-  try {
-    const body = await readFile(path);
-
-    res.writeHead(200, { 'content-type': types[extname(path)] ?? 'application/octet-stream' }).end(body);
-  } catch {
-    res.writeHead(404).end();
-  }
-});
-
-await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
-
-const url = `http://127.0.0.1:${server.address().port}/tools/web/rs64-explorer/index.html`;
-
-// The installed Edge runs headless on the GPU; Playwright's bundled headless shell renders WebGPU/WebGL on the CPU, minutes per shot.
-const browser = await chromium.launch({ channel: arg('--browser', 'msedge'), args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist'] });
+const explorer = await launchExplorer({ browser: arg('--browser', 'msedge') });
 let failed = 0;
 
 mkdirSync(out, { recursive: true });
 
 for (const shot of shots)
 {
-  const [width, height] = shot.viewport ?? [1400, 860];
-  const page = await browser.newPage({ viewport: { width, height }, colorScheme: shot.theme ?? 'dark' });
+  let page = null;
 
   try {
-    await page.goto(url);
-    await page.setInputFiles('#romfile', rom);
-    await page.waitForFunction(() => !document.body.classList.contains('no-rom'), null, { timeout: 120000 });
+    page = await explorer.open({ rom, viewport: shot.viewport, colorScheme: shot.theme ?? 'dark', pickers: true });
 
     for (const step of shot.steps ?? []) {
       if (step.tool)
@@ -232,9 +184,8 @@ for (const shot of shots)
     console.log('FAIL', shot.name, e.message.split('\n')[0]);
   }
 
-  await page.close();
+  await page?.close();
 }
 
-await browser.close();
-server.close();
+await explorer.close();
 process.exit(failed ? 1 : 0);

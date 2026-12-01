@@ -1,45 +1,28 @@
 // node tools/web/rs64-explorer/tests/test_smoke_ui.mjs <rom.z64>   (US v1.0 ROM; needs `npm install` here and Edge or Playwright's Chromium)
 // Opens one of everything in a real browser: no page or console error, each 3D view draws, and a level still draws after the other views.
-import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
-import { extname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
-import { chromium } from 'playwright';
+import { arg, launchExplorer } from './page.mjs';
 
 const romPath = process.argv[2];
 
-assert.ok(romPath, 'usage: test_smoke_ui.mjs <rom.z64>');
+assert.ok(romPath && !romPath.startsWith('--'), 'usage: test_smoke_ui.mjs <rom.z64> [--browser <channel>]');
 
-const repo = fileURLToPath(new URL('../../../..', import.meta.url));
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json' };
-
-const server = createServer(async (req, res) => {
-  try {
-    const p = join(repo, decodeURIComponent(new URL(req.url, 'http://x').pathname));
-
-    res.writeHead(200, { 'content-type': types[extname(p)] ?? 'application/octet-stream' }).end(await readFile(p));
-  } catch {
-    res.writeHead(404).end();
-  }
-});
-
-await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
-
-const args = ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist'];
-const browser = await chromium.launch({ channel: 'msedge', args }).catch(() => chromium.launch({ args }));
-const page = await browser.newPage({ viewport: { width: 1400, height: 860 } });
+const explorer = await launchExplorer({ browser: arg('--browser', 'msedge') });
+const { browser } = explorer;
 const errors = [];
+const dialogs = [];
 let failed = 0;
 
-page.on('pageerror', (e) => errors.push(e.message));
-page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-const dialogs = [];
-
-page.on('dialog', (d) => (dialogs.push(d.message()), d.accept()));
-await page.goto(`http://127.0.0.1:${server.address().port}/tools/web/rs64-explorer/index.html`);
-await page.setInputFiles('#romfile', resolve(romPath));
-await page.waitForFunction(() => !document.body.classList.contains('no-rom'), null, { timeout: 120000 });
+const page = await explorer.open({
+  rom: romPath,
+  colorScheme: 'light',
+  pickers: true,
+  setup: (p) => {
+    p.on('pageerror', (e) => errors.push(e.message));
+    p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+    p.on('dialog', (d) => (dialogs.push(d.message()), d.accept()));
+  }
+});
 
 // Anything thrown while the scripts load (a name used before the file defining it has run).
 failed += errors.length ? 1 : 0;
@@ -448,7 +431,7 @@ await check('opens_from_file', async () => {
   const local = await browser.newPage();
 
   local.on('pageerror', (e) => errors.push(e.message));
-  await local.goto(new URL('../index.html', import.meta.url).href);
+  await local.goto(explorer.fileUrl);
   await local.waitForFunction(() => typeof WEBMCP_TOOLS !== 'undefined' && typeof RS64?.parseDAT === 'function', null, { timeout: 60000 });
 
   // Icons load from disk too (the eye toggles once drew with a CSS mask, which Chromium refuses from file://).
@@ -458,7 +441,6 @@ await check('opens_from_file', async () => {
   assert.ok(icons.length === 4 && icons.every((w) => w > 0), `eye icons from disk: ${icons}`);
 });
 
-await browser.close();
-server.close();
+await explorer.close();
 console.log(failed ? `${failed} failed` : 'all ok');
 process.exit(failed ? 1 : 0);
