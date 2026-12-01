@@ -36,6 +36,20 @@ jobs:
             !/tools/web/play/
           sparse-checkout-cone-mode: false
 
+      # A name left undefined by moved Explorer code stops the deploy.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check Explorer names
+        working-directory: tools/web/rs64-explorer/tests
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
+        run: |
+          npm ci
+          node test_names.mjs
+          rm -rf node_modules
+
       - uses: actions/configure-pages@v5
 
       - uses: actions/upload-pages-artifact@v3

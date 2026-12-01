@@ -1,0 +1,127 @@
+// node tools/web/rs64-explorer/tests/test_smoke_ui.mjs <rom.z64>   (US v1.0 ROM; needs `npm install` here and Edge or Playwright's Chromium)
+// Opens one of everything in a real browser: no page or console error, each 3D view draws, and a level still draws after the other views.
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { extname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+
+const romPath = process.argv[2];
+
+assert.ok(romPath, 'usage: test_smoke_ui.mjs <rom.z64>');
+
+const repo = fileURLToPath(new URL('../../../..', import.meta.url));
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json' };
+
+const server = createServer(async (req, res) => {
+  try {
+    const p = join(repo, decodeURIComponent(new URL(req.url, 'http://x').pathname));
+
+    res.writeHead(200, { 'content-type': types[extname(p)] ?? 'application/octet-stream' }).end(await readFile(p));
+  } catch {
+    res.writeHead(404).end();
+  }
+});
+
+await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
+
+const args = ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist'];
+const browser = await chromium.launch({ channel: 'msedge', args }).catch(() => chromium.launch({ args }));
+const page = await browser.newPage({ viewport: { width: 1400, height: 860 } });
+const errors = [];
+let failed = 0;
+
+page.on('pageerror', (e) => errors.push(e.message));
+page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+page.on('dialog', (d) => d.accept());
+await page.goto(`http://127.0.0.1:${server.address().port}/tools/web/rs64-explorer/index.html`);
+await page.setInputFiles('#romfile', resolve(romPath));
+await page.waitForFunction(() => !document.body.classList.contains('no-rom'), null, { timeout: 120000 });
+
+// Distinct colours in the middle of the 3D view: a view showing only its background has a handful.
+const colours = async () => {
+  const clip = await page.evaluate(() => {
+    const r = renderer.domElement.getBoundingClientRect();
+
+    return { x: r.x + r.width * 0.2, y: r.y + r.height * 0.2, width: r.width * 0.6, height: r.height * 0.6 };
+  });
+
+  const shot = await page.screenshot({ clip });
+
+  return page.evaluate(async (b64) => {
+    const img = new Image();
+
+    img.src = 'data:image/png;base64,' + b64;
+    await img.decode();
+
+    const c = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height });
+    const g = c.getContext('2d');
+
+    g.drawImage(img, 0, 0);
+
+    const d = g.getImageData(0, 0, c.width, c.height).data;
+    const seen = new Set();
+
+    for (let i = 0; i < d.length; i += 28)
+      seen.add((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]);
+
+    return seen.size;
+  }, shot.toString('base64'));
+};
+
+const open = (kind, id) => page.evaluate(([kind, id]) => WEBMCP_TOOLS.find((t) => t.name === 'rs64_open').run({ kind, id }), [kind, id]);
+
+// Runs a step, waits for the view to settle, then fails on any error it raised or, with a floor, on a view drawn with fewer colours.
+const check = async (name, step, floor = 0) => {
+  errors.length = 0;
+
+  let why = null;
+
+  try {
+    await step();
+    await page.waitForTimeout(2500);
+
+    const n = floor ? await colours() : 0;
+
+    if (errors.length)
+      why = errors[0];
+    else if (n < floor)
+      why = `the view is blank (${n} colours, expected ${floor} or more)`;
+  } catch (e) {
+    why = e.message;
+  }
+
+  failed += why ? 1 : 0;
+  console.log(why ? 'FAIL' : 'ok  ', name, why ? String(why).slice(0, 300) : '');
+};
+
+await check('level', () => open('level', 'data/level/lv_0'), 2000);
+await check('level_edit_modes', async () => {
+  await page.click('#editTab');
+
+  for (const m of ['objects', 'events', 'terrain']) {
+    await page.evaluate((x) => setEditMode(x), m);
+    await page.waitForTimeout(700);
+  }
+
+  await page.evaluate(() => setEditMode(null));
+}, 2000);
+await check('model', () => open('model', 'data/imp_stuff/atst'), 100);
+await check('cutscene', () => open('cutscene', 'data/cuts/id0_intro'), 100);
+await check('effects_tab', () => page.click('#tabEffects'));
+await check('effect_sheet', () => page.evaluate(() => showEffect('data/explo2_IMGS')), 100);
+await check('effect_simulation', () => page.evaluate(() => showEffect('sim:destroy')), 60);
+await check('effect_textures', () => page.evaluate(() => showEffect('data/gnrc_stuff/tl_clouds')), 100);
+await check('audio_tab', () => page.click('#tabAudio'));
+await check('fonts_tab', () => page.click('#tabFonts'));
+await check('menus_tab', () => page.click('#tabMenus'));
+await check('models_tab', () => page.click('#tabModels'));
+await check('levels_tab', () => page.click('#tabLevels'));
+await check('level_after_other_views', () => open('level', 'data/level/lv_0'), 2000);
+await check('second_level', () => open('level', 'data/level/lv_1'), 2000);
+
+await browser.close();
+server.close();
+console.log(failed ? `${failed} failed` : 'all ok');
+process.exit(failed ? 1 : 0);
