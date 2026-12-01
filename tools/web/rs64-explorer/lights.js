@@ -71,7 +71,17 @@ async function readLights()
 }
 
 // Redraw after a change or a pick (markers, the picked light's reach and the panel come from showModel / showLevel / showEffect).
-const lightsRefresh = () => (selectedEffect ? showEffect(selected, true) : (selectedLevel ? reloadLevel(selected) : selected && showModel(selected, selectedObj, true)));
+// A cutscene shown over its level keeps selectedLevel set, so it goes before the level.
+function lightsRefresh()
+{
+  if (selectedEffect)
+    return showEffect(selected, true);
+
+  if (cut?.crawl || selected?.startsWith('cut:'))
+    return refreshView();
+
+  return selectedLevel ? reloadLevel(selected) : selected && showModel(selected, selectedObj, true);
+}
 
 async function writeLights(label)
 {
