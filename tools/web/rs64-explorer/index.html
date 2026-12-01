@@ -249,7 +249,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 
 window.RS64_THREE = { THREE, OrbitControls, TransformControls, GLTFExporter };
-for (const src of ['core.js', 'audio.js', 'effects.js', 'model/view.js', 'level/view.js', 'ui.js', 'model/edit.js', 'level/terrain.js', 'cutscene/list.js', 'cutscenes.js', 'level/edit.js', 'level/settings.js', 'level/paths.js', 'level/rules.js', 'level/add.js', 'level/panels.js', 'level/export.js', 'fonts.js', 'menus.js', 'lights.js', 'webmcp.js']) await new Promise((ok, fail) => document.body.append(Object.assign(document.createElement('script'), { src: `${src}?v=${Date.now()}`, onload: ok, onerror: fail })));
+for (const src of ['core.js', 'audio.js', 'effects.js', 'model/view.js', 'level/view.js', 'ui.js', 'model/edit.js', 'level/terrain.js', 'cutscene/list.js', 'cutscene/view.js', 'cutscene/crawl.js', 'cutscene/timeline.js', 'cutscene/sequence.js', 'cutscene/keys.js', 'cutscene/shots.js', 'cutscene/structure.js', 'level/delete.js', 'level/edit.js', 'level/settings.js', 'level/paths.js', 'level/rules.js', 'level/add.js', 'level/panels.js', 'level/export.js', 'fonts.js', 'menus.js', 'lights.js', 'webmcp.js']) await new Promise((ok, fail) => document.body.append(Object.assign(document.createElement('script'), { src: `${src}?v=${Date.now()}`, onload: ok, onerror: fail })));
 dispatchEvent(new Event('rs64-scripts-loaded'));
 </script>
 </body>

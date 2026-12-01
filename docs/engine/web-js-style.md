@@ -45,3 +45,13 @@ function inspect(hit)
 - A part starts with `const { ... } = L;` naming what it uses from earlier parts, and ends with `Object.assign(L, { ... });` listing what it gives the page, the tests and later parts. A new function goes in that closing list and nowhere else.
 - A part uses only parts that load before it.
 - `tests/test_names.mjs` fails on a name no file defines, and `tests/test_smoke_ui.mjs <rom>` opens every kind of view in a browser. Run both after moving code.
+
+## The Explorer's page scripts
+
+Plain scripts sharing one global scope, loaded in the order `index.html` lists them. The app-wide ones sit at the top of `tools/web/rs64-explorer/` (`core`, `ui`, `audio`, `effects`, `fonts`, `menus`, `lights`, `webmcp`); the rest are grouped by what they show or edit:
+
+- `level/`: `view` (building the level), `edit` (modes, selection, gizmo, hotkeys), `settings`, `paths`, `rules`, `add`, `panels`, `export`, `terrain` (sculpt and paint), `delete`.
+- `model/`: `view` (animations, lamps, opening items) and `edit` (textures, craft import, ships).
+- `cutscene/`: `list`, `view` (playback), `crawl`, `timeline`, `sequence`, `keys`, `shots`, `structure`.
+
+A function can call one from any file, since calls run after everything has loaded. Code that runs while its own file loads (handler wiring, a setup call, a `const` initialiser) can use only what earlier files define; the smoke test fails on anything thrown then.
