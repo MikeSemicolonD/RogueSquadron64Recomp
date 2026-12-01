@@ -52,6 +52,7 @@ constexpr uint32_t kDebrisNames = 0x8003C9D0u;
 constexpr uint32_t kDebrisScale = 0x8003CA14u;
 constexpr uint32_t kScaleMatrix = 0x8001CB64u;
 constexpr uint32_t kRotateX = 0x8001CB9Cu;
+constexpr uint32_t kBuildRotateX = 0x8001CC3Cu;
 constexpr uint32_t kRotateY = 0x8001CCCCu;
 constexpr uint32_t kRotateZ = 0x8001CDFCu;
 constexpr uint32_t kTranslate = 0x8001CA90u;
@@ -92,10 +93,19 @@ uint32_t s_dat = 0;
 std::vector<Standin> s_standins;
 std::vector<SpinNode> s_spins;
 
+// Subtypes the spawn switch (0x800653C8) leaves to its default handler parseDatItemSubtypes1To5 (0x800477A0): lamps and plain buildings. Their
+// 0x6C-byte items have no spawn count or path, and +6 is not reset to 0xFFFF, so only the grid link says whether one is still unspawned.
+bool plain_prop(uint16_t sub)
+{
+
+    return sub == 0x00 || sub == 0x52;
+}
+
 bool names_in_item(uint16_t sub)
 {
 
     switch (sub) {
+    case 0x00: case 0x52:
     case 0x14: case 0x21: case 0x33: case 0x36: case 0x44: case 0x46: case 0x4A: case 0x4B: case 0x4F:
         return true;
     default:
@@ -342,7 +352,8 @@ void build_state(uint8_t* rdram, recomp_context* ctx, uint32_t item, uint32_t st
 
     for (uint32_t i = 0x24u; i < 0x30u; i += 4) ww(rdram, state + i, 0);
 
-    place_on_path(rdram, ctx, item, state);
+    if (!plain_prop(sub)) place_on_path(rdram, ctx, item, state);
+
     ww(rdram, state + 0x30u, inst);
     ww(rdram, state + 0x34u, item);
 
@@ -406,6 +417,21 @@ void build_state(uint8_t* rdram, recomp_context* ctx, uint32_t item, uint32_t st
 
     std::memcpy(scale, &r, 4);
     ww(rdram, state + 0x38u, *scale);
+
+    // The default handler sets instance flag 0x20 and builds the matrix as rotate X, Y, Z, then scale, then move.
+    if (plain_prop(sub))
+    {
+        const uint32_t m = inst + 0x28u;
+
+        wh(rdram, inst + 8u, (uint16_t)(rh(rdram, inst + 8u) | 0x20u));
+        mips_call(rdram, ctx, kBuildRotateX, { m, rw(rdram, item + 0x1Cu) });
+        mips_call(rdram, ctx, kRotateY, { m, rw(rdram, item + 0x20u) });
+        mips_call(rdram, ctx, kRotateZ, { m, rw(rdram, item + 0x24u) });
+        mips_call(rdram, ctx, kApplyScale, { m, rw(rdram, item + 0x28u), rw(rdram, item + 0x2Cu), rw(rdram, item + 0x30u) });
+        mips_call(rdram, ctx, kTranslate, { m, rw(rdram, state), rw(rdram, state + 4u), rw(rdram, state + 8u) });
+
+        return;
+    }
 
     // The root node's world matrix: the rotation scaled per axis by the item's scale (+0x28), at its position.
     mips_call(rdram, ctx, kRootMatrix, { inst + 0x28u, state, item + 0x28u });
@@ -746,8 +772,9 @@ extern "C" void rs64_standins_submit(uint8_t* rdram, recomp_context* ctx)
 
     for (const Standin& s : s_standins) {
         // The game first draws a unit the frame after it spawns, so the stand-in covers the spawn frame.
-        const bool spawned = rh(rdram, s.item + 6u) != 0xFFFFu;
+        const bool plain = plain_prop(rh(rdram, s.item));
         const bool linked = std::binary_search(s_linked.begin(), s_linked.end(), s.item);
+        const bool spawned = plain ? !linked : rh(rdram, s.item + 6u) != 0xFFFFu;
         const bool spawn_frame = spawned && !linked && std::binary_search(s_was_linked.begin(), s_was_linked.end(), s.item);
 
         if (!spawn_frame && (spawned || !linked)) continue;
@@ -755,7 +782,7 @@ extern "C" void rs64_standins_submit(uint8_t* rdram, recomp_context* ctx)
         // A spent spawn count means destroyed: the game respawns a structure as its wreck, anything else not at all. A shield has no spawn
         // count (its +0x74 is a counter index), so it goes only when shield_down.
         const bool shield = rh(rdram, s.item) == kSubShield;
-        const bool destroyed = !shield && (int32_t)rw(rdram, s.item + 0x6Cu + diff * 4u) <= 0;
+        const bool destroyed = !shield && !plain && (int32_t)rw(rdram, s.item + 0x6Cu + diff * 4u) <= 0;
 
         if (destroyed && s.wreck == 0) continue;
 
