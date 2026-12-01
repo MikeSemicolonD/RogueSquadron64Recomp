@@ -12,7 +12,8 @@ const tsc = fileURLToPath(new URL('./node_modules/typescript/bin/tsc', import.me
 const KNOWN = new Set(['RS64', 'RS64_PARTS', 'rs64LibSource', 'require', 'showSaveFilePicker', 'showOpenFilePicker', 'showDirectoryPicker']);
 const scripts = (dir) => (existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.js') && f !== 'voice_cats.js').map((f) => join(dir, f)) : []);
 const parts = scripts(join(root, 'lib'));
-const files = [...scripts(root), ...parts];
+const folders = readdirSync(root, { withFileTypes: true }).filter((e) => e.isDirectory() && !['lib', 'tests', 'icons'].includes(e.name));
+const files = [...scripts(root), ...folders.flatMap((e) => scripts(join(root, e.name))), ...parts];
 
 // The page makes every name a library part exports (its closing Object.assign(L, { ... })) a global.
 for (const f of parts)

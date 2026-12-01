@@ -1,0 +1,937 @@
+'use strict';
+
+// The cutscene list: picking, adding and deleting sequences and crawls, and building a sequence's data.
+// A level's cutscenes are picked from its Scene panel: intro / extro (cutscene N plays over lv_N), the ending ceremony (id3_special, which
+// the medal screen plays on level 3, stage 2), and the in-mission camera placements (subtype 0x26) the mission script cuts to by name.
+let cutLevel = null;
+
+function fillCutPick(dir)
+{
+  // A refill under the open cutscene keeps it picked while its entry is rebuilt.
+  const open = cut && cutLevel === dir ? $('cutPick').value : '';
+
+  cutLevel = dir;
+
+  const ml = modLevelOf(dir);
+  const n = parseInt(dir.split('/lv_')[1], 36);
+  const files = [];
+
+  for (const [kind, label] of [['intro', 'Intro'], ['extro', 'Extro'], ['special', 'Ending ceremony']])
+  {
+    const path = ml ? `data/cuts/${ml.folder}_${kind}` : `data/cuts/id${n}_${kind}`;
+
+    if ((ml || n <= 15 || n === 19) && rom.assets.has(path))
+      files.push([`cut:${path}`, n === 19 ? 'Factor 5 logo' : label]);
+  }
+
+  const camItems = (root?.getObjectByName('markers')?.children ?? []).map((m) => m.userData.item).filter((it) => it.type === 0 && it.sub === 0x26);
+
+  const opt = ([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`;
+
+  cutSeqs.clear();
+  cutCrawl = null;
+
+  // The level's opening crawl plays before its intro (stock chapter levels and mod levels; see levelCrawl).
+  let seqsNow = [];
+  let crawlOpt = null;
+
+  const fill = (seqs = seqsNow) => {
+    seqsNow = seqs;
+
+    const cuts = [...(crawlOpt ? [crawlOpt] : []), ...files];
+    const keep = $('cutPick').value || open;
+
+    $('cutPick').innerHTML = opt(['', 'None (Level Editor)']) + (cuts.length ? `<optgroup label="Cutscenes">${cuts.map(opt).join('')}</optgroup>` : '')
+      + (seqs.length ? `<optgroup label="In-mission sequences">${seqs.map(opt).join('')}</optgroup>` : '');
+
+    $('cutPick').value = keep;
+
+    if ($('cutPick').selectedIndex < 0)
+      $('cutPick').selectedIndex = 0;
+
+    if (cut?.crawl)
+      $('cutPick').value = 'crawl';
+
+    $('cutPickHead').hidden = $('cutPickRow').hidden = false;
+    syncCutPickTools();
+  };
+
+  fill([]);
+
+  const crawlRead = levelCrawl(dir).then((lc) => {
+    if (cutLevel !== dir || !lc)
+      return;
+
+    cutCrawl = lc;
+    crawlOpt = ['crawl', 'Opening crawl'];
+    fill();
+  });
+
+  // The sequences need the camera records' next-item links, read from the level file.
+  if (!camItems.length)
+    return crawlRead;
+
+  return Promise.all([
+    crawlRead,
+    rom.read(dir + '/dat').then((dv) => {
+      if (cutLevel !== dir)
+        return;
+
+      const recs = camItems.map((it) => camRecord(it, dv));
+      const byName = new Map(recs.map((r) => [r.it.name, r]));
+      const linked = new Set(recs.map((r) => r.next));
+
+      fill(recs.filter((r) => !linked.has(r.it.name)).map((r) => {
+        const chain = seqChain(r, byName);
+        const unused = SEQ_UNUSED.has(`${dir.split('/').pop()}:${r.it.name}`) ? ', unused' : '';
+
+        cutSeqs.set(`seq:${r.it.index}`, chain);
+
+        return [
+          `seq:${r.it.index}`,
+          chain.length > 1 || unused ? `${r.it.name} (${chain.length > 1 ? chain.length + ' shots' : ''}${chain.length > 1 ? unused : unused.slice(2)})` : r.it.name
+        ];
+      }));
+    })
+  ]);
+}
+
+// The level's sequences by list value (each its chain of camera records), and its crawl if it has one.
+const cutSeqs = new Map();
+let cutCrawl = null;
+
+function syncCutPickTools()
+{
+  const v = $('cutPick').value;
+  const chain = cutSeqs.get(v);
+
+  $('cutSeqNameRow').hidden = !chain;
+
+  if (chain)
+    $('cutSeqName').value = chain[0].it.name;
+
+  $('cutDel').hidden = !chain && !(v === 'crawl' && (cutCrawl?.level || cutCrawl?.exists));
+}
+
+// Refills the list after the level changed, then opens that entry.
+async function reopenCutPick(value)
+{
+  await showLevel(cutLevel, true);
+  await fillCutPick(cutLevel);
+  $('cutPick').value = value;
+  await $('cutPick').onchange();
+}
+
+async function addCutSequence()
+{
+  const { index } = await addSeqCamera(cutLevel, 'Sequence');
+
+  await reopenCutPick(`seq:${index}`);
+
+  if (!cutEditing)
+    $('cutEdit').click();
+}
+
+async function addCutCrawl()
+{
+  await saveCrawl(await levelCrawl(cutLevel, true), 'New');
+  await reopenCutPick('crawl');
+
+  if (!cutEditing)
+    $('cutEdit').click();
+}
+
+// The small menu of things to add, opened above the button that asked; rows are [label, note, action]. A second click closes it.
+let addMenuFor = null;
+
+// at: [x, y] in the page to open the menu there (where something was clicked in the view) instead of above the button.
+function toggleAddMenu(button, rows, at = null)
+{
+  const menu = $('cutAddMenu');
+  const open = menu.hidden || addMenuFor !== button;
+
+  addMenuFor?.setAttribute('aria-expanded', false);
+  menu.hidden = !open;
+  addMenuFor = open ? button : null;
+  button.setAttribute('aria-expanded', open);
+
+  if (!open)
+    return;
+
+  menu.replaceChildren(...rows.map(([label, note, add]) => elem('button', {
+    onclick: () => {
+      menu.hidden = true;
+      add();
+    }
+  }, elem('span', { textContent: label }), elem('small', { textContent: note }))));
+
+  const b = button.getBoundingClientRect();
+
+  if (at)
+  {
+    menu.style.left = `${Math.max(10, Math.min(at[0] + 8, innerWidth - menu.offsetWidth - 10))}px`;
+    menu.style.top = `${Math.max(10, Math.min(at[1] + 8, innerHeight - menu.offsetHeight - 10))}px`;
+
+    return;
+  }
+
+  menu.style.left = `${Math.max(10, b.right - menu.offsetWidth)}px`;
+  menu.style.top = `${Math.max(10, b.top - menu.offsetHeight - 6)}px`;
+}
+
+$('cutAdd').onclick = () => {
+  const rows = [['Mid-mission sequence', 'Camera shots a trigger area or rule can start', addCutSequence]];
+
+  if (!cutCrawl && modLevelOf(cutLevel))
+    rows.push(['Opening crawl', 'Story text that scrolls before the intro', addCutCrawl]);
+
+  toggleAddMenu($('cutAdd'), rows);
+};
+
+document.addEventListener('pointerdown', (e) => {
+  if (!$('cutAddMenu').hidden && !e.target.closest('#cutAddMenu') && !addMenuFor?.contains(e.target))
+    $('cutAddMenu').hidden = true;
+}, true);
+
+async function deleteCutSequence(chain)
+{
+  const dir = cutLevel;
+  const names = chain.map((r) => r.it.name);
+  const named = names.find((n) => scriptFinds(n, dir));
+
+  if (named)
+    return alert(`The game looks "${named}" up by name, so this sequence can't be deleted.`);
+
+  if (!confirm(`Delete the sequence "${names[0]}"${names.length > 1 ? ` and its ${names.length} shots` : ''}? Trigger areas and rules that start it will stop working.`))
+    return;
+
+  try {
+    await historyGroup(`Delete ${names[0]}`, async () => {
+      await editAsset(dir + '/dat', (b) => chain.map((r) => r.it.index).sort((x, y) => y - x).reduce(datRemoveUnit, b));
+
+      const text = await virtualText(SHOT_LINKS);
+      const left = shotDropCameras(text, dir.split('/').pop(), names);
+
+      if (left !== text)
+        await editText(SHOT_LINKS, left, `No camera shot: ${names[0]}`);
+    });
+  } catch (e) {
+    return alert(`${e.message}, so it cannot be deleted.`);
+  }
+
+  await showLevel(dir, true);
+}
+
+async function deleteCutCrawl()
+{
+  const dir = cutLevel;
+  const ctx = await levelCrawl(dir);
+
+  if (!confirm(`Delete this opening crawl? ${ctx.level ? 'The level will start without one.' : "The game's original crawl comes back."}`))
+    return;
+
+  await historyGroup('Delete opening crawl', async () => {
+    for (const p of [CRAWL_PATH(ctx.name), crawlBackdrop(ctx.name), crawlDat(ctx.name)])
+      if (edits.has(p))
+        await editAsset(p, () => new Uint8Array(0), 'Delete opening crawl');
+
+    if (ctx.level)
+      await editModLevels((levels) => {
+        levels.find((x) => x.folder === ctx.level.folder).crawl = false;
+      }, 'No opening crawl');
+  });
+
+  await showLevel(dir, true);
+}
+
+$('cutDel').onclick = () => {
+  const v = $('cutPick').value;
+
+  return v === 'crawl' ? deleteCutCrawl() : deleteCutSequence(cutSeqs.get(v));
+};
+
+$('cutSeqName').onchange = async () => {
+  const v = $('cutPick').value;
+  const first = cutSeqs.get(v)[0].it;
+
+  try {
+    await renameObject(first, $('cutSeqName').value.trim(), cutLevel);
+    await reopenCutPick(v);
+  } catch (e) {
+    alert(e.message);
+    syncCutPickTools();
+  }
+};
+
+// In-mission camera sequences (func_800C7884 from the level script -> func_800FB2F8; traced 2026-10-19). A camera item (DAT 0/0x26) holds
+// for +0x60 seconds; +0x64 / +0x68 are item-relative offsets to its target's and the next item's names ("-" for none). With a spawned
+// target the camera stays put and aims at it every frame (func_8004E140: yaw atan2(-dx, dz), pitch asin(dy / |d|), no roll); without one
+// it keeps the item's rotation. The next item is another camera (an instant cut), a restart point or nothing, which ends the sequence.
+// The view letterboxes to 170 of 224 lines with the FOV going 65 -> 49.33 (65 * 170 / 224).
+const datStr = (dv, at) => {
+  let s = '';
+
+  for (let c; at < dv.byteLength && (c = dv.getUint8(at)); at++)
+    s += String.fromCharCode(c);
+
+  return s;
+};
+
+function camRecord(it, dv)
+{
+  const o = it.offset;
+
+  const name = (k) => {
+    const rel = dv.getUint32(o + k);
+
+    // Item-relative and 32-bit: a name earlier in the file is reached by wrapping.
+    return rel ? datStr(dv, (o + rel) % 0x100000000) : '-';
+  };
+
+  return { it, hold: dv.getFloat32(o + 0x60), target: name(0x64), next: name(0x68) };
+}
+
+function seqChain(first, byName)
+{
+  const chain = [first];
+
+  for (let r = byName.get(first.next); r && !chain.includes(r) && chain.length < 16; r = byName.get(r.next))
+    chain.push(r);
+
+  return chain;
+}
+
+// Each sequence's speech and music, from the level scripts (playObjectiveVoiceLine2 ids in call order; func_800C7D98 cue n -> song
+// D_8010B304[n]: 0 0x35, 3 0x59, 4 0x3C, 6 0x39, 7 0x3B), keyed by level and starting camera. lv_g's lines are its all-three-saved win and
+// its usual loss (others: win 385 alone; loss 58 + 323, or 619 + 58). lv_2 Camera_01-03 and lv_9 Camera_Gen have none.
+// No script starts these two; they are in the level files only.
+const SEQ_UNUSED = new Set(['lv_4:cutscene_disable_yacht', 'lv_7:cam_3']);
+const SEQ_SONGS = { 0: 0x35, 3: 0x59, 4: 0x3c, 6: 0x39, 7: 0x3b };
+
+const SEQ_AUDIO = {
+  'lv_0:CameraPosition_01': [[552], 4],
+  'lv_2:Camera_04': [[285, 483], 3],
+  'lv_2:Camera_05': [[285, 483], 3],
+  'lv_2:Camera_06': [[285, 483], 3],
+  'lv_3:Camera_Solo_New': [[488, 486, 342, 141, 1, 317, 142]],
+  'lv_3:Camera_Gvt_Bldg': [[90, 565]],
+  'lv_3:Camera_CM_1': [[4, 566], 3],
+  'lv_3:Camera_HL_Shuttle': [[5]],
+  'lv_4:Cut_Camera': [[568, 48, 322], 3],
+  'lv_5:Camera1': [[14, 15, 327, 574, 328, 220, 329, 675], 0],
+  'lv_7:cam_2': [[138, 282]],
+  'lv_7:cam_1': [[678, 139]],
+  'lv_7:cam_1c': [[678, 138]],
+  'lv_7:Camera_Shuttle_01': [[], 3],
+  'lv_7:Wedge_Cam_1': [[573, 341, 137, 259, 342, 329]],
+  'lv_8:camera1': [[615], 6],
+  'lv_b:HeavyLifterShuttleCamera': [[586, 364], 0],
+  'lv_b:FacilityCamera': [[541], 3],
+  'lv_c:City_Cam_01': [[465], 4],
+  'lv_c:Camera_AT_ST': [[714], 3],
+  'lv_c:City_Cam_02': [[677], 4],
+  'lv_d:Camera_01': [[245, 370], 3],
+  'lv_e:MOFF_SEERDON_CAMERA': [[471], 4],
+  'lv_h:Cam_01': [[141, 317, 1, 2, 3, 319]],
+  'lv_g:Camera_Win': [[386, 595, 328]],
+  'lv_g:Camera_Lose': [[58]],
+  'lv_i:camera_fail': [[17, 6]],
+  'lv_i:camera_win_cut_1': [[702, 703], 7],
+  'lv_i:Camera_on_ATAT': [[294, 295, 311], 4],
+  'lv_i:Camera_on_Rogue': [[701, 282, 283], 3],
+};
+
+// Flags the stock mission raises in the rule that cuts to a shot (Camera_HL_Shuttle's 19 and 20): the units waiting on them appear in
+// the shot, so they play in its preview too.
+function shotFlags(dir, camera)
+{
+  const all = (list) => list.flatMap((a) => [a, ...all(a.actions ?? [])]);
+  const rule = levelScript(dir)?.rules.find((r) => all(r.actions ?? []).some((a) => a.do === 'camera' && a.camera === camera));
+
+  return rule ? all(rule.actions).filter((a) => a.do === 'flag' && a.value).map((a) => a.flag) : [];
+}
+
+// A sequence as cutscene data (the shape parseCutscene returns), sampled at 30 Hz, so it plays with the cutscene viewer's timeline, audio
+// and effects: one camera entry per shot with type-4 cuts between them, wingman targets as model actors flying their splines, voice lines
+// (type 0, at the speech queue's times) and the music sting (type 1 with its song id).
+async function buildSequenceData(dir, startIndex)
+{
+  const dv = await rom.read(dir + '/dat');
+  const items = parseDAT(dv).items;
+  const fps = 30;
+  const byName = new Map(items.filter((it) => it.type === 0 && it.sub === 0x26).map((it) => [it.name, camRecord(it, dv)]));
+  const first = [...byName.values()].find((r) => r.it.index === startIndex);
+  const chain = seqChain(first, byName).slice(0, 6);
+
+  // The hold counts down by the 30 Hz frame dt and the cut (or teardown) is dispatched at the top of the next frame
+  // (updateEffectObjectOrientationQuat, runInMissionFrame), so each shot lasts its hold rounded up to whole frames, plus one.
+  const holds = chain.map((r) => (Math.ceil(Math.max(0, r.hold) * fps - 1e-4) + 1) / fps);
+  const length = holds.reduce((a, b) => a + b, 0);
+  const frames = Math.max(2, Math.round(length * fps));
+
+  // Path-following NPCs (initActorAsType1, ticked by executeActorType1Effect): record offsets of speed, start (seconds of travel), lift
+  // (A0, A4) and the roll gain per handler; ground = flag 4 (Y on the terrain, less 0.25 * sink), normal = flag 0x10 (up eased to the
+  // terrain normal at 30 deg/s), level = record word that sets flag 8 (no pitch), walk = seconds per walk cycle = walk * scale / speed.
+  // Shuttles' wings stand at 110 deg when +0xB0 is set. shortcut: the shuttle pitch-over (+0xB4), TIE speeds above difficulty 0, holds
+  // (path event 0x22) and links to a next spline at the path end are not followed; a path ends where it ends. No sequence target reaches
+  // its path end (the furthest gets 0.91 along) and no sequence shuttle sets +0xB4.
+  const SHUTTLE = { speed: 0x90, start: 0x9C, lift: 0x94, liftRot: 0x98, gain: 0.5, level: 0xB8, wings: 0xB0 };
+  const TIE = { speed: 0x90, start: 0xA0, lift: 0x98, liftRot: 0x9C, gain: 2 };
+  const GROUND = { speed: 0x90, start: 0x9C, lift: 0x94, liftRot: 0x98, gain: 0 };
+
+  const TRANSPORT = {
+    ...GROUND,
+    ground: true,
+    normal: true,
+    sink: 0xA0
+  };
+
+  const TROOP = { ...GROUND, ground: true, troop: true };
+  const R = THREE.MathUtils.degToRad;
+  const D = THREE.MathUtils.radToDeg;
+
+  const PATH_NPCS = {
+    0x27: { speed: 0x98, start: 0xA8, lift: 0xA0, liftRot: 0xA4, gain: 1.5 },
+    0x24: SHUTTLE,
+    0x2C: SHUTTLE,
+    0x48: SHUTTLE,
+    0x12: TIE,
+    0x13: TIE,
+    0x1F: { ...GROUND, ground: true, walk: 2 },
+    0x0F: { ...GROUND, ground: true, walk: 26.4 },
+    0x47: { ...GROUND, ground: true, normal: true, walk: 1 / 0.06 },
+    0x25: { speed: 0x90, gain: 0, ground: true },
+    0x2B: TRANSPORT,
+    0x2D: TRANSPORT,
+    0x2E: TRANSPORT,
+    0x2F: GROUND,
+    0x37: { ...GROUND, ground: true },
+    0x3B: TROOP,
+    0x3C: TROOP,
+    0x3D: TROOP,
+    0x50: TROOP
+  };
+
+  // Foot soldiers named to a roam area (npcGroundTroopUpdate; executeActorType2Effect circle, 3 box): every 4-7 s a new heading 22.5-202.5 deg
+  // away, turned at 30 deg/s; straying out it turns back at 150 deg/s. shortcut: back toward the centre, not the game's wall-normal table.
+  const roamPath = (it, zone, speed) => {
+
+    const dt = 1 / fps;
+    const box = zone.type === 6;
+    const cx = box ? zone.pos[0] + zone.size[0] / 2 : zone.pos[0];
+    const cz = box ? zone.pos[2] + zone.size[2] / 2 : zone.pos[2];
+    const out = (x, z) => (box ? x < zone.pos[0] || z < zone.pos[2] || x > zone.pos[0] + zone.size[0] || z > zone.pos[2] + zone.size[2] : Math.hypot(x - cx, z - cz) > zone.radius);
+    const pts = [];
+    let x = it.pos[0];
+    let z = it.pos[2];
+    let yaw = Math.random() * 360;
+    let want = yaw;
+    let rate = 0;
+    let timer = 0;
+
+    for (let k = 0; k <= frames; k++)
+    {
+      pts.push(new THREE.Vector3(x, 0, z));
+      timer -= dt;
+
+      if (out(x + Math.sin(R(yaw)) * speed * dt, z + Math.cos(R(yaw)) * speed * dt))
+      {
+        want = D(Math.atan2(cx - x, cz - z));
+        rate = 150;
+      }
+      else if (!rate && timer <= 0)
+      {
+        timer = 4 + Math.random() * 3;
+        want = yaw + (Math.random() < 0.5 ? -1 : 1) * (22.5 + Math.random() * 180);
+        rate = 30;
+      }
+
+      if (rate)
+      {
+        const diff = THREE.MathUtils.euclideanModulo(want - yaw + 180, 360) - 180;
+        const step = rate * dt;
+
+        yaw += Math.sign(diff) * Math.min(step, Math.abs(diff));
+
+        if (Math.abs(diff) <= step)
+          rate = 0;
+      }
+
+      x += Math.sin(R(yaw)) * speed * dt;
+      z += Math.cos(R(yaw)) * speed * dt;
+    }
+
+    return (u) => {
+
+      const f = THREE.MathUtils.clamp(u, 0, 1) * frames;
+      const k = Math.min(frames - 1, Math.floor(f));
+
+      return pts[k].clone().lerp(pts[k + 1], f - k);
+    };
+  };
+
+  // Fraction along the path per frame, and its wing moves. 0x1B events retarget the speed (updateNpcEffectIntensity): the value or a multiple
+  // of the current speed, 0.1 if not positive, eased by sin(p * 90 deg) over c seconds (executeActorType1Effect).
+  const pathTrack = (path, u0, speed0, len) => {
+
+    const events = (path.events ?? []).map((e) => ({ at: e.at, t: items.find((i) => i.type === 7 && i.index === e.trigger) })).sort((a, b) => a.at - b.at);
+    const dt = 1 / fps;
+    const us = [u0];
+    const wings = [];
+    let u = u0;
+    let speed = speed0;
+    let from = speed0;
+    let to = speed0;
+    let p = 1;
+    let rate = 0;
+    let next = 0;
+
+    for (let k = 1; k <= frames; k++)
+    {
+      for (; next < events.length && events[next].at <= u; next++)
+      {
+        const { t } = events[next];
+        const e = t?.pathEvent;
+
+        if (t?.sub === 0x1B)
+        {
+          const v = e.ib ? speed * e.a : e.a;
+
+          from = speed;
+          to = v > 0 ? v : 0.1;
+          p = 0;
+          rate = e.c > 0 ? 1 / e.c : 0;
+
+          if (!rate)
+            speed = to;
+        }
+        else if (t?.sub === 0x1A && e.w[0] === 1)
+          wings.push({ frame: k - 1, forward: e.fl[1] > 0, frames: Math.max(1, Math.round(e.fl[2] * fps)) });
+      }
+
+      if (speed !== to)
+      {
+        p += rate * dt;
+        speed = p >= 1 ? to : from + (to - from) * Math.sin((p * Math.PI) / 2);
+      }
+
+      u = Math.min(1, u + (speed * dt) / (len || 1));
+      us.push(u);
+    }
+
+    return { us, wings };
+  };
+
+  const targets = new Map();
+  const waveFlags = shotFlags(dir, first.it.name);
+
+  // Besides the camera targets: the units the shot's flags bring in, and ground units with no wave gate near its cameras, which are already walking.
+  const SEQ_NEAR = 50;
+  const nearShot = (i) => chain.some((r) => new THREE.Vector3(...r.it.pos).distanceTo(new THREE.Vector3(...i.pos)) < SEQ_NEAR);
+
+  const joinsShot = (i) => {
+
+    const w = waveGet(dv, i);
+
+    return waveFlags.includes(w?.flag) || (PATH_NPCS[i.sub]?.ground && !w?.flag && !w?.counter && nearShot(i));
+  };
+
+  const extras = new Set(items.filter((i) => i.type === 0 && joinsShot(i)));
+  const inShot = [...chain.map((r) => r.target !== '-' && items.find((i) => i.type === 0 && i.name === r.target)), ...extras];
+
+  for (const it of inShot)
+  {
+    if (!it || targets.has(it.name))
+      continue;
+
+    const path = it.model && items.find((s) => s.type === 3 && s.name === it.model && s.points?.length > 1);
+    const zone = !path && PATH_NPCS[it.sub]?.troop && it.model && items.find((s) => s.name === it.model && (s.type === 6 || s.radius));
+    const kind = (path?.points.length >= 4 || zone) && PATH_NPCS[it.sub];
+
+    // The game's curve and stored length; the parameter advances speed / length per second from start * speed / length (0 past 1).
+    const curveAt = kind && !zone && splineAt(dv, path);
+    const roamAt = zone && roamPath(it, zone, dv.getFloat32(it.offset + kind.speed));
+    const curve = kind && { getPoint: zone ? roamAt : (u) => new THREE.Vector3(...curveAt(u)) };
+    const f = (k) => dv.getFloat32(it.offset + k);
+    const len = curve && !zone ? dv.getFloat32(path.offset + 0x24) : 0;
+    const speed = kind ? f(kind.speed) : 0;
+    const t0 = kind?.start && len ? (f(kind.start) * speed) / len : 0;
+    const roamTrack = { us: Array.from({ length: frames + 1 }, (_, k) => k / frames), wings: [] };
+    const track = kind && (zone ? roamTrack : pathTrack(path, t0 > 1 ? 0 : t0, speed, len));
+
+    targets.set(it.name, { it, kind, curve, len, speed, track, rest: new THREE.Vector3(...(path ? pathStart(path) : it.pos)) });
+  }
+
+  const pathU = (tg, sec) => 0.999 * tg.track.us[Math.min(frames, Math.round(sec * fps))] + 0.001;
+  const at = (tg, sec) => (tg.curve ? tg.curve.getPoint(pathU(tg, sec)) : tg.rest.clone());
+
+  const keys = (vals) => {
+    const out = new Float32Array(vals.length * 3);
+    const n = vals.length - 1;
+
+    vals.forEach((v, k) => out.set([v, k < n ? (vals[k + 1] - v) * n : 0, k / n], k * 3));
+
+    return out;
+  };
+
+  const axisAngleOf = (m, prev) => {
+    const q = new THREE.Quaternion().setFromRotationMatrix(m);
+
+    if (prev && q.dot(prev) < 0)
+      q.set(-q.x, -q.y, -q.z, -q.w);
+
+    const ang = 2 * Math.acos(THREE.MathUtils.clamp(q.w, -1, 1));
+    const s = Math.sqrt(Math.max(1e-12, 1 - q.w * q.w));
+
+    return { q, axis: ang < 1e-6 ? [0, 1, 0] : [q.x / s, q.y / s, q.z / s], deg: THREE.MathUtils.radToDeg(ang) };
+  };
+
+  // Moving targets as model actors: wingmen by record +0x8C (npcWingmanUpdate: 0 wmxwng .. 7 t16, else wmxwng), the rest with the model the
+  // level shows for them; position x 4 (the format's x 0.25), scale input so ch3 * 0.2222 gives the item scale over the model's divisor,
+  // and the path actor's orientation (buildPositionAndCallTransformHelper): Ry(yaw) Rx(pitch) Rz(roll) from the tangent P(u) - P(u - 0.0009),
+  // roll eased per frame as (roll + gain * yaw change) * 0.9375; the lift moves it 0.25 * A0 off the path, turned -A4 deg about forward.
+  // Random parts are rolled once per load and baked, so scrubbing replays them: a walker's starting walk phase |(rand & 127) - 64| / 64
+  // (npcAtStUpdate / npcAtAtUpdate) and the wingman weave below.
+  const WINGMEN = ['wmxwng', 'wmywng', 'wmawng', 'wmvwng', 'wmspdr', 'wmfalc', 'tie', 't16'];
+  const homes = await buildObjectIndex();
+  const holders = [];
+
+  root?.traverse((h) => h.userData.placedItem && h.userData.source && holders.push(h));
+
+  const actors = [];
+  const foilEvents = [];
+  const hidden = [];
+  const Y = new THREE.Vector3(0, 1, 0);
+
+  for (const tg of [...targets.values()].filter((t) => t.curve))
+  {
+    const o = tg.it.offset;
+    const K = tg.kind;
+    const wingman = tg.it.sub === 0x27;
+    const i = actors.length;
+    const holder = !wingman && holders.find((h) => h.userData.placedItem === tg.it || h.userData.placedItem.name === tg.it.name);
+    let name;
+    let src = null;
+    let obj;
+
+    if (!holder && extras.has(tg.it))
+      continue;
+
+    if (holder) {
+      src = holder.userData.source;
+      name = src.name;
+      obj = (await loadModel(src.id)).hob.objects[src.objIndex];
+      hidden.push(tg.it.name);
+    } else
+    {
+      const wk = dv.getUint32(o + 0x8c);
+
+      name = wingman && homes.get(WINGMEN[wk]) ? WINGMEN[wk] : 'wmxwng';
+
+      const m = await loadModel(homes.get(name));
+
+      obj = m.hob.objects.find((h) => h.name === name) ?? m.hob.objects[0];
+    }
+
+    const f = (k) => dv.getFloat32(o + k);
+    const scale = tg.it.scale[0] || 0.25;
+    const lift = K.lift ? f(K.lift) : 0;
+    const liftRot = K.liftRot ? f(K.liftRot) : 0;
+    const sink = K.sink ? f(K.sink) : 0;
+    const level = K.level && dv.getUint32(o + K.level);
+    const ch = [...Array(11)].map(() => []);
+    const up = Y.clone();
+    let prevYaw = null;
+    let roll = 0;
+    let prevQ = null;
+
+    // Wingman weave (computeRandomizedOrientationFrame 0x800F34DC, record +0x9C): an eased random lift e and side angle a, each retargeted
+    // as the last ease ends, push the craft off the path about its forward axis and turn its nose toward the push. Its own seed per load.
+    // shortcut: quaternions are taken as unit (the game's axis is not renormalised before orthonormalizeFrame).
+    let seed = ((Math.random() * 2 ** 32) >>> 0) | 1;
+    const rand = () => ((seed = Math.imul(seed, 0xA8351D63) >>> 0) >>> 6) & 0x7fff;
+    const fmod = (a, m) => a - Math.trunc(a / m) * m;
+    const wv = wingman && f(0x9c) ? {
+      amp0: f(0x9c) * 0.25,
+      amp: 0,
+      rate: 0,
+      e: 0.5,
+      eT: 0.5,
+      eTimer: 0,
+      eK: 0,
+      eD: 0,
+      e0: 0.5,
+      a: 0,
+      aT: 0,
+      aTimer: 0,
+      aK: 0,
+      aD: 0,
+      a0: 0,
+      prevP: new THREE.Vector3(),
+      q: new THREE.Quaternion(),
+      last: null
+    } : null;
+
+    for (let k = 0; k <= frames; k++)
+    {
+      const sec = k / fps;
+      const u = pathU(tg, sec);
+      const p = tg.curve.getPoint(u);
+      const d = p.clone().sub(tg.curve.getPoint(u - 0.0009));
+      const yaw = D(Math.atan2(d.x, d.z));
+      const pitch = level ? 0 : D(Math.atan2(-d.y, Math.hypot(d.x, d.z)));
+
+      if (prevYaw != null)
+        roll = (roll + K.gain * (THREE.MathUtils.euclideanModulo(yaw - prevYaw + 180, 360) - 180)) * 0.9375;
+
+      prevYaw = yaw;
+
+      const mat = new THREE.Matrix4().makeRotationY(R(yaw)).multiply(new THREE.Matrix4().makeRotationX(R(pitch))).multiply(new THREE.Matrix4().makeRotationZ(R(roll)));
+
+      if (lift > 0)
+        p.add(new THREE.Vector3(0, 0.25 * lift, 0).applyAxisAngle(new THREE.Vector3(0, 0, 1).transformDirection(mat), R(-liftRot)));
+
+      if (wv)
+      {
+        const dt = 1 / fps;
+        const sp = tg.speed;
+        const kk = sp * 0.25;
+        const w = wv;
+
+        if (w.amp !== w.amp0) {
+          w.rate ||= Math.abs(w.amp0 - w.amp) / 2;
+          w.amp += Math.sign(w.amp0 - w.amp) * w.rate * dt;
+
+          if (Math.abs(w.amp0 - w.amp) < 0.01)
+            [w.amp, w.rate] = [w.amp0, 0];
+        }
+
+        if ((w.eTimer -= dt) <= 0)
+        {
+          const s = Math.abs(((rand() & 0x7f) - 64) / 160) + 0.1;
+
+          w.eT = w.eD > 0 ? Math.max(w.eT - s, 0) : Math.min(w.eT + s, 1);
+          [w.eTimer, w.eK, w.e0, w.eD] = [120, 0, w.e, w.eT - w.e];
+        }
+
+        if (w.e === w.eT)
+          w.eTimer = 0;
+        else if ((w.eK += 0.05 * kk) >= 1)
+          [w.e, w.eTimer] = [w.eT, 0];
+        else
+          w.e = w.e0 + w.eD * 0.5 * (1 - Math.cos(Math.PI * w.eK));
+
+        if ((w.aTimer -= dt) <= 0)
+        {
+          const mag = Math.abs(((rand() & 0x7f) - 64) / 0.376471) + 10;
+
+          w.aT = fmod(w.a + (w.aD < 0 ? mag : -mag) * kk + 360, 360);
+
+          let dd = Math.abs(w.aT - w.a);
+
+          if (dd > 180)
+            dd = 360 - dd;
+
+          const x = fmod(w.a + dd, 360);
+
+          [w.aTimer, w.aK, w.a0, w.aD] = [120, 0, w.a, x < w.aT - 1 || x > w.aT + 1 ? -dd : dd];
+        }
+
+        if (w.a === w.aT)
+          w.aTimer = 0;
+        else if ((w.aK += 0.022) >= 1)
+          [w.a, w.aTimer] = [w.aT, 0];
+        else
+          w.a = w.a0 + w.aD * 0.5 * (1 - Math.cos(Math.PI * w.aK));
+
+        w.a = fmod(w.a, 360);
+
+        const xr = roll * 2 * kk;
+        const fwd = new THREE.Vector3(0, 0, 1).transformDirection(mat);
+        const rise = xr < 90 ? Math.cos(Math.PI * w.e) * w.amp * 0.25 * Math.cos(R(xr)) * kk : 0;
+        const off = new THREE.Vector3(0, rise, 0).applyAxisAngle(fwd, R(-w.a));
+        const vel = w.last ? p.clone().sub(w.last).multiplyScalar(fps) : fwd.clone().multiplyScalar(sp);
+
+        w.last = p.clone();
+        p.add(off);
+
+        const P = vel.add(off);
+        const Dv = P.clone().sub(w.prevP);
+
+        w.prevP.copy(P);
+
+        if (P.length() > 1e-5 && Dv.length() > 1e-5)
+        {
+          P.normalize();
+
+          const axis = Dv.normalize().cross(fwd);
+          const ang = D(Math.acos(THREE.MathUtils.clamp(P.dot(fwd), -1, 1))) * kk;
+
+          if (axis.lengthSq() > 1e-12)
+          {
+            let q = new THREE.Quaternion().setFromAxisAngle(axis.normalize(), R(-ang));
+
+            if (ang > 10)
+              q = w.q.clone().slerp(q, 10 / ang);
+
+            w.q.copy(q);
+            mat.premultiply(new THREE.Matrix4().makeRotationFromQuaternion(q));
+          }
+        }
+      }
+
+      if (K.ground)
+        p.y = levelHeight(p.x, p.z) - 0.25 * sink;
+
+      if (K.normal)
+      {
+        const e = 0.25;
+        const n = new THREE.Vector3(levelHeight(p.x - e, p.z) - levelHeight(p.x + e, p.z), 2 * e, levelHeight(p.x, p.z - e) - levelHeight(p.x, p.z + e)).normalize();
+        const step = Math.min(up.angleTo(n), R(30) / fps);
+
+        if (step > 1e-6)
+          up.applyAxisAngle(new THREE.Vector3().crossVectors(up, n).normalize(), step);
+
+        mat.premultiply(new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(Y.clone().transformDirection(mat), up)));
+      }
+
+      (tg.pts ??= []).push(p.clone());
+
+      const a = axisAngleOf(mat, prevQ);
+
+      prevQ = a.q;
+      [
+        p.x * 4,
+        p.y * 4,
+        p.z * 4,
+        scale / (obj.scaleDiv || 1) / (cutAsset(name).scale || 1) / 0.2222,
+        ...a.axis,
+        a.deg,
+        0,
+        0,
+        0
+      ].forEach((v, c) => ch[c].push(v));
+    }
+
+    // npcWingmanResetState: the X-wing's S-foils start open (10 deg) when record +0xB4 is set, else closed; only +0x8F == 0 updates them.
+    if (wingman && dv.getUint32(o + 0x8c) === 0 && dv.getUint32(o + 0xb4) && !dv.getUint8(o + 0x8f))
+      foilEvents.push({ type: 11, frame: 0, p: [i, 190, 1, 0] });
+
+    if (K.wings && dv.getUint32(o + K.wings))
+      foilEvents.push({ type: 11, frame: 0, p: [i, 290, 1, 0] });
+
+    // Path event 0x1A on a shuttle (npcShuttleUpdate): the wings ease to 110 deg, or back to folded.
+    if (K.wings)
+      tg.track.wings.forEach((w) => foilEvents.push({ type: 11, frame: w.frame, p: [i, w.forward ? 290 : 180, w.frames, 0] }));
+
+    // Walk cycle (npcAtStUpdate / npcAtAtUpdate): one cycle per walk * scale / speed seconds, as a type-13 rate over the whole sequence.
+    if (K.walk && tg.speed > 0)
+      foilEvents.push({ type: 13, frame: 0, p: [i, (length * tg.speed * 10) / (K.walk * scale), 0, 0] });
+
+    actors.push({
+      name,
+      src,
+      anim: K.walk && src && src.id.replace(/[^/]*$/, '') + src.id.split('/').pop().split('_')[0] + '_walk',
+      spriteClip: K.troop && src ? src.id.replace(/[^/]*$/, '') + SPRITE_ANIMS[src.id.replace(/^data\//, '')]?.[0] : null,
+      phase0: K.walk ? Math.abs(((Math.random() * 128) | 0) - 64) / 64 : 0,
+      flags: 0xff,
+      model: true,
+      animated: true,
+      parent: -1,
+      ch: ch.map(keys),
+      value: null
+    });
+  }
+
+  // Shots: fixed at the item; aimed at the target (func_8004E140, no roll; +Z ahead and +Y down in game space) or the item's rotation.
+  let t0 = 0;
+
+  const cameras = chain.map((r, i) => {
+    const tg = targets.get(r.target);
+    const pos = new THREE.Vector3(...r.it.pos);
+    const ch = [...Array(8)].map(() => []);
+    let prev = null;
+
+    for (let k = 0; k <= frames; k++)
+    {
+      const sec = THREE.MathUtils.clamp(k / fps, t0, t0 + holds[i]);
+      let m;
+
+      if (tg)
+      {
+        const z = (tg.pts ? tg.pts[Math.round(sec * fps)].clone() : at(tg, sec)).sub(pos).normalize();
+        const y = new THREE.Vector3(0, 1, 0).addScaledVector(z, -z.y).normalize();
+
+        m = new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(y, z), y, z);
+      }
+      else
+        m = placementRotation(r.it.rot);
+
+      const a = axisAngleOf(m, prev);
+
+      prev = a.q;
+      [pos.x * 4, pos.y * 4, pos.z * 4, ...a.axis, a.deg, 65 * 170 / 224].forEach((v, c) => ch[c].push(v));
+    }
+
+    t0 += holds[i];
+
+    return ch.map(keys);
+  });
+
+  // Cuts, then speech and the sting.
+  const events = [...foilEvents];
+
+  t0 = 0;
+
+  chain.forEach((r, i) => {
+    events.push({ type: 4, frame: Math.round(t0 * fps), p: [i, 0, 0, 0] });
+    t0 += holds[i];
+  });
+
+  const [voices = [], cue] = SEQ_AUDIO[`${dir.split('/').pop()}:${first.it.name}`] ?? [];
+  let voiceRow = null;
+
+  if (audioBank && voices.length)
+  {
+    voiceRow = {
+      key: `seq:${dir}:${startIndex}`,
+      kind: 'cut',
+      rate: 16000,
+      length,
+      parts: voices.map((id) => ({ row: audioBank.byIndex.get(audioBank.voiceMap[id]), at: 0, voiceId: id })).filter((p) => p.row)
+    };
+
+    for (const p of cutSchedule(voiceRow))
+      events.push({ type: 0, frame: Math.round(p.at * fps), p: [p.voiceId, 0, 0, 0] });
+  }
+
+  if (cue != null && SEQ_SONGS[cue])
+    events.push({ type: 1, frame: 0, p: [0, 0x7f, 0, 0], song: SEQ_SONGS[cue] });
+
+  events.sort((a, b) => a.frame - b.frame);
+
+  // seq: the camera records behind the shots, for editing (hold +0x60, target +0x64, position +0x10, rotation +0x1C).
+  const seq = { dir, shots: chain.map((r) => ({ off: r.it.offset, name: r.it.name, target: r.target, next: r.next, hold: r.hold })) };
+
+  return { name: first.it.name, frames, length, fps, events, cameras, camera: cameras[0], actors, voiceRow, hidden, seq, picAspect: (4 / 3) * (224 / 170) };
+}
+
+$('cutPick').onchange = async () => {
+  const v = $('cutPick').value;
+
+  syncCutPickTools();
+
+  if (v === 'crawl')
+    return showCrawl(cutLevel);
+
+  if (v.startsWith('cut:'))
+    return showCutscene(v.slice(4));
+
+  if (v.startsWith('seq:'))
+    return showCutscene(`seq:${cutLevel}:${v.slice(4)}`);
+
+  if (cut) {
+    await showLevel(cutLevel, true);
+    $('cutPick').value = v;
+  }
+};

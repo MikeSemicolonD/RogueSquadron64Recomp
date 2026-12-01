@@ -1,7 +1,7 @@
 // ---- Menus tab: a menu mod's roguesq_menu.json (docs/guides/adding-menus-and-buttons.md) on a preview of the game's menus ----
 // The list holds the front-end and pause menus and the mod's pages; the preview draws a menu as the game builds it (menuLayout over the
 // game's own entries and default buttons) in the front-end font; the side panel edits the picked button. New buttons go into the picked
-// export group (EXPORT_GROUPS, level_export.js).
+// export group (EXPORT_GROUPS, level/export.js).
 let menuSel = null;
 let menuPick = null;
 let menuLang = 'en';
