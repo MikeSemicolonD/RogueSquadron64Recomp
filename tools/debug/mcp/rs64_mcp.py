@@ -547,10 +547,18 @@ class Game:
         }
 
     def new_session_dir(self):
-        """dumps/mcp/<time>_<instance>, made; the instance keeps two games launched in the same second apart."""
-        self.session_dir = os.path.join(REPO, "dumps", "mcp", time.strftime("%Y%m%d_%H%M%S") + "_" + self.name)
-        os.makedirs(self.session_dir, exist_ok=True)
-        return self.session_dir
+        """dumps/mcp/<time>_<instance>[_n], made new: games launched in the same second (the smoke test's parallel isolated sessions share an instance name) never share one."""
+        base = os.path.join(REPO, "dumps", "mcp", time.strftime("%Y%m%d_%H%M%S") + "_" + self.name)
+        n = 1
+
+        while True:
+            self.session_dir = base if n == 1 else f"{base}_{n}"
+
+            try:
+                os.makedirs(self.session_dir)
+                return self.session_dir
+            except FileExistsError:
+                n += 1
 
     def log_tail(self, lines=40):
         try:
