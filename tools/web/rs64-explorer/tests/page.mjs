@@ -115,6 +115,9 @@ export const acceptDialog = (d) => d.accept(d.type() === 'prompt' ? d.defaultVal
 export async function exportMod(page)
 {
 
+  if (await page.locator('#btnMod').isDisabled())
+    throw new Error('nothing to export: the page has no edits');
+
   const download = page.waitForEvent('download', { timeout: 120000 });
   const go = page.locator('#exportDialog[open] button', { hasText: /^Export$/ });
 
