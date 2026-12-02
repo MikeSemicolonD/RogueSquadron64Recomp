@@ -1907,7 +1907,7 @@ const WEBMCP_TOOLS = [
   {
     name: 'rs64_cutscene_adopt_object',
     edit: true,
-    description: 'Makes a level object (type + index from rs64_level_objects, shown in the open cutscene\'s level) into a cutscene actor posed where it stands, so its keys can animate it (rs64_cutscene_set_key with levelPos / rotation). The level object itself stays in the level: the game draws a level\'s buildings and fixed objects during its cutscenes (not its moving units), so adopting a fixed one shows it twice in the game unless the original is moved away. Returns the new actor.',
+    description: 'Makes a level object (type + index from rs64_level_objects, shown in the open cutscene\'s level) into a cutscene actor posed where it stands, so its keys can animate it (rs64_cutscene_set_key with levelPos / rotation). The level object itself stays in the level: the game draws a level\'s buildings and fixed objects during its cutscenes (not its moving units), so adopting a fixed one shows it twice in the game unless the original is moved away. Only objects with their own model file adopt; most buildings are part of the level\'s object package and are refused. Returns the new actor.',
     inputSchema: { type: 'object', properties: { type: { type: 'integer' }, index: { type: 'integer' } }, required: ['type', 'index'] },
     run: async ({ type, index }) => {
       mcpNeedCut();
@@ -1922,7 +1922,7 @@ const WEBMCP_TOOLS = [
       const name = tableAt != null ? cutStr(tableAt + 0x20, 16) : await cutActorNameFor(src.id);
 
       if (!name)
-        throw new Error(`Cutscenes can't load ${src.id}`);
+        throw new Error(`Cutscenes can't load ${src.id}${/\/opkg\d*$/.test(src.id) ? ': it is part of the level\'s own object package, and an actor needs a model file' : ''}`);
 
       const tableScale = tableAt != null ? new DataView(romBytes.buffer, tableAt + 0x54, 4).getFloat32(0) || 1 : 1;
       const pos = new THREE.Vector3();
