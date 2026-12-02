@@ -938,6 +938,27 @@ static int nav_find_entry(uint8_t* rdram, const char* label) {
     return -1;
 }
 
+static void nav_log_menu(uint8_t* rdram);
+
+// A menu path's last page, listed once it has held 45 ticks (its labels fill in late): what tests read a mod's buttons from.
+static bool s_list_page = false;
+
+static void list_settled_page(uint8_t* rdram)
+{
+
+    static uint32_t s_title = 0;
+    static int s_held = 0;
+    const uint32_t title = nav_word(rdram, 0xCE730u);
+
+    s_held = title == s_title ? s_held + 1 : 0;
+    s_title = title;
+
+    if (s_held < 45) return;
+
+    nav_log_menu(rdram);
+    s_list_page = false;
+}
+
 static void nav_log_menu(uint8_t* rdram)
 {
 
@@ -1062,6 +1083,7 @@ static void nav_menu(uint8_t* rdram, const char* st)
 
     if (s_step >= (int)path.size()) {
         fprintf(stderr, "[nav] menu: path done\n");
+        s_list_page = true;
         s_disabled = true;
 
         return;
@@ -1597,6 +1619,8 @@ extern "C" void rs64_nav_tick(uint8_t* rdram, int overlay)
     s_vi_phase -= vi_hz;
 
     take_menu_next();
+
+    if (s_list_page) list_settled_page(rdram);
 
     if (nav_is_chicken(g_target)) s_disabled = true;
     if (s_disabled) { g_driving.store(false, std::memory_order_release); return; }
