@@ -187,7 +187,7 @@ For a bug that shows up only in Release (or only when the host is fast), suspect
 - **Env gates on hot paths must read the environment once.** Use a `static const` initializer, or a distinct uninitialized sentinel checked with `== -1`. Never cache "off" as a negative value that a `< 0` check re-reads: 12 such gates in the F5 GBI ran `getenv()` on every command and were half the walk time.
 - **Read env vars through the shared `recomp::dbg::env_*` helpers** (`src/util/debug_logs.h`: `env_on`/`env_int`/`env_str`/`env_u32`), not open-coded `getenv` parsing.
 - Prefer **editing existing files** over creating new ones. The runtime is already large; new files attract drift.
-- **Web JS** (`tools/web`): run `node tools/web/rs64-explorer/tests/jsfmt.mjs --write` after editing it. Before committing Explorer JS, run `tests/test_names.mjs` and `tests/test_smoke_ui.mjs <rom>` there (both must end `all ok`). Its layout rules are in [docs/engine/web-js-style.md](docs/engine/web-js-style.md); read them before writing JS there.
+- **Web JS** (`tools/web`): run `node tools/web/rs64-explorer/tests/jsfmt.mjs --write` after editing it. Before committing Explorer JS, run `tests/run_all.mjs` there (it must end `0 failed`; about 6 minutes). A new edit tool needs a case in `tests/test_page_edits.mjs`. Its layout rules are in [docs/engine/web-js-style.md](docs/engine/web-js-style.md); read them before writing JS there.
 
 ## UI and docs
 
