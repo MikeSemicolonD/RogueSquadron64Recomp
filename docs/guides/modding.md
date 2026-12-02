@@ -192,21 +192,25 @@ The RS64 Explorer's *New ship from this craft* writes all of this, for up to eig
 
 ### Level rules
 
-Rules add "when this happens, do that" to a level without code. They live in `assets/level/<folder>/rules.txt`, where `<folder>` is a mod level's folder or a stock level's `lv_<n>` (`lv_1` is Barkhesh):
+Rules add "when this happens, do that" to a level without code. They live in `assets/level/<folder>/rules.txt`, where `<folder>` is a mod level's folder or a stock level's `lv_<n>`. This one is `assets/level/lv_0/rules.txt`, for Ambush at Mos Eisley:
 
 ```text
-# Hold the bridge once the gate is down
-when enter bridge_zone if destroyed(gate) and not objective_done(2)
-    message 6 Hold the bridge
+# Hold the line once the first probe droid is down
+when enter For_A3_Probe_Droid_01 if destroyed(A1_Probe_Droid)
+    message 6 Hold the line
     wait 4
     music 92
 end
 
-when destroyed tie_wave_1 every time
+when destroyed TIE_Bomber_01a
     add kills 1
 end
 
-when true: kills >= 3 and entered(bridge_zone)
+when destroyed TIE_Bomber_01b
+    add kills 1
+end
+
+when true: kills >= 2 and entered(For_A3_Probe_Droid_01)
     win
 end
 

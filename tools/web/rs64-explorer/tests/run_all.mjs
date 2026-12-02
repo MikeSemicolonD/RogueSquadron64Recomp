@@ -14,6 +14,7 @@ const TESTS = [
   { file: 'test_lights.mjs', rom: 'none' },
   { file: 'test_rules_script.mjs', rom: 'none' },
   { file: 'test_names.mjs', rom: 'none' },
+  { file: 'test_doc_links.mjs', rom: 'none' },
   { file: 'test_terrain_paint.mjs', rom: 'optional' },
   { file: 'test_arrows.mjs', rom: 'need' },
   { file: 'test_audio.mjs', rom: 'need' },
