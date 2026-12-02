@@ -3,6 +3,7 @@ import { chromium } from 'playwright';
 import { createServer } from 'node:http';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { join, extname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -105,4 +106,63 @@ export async function tool(page, name, args = {})
     throw new Error(`${name}: ${JSON.stringify(out).slice(0, 300)}`);
 
   return out;
+}
+
+// Confirms, and answers a prompt with its suggestion (accept() alone answers it with nothing).
+export const acceptDialog = (d) => d.accept(d.type() === 'prompt' ? d.defaultValue() : undefined);
+
+// Clicks Export mod and returns the zip's bytes, pressing Export in the dialog when the edits split into several mods.
+export async function exportMod(page)
+{
+
+  const download = page.waitForEvent('download', { timeout: 120000 });
+  const go = page.locator('#exportDialog[open] button', { hasText: /^Export$/ });
+
+  await page.click('#btnMod');
+  await Promise.race([download, go.waitFor({ timeout: 60000 }).then(() => go.click(), () => {})]);
+
+  return readFile(await (await download).path());
+}
+
+// Saves the project, opens it in a fresh page and exports both; the differences between the two zips (entries in one only, entries whose bytes differ) and the undo history's, empty when they match.
+// The reopened page is returned for further checks; the caller closes it. setup prepares the reopened page as open() does; it must answer the mod name prompt as the first page did.
+export async function roundTrip(explorer, page, { rom = defaultRom(), setup = (p) => p.on('dialog', acceptDialog) } = {})
+{
+
+  if (!globalThis.RS64)
+    createRequire(import.meta.url)('../rs64assets.js');
+
+  const before = await exportMod(page);
+  const saved = page.waitForEvent('download');
+
+  await page.click('#btnSave');
+
+  const project = await readFile(await (await saved).path());
+  const historyOf = (p) => p.evaluate(() => [history.at, history.steps.length]);
+  const was = await historyOf(page);
+  const reopened = await explorer.open({ rom, setup });
+  const chooser = reopened.waitForEvent('filechooser');
+
+  await reopened.click('#btnOpen');
+  await (await chooser).setFiles({ name: 'project.rs64proj', mimeType: 'application/octet-stream', buffer: project });
+  await reopened.waitForFunction((at) => history.at === at, was[0], { timeout: 120000 });
+
+  const after = await exportMod(reopened);
+  const a = RS64.zipRead(new Uint8Array(before));
+  const b = RS64.zipRead(new Uint8Array(after));
+  const now = await historyOf(reopened);
+  const differences = [];
+
+  for (const name of new Set([...a.keys(), ...b.keys()]))
+  {
+    if (!a.has(name) || !b.has(name))
+      differences.push(`${name} only in the ${a.has(name) ? 'first' : 'reopened'} export`);
+    else if (Buffer.compare(Buffer.from(a.get(name)), Buffer.from(b.get(name))))
+      differences.push(`${name} differs`);
+  }
+
+  if (now[0] !== was[0] || now[1] !== was[1])
+    differences.push(`history at ${was[0]} of ${was[1]} steps, reopened at ${now[0]} of ${now[1]}`);
+
+  return { differences, page: reopened };
 }

@@ -345,7 +345,7 @@
                 }
             },
             "problemMatcher": [],
-            "detail": "Runs every RS64 Explorer test with build/Debug/rogue_squadron.z64. Installs Playwright on first run. About 3 minutes."
+            "detail": "Runs every RS64 Explorer test with build/Debug/rogue_squadron.z64. Installs Playwright on first run. About 6 minutes."
         },
         {
             "label": "Docs: Wiki screenshots",

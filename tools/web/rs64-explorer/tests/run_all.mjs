@@ -21,6 +21,7 @@ const TESTS = [
   { file: 'test_stock_rules.mjs', rom: 'need' },
   { file: 'test_smoke_ui.mjs', rom: 'need', browser: true },
   { file: 'test_page_edits.mjs', rom: 'need', browser: true },
+  { file: 'test_page_project.mjs', rom: 'need', browser: true },
   { file: 'jsfmt.mjs', rom: 'none', args: ['--check'] }
 ];
 
