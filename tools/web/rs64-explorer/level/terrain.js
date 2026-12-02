@@ -800,9 +800,13 @@ async function followGround(before) {
   });
 }
 
-async function commitTerrain(bytes) {
+async function commitTerrain(bytes)
+{
   if (!bytes)
     return;
+
+  // The file keeps whole height steps (writeHMP rounds), so the grid that reads, follows and is brushed next does too.
+  sculpt.grid.hts.forEach((h, i, a) => (a[i] = Math.max(-128, Math.min(127, Math.round(h)))));
 
   const waterK = sculpt.waterK;
 
