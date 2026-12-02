@@ -375,6 +375,26 @@ await check('rules_script_marks', async () => {
   assert.deepEqual(t.marks, [], `stormtrooper marked: ${JSON.stringify(t)}`);
 });
 
+// A level opened while a model is still setting up its lamps, as the X-wing the page shows on loading the ROM does while it decodes the
+// halo sprite (its lights once read the level's id as a model). The halo is held back so the level always opens inside that wait.
+await check('level_while_a_model_loads', () => page.evaluate(async () => {
+  const run = (kind, id) => WEBMCP_TOOLS.find((t) => t.name === 'rs64_open').run({ kind, id });
+  const halo = artCache.get('lamp:halo');
+
+  artCache.set('lamp:halo', new Promise((ok) => setTimeout(() => ok(halo ?? []), 1500)));
+
+  const model = run('model', 'data/pl_crafts/xwing');
+
+  await new Promise((ok) => setTimeout(ok, 500));
+  await run('level', 'data/level/lv_0');
+  await model;
+
+  if (halo)
+    artCache.set('lamp:halo', halo);
+  else
+    artCache.delete('lamp:halo');
+}));
+
 // Where the axis window was put, whether the controls are hidden and how far the Add bar was narrowed all come back after a reload.
 await check('remembers_placement', async () => {
   await open('level', 'data/level/lv_0');

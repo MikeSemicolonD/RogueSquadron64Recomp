@@ -414,9 +414,15 @@ function lightPlace(parent, p, l, pos, reach, fromLocal, dir)
 
 // Called by showModel with the model group (one child per HOB object, each with its rig and LOD slot).
 async function lightsShow(group) {
+  const id = selected;
+
   lightGizmo.detach();
   lightPreviewIcons.length = 0;
   await readLights();
+
+  if (selected !== id)
+    return;
+
   lightsHere = [];
   lightsLevel = lightsFx = null;
   lightsModelGroup = group;

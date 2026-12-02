@@ -333,6 +333,11 @@ async function showModel(id, objIndex = -1, keepView = false)
   setupFoils(id, group.children[0]);
   setupExhaust(group.children[0]);
   await setupLamps(group, model);
+
+  // Something else may have opened while the lamps set up (their halo sprite decodes the first time).
+  if (selected !== id)
+    return;
+
   await lightsShow(group);
 
   // The slider only appears when this model has more than one LOD, and stops at its last one.
