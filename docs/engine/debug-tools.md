@@ -12,6 +12,9 @@ Crash and hang dumps are in [debugging-with-visual-studio.md](debugging-with-vis
 | Replay hashes | `tools/debug/recordings/run-replays.ps1` (`run-replays.sh` on Linux) | Each mission recording still plays out the same, frame hash by frame hash |
 | Explorer | `node tools/web/rs64-explorer/tests/run_all.mjs` | The RS64 Explorer's library and pages, without the game |
 | Modding docs | `node tools/web/rs64-explorer/tests/test_e2e_docs.mjs <rom.z64>` | Each wiki and guide example done as its page says (in the Explorer by clicking), installed into a copy of the Release game in `build/E2E` and played; logs in `dumps/e2e/`. Add a scenario per new example |
+| Explorer recipes | `node tools/web/rs64-explorer/tests/test_e2e_recipes.mjs <rom.z64>` | Each recipe in `tests/recipes.mjs` made in the Explorer, exported and played the same way: every file it exports shows as used in the game's log, and the mission starts with nothing skipped |
+
+Both game suites take `--only <name,...>`, `--config Debug` (plays the Debug build, so a crash's `av_rva` symbolizes against `build/Debug`) and `--platform linux`, which plays the Linux build: natively on Linux, or from Windows the WSL Release build in `~/rs64-build-release`, as the smoke suite runs it.
 
 Run the unit tests and the smoke test's `perf,memory` sections before committing anything that could change frame rate, memory or game behaviour ([AGENTS.md](../../AGENTS.md#build--run) has the exact commands).
 

@@ -1,4 +1,4 @@
-// node tools/web/rs64-explorer/tests/test_e2e_docs.mjs <rom.z64> [--browser <channel>] [--only <scenario,...>]   (US v1.0 ROM, a Release build)
+// node tools/web/rs64-explorer/tests/test_e2e_docs.mjs <rom.z64> [--browser <channel>] [--only <scenario,...>] [--platform windows|linux]   (US v1.0 ROM, a Release build)
 // The modding docs (docs/wiki and docs/guides), followed as a modder would: each scenario does a page's steps (in the RS64 Explorer by clicking, starting
 // from the page as it opens), installs the export as the page says, plays it in a copy of the Release game and checks what the page
 // promises from the game's log. Logs go to dumps/e2e/. To add one, append to SCENARIOS with the page it follows.
@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { acceptDialog, arg, exportMod, launchExplorer, repo } from './page.mjs';
-import { STAGE, installFolder, installMod, play, stageGame } from './game.mjs';
+import { STAGE, installFolder, installMod, judge, play, stageGame } from './game.mjs';
 
 const romPath = process.argv[2];
 
@@ -140,24 +140,6 @@ const levelEntry = async (zip, title) => {
   const json = [...files].find(([n]) => n.endsWith('/levels.json'));
 
   return json && JSON.parse(new TextDecoder().decode(json[1])).levels?.find((l) => l.title === title);
-};
-
-// A mod file the game could not use.
-const MOD_PROBLEM = /\[assets\] .*(can't be read|does not apply|which the game does not have|not a JSON object)|\[rules\] .*line \d+|\[menu\] .*(not read|read in part|dropped|not a name|not a JSON object|placed last)/;
-
-// What a run must show and must not: every pattern in want, a reason when one is missing.
-const judge = (run, want = []) => {
-  if (run.stop.startsWith('fault'))
-    return `${run.stop} (${run.log})`;
-
-  const problem = run.lines.find((l) => MOD_PROBLEM.test(l));
-
-  if (problem)
-    return `${problem} (${run.log})`;
-
-  const missing = want.filter((re) => !run.lines.some((l) => re.test(l)));
-
-  return missing.length ? `${missing.join(', ')} not in ${run.log} (stopped: ${run.stop})` : null;
 };
 
 // doc: the page and section followed; run returns why it failed, or null.
@@ -322,7 +304,10 @@ const SCENARIOS = [
     name: 'menu: quick start',
     doc: 'docs/guides/adding-menus-and-buttons.md#quick-start',
     run: async () => {
-      // 1. A folder in mods/ with a mod.json; 2. the page's roguesq_menu.json next to it; 3. enabled.
+      // 1. A folder in mods/ with a mod.json; 2. the page's roguesq_menu.json next to it, as the page writes it; 3. enabled.
+      const page = readFileSync(join(repo, 'docs/guides/adding-menus-and-buttons.md'), 'utf8').split('## Quick start')[1];
+      const quickStart = /```json\n([\s\S]*?)```/.exec(page)[1].replace(/^ {3}/gm, '');
+
       installFolder('fullscreen-toggle', {
         'mod.json': JSON.stringify({
           game_id: 'rs64',
@@ -332,16 +317,14 @@ const SCENARIOS = [
           authors: ['e2e'],
           minimum_recomp_version: '0.0.0'
         }),
-        'roguesq_menu.json': JSON.stringify({
-          buttons: [{ id: 'fs_menu', menu: 'game_settings', type: 'toggle', toggle: 'fullscreen', label_on: 'FULLSCREEN: ON', label_off: 'FULLSCREEN: OFF', after: 'high_resolution' }]
-        })
+        'roguesq_menu.json': quickStart
       });
 
-      // shortcut: reaches GAME SETTINGS with the file read cleanly, but doesn't press the new toggle (it would take the screen fullscreen).
-      const reached = [/\[nav\] menu: path done/];
-      const run = await play('menu quick start', { env: { ROGUESQ_BOOT_TARGET: 'menu:OPTIONS/GAME SETTINGS' }, until: reached, linger: 5 });
+      // GAME SETTINGS as the game lists it: the toggle right after DISPLAY SETTINGS, which stands where HIGH RESOLUTION was.
+      const listed = /\[nav\] menu \d+ title \[[^\]]*\] count \d+ cursor \d+:.*\[DISPLAY SETTINGS\] \[FULLSCREEN: (ON|OFF)\]/;
+      const run = await play('menu quick start', { env: { ROGUESQ_BOOT_TARGET: 'menu:OPTIONS/GAME SETTINGS' }, until: [/\[nav\] menu \d+ title/], linger: 2 });
 
-      return judge(run, reached);
+      return judge(run, [listed]);
     }
   },
   {
