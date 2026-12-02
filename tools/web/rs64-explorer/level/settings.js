@@ -672,8 +672,16 @@ async function modLevelDialog(dir)
   const tmplNote = TEMPLATE_NOTES[l.template];
   const hr = () => elem('hr');
 
+  // Saved medals are kept under the id, so it stays as the level was made.
+  const idNote = elem('small', {
+    id: 'levelId',
+    className: 'shotNote',
+    textContent: `Id: ${l.id}`,
+    title: `Start it from the game's folder with --boot-target level:${l.id}`
+  });
+
   d.append(...(tmplNote ? [elem('small', { className: 'shotNote', textContent: 'From its template it keeps: ' + tmplNote })] : []),
-    stacked(fld('Title', title)), fontNote, stacked(fld('Description', desc, 'The SELECT LEVEL briefing text')), fld('Briefing voice ', voice, 'Played when the level is highlighted in SELECT LEVEL'), useSub, recRow, recNote, hr(),
+    stacked(fld('Title', title)), idNote, fontNote, stacked(fld('Description', desc, 'The SELECT LEVEL briefing text')), fld('Briefing voice ', voice, 'Played when the level is highlighted in SELECT LEVEL'), useSub, recRow, recNote, hr(),
     elem('b', { textContent: 'Picture' }), levelImageRow(l), hr(),
     // A walker level has no craft to approve: the player is the AT-ST.
     ...(l.template === AT_ST_LEVEL ? [] : [elem('b', { textContent: 'Approved craft' }), craftBox, hr()]),

@@ -22,6 +22,7 @@ A walker level plays like the CHICKEN passcode: no craft select, no approved cra
 ![The Level settings window for a new level](images/level-settings.png)
 
 - **Title** and **description** for SELECT LEVEL.
+- **Id** (under the title): what the game knows the level by, as in `--boot-target level:<id>`. It's set when the level is made and stays when you rename it, since players' medals are saved under it.
 - **Picture**: the hologram on SELECT LEVEL. The camera button lets you frame a shot in the 3D view: fly to it, then click or press **Enter** to take it (**Esc** cancels). The folder button loads any image and crops it to fit. Without one, it shows the original level's picture.
 - **Briefing**: a game voice line, or **Import recording…** (`.wav`, `.mp3`).
 - **Approved craft**: the hangar shows every owned ship, but only approved ones launch. A walker level has none.
@@ -55,8 +56,8 @@ Under each objective's **Voice and camera**:
 ## 3. Build it
 
 - [Reshape the ground](Make-a-Level-Mod#reshape-the-ground)
-- [Place things](Make-a-Level-Mod#move-add-and-remove-things), [enemies and waves](Make-a-Level-Mod#enemies-and-waves), [flight paths](Make-a-Level-Mod#flight-paths)
-- [Triggers, music, camera shots](Make-a-Level-Mod#trigger-areas-music-and-camera-shots) and rules
+- [Place things](Make-a-Level-Mod#move-add-and-remove-things), [enemies and flags](Make-a-Level-Mod#enemies-and-flags), [flight paths](Make-a-Level-Mod#flight-paths)
+- [Triggers, music, cutscenes](Make-a-Level-Mod#trigger-areas-music-and-cutscenes) and rules
 - [Models and textures](Make-a-Model-Mod): a level and its custom ship export together
 - [Crawl, intro and ending](Make-a-Cutscene-Mod): a blank level's start empty
 
@@ -90,6 +91,6 @@ To make the player land too, look at the outpost spot, add a **Reach an area** o
    RogueSquadron64Recomp.exe --boot-target level:desert_hunt --replay mods/desert-hunt/desert_hunt.rec --keep-running
    ```
 
-   It flies the run and stays on the medal screen. Your own runs record the same way with `--record <file.rec>`.
+   It flies the run and stays on the medal screen. Your own runs record the same way with `--record <file.rec>`, using your level's **Id** from Level settings.
 
 A new ship for the hangar is made in the Models tab: [Add a new ship to the hangar](Make-a-Model-Mod#add-a-new-ship-to-the-hangar).
