@@ -3163,6 +3163,24 @@ await check('layout replaces and anchors like the game', () => {
   assert.deepEqual(rows.map((r) => r.alias ?? r.id), ['auto_roll', 'x', 'auto_level', 'free_camera', 'crosshairs', 'ds', 'restore_defaults', 'back']);
 });
 
+// The menu guide's quick start anchors after high_resolution, which the shipped display-settings mod replaces.
+await check('an anchor to a replaced or hidden entry lands where it stood', () => {
+  const gs = ['auto_roll', 'auto_level', 'free_camera', 'crosshairs', 'high_resolution', 'restore_defaults', 'back'].map((alias) => ({ alias, label: { en: alias } }));
+
+  const doc = {
+    hide: { game_settings: ['auto_level'] },
+    buttons: [
+      { id: 'ds', menu: 'game_settings', replace: 'high_resolution' },
+      { id: 'fs', menu: 'game_settings', after: 'high_resolution' },
+      { id: 'al', menu: 'game_settings', before: 'auto_level' }
+    ]
+  };
+
+  const { rows } = RS64.menuLayout(doc, 'game_settings', gs, () => true, 8);
+
+  assert.deepEqual(rows.map((r) => r.alias ?? r.id), ['auto_roll', 'al', 'free_camera', 'crosshairs', 'ds', 'fs', 'restore_defaults', 'back']);
+});
+
 await check('layout drops spacers then cuts at 8', () => {
   const nat = [...Array(7)].map((_, i) => ({ alias: 'n' + i, label: { en: 'N' + i } }));
 

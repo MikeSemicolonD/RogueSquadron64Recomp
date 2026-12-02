@@ -260,7 +260,10 @@
     const insert = items.find((it) => it.row.entry.insert);
     let list = items.filter((it) => !it.row.entry.insert && !(it.row.alias && hidden.has(it.row.alias)));
     let tail = insert?.order;
-    const anchor = (name) => list.find((it) => (it.row.native ? it.row.alias === name : it.row.id === name))?.order;
+
+    // Where a hidden or replaced native stood, so a button anchored to it still lands there (as the game places it).
+    const gone = new Map(items.filter((it) => it.row.alias && hidden.has(it.row.alias)).map((it) => [it.row.alias, it.order]));
+    const anchor = (name) => list.find((it) => (it.row.native ? it.row.alias === name : it.row.id === name))?.order ?? gone.get(name);
     const indexed = [];
 
     for (const b of doc.buttons ?? [])
@@ -273,6 +276,7 @@
 
       if (rep >= 0) {
         ord = list[rep].order;
+        gone.set(b.replace, ord);
         list.splice(rep, 1);
       }
 

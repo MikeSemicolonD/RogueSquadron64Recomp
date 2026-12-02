@@ -16,6 +16,7 @@
 #include <iterator>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
@@ -1597,6 +1598,9 @@ void rebuild_frontend_menu(uint8_t* rdram, uint8_t menu_id)
 
     std::vector<Item> items;
 
+    // Where a hidden or replaced native stood, so a later button anchored to it still lands there.
+    std::vector<std::pair<const NativeAlias*, double>> gone;
+
     for (uint8_t i = 0; i < n && i < MAX_ENTRIES; ++i) {
         Slot s = read_slot(rdram, i);
         Item it;
@@ -1618,7 +1622,11 @@ void rebuild_frontend_menu(uint8_t* rdram, uint8_t menu_id)
 
             for (auto vi = items.begin(); vi != items.end(); )
             {
-                if (vi->is_native && alias_matches(vi->slot, *na)) vi = items.erase(vi);
+                if (vi->is_native && alias_matches(vi->slot, *na))
+                {
+                    gone.emplace_back(na, vi->order);
+                    vi = items.erase(vi);
+                }
                 else ++vi;
             }
         }
@@ -1647,15 +1655,44 @@ void rebuild_frontend_menu(uint8_t* rdram, uint8_t menu_id)
                     if (vi->is_native && alias_matches(vi->slot, *na)) {
                         ord = vi->order;
                         have_ord = true;
+                        gone.emplace_back(na, ord);
                         vi = items.erase(vi);
                     } else ++vi;
                 }
             }
         }
 
-        if (!have_ord && !b.after.empty()  && anchor_order(items, menu_id, b.after,  ord)) { ord += 5;  have_ord = true; }
-        if (!have_ord && !b.before.empty() && anchor_order(items, menu_id, b.before, ord)) { ord -= 5;  have_ord = true; }
+        const auto anchor = [&](const std::string& name, double& out) {
+
+            if (anchor_order(items, menu_id, name, out)) return true;
+
+            const NativeAlias* na = native_alias_of(menu_id, name);
+
+            for (const auto& [g, o] : gone)
+            {
+                if (na && g == na)
+                {
+                    out = o;
+                    return true;
+                }
+            }
+
+            return false;
+        };
+
+        if (!have_ord && !b.after.empty()  && anchor(b.after,  ord)) { ord += 5;  have_ord = true; }
+        if (!have_ord && !b.before.empty() && anchor(b.before, ord)) { ord -= 5;  have_ord = true; }
+
         if (!have_ord && b.has_order) { ord = b.order; have_ord = true; }
+
+        if (!have_ord && (!b.after.empty() || !b.before.empty()))
+        {
+            static std::set<std::string> s_logged;
+
+            if (s_logged.insert(b.id).second)
+                fprintf(stderr, "[menu] %s: %s %s is not on %s; placed last\n", b.id.c_str(), b.after.empty() ? "before" : "after", (b.after.empty() ? b.before : b.after).c_str(), mname);
+        }
+
         if (!have_ord) { double mx = 0; for (auto& it : items) mx = std::max(mx, it.order); ord = mx + 10; }
 
         // Submenu opener: sub-type 1 to the page id; the binding carries the page.

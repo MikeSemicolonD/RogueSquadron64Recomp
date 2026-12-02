@@ -121,7 +121,7 @@ By default a button is appended after the existing entries. To place it:
 | Field | Effect |
 | --- | --- |
 | `order` | Integer sort key. Native entries have implicit orders (index × 10), so `order: 45` lands between natives 4 and 5. |
-| `before` / `after` | Anchor to a [native alias](#native-aliases) or another button's id. |
+| `before` / `after` | Anchor to a [native alias](#native-aliases) or another button's id. A native another mod hid or replaced still anchors where it stood (DISPLAY SETTINGS stands in HIGH RESOLUTION's place). An anchor that names nothing on the menu puts the button last and logs `[menu] <id>: after <name> is not on <menu>; placed last`. |
 | `replace` | Take a native entry's position and remove it. |
 | `index` | Final position among the visible entries, 0-based; negative counts from the end (`-1` = last). Applied after the fields above, and wins over `order` / `before` / `after`. Out of range lands at the nearest end. |
 | top-level `hide` | `{ "<menu>": ["alias", ...] }` removes native entries. |
