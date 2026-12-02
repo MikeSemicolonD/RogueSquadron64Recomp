@@ -2500,6 +2500,12 @@ void rs64_th_hangarInitialize_entry(uint8_t* rdram, recomp_context* ctx) {
     rs64_ships_hangar_begin(rdram);
 }
 
+// The object array's allocation (a0 = its bytes): room for the ships.
+void rs64_th_hangarInitialize_800A9684(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    ctx->r4 = (gpr)(int32_t)rs64_ships_object_bytes((uint32_t)ctx->r4);
+}
+
 // After the koelsch object: the ships' objects, a0 the running object count.
 void rs64_th_hangarInitialize_800A98C4(uint8_t* rdram, recomp_context* ctx) {
     ctx->r4 = (gpr)(int32_t)rs64_ships_add_objects(rdram, (uint32_t)ctx->r4 & 0xFFFFu);
@@ -2629,7 +2635,7 @@ void rs64_th_composeNpcOrientationMatrix_800AB338(uint8_t* rdram, recomp_context
 }
 
 void rs64_th_composeNpcOrientationMatrix_800AB468(uint8_t* rdram, recomp_context* ctx) {
-    ctx->r2 = (gpr)(int32_t)rs64_ships_slot_loop((uint32_t)ctx->r20 & 0xFFu);
+    ctx->r2 = (gpr)(int32_t)rs64_ships_slot_loop(rdram, (uint32_t)ctx->r20 & 0xFFu);
 }
 
 // The per-bay word clear (v0 = 0x800CDA20 + 4 * (bay - 1)): past the stock eight it would land on the object counts.

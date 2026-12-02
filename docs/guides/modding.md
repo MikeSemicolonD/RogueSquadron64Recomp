@@ -188,7 +188,7 @@ A `ships.json` at the mod root adds ships to the craft-select hangar. Each flies
 - `stop`: where the hangar camera stops for it, as positions along its two camera routes (`camroute_0`, where the camera stands, and `camroute_1`, where it looks). Turning visits every stop in order of the first, ships among the stock bays.
 - The mod's `frontend/hangar/dat` adds a ship record named `<id>` where it stands, plus `<id>_route` (its take-off), `<id>_camstart` and `<id>_camwatch` (the camera at its bay).
 
-The RS64 Explorer's *New ship from this craft* writes all of this, for up to eight ships (the hangar's free object slots): three in fixed spots between stock craft, the rest on the open floor, and *Place in hangar* moves one to any point on the floor. It also copies the template's cockpit as `c_<id>` and draws both HUD icons (IA8, the craft from above, nose up) from the ship's model, and its blueprint as a line drawing from above.
+The RS64 Explorer's *New ship from this craft* writes all of this, for up to twenty ships: three in fixed spots between stock craft, the rest on the open floor, and *Place in hangar* moves one to any point on the floor. It also copies the template's cockpit as `c_<id>` and draws both HUD icons (IA8, the craft from above, nose up) from the ship's model, and its blueprint as a line drawing from above.
 
 ### Level rules
 

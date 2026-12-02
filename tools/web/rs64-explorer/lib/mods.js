@@ -645,8 +645,8 @@
   const SHIP_BEHAVIOURS = { sfoils: 'xwing', boost: 'vwing', aim: 'awing' };
   const shipBehaviours = (ship) => (Array.isArray(ship.behaviours) ? ship.behaviours : Object.keys(SHIP_BEHAVIOURS).filter((b) => SHIP_BEHAVIOURS[b] === ship.template));
 
-  // The game's limit: the hangar's object array has room for eight ships.
-  const SHIP_MAX = 8;
+  // The game's limit (kMaxShips in src/game/mod_content/mod_ships.h).
+  const SHIP_MAX = 20;
 
   // Where a ship stands: its own pos, else the fixed spot its stop is.
   const shipPos = (ship) => ship.pos ?? SHIP_SPOTS.find((s) => s.stop[0] === ship.stop[0] && s.stop[1] === ship.stop[1])?.pos ?? null;

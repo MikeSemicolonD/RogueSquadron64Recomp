@@ -3579,15 +3579,17 @@ await check('new ship: ships.json entry, hangar records moved to its spot, model
   assert.deepEqual(names(moved).sort(), ['red_wing', 'red_wing_camstart', 'red_wing_camwatch', 'red_wing_route'], 'one set of records after a move');
   assert.equal(RS64.parseDAT(new DataView(moved.buffer)).items.length, RS64.parseDAT(new DataView(once.buffer)).items.length);
 
-  // With the hangar scene, ships past the fixed spots get a free spot of their own, apart from the others, up to SHIP_MAX.
+  // With the hangar scene, ships past the fixed spots get a free spot of their own up to SHIP_MAX: well apart for the first ten, then
+  // closer as the floor fills (Place in hangar moves them).
   const many = [...ships];
 
   while (many.length < RS64.SHIP_MAX)
   {
     const s = RS64.shipNew(many, 'More', 'awing', [], stockDat);
+    const apart = many.length < 10 ? 5 : 3;
 
     assert.ok(s?.pos, `ship ${many.length + 1} has its own spot`);
-    assert.ok(many.every((o) => Math.hypot(RS64.shipPos(o)[0] - s.pos[0], RS64.shipPos(o)[1] - s.pos[1]) > 5), JSON.stringify(s.pos));
+    assert.ok(many.every((o) => Math.hypot(RS64.shipPos(o)[0] - s.pos[0], RS64.shipPos(o)[1] - s.pos[1]) > apart), `ship ${many.length + 1} at ${JSON.stringify(s.pos)}`);
     many.push(s);
   }
 

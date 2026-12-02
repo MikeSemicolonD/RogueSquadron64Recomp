@@ -366,8 +366,10 @@ void write_slots(uint8_t* rdram, const std::vector<uint8_t>& slots)
 
 using namespace rs64::lang;
 
+extern "C" uint32_t rs64_ships_texture_room(void);
+
 // A scene's texture pool (0x8011A850/54) moves to host RAM below 0x81000000, alternating two regions since the previous pool can still be live; RT64 maps the move back. Stock pools are at most 1.28 MB.
-// A moved pool is its own size plus glyph room, never the whole region: loadLevelTextureCache sizes a heap block from it, so a level's heap layout would depend on the scenes before it.
+// A moved pool is its own size plus glyph room (and the hangar's new ships' textures), never the whole region: loadLevelTextureCache sizes a heap block from it, so a level's heap layout would depend on the scenes before it.
 extern "C" void rs64_lang_texture_pool(uint8_t* rdram)
 {
 
@@ -377,10 +379,13 @@ extern "C" void rs64_lang_texture_pool(uint8_t* rdram)
     static uint32_t s_start[2] = {};
     static int s_last = 1;
 
-    if (!installed()) return;
+    // The game never checks the pool's end: the hangar's pool holds the stock craft, so new ships' textures overran it into the heap.
+    const uint32_t extra = (installed() ? kMinExtra : 0u) + rs64_ships_texture_room();
+
+    if (!extra) return;
 
     const uint32_t start = rw(rdram, kPoolStart), end = rw(rdram, kPoolEnd);
-    const uint32_t need = end - start + kMinExtra;
+    const uint32_t need = end - start + extra;
 
     if (end <= start) return;
 

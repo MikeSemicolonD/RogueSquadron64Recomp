@@ -11,8 +11,9 @@
 
 namespace rs64ships {
 
-// The hangar's object array (*0x800CDA5C) has 56 slots and fills 48, so eight ships fit; its bay -> craft table runs in host RAM.
-constexpr size_t kMaxShips = 8;
+// The hangar's object array (*0x800CDA5C) is allocated with room for the ships past its stock 48 objects, and its per-stop and per-bay
+// tables run in host RAM.
+constexpr size_t kMaxShips = 20;
 constexpr size_t kIdMax = 9;
 
 // The special button. Toggle (the S-foils): a press engages it over `seconds`, a press or the brake releases it; speed multiplies the

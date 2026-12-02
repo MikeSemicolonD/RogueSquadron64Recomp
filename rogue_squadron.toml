@@ -2318,6 +2318,12 @@ text = '{ if (rs64_th_runHangarSelectionFrame_800AADD8(rdram, ctx)) return; }'
 func = "hangarInitialize"
 text = '{ rs64_th_hangarInitialize_entry(rdram, ctx); }'
 
+# The object array's allocation: room for the ships past the stock 48 objects.
+[[patches.hook]]
+func = "hangarInitialize"
+before_vram = 0x800A9684
+text = '{ rs64_th_hangarInitialize_800A9684(rdram, ctx); }'
+
 [[patches.hook]]
 func = "hangarInitialize"
 before_vram = 0x800A98C4
