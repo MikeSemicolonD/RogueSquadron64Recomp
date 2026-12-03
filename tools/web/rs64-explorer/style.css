@@ -565,6 +565,7 @@ main:has(#selHud:not(:empty)) #legend { max-height: calc(100% - var(--scene-h, 2
 #help { padding-right: 30px; }
 #help #helpHide { position: absolute; top: 4px; right: 4px; padding: 2px; pointer-events: auto; }
 #helpShow { bottom: 10px; left: 10px; padding: 4px 6px; }
+#helpShow[hidden] { display: none; }
 #viewGrip { display: flex; justify-content: center; color: var(--dim); cursor: move; touch-action: none; }
 .alphaTag { margin-left: 6px; padding: 0 5px; border: 1px solid var(--accent); border-radius: 8px; color: var(--accent); font-size: 9px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; vertical-align: middle; }
 #drop { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; }
