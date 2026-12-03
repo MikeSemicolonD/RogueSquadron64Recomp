@@ -38,6 +38,23 @@ let lightsBaseInfo = new Map();
 
 // The presets compiled into the game (src/video/default_lights.json), served with the site; they come before every file in the game folder.
 const BUILTIN_LIGHTS = fetch('../../../src/video/default_lights.json').then((r) => (r.ok ? r.text() : '')).catch(() => '');
+
+// The Markers list's Ray-traced lights box hides the light icons (remembered). They move to a layer the camera does not draw and picking does
+// not test, rather than going invisible, so their light still shades the preview.
+const LIGHT_ICONS_HIDDEN_LAYER = 5;
+let lightIconsHidden = !!stored('rs64.lightIconsHidden', false);
+
+function setLightIconsHidden(hidden)
+{
+  lightIconsHidden = hidden;
+  store('rs64.lightIconsHidden', hidden || null);
+  scene.traverse((o) => o.isSprite && o.userData.light && o.layers.set(hidden ? LIGHT_ICONS_HIDDEN_LAYER : 0));
+}
+
+// A page opened from disk cannot fetch them (browsers refuse file:// requests); the panel says so.
+let builtinLightsMissing = false;
+
+BUILTIN_LIGHTS.then((text) => (builtinLightsMissing = !text && location.protocol === 'file:'));
 const lightsAll = () => [...lightsBase, ...lightsDoc.presets];
 const isGameLight = (p) => lightsBaseInfo.has(p);
 
@@ -380,6 +397,7 @@ function lightPlace(parent, p, l, pos, reach, fromLocal, dir)
 
   icon.material.opacity = on ? 1 : 0.35;
   icon.renderOrder = 10;
+  icon.layers.set(lightIconsHidden ? LIGHT_ICONS_HIDDEN_LAYER : 0);
   icon.position.fromArray(pos);
   icon.userData.light = { preset: p.name, light: l.name, fromLocal };
   icon.userData.preview = on && reach != null ? { light: l, reach, dir } : null;
@@ -1023,6 +1041,9 @@ function lightsPanel()
 
   if (!lightsHere.length)
     kids.push(elem('small', { className: 'shotNote', textContent: none }));
+
+  if (builtinLightsMissing)
+    kids.push(elem('small', { className: 'shotNote', textContent: 'The game\'s built-in lights show only when the Explorer is opened from a web address, not as a file on disk.' }));
 
   for (const p of lightsHere)
   {

@@ -339,6 +339,37 @@ await check('sky_picker', async () => {
   await page.click('#skyPick');
 });
 
+// The Markers list's Ray-traced lights box hides the light icons while their light keeps shading the preview.
+await check('hide_light_icons', async () => {
+  await open('level', 'data/level/lv_3');
+  await page.waitForTimeout(3000);
+
+  const state = () => page.evaluate(() => {
+    let drawn = 0;
+    let hidden = 0;
+
+    scene.traverse((o) => o.isSprite && o.userData.light && (o.layers.isEnabled(0) ? drawn++ : hidden++));
+
+    return { drawn, hidden, lights: lpCount.value, stored: !!stored('rs64.lightIconsHidden', false) };
+  });
+
+  const before = await state();
+
+  await page.click('#legendLights');
+  await page.waitForTimeout(500);
+
+  const off = await state();
+
+  await page.click('#legendLights');
+  await page.waitForTimeout(500);
+
+  const on = await state();
+
+  assert.ok(before.drawn > 10 && before.hidden === 0, `light icons shown at first: ${JSON.stringify(before)}`);
+  assert.deepEqual(off, { drawn: 0, hidden: before.drawn, lights: before.lights, stored: true }, 'icons hidden, light kept');
+  assert.deepEqual(on, before, 'icons back');
+});
+
 // The rules script view underlines a side switch on a unit whose kind keeps its side (a probe droid), and not one on a stormtrooper.
 await check('rules_script_marks', async () => {
   await open('level', 'data/level/lv_0');
@@ -457,8 +488,13 @@ await check('opens_from_file', async () => {
   // Icons load from disk too (the eye toggles once drew with a CSS mask, which Chromium refuses from file://).
   const icons = await local.evaluate(() => Promise.all([...document.querySelectorAll('.eyes img')].map((i) => i.decode().then(() => i.naturalWidth, () => 0))));
 
+  // The game's built-in lights cannot be fetched from disk, which the lights panel says; served, they load.
+  const missing = await local.evaluate(async () => (await BUILTIN_LIGHTS, builtinLightsMissing));
+  const served = await page.evaluate(async () => (await BUILTIN_LIGHTS).length);
+
   await local.close();
   assert.ok(icons.length === 4 && icons.every((w) => w > 0), `eye icons from disk: ${icons}`);
+  assert.ok(missing && served > 1000, `built-in lights: missing from disk ${missing}, ${served} bytes served`);
 });
 
 await explorer.close();

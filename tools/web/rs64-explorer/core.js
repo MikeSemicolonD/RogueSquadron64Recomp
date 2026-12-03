@@ -2265,6 +2265,13 @@ function renderLegend(markers)
     sync();
   }
 
+  // The ray-traced light icons (lights.js) are not level markers, so their box stands alone.
+  const lights = elem('label', { className: 'group', title: 'Show the ray-traced light icons (their light still shows)' });
+
+  lights.innerHTML = `<input type="checkbox" id="legendLights" ${lightIconsHidden ? '' : 'checked'}><span>Ray-traced lights</span>`;
+  lights.querySelector('input').onchange = (e) => setLightIconsHidden(!e.target.checked);
+  el.append(lights);
+
   applyMarkerVisibility(markers);
   $('legend').hidden = false;
 }
