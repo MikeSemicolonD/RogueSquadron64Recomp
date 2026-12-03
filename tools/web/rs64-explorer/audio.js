@@ -1325,9 +1325,9 @@ function showAudio(r)
   }
 
   p.append(btns);
-  p.classList.toggle('withTl', r.kind === 'group');
+  p.classList.toggle('withTl', r.kind === 'group' || r.kind === 'cut');
 
-  if (r.kind === 'group')
+  if (r.kind === 'group' || r.kind === 'cut')
   {
     const tl = partTimeline(r);
 
@@ -1345,19 +1345,21 @@ function showAudio(r)
 
 let partRaf = 0;
 
-// A lane per part of a multi-part line, laid out on the clip rowPcm builds (each part, then the 0.7 s gap); a click plays from that time.
+// A lane per part of a multi-part line or cutscene, laid out on the clip rowPcm builds (a line's parts are 0.7 s apart); a click plays from that time.
 function partTimeline(r)
 {
 
   let at = 0;
 
-  const spans = r.parts.map((q) => {
-    const s = { q, at, len: rowPcm(q).length / r.rate };
+  const spans = r.kind === 'cut'
+    ? cutSchedule(r).map((q) => ({ q: q.row, at: q.at, len: q.end - q.at }))
+    : r.parts.map((q) => {
+      const s = { q, at, len: rowPcm(q).length / r.rate };
 
-    at += s.len + 0.7;
+      at += s.len + 0.7;
 
-    return s;
-  });
+      return s;
+    });
 
   const total = rowPcm(r).length / r.rate;
   const pct = (t) => (100 * t) / total + '%';

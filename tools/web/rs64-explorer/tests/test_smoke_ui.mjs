@@ -442,34 +442,44 @@ await check('effect_textures', () => page.evaluate(() => showEffect('data/gnrc_s
 await check('audio_tab', () => page.click('#tabAudio'));
 
 // A line spoken in several parts shows a lane per part beside its card; a click on a lane plays from that time.
-await check('audio_part_timeline', async () => {
-  const got = await page.evaluate(async () => {
-    const r = audioBank.voice.find((x) => x.kind === 'group' && x.parts.length > 1);
+// Multi-part voice lines and cutscene clips both get a part timeline.
+for (const kind of ['group', 'cut'])
+  await check(`audio_part_timeline_${kind}`, async () => {
+    const got = await page.evaluate(async (kind) => {
+      const r = audioBank.voice.find((x) => x.kind === kind && x.parts.length > 1);
 
-    audioQuiet = true;
-    showAudio(r);
+      audioQuiet = true;
+      showAudio(r);
 
-    const lanes = [...document.querySelectorAll('#audTimeline .partLane')];
-    const seg = lanes.at(-1).querySelector('.partSeg').getBoundingClientRect();
+      const lanes = [...document.querySelectorAll('#audTimeline .partLane')];
+      const seg = lanes.at(-1).querySelector('.partSeg').getBoundingClientRect();
 
-    lanes.at(-1).dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: seg.left + 2, clientY: seg.top + 2 }));
-    await new Promise((ok) => setTimeout(ok, 300));
+      lanes.at(-1).dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: seg.left + 2, clientY: seg.top + 2 }));
+      await new Promise((ok) => setTimeout(ok, 300));
 
-    const card = $('audioPanel').querySelector('b').getBoundingClientRect();
-    const tl = $('audTimeline').getBoundingClientRect();
-    const t = player?.key === r.key ? player.offset : -1;
-    const head = !document.querySelector('#audTimeline .tlHead').hidden;
+      const card = $('audioPanel').querySelector('b').getBoundingClientRect();
+      const tl = $('audTimeline').getBoundingClientRect();
+      const t = player?.key === r.key ? player.offset : -1;
+      const head = !document.querySelector('#audTimeline .tlHead').hidden;
 
-    stopAudio();
+      stopAudio();
 
-    return { parts: r.parts.length, lanes: lanes.length, t, head, total: rowPcm(r).length / r.rate, right: tl.left >= card.left + 100 };
+      return {
+        parts: r.parts.length,
+        lanes: lanes.length,
+        t,
+        head,
+        total: rowPcm(r).length / r.rate,
+        right: tl.left >= card.left + 100,
+        start: ((seg.left - tl.left) / tl.width) * (rowPcm(r).length / r.rate)
+      };
+    }, kind);
+
+    assert.equal(got.lanes, got.parts, 'a lane per part');
+    assert.ok(got.t >= got.start && got.t < got.total, `playing from the last part, at ${got.t} of ${got.total} s`);
+    assert.ok(got.right, 'the timeline sits to the right of the card');
+    assert.ok(got.head, 'the playhead shows while it plays');
   });
-
-  assert.equal(got.lanes, got.parts, 'a lane per part');
-  assert.ok(got.t > got.total * 0.5 && got.t < got.total, `playing from the last part, at ${got.t} of ${got.total} s`);
-  assert.ok(got.right, 'the timeline sits to the right of the card');
-  assert.ok(got.head, 'the playhead shows while it plays');
-});
 
 await check('fonts_tab', () => page.click('#tabFonts'));
 await check('menus_tab', () => page.click('#tabMenus'));
