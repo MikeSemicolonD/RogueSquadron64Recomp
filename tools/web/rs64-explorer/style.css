@@ -22,6 +22,7 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans-serif; }
+* { scrollbar-width: thin; scrollbar-color: var(--track) transparent; }
 body { display: grid; grid-template-columns: var(--nav-w, 280px) 1fr; grid-template-rows: 100%; transition: grid-template-columns .2s, grid-template-rows .2s; -webkit-user-select: none; user-select: none; }
 input, textarea, #info { -webkit-user-select: text; user-select: text; }
 body.nav-closed { grid-template-columns: 0 1fr; }
@@ -350,8 +351,14 @@ body.audio #opts label.aud { display: flex; }
 body.audio #opts b.aud { display: block; }
 #audioPanel { top: 16px; left: 16px; right: 16px; max-width: 640px; display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 13px; }
 #audioPanel[hidden] { display: none; }
-#audioPanel b { grid-column: 1 / -1; color: var(--accent); }
-#audioPanel p, #audioPanel .btns { grid-column: 1 / -1; margin: 0 0 6px; }
+#audioPanel b { grid-column: 1 / 3; color: var(--accent); }
+#audioPanel p, #audioPanel .btns { grid-column: 1 / 3; margin: 0 0 6px; }
+#audioPanel.withTl { max-width: 960px; grid-template-columns: auto 1fr minmax(240px, 1fr); }
+#audTimeline { grid-column: 3; align-self: start; position: relative; display: grid; gap: 4px; padding: 2px 0; cursor: pointer; }
+#audTimeline .partLane { position: relative; height: 22px; border-radius: 3px; background: var(--lane); }
+#audTimeline .partSeg { position: absolute; top: 2px; bottom: 2px; border-radius: 3px; background: var(--sel); border: 1px solid var(--accent); box-sizing: border-box; color: var(--dim); font-size: 11px; line-height: 16px; padding-left: 4px; overflow: hidden; }
+#audTimeline .partLane:hover .partSeg { color: var(--text); }
+#audTimeline .tlHead { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #ff4f7a; pointer-events: none; }
 #audioPanel p { white-space: pre-wrap; }
 #audioPanel .btns { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
 #audioPanel .btns button { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; }
