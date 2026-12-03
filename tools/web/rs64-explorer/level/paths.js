@@ -1095,6 +1095,9 @@ function npcPathSelect(it, dv, none, noneLabel)
 
   const path = selectOf(pairs, cur, { title: 'The path it flies from where it appears' });
 
+  // searchable lists no empty value, so a "none" of '' keeps the plain dropdown.
+  const box = noneLabel && !none ? path : searchable(path, 'Path');
+
   path.onchange = async () => {
     if (path.value === '__new')
       return newPathFor(it);
@@ -1121,11 +1124,11 @@ function npcPathSelect(it, dv, none, noneLabel)
 
     search.onkeydown = (e) => e.key === 'Escape' && syncSelPanel();
     from.onchange = () => copyPathFor(it, cat[+from.value]);
-    path.replaceWith(elem('div', { className: 'pathCopy' }, search, from));
+    box.replaceWith(elem('div', { className: 'pathCopy' }, search, from));
     search.focus();
   };
 
-  return path;
+  return box;
 }
 
 const PICK_UNIT = {

@@ -198,6 +198,10 @@ main:has(#editPanel[hidden]) #linksPanel, main:has(#editPanel:not(.open)) #links
 #addOverlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px; text-align: center; background: color-mix(in srgb, var(--panel) 55%, transparent); backdrop-filter: blur(4px); border-radius: 6px; }
 #addOverlay[hidden] { display: none; }
 #addOverlay small { color: var(--dim); }
+#addOverlay:has(#addPathPick:not(:empty)) { flex-wrap: wrap; align-content: center; }
+#addOverlay:has(#addPathPick:not(:empty)) #addOverlayText { flex: 1 1 100%; }
+#addPathPick .searchPick { position: relative; width: 220px; flex: none; }
+#addPathPick .pickMenu { position: absolute; bottom: 100%; left: 0; right: 0; margin-bottom: 2px; z-index: 5; }
 .addGroup > b { color: var(--dim); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; white-space: nowrap; }
 #addList .addRow { display: flex; align-items: center; gap: 6px; text-align: left; padding: 3px 6px; background: none; border-color: transparent; white-space: nowrap; }
 #addList .addGroup + .addGroup { border-left: 1px solid var(--line); padding-left: 16px; }

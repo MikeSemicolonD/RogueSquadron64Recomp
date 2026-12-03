@@ -192,18 +192,79 @@ function renderAddList()
   if (!placing)
     dropGhost();
 
+  if (placePathFor !== placing)
+  {
+    placePathFor = placing;
+    placePath = placingNeedsPath() ? '__new' : '';
+    fillPlacePathPick();
+  }
+
+  addOverlayHint();
+}
+
+function addOverlayHint()
+{
+
   const height = placingFlyer() ? ', Shift + move for height' : '';
-  const hint = (placingNeedsPath() ? 'Click a path to fly, or the ground for a new path' : (placeTurns() ? 'Click the ground to place, drag to turn it' : 'Click the ground to place')) + height;
+  const chosen = placePathItem();
+
+  const hint = chosen
+    ? `Click to place on ${chosen.name}`
+    : (placingNeedsPath() ? 'Click a path to fly, or the ground for a new path' : (placeTurns() ? 'Click the ground to place, drag to turn it' : 'Click the ground to place')) + height;
 
   $('addOverlayText').textContent = `${hint}: ${addEntries.find((e) => e.key === placing)?.label ?? 'it'}`;
 }
 
 const placingNeedsPath = () => !!placing?.startsWith('enemy:') && UNITS_NEED_PATH.has(+placing.slice(6)) && !UNITS_OWN_PATH.has(+placing.slice(6));
 
-// The flight path under the cursor while placing a unit that must fly one.
+// Units placed with a path field: flyers that fly a wave path, and the kinds that must fly one.
+const placingPathKind = () => placingNeedsPath() || (!!placing?.startsWith('enemy:') && FLYING_UNITS.has(+placing.slice(6)) && !!WAVE_FIELDS[+placing.slice(6)]);
+
+// The path the next placed unit flies: '__new' (a new one each), '' (none) or a flight path's name; set per kind while placing.
+let placePath = '';
+let placePathFor = null;
+let placePathItems = [];
+
+const placePathItem = () => (placingPathKind() ? placePathItems.find((x) => x.name === placePath) ?? null : null);
+
+// The Path box on the placing overlay, for kinds with a path field.
+async function fillPlacePathPick()
+{
+
+  const host = $('addPathPick');
+  const kind = placing;
+
+  host.replaceChildren();
+
+  if (!placingPathKind())
+    return;
+
+  const paths = (await levelItems(selected)).filter((x) => isFlightPath(x) && x.name);
+
+  if (placing !== kind)
+    return;
+
+  placePathItems = paths;
+
+  const pick = selectOf([
+    ['__new', 'New path for each'],
+    ...(placingNeedsPath() ? [] : [['', 'None (goes for the player)']]),
+    ...paths.map((x) => [x.name, x.name])
+  ], placePath, { title: 'The path each unit placed flies' });
+
+  pick.onchange = () => {
+    placePath = pick.value;
+    addOverlayHint();
+  };
+
+  host.replaceChildren(searchable(pick, 'Path'));
+  addOverlayHint();
+}
+
+// The flight path a click would put the unit on: one under the cursor, else the one chosen in the Path box.
 function placingPath(e)
 {
-  if (!placingNeedsPath())
+  if (!placingPathKind())
     return null;
 
   let o = pick(e, visibleMarkers().filter((m) => m.userData.item && isFlightPath(m.userData.item)))?.object;
@@ -211,7 +272,7 @@ function placingPath(e)
   while (o && !o.userData.item)
     o = o.parent;
 
-  return o?.userData.item ?? null;
+  return o?.userData.item ?? placePathItem();
 }
 
 // While placing, a see-through marker of the kind follows the cursor over the ground, where a click would put it.
@@ -579,7 +640,7 @@ function placeKind(kind, at, rot = null)
 }
 
 canvas.addEventListener('pointerdown', (e) => {
-  if (e.button !== 0 || placeBusy || gizmo.axis || !placeTurns())
+  if (e.button !== 0 || placeBusy || gizmo.axis || !placeTurns() || placingPath(e))
     return;
 
   const a = placePoint(e);
@@ -760,7 +821,7 @@ async function placeEnemy(kind, at, path, rot = null)
   placeBusy = true;
 
   try {
-    await (kind.startsWith('prop:') ? addProp(kind, at, rot) : addEnemy(+kind.slice(6), at, path, rot));
+    await (kind.startsWith('prop:') ? addProp(kind, at, rot) : addEnemy(+kind.slice(6), at, path, rot, placePathFor === kind && placePath === '__new'));
     rememberPlaced();
   } finally {
     placeBusy = false;
@@ -1070,8 +1131,8 @@ async function addProp(key, pos, rot = null)
   await reselect(0, parseDAT(await rom.read(dat)).items.filter((x) => x.type === 0).length - 1);
 }
 
-// path: a flight path of this level for it to start on. A unit that must have a path gets a new one at pos when none is given.
-async function addEnemy(sub, pos, path, rot = null)
+// path: a flight path of this level for it to start on. With newPath (the default for a unit that must have a path) it gets a new one at pos when none is given.
+async function addEnemy(sub, pos, path, rot = null, newPath = UNITS_NEED_PATH.has(sub))
 {
   const t = await enemyTemplate(sub);
 
@@ -1101,7 +1162,7 @@ async function addEnemy(sub, pos, path, rot = null)
     if (sub === 0x37)
       await editAsset(selected + '/dat', (bytes) => datAddDevastatorGuns(bytes, u8(dv), rec));
 
-    if (UNITS_NEED_PATH.has(sub) && !path)
+    if (newPath && !path)
       await newPathFor(added, rot && THREE.MathUtils.degToRad(rot[1]));
     else
       await reselect(0, added.index);

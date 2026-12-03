@@ -221,6 +221,123 @@ await check('placing', async () => {
   assert.deepEqual([placedShut, stoppedShut, pickedShut, buttonShut, offShut], [true, true, true, false, true], 'shut after placing, stopping and picking; its button opens and shuts it');
 });
 
+// Placing TIE fighters with a path chosen first: two on an existing path (found by typing), then one on a new path of its own; a
+// stormtrooper has no path to choose. The placed TIE's own Path box searches too.
+await check('place_flyer_path', async () => {
+  await open('level', 'data/level/lv_2');
+  await page.waitForTimeout(2500);
+
+  const state = () => page.evaluate(async () => {
+    const dv = await rom.read(selected + '/dat');
+    const items = parseDAT(dv).items;
+
+    return {
+      paths: items.filter((x) => isFlightPath(x) && x.name).map((x) => x.name),
+      ties: items.filter((x) => x.type === 0 && x.sub === 0x0C).map((x) => npcPathGet(dv, x))
+    };
+  });
+
+  const before = await state();
+
+  assert.ok(before.paths.length >= 2, `lv_2 has ${before.paths.length} named flight paths`);
+
+  await page.evaluate(() => {
+    $('editTab').click();
+    setEditMode('objects');
+    $('lightPanel').hidden = true;
+
+    // Paths drawn under the cursor would take the click (a path clicked in the view wins over the box), so the legend hides them.
+    const markers = root.getObjectByName('markers');
+
+    for (const m of markers.children)
+      if (m.userData.item?.type === 3)
+        hiddenTypes.add(legendKindOf(String(markerKind(m.userData.item))));
+
+    applyMarkerVisibility(markers);
+    placing = 'enemy:12';
+    renderAddList();
+  });
+
+  const box = page.locator('#addPathPick input');
+  const pathName = before.paths[0];
+
+  await box.click();
+  await box.fill(pathName);
+  await box.press('Enter');
+
+  const view = await page.locator('#view').boundingBox();
+
+  // The lights panel opens again with each placed unit's selection and would cover the view's right half.
+  const place = async (dx) => {
+    await page.evaluate(() => ($('lightPanel').hidden = true));
+    await page.mouse.click(view.x + view.width / 2 + dx, view.y + view.height * 0.6);
+    await page.waitForTimeout(300);
+    await page.waitForFunction(() => !placeBusy, null, { timeout: 30000 });
+    await page.waitForTimeout(300);
+  };
+
+  await place(0);
+  await place(40);
+
+  const onPath = await state();
+
+  await box.click();
+  await box.fill('New path');
+  await box.press('Enter');
+  await place(-40);
+
+  const onNew = await state();
+
+  await page.evaluate(() => {
+    placing = 'enemy:59';
+    renderAddList();
+  });
+
+  const trooperBox = await page.locator('#addPathPick input').count();
+
+  await page.keyboard.press('Escape');
+
+  await page.evaluate(() => {
+    placing = null;
+    renderAddList();
+  });
+
+  const added = onPath.ties.slice(before.ties.length);
+  const last = onNew.ties.at(-1);
+
+  assert.deepEqual(added, [pathName, pathName], 'both TIEs fly the chosen path');
+  assert.ok(onNew.paths.length === before.paths.length + 1 && last && !before.paths.includes(last) && onNew.paths.includes(last), `a new path ${last} for the third`);
+  assert.equal(trooperBox, 0, 'no path box for a stormtrooper');
+
+  // The placed TIE's Path box: typing the other path's name and Enter puts it on that path.
+  const other = before.paths[1];
+
+  await page.evaluate(async (n) => {
+    const dv = await rom.read(selected + '/dat');
+    const tie = parseDAT(dv).items.filter((x) => x.type === 0 && x.sub === 0x0C).at(-1);
+
+    await reselect(0, tie.index);
+  }, other);
+  await page.waitForTimeout(800);
+
+  const own = page.locator('#editPanel .shotRow .searchPick input').first();
+
+  await own.click();
+  await own.fill(other);
+  await own.press('Enter');
+  await page.waitForTimeout(800);
+
+  const after = await state();
+
+  await page.evaluate(() => {
+    hiddenTypes.clear();
+    applyMarkerVisibility(root.getObjectByName('markers'));
+    setEditMode(null);
+  });
+
+  assert.equal(after.ties.at(-1), other, 'the placed TIE moved onto the path typed into its own box');
+});
+
 // The Delete button on Barkhesh (it has paths nothing names): a unit the mission's script doesn't name, then such a path.
 await open('level', 'data/level/lv_1');
 await page.waitForTimeout(2500);
