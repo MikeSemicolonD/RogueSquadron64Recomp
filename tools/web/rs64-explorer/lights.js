@@ -4,7 +4,6 @@
 // 512 per cell and the game's record height (16 x the s8 height), which the level view's world (2 per cell, height x the HMP scale) maps
 // to exactly. Each light is a camera-facing bulb icon in its colour at a fixed screen size, picked and dragged with its own gizmo; the
 // panel edits the picked light and its preset. Every change is one history step in mod/roguesq_lights.json, which Export mod ships.
-const { lightsParse, lightsWrite, hobMeshKey, meshKeyName, lightsMeshMatches, lightNew, LIGHTS_ANY_LEVEL } = window.RS64;
 const LIGHTS_FILE = 'mod/roguesq_lights.json';
 const GAME_LIGHTS_FILE = 'roguesq_lights.json';
 
@@ -72,7 +71,17 @@ async function readLights()
 }
 
 // Redraw after a change or a pick (markers, the picked light's reach and the panel come from showModel / showLevel / showEffect).
-const lightsRefresh = () => (selectedEffect ? showEffect(selected, true) : (selectedLevel ? reloadLevel(selected) : selected && showModel(selected, selectedObj, true)));
+// A cutscene shown over its level keeps selectedLevel set, so it goes before the level.
+function lightsRefresh()
+{
+  if (selectedEffect)
+    return showEffect(selected, true);
+
+  if (cut?.crawl || selected?.startsWith('cut:'))
+    return refreshView();
+
+  return selectedLevel ? reloadLevel(selected) : selected && showModel(selected, selectedObj, true);
+}
 
 async function writeLights(label)
 {
@@ -405,9 +414,15 @@ function lightPlace(parent, p, l, pos, reach, fromLocal, dir)
 
 // Called by showModel with the model group (one child per HOB object, each with its rig and LOD slot).
 async function lightsShow(group) {
+  const id = selected;
+
   lightGizmo.detach();
   lightPreviewIcons.length = 0;
   await readLights();
+
+  if (selected !== id)
+    return;
+
   lightsHere = [];
   lightsLevel = lightsFx = null;
   lightsModelGroup = group;

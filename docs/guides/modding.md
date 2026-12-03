@@ -66,7 +66,7 @@ A mod built from game assets should not include game data. It can ship `assets/<
 
 A mod can also add files the game does not have. A file at a new path (for example `assets/reb_stuff/my_ship_HOB` with its `_HMT`) is added to the game's asset list. To add a copy of an existing file under a new name, without shipping it, put a one-line `assets/<new path>.from` naming the existing file (`imp_stuff/prbdroid_HOB`), or list several in one `assets/from.json` (`{ "<new path>": "<existing file>", ... }`); a `<new path>.bps` patches the copy.
 
-The RS64 Explorer's Soft paint brush writes a stock level's painted ground to a new file, `assets/level/lv_<n>_PAINT` (one 64x64 texture per painted cell), and patches its `hmp` and `_TEX` to use it. The three files belong together, and the Explorer exports them as one mod.
+The RS64 Explorer's Soft paint brush writes a level's painted ground to a new file, `assets/level/lv_<n>_PAINT` (one 64x64 texture per painted cell; `assets/level/<folder>_PAINT` for a mod level), and patches its `hmp` and `_TEX` to use it. The three files belong together, and the Explorer exports them as one mod. A mod level gets its own `<folder>_TEX`, made from its template's, once its textures change.
 
 Cutscene actors can name any model by its asset path, such as `imp_stuff/tankdroid`. The game loads that path and uses the model whose object name is the part after the last `/`, so a model whose object name differs from its file name is added under its object name with `.from` (the RS64 Explorer's Actor menu does this for you, for example `imp_stuff/probe_droid`).
 
@@ -108,7 +108,7 @@ A `levels.json` at the mod root lists them:
 
 - `template`: a playable stock level, 0-18, or 20 for a walker level. Its mission script runs, so keep the objects it uses (start from a copy of its files). Templates 0, 5, 10 and 15 play their chapter crawl first; Beggar's Canyon (16) has no craft select.
 - A walker level (`"template": 20`, the CHICKEN passcode's level) plays as an AT-ST: SELECT LEVEL lists no craft, it skips the hangar, and it returns to SELECT GAME when it ends. It needs its own `medals` (the level has none to fall back on), and without its own `preview` it shows Mos Eisley's picture.
-- `folder`: up to 48 characters. The level's files are `assets/level/<folder>/` (the template's file names: `dat`, `hmp`, ...), its cutscenes `assets/cuts/<folder>_intro` and `_extro`. A file the folder lacks is the template's; `.from` and `.bps` work as anywhere in `assets/`.
+- `folder`: up to 48 characters. The level's files are `assets/level/<folder>/` (the template's file names: `dat`, `hmp`, ...) and its [sky](#water-fog-clouds-and-flight-area), its cutscenes `assets/cuts/<folder>_intro` and `_extro`. A file the folder lacks is the template's; `.from` and `.bps` work as anywhere in `assets/`.
 - `title` and `description` show in capitals; characters the menu fonts lack are left out (letters, digits and `! ( ) _ - / \ , . : '` show).
 - `voice`: a stock voice line played as the SELECT LEVEL briefing (none if left out). A recording of your own goes in `assets/level/<folder>/brief` and plays instead: a MORT stream (the game's 8 kHz GSM 06.10 voice codec). The explorer's *Import recording…* makes it from a .wav or .mp3.
 - `assets/level/<folder>/preview` and `previewalpha`: the SELECT LEVEL hologram and its outline mask, 320 x 200 and 160 x 100 JPEGs laid out like the stock `backdrop/levelN` files. Make them with the explorer, since the game's decoder fails on other JPEGs. Left out, the level shows its template's picture.
@@ -155,6 +155,8 @@ In the RS64 Explorer, the terrain tools' *Water, fog and clouds…* window sets 
 
 Water belongs to the level's `dat`. Everything below the water level becomes water, so shape it with the terrain tools. Paint it with one of the level's water textures; a level with none shows its ground texture on the water.
 
+A level's sky is `assets/level/<folder>/sky_HOB` and `sky_HMT`, where `<folder>` is a mod level's folder or a stock level's `lv_<n>`. It changes that level only, even where stock levels share a sky, and without it the level keeps its own. In the RS64 Explorer, the sky preview beside *Skybox* picks any of the game's skies.
+
 Fog and clouds are in `assets/level/<folder>/environment.json`, where `<folder>` is a mod level's folder or a stock level's `lv_<n>`. Every field is optional; with two enabled mods setting one level, the later-loaded one's file is used.
 
 ```json
@@ -186,25 +188,29 @@ A `ships.json` at the mod root adds ships to the craft-select hangar. Each flies
 - `stop`: where the hangar camera stops for it, as positions along its two camera routes (`camroute_0`, where the camera stands, and `camroute_1`, where it looks). Turning visits every stop in order of the first, ships among the stock bays.
 - The mod's `frontend/hangar/dat` adds a ship record named `<id>` where it stands, plus `<id>_route` (its take-off), `<id>_camstart` and `<id>_camwatch` (the camera at its bay).
 
-The RS64 Explorer's *New ship from this craft* writes all of this, for up to eight ships (the hangar's free object slots): three in fixed spots between stock craft, the rest on the open floor, and *Place in hangar* moves one to any point on the floor. It also copies the template's cockpit as `c_<id>` and draws both HUD icons (IA8, the craft from above, nose up) from the ship's model, and its blueprint as a line drawing from above.
+The RS64 Explorer's *New ship from this craft* writes all of this, for up to twenty ships: three in fixed spots between stock craft, the rest on the open floor, and *Place in hangar* moves one to any point on the floor. It also copies the template's cockpit as `c_<id>` and draws both HUD icons (IA8, the craft from above, nose up) from the ship's model, and its blueprint as a line drawing from above.
 
 ### Level rules
 
-Rules add "when this happens, do that" to a level without code. They live in `assets/level/<folder>/rules.txt`, where `<folder>` is a mod level's folder or a stock level's `lv_<n>` (`lv_1` is Barkhesh):
+Rules add "when this happens, do that" to a level without code. They live in `assets/level/<folder>/rules.txt`, where `<folder>` is a mod level's folder or a stock level's `lv_<n>`. This one is `assets/level/lv_0/rules.txt`, for Ambush at Mos Eisley:
 
 ```text
-# Hold the bridge once the gate is down
-when enter bridge_zone if destroyed(gate) and not objective_done(2)
-    message 6 Hold the bridge
+# Hold the line once the first probe droid is down
+when enter For_A3_Probe_Droid_01 if destroyed(A1_Probe_Droid)
+    message 6 Hold the line
     wait 4
     music 92
 end
 
-when destroyed tie_wave_1 every time
+when destroyed TIE_Bomber_01a
     add kills 1
 end
 
-when true: kills >= 3 and entered(bridge_zone)
+when destroyed TIE_Bomber_01b
+    add kills 1
+end
+
+when true: kills >= 2 and entered(For_A3_Probe_Droid_01)
     win
 end
 
@@ -221,6 +227,8 @@ A rule is a `when` line, one action a line, then `end`; `#` starts a comment and
 | `when point <path event>` | an NPC passes the path event |
 | `when destroyed <unit>` / `when health <unit> below <percent>` | the unit is destroyed / its health drops below that |
 | `when start` / `when after <seconds>` / `every <seconds> seconds` | the mission starts / that long after it started / that often |
+| `every frame` | every game frame, its actions from the top each time |
+| `when run <name>` | another rule runs `run <name>` |
 | `when objective <1-4> done` / `failed` | that objective of a level with its own `objectives` completes or fails |
 | `when true: <condition>` | the condition becomes true |
 | `when flag <1-128>` / `when counter <1-128> reaches <count>` | an objective flag is set / an objective counter reaches the count |
@@ -228,15 +236,27 @@ A rule is a `when` line, one action a line, then `end`; `#` starts a comment and
 
 | Action | Does |
 | --- | --- |
-| `voice <id>` / `recording <file>` | play a stock voice line / a MORT recording in the level's folder |
+| `voice <id> [after <seconds>]` / `recording <file>` | play a stock voice line (after a delay) / a MORT recording in the level's folder |
+| `stop voices` | stop the voice lines playing and queued |
 | `message <1-10> <text>` | show the text as a subtitle for that many seconds |
 | `music <song>` | play a song id |
 | `camera <name>` / `destroy <unit>` | cut to a camera position / destroy a unit |
 | `win` / `fail` | end the mission |
 | `complete objective <1-4>` / `fail objective <1-4>` | mark an objective (levels with their own objectives) |
-| `wait <seconds>` | hold the next actions |
-| `set <variable> <number, true or false>` / `add <variable> <number>` | change a variable |
+| `wait <seconds>` | hold the next actions (not inside an `if`) |
+| `if <condition>` ... `end` / `stop` | run the actions inside only while the condition holds / end this run of the rule |
+| `run <name>` / `run <name> after <seconds>` | fire the `when run <name>` rules now / that long from now, while the rest goes on |
+| `set <variable> <number, true, false, variable, flag(n), counter(n) or random(n)>` / `add <variable> <number>` | change a variable |
+| `count_down <variable>` | take this frame's seconds off a variable, for a countdown tested with `if <variable> <= 0` |
 | `flag <1-128> [value]` / `counter <1-128> [add]` | set an objective flag (default 1) / add to an objective counter (default 1) |
+| `counter <1-128> = <value>` | set an objective counter |
+| `show objective <1-4>` / `hide objective <1-4>` | show or hide that objective's line on the pause screen |
+| `sound <cue>` / `damage <unit> <amount>` | play a stock sound cue / take that much health off a unit |
+| `send <unit> to <path>` | send a unit, such as a wingman, along a path |
+| `side <unit> rebel`, `imperial` or `civilian` | switch the side a unit fights on (probe droids, radar dishes, power generators, buildings and the World Devastator keep theirs), also for one not loaded yet |
+| `timer <0-7> <seconds>` | set a mission timer, which counts up from there |
+| `song variable <0-31> <value>` / `song state <music item> <value or variable>` / `song ambient <music item> <value>` | set a song variable / a music item's state (such as `MUSICRNG_LevelSettings`) / its ambience |
+| `tracking <scale>` / `effect <unit> <number> <whole number> <number>` | the stock scripts' tracking scale / their effect on a unit (the smoke on the Kessel train), numbers passed as the scripts give them |
 | `<name> key=value ...` | a native mod's action; `spawn` (a wave the explorer adds) uses this form too |
 | `craft.speed times=<n>` / `craft.guns on=<0 or 1>` | the player craft's speed times n (1 = normal) / its guns off or on, for the rest of the mission |
 | `craft.animation at=<0-1>` / `craft.ready` | pose a new ship's special animation (-1 = the special's own) / end the special and its cooldown |
@@ -249,15 +269,21 @@ Any `when` line except `when true:` can end in `if <condition>`: the rule only f
 | `health(<unit>) < 50` | the unit's health compares true (0 once destroyed) |
 | `objective_done(<1-4>)` / `objective_failed(<1-4>)` | that objective is done / failed |
 | `time > 120` | that many seconds have passed |
+| `timer(<0-7>) >= 12` | a mission timer compares true |
+| `distance(<unit>) <= 16` / `hitpoints(<unit>) < 200` | the unit's distance from the player / its hit points compare true |
+| `speed() < -0.3` / `difficulty() == 2` / `random(<n>) == 0` | the craft's speed / the difficulty setting / a random 0 to n-1 compares true |
+| `restarted()` | the mission restarted after the player lost a life |
 | `<variable>` / `<variable> >= 3` | the variable is not 0 / compares true |
 | `flag(<1-128>)` / `counter(<1-128>) >= 2` | an objective flag is set / a counter compares true |
 | `<check>(<text>)`, such as `shields(player) < 30` | a check a native mod adds is true or compares true |
 
-Combine checks with `and`, `or`, `not` and parentheses; comparisons are `<`, `<=`, `>`, `>=`, `==`, `!=`. Variables are whole numbers that start at 0 each mission (`true` is 1, `false` 0), and every enabled mod's rules for a level share them.
+Combine checks with `and`, `or`, `not` and parentheses; comparisons are `<`, `<=`, `>`, `>=`, `==`, `!=`, against a number, a variable, `flag(n)` or `counter(n)`. Either side can add or take away more of those: `counter(10) + counter(11) == 20`, `counter(3) == 15 - counter(2)`. Variables are whole numbers (until `count_down` runs on one) that start at 0 each mission (`true` is 1, `false` 0), and every enabled mod's rules for a level share them.
 
 The game skips a rule with a log line (`[rules] lv_1: line 7: ...`) when it does not read, names an object the level lacks, reads a variable no rule sets, or uses objectives on a level without its own; the others still run. In co-op, rules run on each player's game separately, and the second player's game does not see areas being entered.
 
 An older `rules.json` still loads; when one mod folder has both files, `rules.txt` is used.
+
+Each stock level's own mission script can be read as rules too: the explorer shows them under *Stock mission* in the Level-wide events list, read from your ROM, each named `stock_` and 8 hex digits. On a level marked proven (its stock rules replay the same as its script, solo and in co-op; ten levels so far, listed in [Make a Level Mod](../wiki/Make-a-Level-Mod.md)), a mod can change them in its `rules.txt`: a rule whose `when` line ends in `as stock_80103384` replaces that stock rule, and a line `remove stock_80103508` takes one out. The game then runs the level's stock rules with those changes in place of its script; on a level not yet proven it keeps the script and logs a line. Only the changed rules go in the mod, never the rest of the stock script.
 
 In the explorer, rules are attached to the object they are about: select an area or path event in Events mode, or a unit in Objects mode, and click *+* in the *Level events* list beside its panel, then *+ Add rule* (the object is given a unique name if it needs one). The list holds every rule that names the object, with a search box once it is long; clicking one opens it in a window beside the list. Each rule has an *Only if* box for its condition. *Level-wide events* (bottom right, under the level buttons) switches that list to the level-wide rules (a rule whose object was deleted shows there in red), and its script button shows the whole `rules.txt` to edit as text. Both boxes suggest names from the level as you type and underline in red whatever the game would skip, with the reason below; *Export mod* warns about rules whose object was deleted.
 

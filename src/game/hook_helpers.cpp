@@ -27,6 +27,7 @@
 #include "video/video_config.h"
 #include "util/debug_logs.h"
 #include "game/hook_helpers.h"      // declares the exports defined below (g_vi_tick, rs64_cine_iter_get, …)
+#include "main/renderdoc_capture.h"
 #include "game/upstream_compat.h"   // rs64_fb_guards_mask
 #include "game/game_state.h"
 #include "game/game_rate.h"
@@ -1384,6 +1385,157 @@ extern "C" void rs64_log_dat_spawn(uint8_t* rdram, uint32_t record)
 
     fprintf(stderr, "[dat-spawn] rec %08X type %04X slot %04X flags %08X at %.1f,%.1f,%.1f\n", record, rh(rdram, record), rh(rdram, record + 6u), rw(rdram, record + 0x4Cu),
         rf(rdram, record + 0x10u), rf(rdram, record + 0x14u), rf(rdram, record + 0x18u));
+}
+
+// An attack run (executeActorType4Effect) flies at player 0. A Rebel-side TIE-family unit (npcTieVariantUpdate, never Rebel in a stock level) instead gets the nearest Imperial craft, ground unit or building
+// written to the run's fallback target (+0xA0) and takes the game's own "player is down" branch, which flies at it. Returns 1 when it did.
+extern "C" int rs64_attack_run_target(uint8_t* rdram, uint32_t run)
+{
+
+    using rs64::mips::rb;
+    using rs64::mips::rh;
+    using rs64::mips::rf;
+    using rs64::mips::wf;
+
+    constexpr uint32_t kRebel = 3;
+    constexpr uint32_t kTieVariantUpdate = 0x800DB11Cu;
+    constexpr uint32_t kImperial = 2;
+    constexpr uint32_t kGroupHeads = 0x80139560u;
+    constexpr uint32_t kImperialGroups[] = {5, 7, 6};
+
+    const auto ok = [](uint32_t a) { return a >= 0x80000000u && a < 0x807FFF00u; };
+    const uint32_t table = rw(rdram, 0x80130BB0u);
+    const uint32_t slot = rh(rdram, run + 0x198u);
+
+    if (!ok(table) || slot >= 0x800)
+    {
+        return 0;
+    }
+
+    const uint32_t self = rw(rdram, table + slot * 8u);
+
+    if (!ok(self) || rw(rdram, self) != kTieVariantUpdate || (rb(rdram, self + 0x15u) >> 6) != kRebel)
+    {
+        return 0;
+    }
+
+    const uint32_t from = rw(rdram, self + 8u);
+
+    if (!ok(from))
+    {
+        return 0;
+    }
+
+    const float fx = rf(rdram, from);
+    const float fy = rf(rdram, from + 4u);
+    const float fz = rf(rdram, from + 8u);
+    uint32_t best = 0;
+    float best_d = 0.0f;
+
+    for (uint32_t group : kImperialGroups)
+    {
+        const uint32_t head = rh(rdram, kGroupHeads + group * 2u);
+        uint32_t s = head < 0x800 ? rh(rdram, table + head * 8u + 4u) : 0xFFFF;
+
+        for (int guard = 0; s < 0x800 && guard < 4096; guard++)
+        {
+            const uint32_t npc = rw(rdram, table + s * 8u);
+            const uint32_t at = ok(npc) ? rw(rdram, npc + 8u) : 0;
+
+            if (ok(at) && (rb(rdram, npc + 0x15u) >> 6) == kImperial)
+            {
+                const float dx = rf(rdram, at) - fx;
+                const float dy = rf(rdram, at + 4u) - fy;
+                const float dz = rf(rdram, at + 8u) - fz;
+                const float d = dx * dx + dy * dy + dz * dz;
+
+                if (!best || d < best_d)
+                {
+                    best = at;
+                    best_d = d;
+                }
+            }
+
+            s = rh(rdram, table + s * 8u + 4u);
+        }
+    }
+
+    if (!best)
+    {
+        return 0;
+    }
+
+    wf(rdram, run + 0xA0u, rf(rdram, best));
+    wf(rdram, run + 0xA4u, rf(rdram, best + 4u));
+    wf(rdram, run + 0xA8u, rf(rdram, best + 8u));
+
+    return 1;
+}
+
+// ROGUESQ_LOG_KILLS: each destroyed unit (tallyMidDetailObject), named by the level item whose live slot holds its context. Side is the context's byte
+// +0x15 >> 6, and 2 (enemy) is what the game adds to missionStats.enemies_destroyed (0x80130B84), so "kills" is that count with this one.
+extern "C" void rs64_log_kill(uint8_t* rdram, uint32_t npc)
+{
+
+    static const bool s_on = recomp::dbg::env_on("ROGUESQ_LOG_KILLS");
+
+    if (!s_on)
+    {
+        return;
+    }
+
+    using rs64::mips::rb;
+    using rs64::mips::rh;
+    using rs64::mips::rf;
+
+    const auto ok = [](uint32_t a) { return a >= 0x80000000u && a < 0x807FFF00u; };
+
+    if (!ok(npc))
+    {
+        return;
+    }
+
+    const uint32_t side = rb(rdram, npc + 0x15u) >> 6;
+    const uint32_t table = rw(rdram, 0x80130BB0u);
+    const uint32_t dat = rw(rdram, 0x801375D8u);
+    const uint32_t count = ok(dat) ? rw(rdram, dat) : 0;
+    const uint32_t list = count ? rw(rdram, dat + 4u) : 0;
+    std::string name = "-";
+    uint32_t sub = 0xFFFF;
+
+    for (uint32_t i = 0; ok(table) && ok(list) && i < count && i < 4096; i++)
+    {
+        const uint32_t item = rw(rdram, list + i * 4u);
+        const uint32_t slot = ok(item) ? rh(rdram, item + 6u) : 0xFFFF;
+
+        if (slot < 0x800 && rw(rdram, table + slot * 8u) == npc)
+        {
+            name = ok(rw(rdram, item + 0xCu)) ? rs64::mips::rstr(rdram, rw(rdram, item + 0xCu), 32) : "-";
+            sub = rh(rdram, item);
+            break;
+        }
+    }
+
+    const uint32_t at = rw(rdram, npc + 8u);
+    const uint32_t kills = rh(rdram, 0x80130B84u) + (side == 2 ? 1 : 0);
+
+    fprintf(stderr, "[kill] %s %s sub %04X side %u%s kills %u handler %08X at %.1f,%.1f,%.1f\n", rs64_clock_label().c_str(), name.c_str(), sub, side, side == 2 ? " (enemy)" : "",
+        kills, rw(rdram, npc), ok(at) ? rf(rdram, at) : 0.0f, ok(at) ? rf(rdram, at + 4u) : 0.0f, ok(at) ? rf(rdram, at + 8u) : 0.0f);
+}
+
+#ifdef RS64_MCP
+extern "C" void rs64_mcp_focus_camera(uint8_t* rdram);
+#endif
+
+// After the mods' RS64_HOOK_MISSION_FRAME_CAMERA: the MCP focus tool's orbit replaces the drawn view.
+extern "C" void rs64_mission_camera(uint8_t* rdram)
+{
+
+#ifdef RS64_MCP
+    rs64_mcp_focus_camera(rdram);
+#else
+    (void)rdram;
+#endif
 }
 
 // A player's A/START ended the crawl (the toml hook at the game's skip branch): the host flag counts them, which co-op reads.

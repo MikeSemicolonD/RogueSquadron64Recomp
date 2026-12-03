@@ -1,11 +1,9 @@
 # Release build on self-hosted runners that hold the ROM-derived inputs (decomp ELF + RSP ucode sources).
 # Nothing ROM-derived is in the repo or the runner images; see docs/engine/release-ci.md.
-# Only tags and manual dispatch trigger this: never add pull_request, a fork PR would run on the self-hosted machines.
+# Only manual dispatch triggers this: never add pull_request, a fork PR would run on the self-hosted machines.
 name: Release
 
 on:
-  push:
-    tags: ['v*']
   workflow_dispatch:
 
 permissions:
@@ -154,6 +152,7 @@ jobs:
           $pkg = "RogueSquadron64Recomp-windows-x64-$ver.zip"
           Copy-Item ci/release-readme.txt build/dist/README.txt
           Copy-Item recomplauncher.json build/dist/recomplauncher.json
+          New-Item -ItemType File build/dist/portable.txt -Force | Out-Null
           Copy-Item LICENSE build/dist/LICENSE.txt
           Copy-Item NOTICES.txt build/dist/NOTICES.txt
           Copy-Item -Recurse licenses build/dist/
@@ -231,6 +230,7 @@ jobs:
           $pkg = "RogueSquadron64Recomp-windows-x86-$ver.zip"
           Copy-Item ci/release-readme.txt build-x86/dist/README.txt
           Copy-Item recomplauncher.json build-x86/dist/recomplauncher.json
+          New-Item -ItemType File build-x86/dist/portable.txt -Force | Out-Null
           Copy-Item LICENSE build-x86/dist/LICENSE.txt
           Copy-Item NOTICES.txt build-x86/dist/NOTICES.txt
           Copy-Item -Recurse licenses build-x86/dist/

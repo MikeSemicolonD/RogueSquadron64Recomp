@@ -334,6 +334,20 @@
             "detail": "Builds rs64_relay, then opens it in its own console window on UDP 27070, run from build/<config> (its rs64_relay.cfg is saved there). Type help in that window for commands; quit or Ctrl+C stops it. Point the game at it with \"relay_server\": \"127.0.0.1\" in roguesq_net.json (docs/guides/relay-server.md)."
         },
         {
+            "label": "RS64 Explorer: run tests",
+            "type": "shell",
+            "command": "if (-not (Test-Path node_modules)) { npm install --no-audit --no-fund }; node run_all.mjs",
+            "options": {
+                "cwd": "${workspaceFolder}/tools/web/rs64-explorer/tests",
+                "shell": {
+                    "executable": "powershell.exe",
+                    "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command"]
+                }
+            },
+            "problemMatcher": [],
+            "detail": "Runs every RS64 Explorer test with build/Debug/rogue_squadron.z64. Installs Playwright on first run. About 6 minutes."
+        },
+        {
             "label": "Docs: Wiki screenshots",
             "type": "shell",
             "command": "if (-not (Test-Path node_modules)) { npm install --no-audit --no-fund }; node wiki_shots.mjs",

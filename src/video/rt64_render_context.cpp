@@ -376,6 +376,10 @@ static int mod_camera_pose(rs64vr::Pose* pose)
     return 1;
 }
 
+#ifdef RS64_MCP
+extern "C" void rs64_mcp_vr_head(float* yaw, float* pitch, float* pos);
+#endif
+
 // ROGUESQ_VR_FAKE_YAW=<degrees>: a fake head with no headset, starting turned that far left, to test VR. Numpad 4/6 turn, 8/2 look up/down,
 // 7/9 move left/right, 1/3 down/up, +/- forward/back (in the starting frame), 5 recenters. Called only from RT64's workload thread.
 extern "C" int rs64_vr_fake_head(rs64vr::Pose* pose)
@@ -429,6 +433,10 @@ extern "C" int rs64_vr_fake_head(rs64vr::Pose* pose)
             s_pos[0] = s_pos[1] = s_pos[2] = 0.0f;
         }
     }
+
+#ifdef RS64_MCP
+    rs64_mcp_vr_head(&s_yaw, &s_pitch, s_pos);
+#endif
 
     s_pitch = std::clamp(s_pitch, -89.0f, 89.0f);
     *pose = rs64vr::headPose(s_yaw, s_pitch, s_pos[0], s_pos[1], s_pos[2]);

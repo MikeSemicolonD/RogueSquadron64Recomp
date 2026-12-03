@@ -2187,6 +2187,11 @@ text = '{ if (rs64_th_npcAtStUpdate_entry(rdram, ctx)) return; }'
 func = "spawnPlayerAtStCannonFire"
 text = '{ if (rs64_th_spawnPlayerAtStCannonFire_entry(rdram, ctx)) return; }'
 
+# A unit is destroyed (a0 = its context): the game counts it as a kill when it is an enemy. ROGUESQ_LOG_KILLS logs it.
+[[patches.hook]]
+func = "tallyMidDetailObject"
+text = '{ rs64_th_tallyMidDetailObject_entry(rdram, ctx); }'
+
 # A DAT record's unit spawns (a0 = the record), at level load or from grid streaming: co-op keeps the grid from spawning its own puppet's record, which the puppet's destroy queues again.
 # hook: RS64_HOOK_DAT_SPAWN
 [[patches.hook]]
@@ -2312,6 +2317,12 @@ text = '{ if (rs64_th_runHangarSelectionFrame_800AADD8(rdram, ctx)) return; }'
 [[patches.hook]]
 func = "hangarInitialize"
 text = '{ rs64_th_hangarInitialize_entry(rdram, ctx); }'
+
+# The object array's allocation: room for the ships past the stock 48 objects.
+[[patches.hook]]
+func = "hangarInitialize"
+before_vram = 0x800A9684
+text = '{ rs64_th_hangarInitialize_800A9684(rdram, ctx); }'
 
 [[patches.hook]]
 func = "hangarInitialize"
@@ -2896,6 +2907,52 @@ text = '{ if (rs64_th_checkComplexObjectives_entry(rdram, ctx)) return; }'
 func = "calculateFriendliesSaved"
 text = '{ if (rs64_th_calculateFriendliesSaved_entry(rdram, ctx)) return; }'
 
+# Stock mission rules: their watchers and timed runs tick where the script's handlers are polled.
+[[patches.hook]]
+func = "checkObjectiveHandles"
+text = '{ rs64_th_checkObjectiveHandles_entry(rdram, ctx); }'
+
+# ROGUESQ_LOG_MISSION: the mission script's own calls, which the stock script and the stock rules make alike.
+[[patches.hook]]
+func = "setObjectiveBoolean"
+text = '{ rs64_th_setObjectiveBoolean_entry(rdram, ctx); }'
+
+[[patches.hook]]
+func = "increaseObjectiveCount"
+text = '{ rs64_th_increaseObjectiveCount_entry(rdram, ctx); }'
+
+[[patches.hook]]
+func = "setObjectiveCount"
+text = '{ rs64_th_setObjectiveCount_entry(rdram, ctx); }'
+
+[[patches.hook]]
+func = "playObjectiveVoiceLine1"
+text = '{ rs64_th_playObjectiveVoiceLine1_entry(rdram, ctx); }'
+
+[[patches.hook]]
+func = "playObjectiveVoiceLine2"
+text = '{ rs64_th_playObjectiveVoiceLine2_entry(rdram, ctx); }'
+
+[[patches.hook]]
+func = "activateObjectiveCompleteFlag"
+text = '{ rs64_th_activateObjectiveCompleteFlag_entry(rdram, ctx); }'
+
+[[patches.hook]]
+func = "setObjectiveHiddenFlag"
+text = '{ rs64_th_setObjectiveHiddenFlag_entry(rdram, ctx); }'
+
+[[patches.hook]]
+func = "setObjectiveTimer"
+text = '{ rs64_th_setObjectiveTimer_entry(rdram, ctx); }'
+
+[[patches.hook]]
+func = "delegateToLevelStageTick"
+text = '{ rs64_th_delegateToLevelStageTick_entry(rdram, ctx); }'
+
+[[patches.hook]]
+func = "setObjectiveBooleans"
+text = '{ rs64_th_setObjectiveBooleans_entry(rdram, ctx); }'
+
 [[patches.hook]]
 func = "runPauseMenuStateMachine"
 before_vram = 0x800C2F1C
@@ -3342,6 +3399,12 @@ text = '{ rs64_th_executeActorType4Effect_800F8694(rdram, ctx); }'
 func = "executeActorType4Effect"
 before_vram = 0x800F870C
 text = '{ rs64_th_executeActorType4Effect_800F870C(rdram, ctx); }'
+
+# A Rebel-side TIE's attack run goes after the nearest Imperial unit instead of player 0.
+[[patches.hook]]
+func = "executeActorType4Effect"
+before_vram = 0x800F8410
+text = '{ rs64_th_executeActorType4Effect_800F8410(rdram, ctx); }'
 
 [[patches.hook]]
 func = "executeActorType4Effect"

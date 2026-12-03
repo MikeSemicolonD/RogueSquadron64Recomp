@@ -49,6 +49,11 @@ Every tool takes `instance` (default `p1`), the game it acts on. A game launched
 | `press` / `release` | Hold controller-1 buttons or the stick for N frames (or until release); with `step`, plays exact frames of input. `head` aims the AT-ST head in CHICKEN, recorded like the mouse aim. |
 | `targets` | Live objects around the player, nearest first: kind, distance, bearing and elevation (for aiming without a screenshot), counts per kind, the walker's hp; `bolts=true` adds laser bolts. |
 | `objectives` | Objective flags, counts and timers, and each level object whose destruction changes them (alive / dead / inactive, its effect, distance and bearing). |
+| `objects` | Counts of every live object by handler, nothing hidden (lasers, debris, effects, wrecks), with positions for a `kind` filter. Diff two runs' counts to see what an edit added: a TIE bombing run adds `orientedNpcHandler` bombs and, over water, `npcWaterSprayUpdate`. |
+| `medals` | The level's bronze, silver and gold thresholds (a mod level's own), the mission's stats so far (time, kills, shots, hits, accuracy, friendlies, bonus), what each tier still misses, and the medal it would earn if it ended now. |
+| `kills` | Units destroyed since launch, oldest first: the clock, level object name, side (2 = enemy, counted toward the medal kills) and the kill count after it. |
+| `focus` / `orbit` | Point the mission camera at a level object (by name or slot) or a world point and orbit, zoom and pan around it while the game runs; the craft flies on as before. Only units spawned near the player can be focused. `focus(off=true)` gives the camera back. |
+| `vr_head` | Aim the fake VR head (`ROGUESQ_VR_FAKE_YAW` launch) by yaw, pitch and position, with no headset or XR simulator: a mono view with VR culls and HUD. |
 | `type_text` | Type letters (and Backspaces) on the PASSCODES / ENTER NAME wheels, posted to the game window without focus. |
 | `screenshot` | PNG of the game window, captured by the game's PID. |
 | `frame_summary` / `list_draws` / `get_draw` | The frozen frame's framebuffer pairs and draw calls, everything the F1 Debugger shows. |

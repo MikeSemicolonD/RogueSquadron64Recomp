@@ -56,6 +56,21 @@ using Fired = std::vector<std::string>;
 int main()
 {
 
+    // unit_side_field: the record field a switching kind spawns its side from (as the explorer's unitSideGet); kinds that keep their side have none
+    {
+        CHECK(unitSideField(0x0C) == 0xB4);
+        CHECK(unitSideField(0x1F) == 0xA0);
+        CHECK(unitSideField(0x0D) == 0x8C);
+        CHECK(unitSideField(0x24) == 0xBC);
+        CHECK(unitSideField(0x21) == 0xA4);
+        CHECK(unitSideField(0x2B) == 0xA8);
+        CHECK(unitSideField(0x27) == 0xAC);
+        CHECK(unitSideField(0x0E) < 0);
+        CHECK(unitSideField(0x14) < 0);
+        CHECK(unitSideField(0x37) < 0);
+        CHECK(unitSideField(0x2A) < 0);
+    }
+
     // parses_whens_and_actions: every "when" string, its fields and the action list with params as strings
     {
         std::vector<std::string> errors;
@@ -648,6 +663,175 @@ int main()
         const auto dropped = r.reset(parseScript("when start if destroyed(gone)\n  win\nend\nwhen start\n  voice 1\nend\n", errors), [](const std::string& n) { return n == "here"; });
 
         CHECK(dropped.size() == 1);
+    }
+
+    // runner_executes_immediately: with an executor, a test after a write in the same run sees the write
+    {
+        Runner r;
+        Facts f;
+        std::map<int, bool> flags;
+        Fired ran;
+
+        f.flag = [&](int i) { return flags[i]; };
+        load(r, "every frame\n    flag 70 1\n    if flag(70)\n        voice 7\n    end\nend\n");
+
+        r.setExecutor([&](const Action& a) {
+
+            ran.push_back(param(a, "id").empty() ? a.kind : a.kind + ":" + param(a, "id"));
+
+            if (a.kind == "flag") flags[std::atoi(param(a, "flag").c_str())] = param(a, "value") != "0";
+        });
+
+        r.tickFrame(0.1f, f);
+        CHECK(ran == Fired({ "flag", "voice:7" }));
+        CHECK(fired(r).empty());
+    }
+
+    // runner_stop: "stop" ends this frame's run of the rule
+    {
+        Runner r;
+
+        load(r, "every frame\n    if time >= 0\n        voice 1\n        stop\n    end\n    voice 2\nend\n");
+        r.tickFrame(0.1f, kNone);
+        CHECK(fired(r) == Fired({ "voice:1" }));
+
+        r.tickFrame(0.1f, kNone);
+        CHECK(fired(r) == Fired({ "voice:1" }));
+    }
+
+    // runner_count_down: each frame takes its seconds off the variable, in float as the stock script's own countdown does
+    {
+        Runner r;
+
+        load(r, "when start\n    set left 1\nend\nevery frame\n    count_down left\n    if left <= 0\n        voice 1\n    end\nend\n");
+        r.start(kNone);
+        r.tickFrame(0.25f, kNone);
+        r.tickFrame(0.25f, kNone);
+        r.tickFrame(0.25f, kNone);
+        CHECK(fired(r).empty());
+
+        r.tickFrame(0.25f, kNone);
+        CHECK(fired(r) == Fired({ "voice:1" }));
+    }
+
+    // runner_sums: a comparison adds and takes away its terms on both sides
+    {
+        Runner r;
+        Facts f;
+
+        f.counter = [](int i) { return i == 2 ? 5 : (i == 3 ? 10 : 0); };
+        load(r, "every frame\n    if counter(3) == 15 - counter(2) and counter(2) + counter(3) + 1 > 15\n        voice 1\n    end\n    if counter(3) - 1 == counter(2)\n        voice 2\n    end\nend\n");
+        r.tickFrame(0.1f, f);
+        CHECK(fired(r) == Fired({ "voice:1" }));
+    }
+
+    // runner_set_random: "set <variable> random(n)" draws once and keeps the value
+    {
+        Runner r;
+        Facts f;
+        int draws = 0;
+
+        f.random = [&](int n) { return ++draws % n; };
+        load(r, "every frame\n    set pick random(3)\n    if pick == 1\n        voice 1\n    end\n    if pick == 1\n        voice 2\n    end\nend\n");
+        r.tickFrame(0.1f, f);
+        CHECK(draws == 1);
+        CHECK(fired(r) == Fired({ "voice:1", "voice:2" }));
+    }
+
+    // runner_song_state_variable: "song state" with a variable sends the variable's value
+    {
+        Runner r;
+
+        load(r, "every frame\n    set stage 2\n    song state MUSICRNG_LevelSettings stage\nend\n");
+        r.tickFrame(0.1f, kNone);
+
+        const auto out = r.take();
+
+        CHECK(out.size() == 1 && param(out[0], "value") == "2");
+    }
+
+    // runner_run_after: "run x after 3", started on the first one-second tick, counts down from the second and fires on the fourth
+    {
+        Runner r;
+
+        load(r, "when start\n    run x after 3\nend\nwhen run x\n    voice 1\nend\n");
+        r.tickWatchers(1.0f, 1.0f, kNone);
+        r.tickWatchers(1.0f, 2.0f, kNone);
+        r.tickWatchers(1.0f, 3.0f, kNone);
+        CHECK(fired(r).empty());
+
+        r.tickWatchers(1.0f, 4.0f, kNone);
+        CHECK(fired(r) == Fired({ "voice:1" }));
+    }
+
+    // runner_armed_watcher: a watcher gated on a variable waits for the rule that arms it, then fires once
+    {
+        Runner r;
+        Facts f;
+
+        f.flag = [](int i) { return i == 5; };
+        load(r, "when flag 5 if armed_a\n    voice 1\nend\nwhen after 2\n    set armed_a 1\nend\n");
+        r.tickWatchers(1.0f, 1.0f, f);
+        CHECK(fired(r).empty());
+
+        r.tickWatchers(1.0f, 2.0f, f);
+        r.tickWatchers(1.0f, 3.0f, f);
+        CHECK(fired(r) == Fired({ "voice:1" }));
+
+        r.tickWatchers(1.0f, 4.0f, f);
+        CHECK(fired(r).empty());
+    }
+
+    // runner_slots: with the game's handler slots, a watcher's first new timer reuses its slot (already walked this tick) and the second takes a
+    // later one, counted down the same tick, so the second fires a tick before the first
+    {
+        Runner r;
+        Facts f;
+        Fired seen;
+
+        f.flag = [](int i) { return i == 5 ? 1 : 0; };
+        r.setSlots(true);
+        load(r, "when flag 5\n    run x after 1\n    run y after 1\nend\nwhen run x\n    voice 1\nend\nwhen run y\n    voice 2\nend\n");
+
+        for (int k = 1; k <= 3; k++)
+        {
+            r.tickWatchers(0.5f, 0.5f * k, f);
+
+            for (const auto& a : fired(r)) seen.push_back(std::to_string(k) + a);
+        }
+
+        CHECK(seen == Fired({ "2voice:2", "3voice:1" }));
+    }
+
+    // runner_start_then_watch: start() runs only the start rules; a flag rule waits for the next tickWatchers, which runs no start rule again
+    {
+        Runner r;
+        Facts f;
+
+        f.flag = [](int i) { return i == 5 ? 2 : 0; };
+        load(r, "when start\n    voice 1\nend\nwhen flag 5\n    voice 2\nend\nwhen true: flag(5) == 2\n    voice 3\nend\n");
+        r.start(f);
+        CHECK(fired(r) == Fired({ "voice:1" }));
+
+        r.tickWatchers(0.1f, 0.1f, f);
+        CHECK(fired(r) == Fired({ "voice:2", "voice:3" }));
+    }
+
+    // facts_new_conditions: timer, distance, hitpoints, speed, difficulty, restarted and random read the game through Facts
+    {
+        Runner r;
+        Facts f;
+
+        f.timer = [](int i) { return i == 7 ? 12.5 : 0.0; };
+        f.distance = [](const std::string& n) { return n == "AT_PT_01" ? 10.0 : 99.0; };
+        f.hitpoints = [](const std::string& n) { return n == "MOFF_SEERDON" ? 150 : 1000; };
+        f.speed = [] { return -0.5; };
+        f.difficulty = [] { return 3; };
+        f.restarted = [] { return true; };
+        f.random = [](int n) { return n - 1; };
+        load(r, "when true: timer(7) >= 12 and distance(AT_PT_01) <= 16 and hitpoints(MOFF_SEERDON) < 202 and speed() < -0.3 and difficulty() == 3 and restarted() and random(4) == 3\n    voice 1\nend\nwhen true: distance(far) <= 16\n    voice 2\nend\n");
+        r.tick(0.1f, 0.1f, f);
+        CHECK(fired(r) == Fired({ "voice:1" }));
     }
 
     std::printf("level_rules_test: ok\n");

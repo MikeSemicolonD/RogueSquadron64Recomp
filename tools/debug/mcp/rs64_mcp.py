@@ -547,10 +547,18 @@ class Game:
         }
 
     def new_session_dir(self):
-        """dumps/mcp/<time>_<instance>, made; the instance keeps two games launched in the same second apart."""
-        self.session_dir = os.path.join(REPO, "dumps", "mcp", time.strftime("%Y%m%d_%H%M%S") + "_" + self.name)
-        os.makedirs(self.session_dir, exist_ok=True)
-        return self.session_dir
+        """dumps/mcp/<time>_<instance>[_n], made new: games launched in the same second (the smoke test's parallel isolated sessions share an instance name) never share one."""
+        base = os.path.join(REPO, "dumps", "mcp", time.strftime("%Y%m%d_%H%M%S") + "_" + self.name)
+        n = 1
+
+        while True:
+            self.session_dir = base if n == 1 else f"{base}_{n}"
+
+            try:
+                os.makedirs(self.session_dir)
+                return self.session_dir
+            except FileExistsError:
+                n += 1
 
     def log_tail(self, lines=40):
         try:
@@ -604,6 +612,8 @@ class Game:
 
         # Game time steps one frame per frame, so a cutscene, menu or mission frame number is the same picture on every launch; env ROGUESQ_FIXED_STEP=0 plays on real time.
         game_env["ROGUESQ_FIXED_STEP"] = "1"
+        # One line per destroyed unit, for the kills tool.
+        game_env.setdefault("ROGUESQ_LOG_KILLS", "1")
         if platform == "windows" and os.path.isfile(RENDERDOC_DLL):
             game_env["ROGUESQ_RENDERDOC"] = RENDERDOC_DLL
             game_env["ROGUESQ_RENDERDOC_OUT"] = os.path.join(REPO, "dumps", "RenderDoc", "mcp-" + os.path.basename(self.session_dir), "cap")
@@ -924,6 +934,83 @@ class Game:
         if walker is not None:
             out["player"]["walker_hp"] = struct.unpack(">i", rd(walker + 0xB0, 4))[0]
         return out
+
+    def objects(self, kind="", near=None, radius=0.0, limit=200):
+        """Every live object in the NPC slot table grouped by kind, with nothing left out (shots, debris, effects and destroyed wrecks
+        as well as units). kind filters by a substring of the kind or handler name; near [x, y, z] with radius keeps those within it."""
+        ram = RamReader(self)
+        u32, u16, vec, ok = ram.u32, ram.u16, ram.vec, ram.ok
+        names = function_names()
+        table = u32(0x80130BB0)
+        seen = set()
+        counts = {}
+        found = []
+        for slot in range(0x800):
+            ctx = u32(table + slot * 8) if ok(table, 0x4000) else 0
+            if not ok(ctx, 0x40) or ctx in seen:
+                continue
+            seen.add(ctx)
+            handler = names.get(u32(ctx), f"0x{u32(ctx):08X}")
+            label = "laser" if handler == self.LASER else handler
+            if u16(ctx + 0x14) & 0x10:
+                label += " (destroyed)"
+            counts[label] = counts.get(label, 0) + 1
+            if kind and kind.lower() not in label.lower() and kind.lower() not in handler.lower():
+                continue
+            at = u32(ctx + 8)
+            p = vec(at) if ok(at, 12) else None
+            if near is not None and (p is None or math.dist(p, near) > radius):
+                continue
+            found.append({"slot": slot, "kind": label, "handler": handler, "pos": [round(v, 2) for v in p] if p else None})
+        return {"counts": dict(sorted(counts.items(), key=lambda kv: -kv[1])), "total": sum(counts.values()), "objects": found[:limit], "matched": len(found)}
+
+    def focus_ctx(self, target):
+        """The NPC context of a level object name (a DAT item, case-insensitive) or an NPC slot number."""
+        ram = RamReader(self)
+        u32, u16, ok = ram.u32, ram.u16, ram.ok
+        table = u32(0x80130BB0)
+        slot = target if isinstance(target, int) else None
+        if slot is None:
+            dat = u32(0x801375D8)
+            n = u32(dat) if ok(dat, 8) else 0
+            lst = u32(dat + 4) if n else 0
+            for i in range(min(n, 4096)):
+                it = u32(lst + i * 4)
+                if ok(it, 0x10) and ram.cstr(u32(it + 0xC)).lower() == str(target).lower():
+                    slot = u16(it + 6)
+                    break
+            else:
+                raise GameError(f"no level object named {target}")
+            if slot == 0xFFFF:
+                raise GameError(f"{target} is not spawned (units stream in near the player)")
+        ctx = u32(table + slot * 8) if slot < 0x800 else 0
+        if not ok(ctx, 0x40):
+            raise GameError(f"slot {slot} holds no object")
+        return ctx
+
+    def focus(self, params):
+        """Send a focus change; on a held frame, step three so it is drawn (the picture trails the game by two)."""
+        r = self.call("focus", params)
+        if self.call("frame_info").get("held"):
+            self.call("step", {"frames": 3, "clock": "dl", "timeout_s": 30}, 45)
+        return r
+
+    KILL_LINE = re.compile(r"\[kill\] (\S+) (\S+) sub ([0-9A-F]+) side (\d+)(?: \(enemy\))? kills (\d+) handler ([0-9A-F]+) at (\S+)")
+
+    def kills(self, since=0):
+        """The units destroyed so far this launch, from the game's [kill] lines (ROGUESQ_LOG_KILLS, on for every MCP launch), oldest first after the first since."""
+        names = function_names()
+        out = []
+        try:
+            with open(self.log_path, "r", encoding="utf-8", errors="replace") as f:
+                for line in f:
+                    m = self.KILL_LINE.search(line)
+                    if m:
+                        clock, name, sub, side, total, handler, at = m.groups()
+                        out.append({"clock": clock, "name": name, "subtype": f"0x{sub}", "side": int(side), "enemy": side == "2", "kill_count": int(total), "kind": names.get(int(handler, 16), f"0x{handler}"), "at": [float(v) for v in at.split(",")]})
+        except OSError:
+            pass
+        return {"total": len(out), "enemies": sum(1 for k in out if k["enemy"]), "kills": out[since:]}
 
     def objectives(self):
         """The mission's objective state and the level objects that change it. Booleans u8[128] at 0x801388A0, counts s32[128] at 0x80138060 (moved +0xA00000 while the co-op mod is loaded), timers f32[8] at 0x8010C9F8, all 1-based. DAT items: *(0x801375D8) = count, +4 the item list; an item has its name at +0xC, position +0x10, live slot +6 (0xFFFF = not spawned) and its death effect at +0x70: count[+0x70] += +0x74, flag[+0x78] = +0x7C, count[+0x80] += +0x84."""
@@ -1685,6 +1772,63 @@ def serve():
     def targets(max_dist: float = 0, limit: int = 40, bolts: bool = False) -> dict:
         """Live objects around player 1, nearest first: kind (handler name), distance, bearing (deg from the craft's heading, + right) and elevation (deg, + up), with counts per kind and the player's pose (walker_hp on the AT-ST level). Destroyed objects and debris are left out; bolts=true adds laser bolts (kind "laser"). For choosing and aiming at targets without a screenshot."""
         return game.targets(max_dist, limit, bolts)
+
+    @tool()
+    def objects(kind: str = "", near: list[float] | None = None, radius: float = 0, limit: int = 200) -> dict:
+        """Counts of every live object by kind (its handler's name; laser bolts as "laser"), nothing hidden: units, shots, debris, effects and destroyed wrecks (targets leaves most of these out).
+        kind filters the listed objects by a substring of the kind ("laser", "Tie"); near [x, y, z] with radius keeps those within it. Counts always cover everything, so two runs' counts show what an edit added."""
+        return game.objects(kind, near, radius, limit)
+
+    @tool()
+    def kills(since: int = 0) -> dict:
+        """Units destroyed since launch, oldest first: clock (e.g. mission-1234), level object name, subtype, side (2 = enemy, which counts toward the medal kills), the kill count after it, its kind (handler) and where. since skips that many, to read only new ones."""
+        return game.kills(since)
+
+    @tool()
+    def focus(target: str | int | list[float] | None = None, yaw: float | None = None, pitch: float | None = None, dist: float | None = None, pan: list[float] | None = None, off: bool = False) -> dict:
+        """Point the mission camera at a level object and orbit it, while the craft flies on as before. target is a level object name (objectives, kills), an NPC slot (targets, objects) or a world point [x, y, z];
+        omit it to change the view of the current focus. yaw (deg, the targets heading), pitch (deg, + looks down from above), dist and pan [x, y, z] (world units, world Y down; the chase camera sits about 1 behind the craft).
+        The camera follows the object until it dies, then holds its last place. Units stream in around the player, so far from the craft few are drawn. On a held frame it steps three frames, as the picture trails the game by two. off=true gives the camera back."""
+        p = {}
+        if off:
+            p["off"] = True
+        elif isinstance(target, list):
+            p["at"] = target
+        elif target is not None:
+            p["ctx"] = game.focus_ctx(int(target) if isinstance(target, int) or str(target).isdigit() else target)
+        for k, v in (("yaw", yaw), ("pitch", pitch), ("dist", dist), ("pan", pan)):
+            if v is not None:
+                p[k] = v
+        return game.focus(p)
+
+    @tool()
+    def orbit(dyaw: float = 0, dpitch: float = 0, ddist: float = 0, dpan: list[float] | None = None) -> dict:
+        """Move the focus camera relative to its view now: turn around the object (dyaw + turns right, dpitch + looks down more), zoom (ddist + backs away) and pan (dpan [x, y, z], world units). On a held frame it steps three frames."""
+        p = {"dyaw": dyaw, "dpitch": dpitch, "ddist": ddist}
+        if dpan is not None:
+            p["dpan"] = dpan
+        return game.focus(p)
+
+    @tool()
+    def vr_head(yaw: float | None = None, pitch: float | None = None, pos: list[float] | None = None, dyaw: float = 0, dpitch: float = 0, dpos: list[float] | None = None) -> dict:
+        """Aim the fake VR head without a headset or the XR simulator: needs launch(env={"ROGUESQ_VR_FAKE_YAW": "0"}) with VR on. yaw (deg, + left), pitch (deg, + up), pos [x, y, z] (meters from the start, y up, z back);
+        dyaw/dpitch/dpos change them. Mono view with VR culls and HUD; stereo, OpenXR and the hands still need the simulator. No arguments reads the head's pose. A held frame redraws with the new pose, no step needed."""
+        p = {}
+        for k, v in (("yaw", yaw), ("pitch", pitch), ("pos", pos), ("dpos", dpos)):
+            if v is not None:
+                p[k] = v
+        if dyaw:
+            p["dyaw"] = dyaw
+        if dpitch:
+            p["dpitch"] = dpitch
+        return game.call("vr_head", p)
+
+    @tool()
+    def medals() -> dict:
+        """The current level's medal thresholds (bronze, silver, gold: at most minutes, at least kills, accuracy %, friendlies saved and bonus pickups; a playing mod level's own from its levels.json)
+        and the mission's stats so far: minutes, kills, shots, hits, accuracy (hits * 100 / shots, as the game judges it), friendlies, bonus. Each tier lists what is still missing,
+        and medal_if_ended_now is the medal the debrief would give at this moment. Friendlies are set by the mission script, most levels only when the mission ends."""
+        return game.call("medals")
 
     @tool()
     def objectives() -> dict:

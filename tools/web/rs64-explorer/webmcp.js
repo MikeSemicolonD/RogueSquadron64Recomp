@@ -197,7 +197,7 @@ const WEBMCP_TOOLS = [
       if (!dir || !rom.assets.has(dir + '/dat'))
         throw new Error(`No level ${dir ?? '(none open)'}: use rs64_list with kind levels`);
 
-      const items = parseDAT(await rom.read(dir + '/dat')).items.filter((it) => type == null || it.type === type);
+      const items = (await levelItems(dir)).filter((it) => type == null || it.type === type);
 
       return { level: dir, total: items.length, items: items.slice(0, limit).map(mcpItem) };
     },
@@ -1066,7 +1066,7 @@ const WEBMCP_TOOLS = [
 
         for (const l of mcpLevels())
         {
-          for (const it of parseDAT(await rom.read(l.id + '/dat')).items)
+          for (const it of await levelItems(l.id))
             if (has(it.name) || has(it.model))
               out.objects.push({ level: l.id, ...mcpItem(it) });
 
@@ -1797,7 +1797,7 @@ const WEBMCP_TOOLS = [
   {
     name: 'rs64_terrain_brush',
     edit: true,
-    description: 'Shapes the open level\'s terrain with one brush stroke at (x, z), radius in level units, falling off smoothly to the edge: "raise" / "lower" by amount level units at the centre; "flatten" toward height (a level Y; default the height at the centre) by strength 0-1 (1 = all the way at the centre); "smooth" by strength 0-1, passes times; "paint" sets texture (a tile texture id from rs64_terrain_get) on the tiles in the radius; "blend" soft-paints texture over the ground with the same falloff, strength 0-1 its opacity at the centre, not tied to tiles (stock levels only; triplanar: true wraps it along slopes instead of stretching it down cliffs). square: true covers a square of half-size radius; hard: true keeps full strength to the edge (flat pads). Raising or lowering past the level\'s height range (heightRange in rs64_terrain_get) grows the range, up to about 4x the tallest stock level\'s, and the whole level\'s height steps get coarser. Placed objects keep their height above the ground unless followObjects is false. One undo step; refused if the reshaped terrain no longer fits the level\'s tile budget.',
+    description: 'Shapes the open level\'s terrain with one brush stroke at (x, z), radius in level units, falling off smoothly to the edge: "raise" / "lower" by amount level units at the centre; "flatten" toward height (a level Y; default the height at the centre) by strength 0-1 (1 = all the way at the centre); "smooth" by strength 0-1, passes times; "paint" sets texture (a tile texture id from rs64_terrain_get, or a list of them: each tile takes one at random) on the tiles in the radius; "blend" soft-paints texture over the ground with the same falloff, strength 0-1 its opacity at the centre, not tied to tiles (triplanar: true wraps it along slopes instead of stretching it down cliffs). square: true covers a square of half-size radius; hard: true keeps full strength to the edge (flat pads). Raising or lowering past the level\'s height range (heightRange in rs64_terrain_get) grows the range, up to about 4x the tallest stock level\'s, and the whole level\'s height steps get coarser. Placed objects keep their height above the ground unless followObjects is false. One undo step; refused if the reshaped terrain no longer fits the level\'s tile budget.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1820,7 +1820,7 @@ const WEBMCP_TOOLS = [
           minimum: 1,
           maximum: 50
         },
-        texture: { type: 'integer' },
+        texture: { type: ['integer', 'array'], items: { type: 'integer' } },
         square: { type: 'boolean' },
         hard: { type: 'boolean' },
         triplanar: { type: 'boolean' },
@@ -1841,9 +1841,6 @@ const WEBMCP_TOOLS = [
       if (tool === 'blend')
       {
         const id = s.texIds[texture];
-
-        if (stockDir(s.dir) !== s.dir)
-          throw new Error('Soft paint works on stock levels');
 
         if (id === undefined || id >= PAINT_MARK)
           throw new Error('Give texture (a tile texture id of one of the level\'s own textures, as rs64_terrain_get reports one)');
@@ -1910,7 +1907,7 @@ const WEBMCP_TOOLS = [
   {
     name: 'rs64_cutscene_adopt_object',
     edit: true,
-    description: 'Makes a level object (type + index from rs64_level_objects, shown in the open cutscene\'s level) into a cutscene actor posed where it stands, so its keys can animate it (rs64_cutscene_set_key with levelPos / rotation). The level object itself stays in the level: the game draws a level\'s buildings and fixed objects during its cutscenes (not its moving units), so adopting a fixed one shows it twice in the game unless the original is moved away. Returns the new actor.',
+    description: 'Makes a level object (type + index from rs64_level_objects, shown in the open cutscene\'s level) into a cutscene actor posed where it stands, so its keys can animate it (rs64_cutscene_set_key with levelPos / rotation). The level object itself stays in the level: the game draws a level\'s buildings and fixed objects during its cutscenes (not its moving units), so adopting a fixed one shows it twice in the game unless the original is moved away. Only objects with their own model file adopt; most buildings are part of the level\'s object package and are refused. Returns the new actor.',
     inputSchema: { type: 'object', properties: { type: { type: 'integer' }, index: { type: 'integer' } }, required: ['type', 'index'] },
     run: async ({ type, index }) => {
       mcpNeedCut();
@@ -1925,7 +1922,7 @@ const WEBMCP_TOOLS = [
       const name = tableAt != null ? cutStr(tableAt + 0x20, 16) : await cutActorNameFor(src.id);
 
       if (!name)
-        throw new Error(`Cutscenes can't load ${src.id}`);
+        throw new Error(`Cutscenes can't load ${src.id}${/\/opkg\d*$/.test(src.id) ? ': it is part of the level\'s own object package, and an actor needs a model file' : ''}`);
 
       const tableScale = tableAt != null ? new DataView(romBytes.buffer, tableAt + 0x54, 4).getFloat32(0) || 1 : 1;
       const pos = new THREE.Vector3();

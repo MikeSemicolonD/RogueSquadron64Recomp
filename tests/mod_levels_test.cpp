@@ -71,6 +71,36 @@ int main() {
         l.tmpl = 0x0A;
         CHECK(remapPath("level/lv_a/dat", l, { "level/dune_sea/dat" }) == "level/dune_sea/dat");
         CHECK(remapPath("cuts/id10_intro", l, { "cuts/dune_sea_intro" }) == "cuts/dune_sea_intro");
+        const std::set<std::string> sky = { "level/dune_sea/sky_HOB", "level/dune_sea/sky_HMT" };
+        CHECK(remapPath("level/sky_a_HOB", l, sky) == "level/dune_sea/sky_HOB");
+        CHECK(remapPath("level/sky_a_HMT", l, sky) == "level/dune_sea/sky_HMT");
+        CHECK(remapPath("level/sky_5_HOB", l, sky).empty());
+        CHECK(remapPath("level/sky_a_HOB", l, have).empty());
+        // The level's texture list and Soft paint sit beside its folder.
+        const std::set<std::string> painted = { "level/dune_sea_TEX", "level/dune_sea_PAINT" };
+        CHECK(remapPath("level/lv_a_TEX", l, painted) == "level/dune_sea_TEX");
+        CHECK(remapPath("level/lv_a_PAINT", l, painted) == "level/dune_sea_PAINT");
+        CHECK(remapPath("level/lv_a_TEX", l, have).empty());
+        CHECK(remapPath("level/lv_b_TEX", l, painted).empty());
+        l.tmpl = 9;
+        CHECK(remapPath("level/sky_8_HOB", l, sky) == "level/dune_sea/sky_HOB");
+        l.tmpl = kAtStLevel;
+        CHECK(remapPath("level/sky_1_HMT", l, sky) == "level/dune_sea/sky_HMT");
+    }
+    // sky_loader_borrowing: the levels whose sky loader picks another level's sky
+    {
+        CHECK(skyChar(0) == '0' && skyChar(13) == 'd' && skyChar(18) == 'i');
+        CHECK(skyChar(9) == '8' && skyChar(16) == '0' && skyChar(17) == '5' && skyChar(kAtStLevel) == '1');
+    }
+    // stock_level_sky: a stock level's sky lookup goes to its folder's sky when a mod ships one, and only its own sky's lookup
+    {
+        const std::set<std::string> have = { "level/lv_9/sky_HOB", "level/lv_0/sky_HMT" };
+        CHECK(stockSkyPath("level/sky_8_HOB", 9, have) == "level/lv_9/sky_HOB");
+        CHECK(stockSkyPath("level/sky_8_HOB", 8, have).empty());
+        CHECK(stockSkyPath("level/sky_0_HMT", 0, have) == "level/lv_0/sky_HMT");
+        CHECK(stockSkyPath("level/sky_0_HOB", 0, have).empty());
+        CHECK(stockSkyPath("level/sky_5_HOB", 0, have).empty());
+        CHECK(stockSkyPath("level/lv_0/dat", 0, have).empty());
     }
     // manifest_path_fits_long_names: parts within 15 characters are untouched, longer ones become 15 and stay distinct
     {

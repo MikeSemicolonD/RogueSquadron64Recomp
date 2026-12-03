@@ -1,0 +1,466 @@
+// node tools/web/rs64-explorer/tests/test_smoke_ui.mjs <rom.z64>   (US v1.0 ROM; needs `npm install` here and Edge or Playwright's Chromium)
+// Opens one of everything in a real browser: no page or console error, each 3D view draws, and a level still draws after the other views.
+import assert from 'node:assert/strict';
+import { arg, launchExplorer } from './page.mjs';
+
+const romPath = process.argv[2];
+
+assert.ok(romPath && !romPath.startsWith('--'), 'usage: test_smoke_ui.mjs <rom.z64> [--browser <channel>]');
+
+const explorer = await launchExplorer({ browser: arg('--browser', 'msedge') });
+const { browser } = explorer;
+const errors = [];
+const dialogs = [];
+let failed = 0;
+
+const page = await explorer.open({
+  rom: romPath,
+  colorScheme: 'light',
+  pickers: true,
+  setup: (p) => {
+    p.on('pageerror', (e) => errors.push(e.message));
+    p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+    p.on('dialog', (d) => (dialogs.push(d.message()), d.accept()));
+  }
+});
+
+// Anything thrown while the scripts load (a name used before the file defining it has run).
+failed += errors.length ? 1 : 0;
+console.log(errors.length ? 'FAIL' : 'ok  ', 'page_load', errors.length ? String(errors[0]).slice(0, 300) : '');
+
+// Distinct colours in the middle of the 3D view: a view showing only its background has a handful.
+const colours = async () => {
+  const clip = await page.evaluate(() => {
+    const r = renderer.domElement.getBoundingClientRect();
+
+    return { x: r.x + r.width * 0.2, y: r.y + r.height * 0.2, width: r.width * 0.6, height: r.height * 0.6 };
+  });
+
+  const shot = await page.screenshot({ clip });
+
+  return page.evaluate(async (b64) => {
+    const img = new Image();
+
+    img.src = 'data:image/png;base64,' + b64;
+    await img.decode();
+
+    const c = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height });
+    const g = c.getContext('2d');
+
+    g.drawImage(img, 0, 0);
+
+    const d = g.getImageData(0, 0, c.width, c.height).data;
+    const seen = new Set();
+
+    for (let i = 0; i < d.length; i += 28)
+      seen.add((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]);
+
+    return seen.size;
+  }, shot.toString('base64'));
+};
+
+const open = (kind, id) => page.evaluate(([kind, id]) => WEBMCP_TOOLS.find((t) => t.name === 'rs64_open').run({ kind, id }), [kind, id]);
+
+// Runs a step, waits for the view to settle, then fails on any error it raised or, with a floor, on a view drawn with fewer colours.
+const check = async (name, step, floor = 0) => {
+  errors.length = 0;
+
+  let why = null;
+
+  try {
+    await step();
+    await page.waitForTimeout(2500);
+
+    const n = floor ? await colours() : 0;
+
+    if (errors.length)
+      why = errors[0];
+    else if (n < floor)
+      why = `the view is blank (${n} colours, expected ${floor} or more)`;
+  } catch (e) {
+    why = e.message;
+  }
+
+  failed += why ? 1 : 0;
+  console.log(why ? 'FAIL' : 'ok  ', name, why ? String(why).slice(0, 300) : '');
+};
+
+await check('level', () => open('level', 'data/level/lv_0'), 2000);
+await check('level_edit_modes', async () => {
+  await page.click('#editTab');
+
+  for (const m of ['objects', 'events', 'terrain']) {
+    await page.evaluate((x) => setEditMode(x), m);
+    await page.waitForTimeout(700);
+  }
+
+  await page.evaluate(() => setEditMode(null));
+}, 2000);
+
+// The axis window moves by its grip (double-click puts it back); the controls list hides to a help button and comes back.
+await check('movable_axes_and_hidable_help', async () => {
+  const navAt = () => page.evaluate(() => $('viewNav').getBoundingClientRect().top);
+  const before = await navAt();
+  const grip = await page.locator('#viewGrip').boundingBox();
+
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + 200, grip.y - 150, { steps: 5 });
+  await page.mouse.up();
+
+  const moved = await navAt();
+
+  await page.dblclick('#viewGrip');
+
+  const back = await navAt();
+
+  await page.click('#helpHide');
+
+  const hidden = await page.evaluate(() => [$('help').hidden, $('helpShow').hidden]);
+
+  await page.click('#helpShow');
+
+  const shown = await page.evaluate(() => [$('help').hidden, $('helpShow').hidden]);
+
+  assert.ok(Math.abs(moved - before) > 100 && Math.abs(back - before) < 2, `axis window ${before} -> ${moved} -> ${back}`);
+  assert.deepEqual([hidden, shown], [[true, false], [false, true]], 'the help hides to its button and comes back');
+});
+
+// The Add to level bar narrows by dragging a side edge, and a double-click on that edge widens it again.
+await check('add_bar_width', async () => {
+  await page.evaluate(() => {
+    $('editTab').click();
+    setEditMode('objects');
+  });
+
+  await page.waitForTimeout(800);
+
+  const width = () => page.evaluate(() => $('addBar').offsetWidth);
+  const full = await width();
+
+  // Its heading and search sit in a row above the list (a class clash once pulled them into the side edge).
+  const layout = await page.evaluate(() => {
+    const head = document.querySelector('#addBar .addHead').getBoundingClientRect();
+    const search = $('addSearch').getBoundingClientRect();
+
+    return {
+      headAbove: head.bottom <= $('addList').getBoundingClientRect().top + 1,
+      sameRow: Math.abs(head.top + head.height / 2 - (search.top + search.height / 2)) < 6,
+      searchWide: search.width > 120
+    };
+  });
+
+  assert.deepEqual(layout, { headAbove: true, sameRow: true, searchWide: true }, 'heading and search in a row above the list');
+
+  const edge = await page.locator('#addResizeR').boundingBox();
+
+  await page.mouse.move(edge.x + edge.width / 2, edge.y + edge.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(edge.x + edge.width / 2 - 80, edge.y + edge.height / 2, { steps: 5 });
+  await page.mouse.up();
+
+  const narrowed = await width();
+
+  await page.dblclick('#addResizeR');
+
+  const back = await width();
+
+  await page.evaluate(() => setEditMode(null));
+  assert.ok(Math.abs(full - narrowed - 80) < 4 && back === full, `widths ${full} -> ${narrowed} -> ${back}`);
+});
+
+// Placing a stormtrooper with a drag: an arrow shows its facing while dragging, and its level events window opens only once it is picked by hand.
+await check('placing', async () => {
+  await page.evaluate(() => {
+    $('editTab').click();
+    setEditMode('objects');
+    placing = 'enemy:59';
+    renderAddList();
+  });
+
+  const box = await page.locator('#view').boundingBox();
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height * 0.65;
+  const shut = () => page.evaluate(() => $('linksPanel').hidden);
+
+  await page.mouse.move(x, y);
+  await page.waitForTimeout(600);
+  await page.mouse.down();
+  await page.mouse.move(x + 60, y + 10, { steps: 5 });
+
+  const arrow = await page.evaluate(() => !!placeArrow?.parent && placeDrag?.rot?.[1]);
+
+  await page.mouse.up();
+  await page.waitForTimeout(2000);
+
+  const placedShut = await shut();
+
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(600);
+
+  const stoppedShut = await shut();
+  const name = await page.evaluate(() => (placeArrow ? 'arrow left behind' : sel?.it?.name));
+
+  await page.evaluate((n) => selectNamed(n), name);
+  await page.waitForTimeout(600);
+
+  const pickedShut = await shut();
+
+  await page.click('#btnLinks');
+  await page.waitForTimeout(400);
+
+  const buttonShut = await shut();
+
+  await page.click('#btnLinks');
+  await page.waitForTimeout(400);
+
+  const offShut = await shut();
+
+  await page.evaluate(() => setEditMode(null));
+  assert.ok(typeof arrow === 'number', 'an arrow shows the facing while dragging');
+  assert.deepEqual([placedShut, stoppedShut, pickedShut, buttonShut, offShut], [true, true, true, false, true], 'shut after placing, stopping and picking; its button opens and shuts it');
+});
+
+// The Delete button on Barkhesh (it has paths nothing names): a unit the mission's script doesn't name, then such a path.
+await open('level', 'data/level/lv_1');
+await page.waitForTimeout(2500);
+await check('level_delete', async () => {
+  const gone = await page.evaluate(async () => {
+    const free = (x) => x.name && !nameUses(romBytes.subarray(0, BLOB_START), x.name, 0, 0);
+    const dv = await rom.read(selected + '/dat');
+    const items = parseDAT(dv).items;
+    const unit = items.find((x) => isUnit(x) && free(x));
+
+    // A path no unit flies and nothing else in the level names (another path continuing into it would block the delete).
+    const flown = new Set(items.filter((x) => x.type === 0).map((x) => {
+      try {
+        return npcPathGet(dv, x);
+      } catch {
+        return '';
+      }
+    }));
+
+    const unnamed = (x) => !nameUses(u8(dv), x.name, x.offset, x.offset + dv.getUint32(x.offset + 8));
+    const path = items.find((x) => x.type === 3 && free(x) && !flown.has(x.name) && unnamed(x));
+    const out = [];
+
+    $('editTab').click();
+
+    for (const [x, mode] of [[unit, 'objects'], [path, 'events']])
+    {
+      setEditMode(mode);
+      await new Promise((ok) => setTimeout(ok, 500));
+      selectNamed(x.name);
+      await new Promise((ok) => setTimeout(ok, 500));
+      $('btnDel').click();
+      await new Promise((ok) => setTimeout(ok, 2000));
+      out.push((await levelItems(selected)).some((y) => y.name === x.name) ? `${x.name} still there` : null);
+    }
+
+    setEditMode(null);
+
+    return out.filter(Boolean);
+  });
+
+  assert.deepEqual(gone, [], [...gone, ...dialogs].join('; '));
+}, 2000);
+
+await check('model', () => open('model', 'data/imp_stuff/atst'), 100);
+await check('cutscene', () => open('cutscene', 'data/cuts/id0_intro'), 100);
+
+// A level's cutscene fills below the sky's horizon with the level view's colour, not black; the fog distance's reset shows off 1x and puts it back.
+// The view timeline draws the shot before a cutscene's first cut, as the edit timeline and playback have it.
+await check('cutscene_lead_shot', async () => {
+  await open('cutscene', 'data/cuts/id1_intro');
+  await page.waitForTimeout(2500);
+
+  // The view timeline (the edit one draws clips), with the first cut moved off frame 0 and then put back.
+  const bands = await page.evaluate(() => {
+    const first = cut.data.events.find((e) => e.type === 4 && e.frame === 0);
+    const editing = cutEditing;
+
+    cutEditing = false;
+    first.frame = 100;
+    buildCutTimeline(cut.data);
+
+    const out = [...document.querySelectorAll('#cutTimeline .tlBand')].map((b) => [b.textContent, b.style.left]);
+
+    first.frame = 0;
+    cutEditing = editing;
+    buildCutTimeline(cut.data);
+
+    return out;
+  });
+
+  assert.deepEqual(bands.map(([t]) => t), ['Cam 0', 'Cam 0', 'Cam 1'], JSON.stringify(bands));
+  assert.equal(parseFloat(bands[0][1]), 0, 'the lead shot starts at 0 s');
+});
+
+await check('cutscene_fill_and_fog_reset', async () => {
+  const fill = await page.evaluate(() => [scene.background?.getHexString(), skyColor?.getHexString()]);
+
+  assert.ok(fill[1] && fill[0] === fill[1], `background ${fill[0]}, fill ${fill[1]}`);
+
+  const reset = await page.evaluate(async () => {
+    const shown = () => !$('fogReset').hidden;
+    const before = shown();
+
+    $('optFogDist').value = 1.5;
+    $('optFogDist').dispatchEvent(new Event('input'));
+
+    const off = shown();
+
+    $('fogReset').click();
+
+    return [before, off, shown(), $('optFogDist').value];
+  });
+
+  assert.deepEqual(reset, [false, true, false, '1'], 'hidden at 1x, shown at 1.5x, back to 1 and hidden after a click');
+});
+
+await check('effects_tab', () => page.click('#tabEffects'));
+await check('effect_sheet', () => page.evaluate(() => showEffect('data/explo2_IMGS')), 100);
+await check('effect_simulation', () => page.evaluate(() => showEffect('sim:destroy')), 40);
+await check('effect_textures', () => page.evaluate(() => showEffect('data/gnrc_stuff/tl_clouds')), 100);
+await check('audio_tab', () => page.click('#tabAudio'));
+await check('fonts_tab', () => page.click('#tabFonts'));
+await check('menus_tab', () => page.click('#tabMenus'));
+await check('models_tab', () => page.click('#tabModels'));
+await check('levels_tab', () => page.click('#tabLevels'));
+await check('level_after_other_views', () => open('level', 'data/level/lv_0'), 2000);
+await check('second_level', () => open('level', 'data/level/lv_1'), 2000);
+
+// The sky picker draws a thumbnail of every stock sky offscreen.
+// It opens at once (drawing every picture first kept it shut for seconds), then each sky's picture replaces its name.
+await check('sky_picker', async () => {
+  await page.click('#skyPick');
+  await page.waitForFunction(() => !$('skyMenu').hidden, null, { timeout: 5000 });
+  await page.waitForFunction(() => $('skyMenu').querySelectorAll('img').length === $('skyMenu').querySelectorAll('button').length, null, { timeout: 60000 });
+  await page.click('#skyPick');
+});
+
+// The rules script view underlines a side switch on a unit whose kind keeps its side (a probe droid), and not one on a stormtrooper.
+await check('rules_script_marks', async () => {
+  await open('level', 'data/level/lv_0');
+  await page.waitForTimeout(2500);
+
+  const [probe, trooper] = await page.evaluate(async () => {
+    const items = await levelItems(selected);
+
+    store('rs64.rulesScript', true);
+    openRulesPanel();
+
+    return [0x0E, 0x3B].map((sub) => items.find((x) => x.type === 0 && x.sub === sub && x.name).name);
+  });
+
+  const box = page.locator('#rulesPanel textarea.codeText').first();
+
+  await box.waitFor({ timeout: 30000 });
+
+  const marked = async (name) => {
+    await box.fill(`when start\n    side ${name} rebel\nend\n`);
+    await page.waitForTimeout(600);
+
+    return page.evaluate(() => ({
+      marks: [...document.querySelectorAll('#rulesPanel .codeMarks mark')].map((m) => m.textContent),
+      note: document.querySelector('#rulesPanel .codeNote')?.textContent ?? ''
+    }));
+  };
+
+  const p = await marked(probe);
+  const t = await marked(trooper);
+
+  await page.evaluate(() => store('rs64.rulesScript', false));
+  assert.ok(p.marks.includes(probe) && /keeps its side/.test(p.note), `probe droid not marked: ${JSON.stringify(p)}`);
+  assert.deepEqual(t.marks, [], `stormtrooper marked: ${JSON.stringify(t)}`);
+});
+
+// A level opened while a model is still setting up its lamps, as the X-wing the page shows on loading the ROM does while it decodes the
+// halo sprite (its lights once read the level's id as a model). The halo is held back so the level always opens inside that wait.
+await check('level_while_a_model_loads', () => page.evaluate(async () => {
+  const run = (kind, id) => WEBMCP_TOOLS.find((t) => t.name === 'rs64_open').run({ kind, id });
+  const halo = artCache.get('lamp:halo');
+
+  artCache.set('lamp:halo', new Promise((ok) => setTimeout(() => ok(halo ?? []), 1500)));
+
+  const model = run('model', 'data/pl_crafts/xwing');
+
+  await new Promise((ok) => setTimeout(ok, 500));
+  await run('level', 'data/level/lv_0');
+  await model;
+
+  if (halo)
+    artCache.set('lamp:halo', halo);
+  else
+    artCache.delete('lamp:halo');
+}));
+
+// Where the axis window was put, whether the controls are hidden and how far the Add bar was narrowed all come back after a reload.
+await check('remembers_placement', async () => {
+  await open('level', 'data/level/lv_0');
+  await page.waitForTimeout(2500);
+
+  await page.evaluate(() => {
+    $('editTab').click();
+    setEditMode('objects');
+  });
+
+  await page.waitForTimeout(800);
+
+  const drag = async (sel, dx, dy) => {
+    const b = await page.locator(sel).boundingBox();
+
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(b.x + b.width / 2 + dx, b.y + b.height / 2 + dy, { steps: 5 });
+    await page.mouse.up();
+  };
+
+  await drag('#viewGrip', 150, -100);
+  await drag('#addResizeL', 40, 0);
+  await page.click('#helpHide');
+
+  const state = () => page.evaluate(() => ({ nav: [$('viewNav').style.left, $('viewNav').style.top], help: $('help').hidden, insets: addInsets.l }));
+  const before = await state();
+
+  await page.reload();
+  await page.waitForFunction(() => typeof addInsets !== 'undefined', null, { timeout: 60000 });
+
+  const after = await state();
+
+  await page.evaluate(() => ['rs64.navPos', 'rs64.helpHidden', 'rs64.addInsets'].forEach((k) => localStorage.removeItem(k)));
+  assert.ok(before.nav[0] && before.help && before.insets > 30, `not set before the reload: ${JSON.stringify(before)}`);
+  assert.deepEqual(after, before);
+});
+
+// The music renderer builds the library inside Web Workers from its source text.
+await check('library_in_a_worker', async () => {
+  const n = await page.evaluate(() => new Promise((ok, fail) => {
+    const src = `${rs64LibSource()}\npostMessage(typeof RS64.renderSong === 'function' ? Object.keys(RS64).length : 0);`;
+    const w = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+
+    w.onmessage = (e) => ok(e.data);
+    w.onerror = (e) => fail(new Error(e.message));
+  }));
+
+  assert.equal(n, await page.evaluate(() => Object.keys(RS64).length), 'the worker builds the same library');
+});
+
+// The page also opens straight from disk, with no server.
+await check('opens_from_file', async () => {
+  const local = await browser.newPage();
+
+  local.on('pageerror', (e) => errors.push(e.message));
+  await local.goto(explorer.fileUrl);
+  await local.waitForFunction(() => typeof WEBMCP_TOOLS !== 'undefined' && typeof RS64?.parseDAT === 'function', null, { timeout: 60000 });
+
+  // Icons load from disk too (the eye toggles once drew with a CSS mask, which Chromium refuses from file://).
+  const icons = await local.evaluate(() => Promise.all([...document.querySelectorAll('.eyes img')].map((i) => i.decode().then(() => i.naturalWidth, () => 0))));
+
+  await local.close();
+  assert.ok(icons.length === 4 && icons.every((w) => w > 0), `eye icons from disk: ${icons}`);
+});
+
+await explorer.close();
+console.log(failed ? `${failed} failed` : 'all ok');
+process.exit(failed ? 1 : 0);

@@ -1,6 +1,7 @@
 #include "lockstep/mcp_pause.h"
 #include "lockstep/lockstep_core.h"
 #include "game/game_state.h"
+#include "game/mod_content/asset_overrides.h"
 #include "game/menus/menu_config_internal.h"
 #include "game/nav_sequencer.h"
 #include "host_api/host_api.h"
@@ -9,11 +10,14 @@
 #include "main/ui_panels.h"
 #include "hle/rt64_rs64_mcp.h"
 #include "util/debug_logs.h"
+#include "util/rdram_words.h"
 #include "ultramodern/ultramodern.hpp"
 #include "input/input_host.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
+#include <cmath>
 #include <map>
 #include <mutex>
 #include <optional>
@@ -768,6 +772,268 @@ static void mcp_key_run(bool step)
     }).detach();
 }
 
+// The focus camera: the mission camera orbits a live object (ctx, whose +8 points at its position) or a fixed point. Degrees, world units, world Y down.
+struct McpFocus { uint32_t ctx = 0; uint32_t handler = 0; float at[3] = {}; float yaw = 0.0f; float pitch = 20.0f; float dist = 1.5f; float pan[3] = {}; };
+static std::mutex s_focus_lock;
+static std::optional<McpFocus> s_focus;
+
+// The fake VR head's pose (yaw, pitch, x, y, z) as last drawn, and one the MCP set for the next draw.
+static std::array<float, 5> s_head_now{};
+static std::optional<std::array<float, 5>> s_head_set;
+
+static bool kseg0(uint32_t a)
+{
+    return (a & 0xFF000000u) == 0x80000000u;
+}
+
+static nlohmann::json focus_json(const McpFocus& f)
+{
+
+    char ctx[16];
+
+    snprintf(ctx, sizeof(ctx), "0x%08X", f.ctx);
+
+    return { { "on", true }, { "ctx", f.ctx ? ctx : "" }, { "at", { f.at[0], f.at[1], f.at[2] } }, { "yaw", f.yaw }, { "pitch", f.pitch }, { "dist", f.dist }, { "pan", { f.pan[0], f.pan[1], f.pan[2] } } };
+}
+
+// {off} ends it; {ctx} or {at} picks what to orbit; yaw/pitch/dist/pan set the view, dyaw/dpitch/ddist/dpan change it. Applies from the next game frame.
+static nlohmann::json mcp_focus(const nlohmann::json& p)
+{
+
+    using namespace rs64::mips;
+
+    uint8_t* rdram = (uint8_t*)g_recomp_rdram_for_wp_raw;
+    std::lock_guard<std::mutex> g(s_focus_lock);
+
+    if (p.value("off", false))
+    {
+        s_focus.reset();
+        return { { "on", false } };
+    }
+
+    if (!rdram)
+    {
+        throw std::runtime_error("no rdram");
+    }
+
+    const bool fresh = !s_focus;
+    McpFocus f = s_focus.value_or(McpFocus{});
+
+    if (p.contains("ctx")) {
+        f.ctx = p["ctx"].get<uint32_t>();
+
+        if (!kseg0(f.ctx) || !kseg0(rw(rdram, f.ctx + 8))) throw std::runtime_error("ctx is not a live object");
+
+        f.handler = rw(rdram, f.ctx);
+
+        for (int k = 0; k < 3; ++k) f.at[k] = rf(rdram, rw(rdram, f.ctx + 8) + k * 4);
+    } else if (p.contains("at")) {
+        f.ctx = 0;
+
+        for (int k = 0; k < 3; ++k) f.at[k] = p["at"][k].get<float>();
+    } else if (fresh) {
+        throw std::runtime_error("pass ctx or at");
+    }
+
+    const uint32_t node = rw(rdram, 0x80138D1Cu);
+
+    // A new focus starts behind the object, facing the way the camera already looks.
+    if (fresh && kseg0(node) && !p.contains("yaw")) {
+        f.yaw = std::atan2(rf(rdram, node + 0x30), rf(rdram, node + 0x48)) * 180.0f / 3.14159265f;
+    }
+
+    f.yaw = p.value("yaw", f.yaw) + p.value("dyaw", 0.0f);
+    f.pitch = std::clamp(p.value("pitch", f.pitch) + p.value("dpitch", 0.0f), -89.0f, 89.0f);
+    f.dist = std::max(0.01f, p.value("dist", f.dist) + p.value("ddist", 0.0f));
+
+    for (int k = 0; k < 3; ++k)
+    {
+        if (p.contains("pan")) f.pan[k] = p["pan"][k].get<float>();
+
+        if (p.contains("dpan")) f.pan[k] += p["dpan"][k].get<float>();
+    }
+
+    s_focus = f;
+
+    return focus_json(f);
+}
+
+extern "C" void rs64_mcp_focus_camera(uint8_t* rdram)
+{
+
+    using namespace rs64::mips;
+
+    std::lock_guard<std::mutex> g(s_focus_lock);
+    const uint32_t node = rw(rdram, 0x80138D1Cu);
+
+    if (!s_focus || !kseg0(node))
+    {
+        return;
+    }
+
+    McpFocus& f = *s_focus;
+
+    // Follows the object while its context runs the same handler, then stays where it was last seen.
+    if (f.ctx && rw(rdram, f.ctx) == f.handler && kseg0(rw(rdram, f.ctx + 8))) {
+        for (int k = 0; k < 3; ++k) f.at[k] = rf(rdram, rw(rdram, f.ctx + 8) + k * 4);
+    } else {
+        f.ctx = 0;
+    }
+
+    const float yaw = f.yaw * 3.14159265f / 180.0f;
+    const float pitch = f.pitch * 3.14159265f / 180.0f;
+    const float fwd[3] = { std::cos(pitch) * std::sin(yaw), std::sin(pitch), std::cos(pitch) * std::cos(yaw) };
+    float down[3] = { -fwd[0] * fwd[1], 1.0f - fwd[1] * fwd[1], -fwd[2] * fwd[1] };
+    const float dlen = std::max(std::sqrt(down[0] * down[0] + down[1] * down[1] + down[2] * down[2]), 1e-6f);
+
+    for (float& v : down) v /= dlen;
+
+    const float right[3] = { down[1] * fwd[2] - down[2] * fwd[1], down[2] * fwd[0] - down[0] * fwd[2], down[0] * fwd[1] - down[1] * fwd[0] };
+    const float* rows[3] = { right, down, fwd };
+    float eye[3];
+
+    for (int k = 0; k < 3; ++k) eye[k] = f.at[k] + f.pan[k] - fwd[k] * f.dist;
+
+    // The drawn view (view 0 + 0x34, which setupCameraMatrices reads): rows right, down, forward, then -rows * eye.
+    const uint32_t view = 0x80138D4Cu;
+
+    for (int r = 0; r < 3; ++r)
+    {
+        for (int k = 0; k < 3; ++k) wf(rdram, view + (r * 3 + k) * 4, rows[r][k]);
+
+        wf(rdram, view + 0x24u + r * 4, -(rows[r][0] * eye[0] + rows[r][1] * eye[1] + rows[r][2] * eye[2]));
+    }
+}
+
+// {yaw, pitch, pos} set the fake VR head (degrees; meters, y up, z back from the start), dyaw/dpitch/dpos change it. Needs ROGUESQ_VR_FAKE_YAW at launch.
+static nlohmann::json mcp_vr_head(const nlohmann::json& p)
+{
+
+    if (!recomp::dbg::env_str("ROGUESQ_VR_FAKE_YAW"))
+    {
+        throw std::runtime_error("launch with ROGUESQ_VR_FAKE_YAW=0 for a fake VR head");
+    }
+
+    std::lock_guard<std::mutex> g(s_focus_lock);
+    std::array<float, 5> h = s_head_set.value_or(s_head_now);
+
+    h[0] = p.value("yaw", h[0]) + p.value("dyaw", 0.0f);
+    h[1] = std::clamp(p.value("pitch", h[1]) + p.value("dpitch", 0.0f), -89.0f, 89.0f);
+
+    for (int k = 0; k < 3; ++k)
+    {
+        if (p.contains("pos")) h[2 + k] = p["pos"][k].get<float>();
+
+        if (p.contains("dpos")) h[2 + k] += p["dpos"][k].get<float>();
+    }
+
+    if (p.contains("yaw") || p.contains("dyaw") || p.contains("pitch") || p.contains("dpitch") || p.contains("pos") || p.contains("dpos")) {
+        s_head_set = h;
+    }
+
+    return { { "yaw", h[0] }, { "pitch", h[1] }, { "pos", { h[2], h[3], h[4] } }, { "pending", s_head_set.has_value() } };
+}
+
+// Called by the fake head on RT64's workload thread each draw: hands over a pose the MCP set and records the one drawn.
+extern "C" void rs64_mcp_vr_head(float* yaw, float* pitch, float* pos)
+{
+
+    std::lock_guard<std::mutex> g(s_focus_lock);
+
+    if (s_head_set) {
+        *yaw = (*s_head_set)[0];
+        *pitch = (*s_head_set)[1];
+
+        for (int k = 0; k < 3; ++k) pos[k] = (*s_head_set)[2 + k];
+
+        s_head_set.reset();
+    }
+
+    s_head_now = { *yaw, *pitch, pos[0], pos[1], pos[2] };
+}
+
+std::string rs64_mod_levels_medals(std::vector<uint8_t>* records);
+
+// The level's medal thresholds (medal_info: per level bronze, silver, gold records of f32 minutes, then u16 kills, accuracy, friendlies, bonus) and the
+// mission's stats against them as compareStatstoMedalInfo judges them (missionStats 0x80130B78: +0 seconds, +4 shots, +8 hits, +0xC u16 kills, +0xE friendlies, +0xF bonus).
+static nlohmann::json mcp_medals(const nlohmann::json&)
+{
+
+    using namespace rs64::mips;
+
+    constexpr float kSecondsPerMinute = 60.0f;
+    static const char* kTiers[3] = { "bronze", "silver", "gold" };
+    const uint8_t* rdram = (const uint8_t*)g_recomp_rdram_for_wp_raw;
+
+    if (!rdram)
+    {
+        throw std::runtime_error("no rdram");
+    }
+
+    const uint32_t level = rw(rdram, 0x80130B70u);
+    const std::vector<uint8_t> table = rs64::assets::rom_asset("medal_info");
+    std::vector<uint8_t> mod;
+    const std::string mod_level = rs64_mod_levels_medals(&mod);
+    const bool stock = (level + 1) * 0x24u <= table.size();
+
+    if (!stock && mod.empty())
+    {
+        throw std::runtime_error("level " + std::to_string(level) + " has no medals");
+    }
+
+    // +0 is only set at mission end (endMissionCleanup), from the seconds the mission keeps running at +0x2C.
+    const float seconds = rf(rdram, 0x80130BA4u);
+    const uint32_t shots = rw(rdram, 0x80130B7Cu), hits = rw(rdram, 0x80130B80u);
+    const uint32_t accuracy = shots ? std::min(hits * 100u / shots, 100u) : 0u;
+    const uint32_t kills = rh(rdram, 0x80130B84u), friendlies = rb(rdram, 0x80130B86u), bonus = rb(rdram, 0x80130B87u);
+    nlohmann::json tiers = nlohmann::json::object();
+    int medal = 0;
+
+    for (int t = 0; t < 3; ++t)
+    {
+        // A mod level's own records keep the template's bonus (its secret pickups).
+        const uint8_t* r = mod.empty() ? &table[level * 0x24u + t * 0xCu] : &mod[t * 0xCu];
+        const uint8_t* b = stock ? &table[level * 0x24u + t * 0xCu] : r;
+        const uint32_t bits = (uint32_t)r[0] << 24 | (uint32_t)r[1] << 16 | (uint32_t)r[2] << 8 | r[3];
+        float minutes = 0.0f;
+
+        memcpy(&minutes, &bits, 4);
+
+        const uint32_t need_kills = (uint32_t)(r[4] << 8 | r[5]), need_acc = r[7], need_friendlies = r[9], need_bonus = b[0xB];
+        nlohmann::json missing = nlohmann::json::array();
+
+        if ((uint32_t)seconds > (uint32_t)(minutes * kSecondsPerMinute)) missing.push_back("time");
+
+        if (kills < need_kills) missing.push_back("kills");
+
+        if (accuracy < need_acc) missing.push_back("accuracy");
+
+        if (friendlies < need_friendlies) missing.push_back("friendlies");
+
+        if (bonus < need_bonus) missing.push_back("bonus");
+
+        if (missing.empty()) medal = t + 1;
+
+        tiers[kTiers[t]] = { { "minutes", minutes }, { "kills", need_kills }, { "accuracy", need_acc }, { "friendlies", need_friendlies }, { "bonus", need_bonus }, { "missing", missing } };
+    }
+
+    nlohmann::json out = {
+        { "level", level },
+        { "mod_level", mod_level },
+        { "stats", { { "minutes", seconds / kSecondsPerMinute }, { "kills", kills }, { "accuracy", accuracy }, { "shots", shots }, { "hits", hits }, { "friendlies", friendlies }, { "bonus", bonus } } },
+        { "medals", tiers },
+        { "medal_if_ended_now", medal ? kTiers[medal - 1] : "none" },
+    };
+
+    // getMissionMedal gives this level the byte its mission script keeps at +0xE instead.
+    if (level == 0x10)
+    {
+        out["medal_if_ended_now"] = friendlies ? kTiers[std::min(friendlies, 3u) - 1] : "none";
+    }
+
+    return out;
+}
+
 extern "C" void rs64_mcp_register_pause_methods()
 {
 
@@ -796,4 +1062,7 @@ extern "C" void rs64_mcp_register_pause_methods()
     rs64_mcp_register("setting", rs64::menucfg::setting_rpc);
     rs64_mcp_register("nav", mcp_nav);
     rs64_mcp_register("pause_menu", mcp_pause_menu);
+    rs64_mcp_register("focus", mcp_focus);
+    rs64_mcp_register("vr_head", mcp_vr_head);
+    rs64_mcp_register("medals", mcp_medals);
 }

@@ -3,17 +3,26 @@
   "format": 1,
   "name": "Rogue Squadron 64 Recompiled",
   "repo": "MikeSemicolonD/RogueSquadron64Recomp",
-  "game": {
-    "kind": "iso",
-    "label": "Your Star Wars: Rogue Squadron N64 ROM, USA v1.0 (NRSE): .z64, .n64 or .v64.",
-    "check": { "ids": ["NRSE"] }
-  },
+  "inputs": [
+    {
+      "id": "game",
+      "role": "game",
+      "label": "Your Star Wars: Rogue Squadron N64 ROM, USA v1.0 (NRSE): .z64, .n64 or .v64.",
+      "formats": [{ "type": "file", "extensions": ["z64", "n64", "v64"] }],
+      "check": { "ids": ["NRSE"] }
+    }
+  ],
   "start": {
     "program": ["RogueSquadron64Recomp.exe", "run.sh"],
-    "args": ["--rom", "{game}"]
+    "args": ["--rom={input:game}"]
   },
+  "exit_codes": {
+    "2": "The game didn't accept its start options. Check the launch options in its settings."
+  },
+  "mods": { "loader": "nrm", "data": "RogueSquadron64Recomp" },
   "system": {
-    "windows": { "version": "10" }
+    "windows": { "version": "10" },
+    "linux": { "glibc": "2.39", "graphics": { "vulkan": "1.2" } }
   },
   "config": [
     { "id": "main", "format": "json", "file": [{ "path": "{install}/roguesq_video.json" }] }

@@ -10,7 +10,7 @@ This page is for the maintainer who runs the release pipeline. [.github/workflow
 | macOS zip: one universal `.app`, arm64 + x86_64 (untested on a Mac) | Windows runner, cross-built in WSL from the same recompiled code |
 | Android arm64 APK | Windows runner, Gradle, from the same recompiled code |
 
-Every zip and tarball carries `README.txt` ([ci/release-readme.txt](../../ci/release-readme.txt)) and the repo's `LICENSE` as `LICENSE.txt`; the APK is a single file. The Windows zips and the Linux tarball also carry [recomplauncher.json](../../recomplauncher.json), the manifest RecompLauncher reads to find the ROM, start the game and show its settings (schema: `https://recomplauncher.com/schema/recomplauncher.json`). `bundle-release.ps1` also writes it next to the packages: upload it as its own release asset, the copy RecompLauncher reads.
+Every zip and tarball carries `README.txt` ([ci/release-readme.txt](../../ci/release-readme.txt)) and the repo's `LICENSE` as `LICENSE.txt`; the APK is a single file. The Windows zips and the Linux tarball also carry [recomplauncher.json](../../recomplauncher.json), the manifest RecompLauncher reads to find the ROM, start the game and show its settings (schema: `https://recomplauncher.com/schema/recomplauncher.json`). `bundle-release.ps1` also writes it next to the packages: upload it as its own release asset, the copy RecompLauncher reads. An empty `portable.txt` beside it makes RecompLauncher install mods into the game's own `mods/` folder.
 
 ## Package contents
 
@@ -23,7 +23,7 @@ RogueSquadron64Recomp.exe
 SDL2.dll  dxil.dll  dxcompiler.dll
 d3d11_shader_cache/
 mods/
-README.txt  LICENSE.txt  NOTICES.txt  recomplauncher.json
+README.txt  LICENSE.txt  NOTICES.txt  recomplauncher.json  portable.txt
 licenses/  video-presets/
 ```
 
@@ -37,7 +37,7 @@ RogueSquadron64Recomp-linux-x64-<ver>/
   rs64recomp.png
   lib/                       ldd dependencies minus glibc, Vulkan and the GPU/X11/Wayland libraries
   mods/                      .so files stripped
-  README.txt  LICENSE.txt  NOTICES.txt  recomplauncher.json
+  README.txt  LICENSE.txt  NOTICES.txt  recomplauncher.json  portable.txt
   licenses/  video-presets/
 ```
 
@@ -59,14 +59,7 @@ RogueSquadron64Recomp-macos-universal-<ver>/
 
 - **Version:** the repo-root `VERSION` file (`major.minor.patch`, each part 0-99) is the one place it lives; CMake (`--version`, `--help`, the startup log), the Android `versionName`/`versionCode` and the local package names read it. Raise it with the VS Code task **Package: Bump version** or `tools/release/bump-version.ps1 -Part patch|minor|major` (`-Set 1.2.3` for an exact number).
 - **Test build:** Actions > Release > Run workflow. The three packages are uploaded as run artifacts (kept 3 days); no release is created.
-- **Release:** push a version tag:
-
-  ```sh
-  git tag v0.1.0
-  git push origin v0.1.0
-  ```
-
-  The packages are attached to a draft release with generated notes, along with the Windows x64 and Linux x64 RecompModTool and relay server packages from the two workflows below (called as reusable workflows), plus a `SHA256SUMS.txt` covering every package. Each package also gets a build provenance attestation; anyone can check a download with `gh attestation verify <file> --repo MikeSemicolonD/RogueSquadron64Recomp`. Review it, then publish it by hand.
+- **Release:** releases are made by hand with `tools/release/bundle-release.ps1`. Pushing a `v*` tag no longer runs this workflow. With the tag trigger restored, the packages are attached to a draft release with generated notes, along with the Windows x64 and Linux x64 RecompModTool and relay server packages from the two workflows below (called as reusable workflows), plus a `SHA256SUMS.txt` covering every package. Each package also gets a build provenance attestation; anyone can check a download with `gh attestation verify <file> --repo MikeSemicolonD/RogueSquadron64Recomp`. Review it, then publish it by hand.
 
 ## RecompModTool release
 

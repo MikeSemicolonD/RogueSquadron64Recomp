@@ -1,6 +1,6 @@
 ---
 name: rs64-mcp-usage
-description: Drive the running game through the rs64 MCP server (tools/debug/mcp/rs64_mcp.py) to see or prove something in a real frame - launch to a level, freeze on an exact frame, fly the craft with press/step, screenshot, inspect draws/textures/framebuffers/RDRAM, then close and clean up. Use whenever a change must be checked in-game (a renderer/terrain/lighting fix, a "looks wrong at a distance" report, a menu or mission screen), when the user asks to "try it", "look at", "fly to" or "capture" something, or before asking the user for an F1 screenshot. Covers the launch -> pause_at -> press/step -> screenshot loop, how the craft responds to stick input, frame-clock choice, the free_cam limitation with the terrain pass, and event triggers (pause_when_drawn, pause_when, wait_log), menu driving by RDRAM cursor, attaching to a user's game, and the gotchas (already paused, one launch, Debug vs Release config, env per launch, set_config saving, cleanup). Triggers on mcp__rs64__*, pause_at, press, step, attach, pause_when_drawn, free_cam, targets, objectives, screenshot of the game, fly/steer the ship, check in game. Complements roguesquadron-debug (crash/hang triage), roguesquadron-menu-drive (keyboard menus) and renderdoc-mcp (GPU captures, via renderdoc_capture).
+description: Drive the running game through the rs64 MCP server (tools/debug/mcp/rs64_mcp.py) to see or prove something in a real frame - launch to a level, freeze on an exact frame, fly the craft with press/step, screenshot, inspect draws/textures/framebuffers/RDRAM, then close and clean up. Use whenever a change must be checked in-game (a renderer/terrain/lighting fix, a "looks wrong at a distance" report, a menu or mission screen), when the user asks to "try it", "look at", "fly to" or "capture" something, or before asking the user for an F1 screenshot. Covers the launch -> pause_at -> press/step -> screenshot loop, how the craft responds to stick input, frame-clock choice, the free_cam limitation with the terrain pass, orbiting a unit with focus/orbit, aiming a fake VR head with vr_head, medal progress with medals, and event triggers (pause_when_drawn, pause_when, wait_log), menu driving by RDRAM cursor, attaching to a user's game, and the gotchas (already paused, one launch, Debug vs Release config, env per launch, set_config saving, cleanup). Triggers on mcp__rs64__*, pause_at, press, step, attach, pause_when_drawn, free_cam, focus, orbit, vr_head, medals, targets, objectives, kills, objects, screenshot of the game, fly/steer the ship, check in game. Complements roguesquadron-debug (crash/hang triage), roguesquadron-menu-drive (keyboard menus) and renderdoc-mcp (GPU captures, via renderdoc_capture).
 ---
 
 # Using the rs64 MCP
@@ -77,6 +77,8 @@ Never ask the user to say when something is on screen; their message arrives sec
 | pitch | Fast and it holds: 40 frames full back went from a dive to near vertical. Use 8-15 frame taps |
 
 - Aim from `targets` instead of screenshots: it lists live objects nearest first with distance, bearing and elevation from the player (`bolts=true` adds laser bolts). `objectives` shows the objective flags, counts and timers and which level objects change them, so you know what to shoot.
+- B fires the lasers (A and Z do not). `objects(kind="laser")` counts bolts in flight, and `kills` lists what died since launch with its level object name and side.
+- `medals` gives the level's bronze/silver/gold thresholds, the stats so far and what each tier still misses. Friendlies saved stays 0 until the mission script sets it, usually at the end.
 - In the AT-ST (CHICKEN), `press(head=[x, y])` (y up) aims the head; it is recorded like the mouse aim.
 - The camera trails the craft, so step ~10 frames with no input before judging a view.
 - High, level view across the map: ~25 frames back, then 15 + 8 frames forward.
@@ -87,7 +89,19 @@ Never ask the user to say when something is on screen; their message arrives sec
 - `frame_summary` -> `list_draws(fb, proj)` -> `get_draw` / `dump_texture` / `view_draw(index)` + `screenshot`. `pick(x, y)` takes native framebuffer coordinates (`vi_info` fb size, e.g. 320x240).
 - `rdram_read` / `read_symbol` / `pause_when(addr, op=...)` for game state; `walk_dl` for the F5 display list; `loaded_models` for the level's model names.
 - `renderdoc_capture` for GPU-level questions, then the renderdoc MCP (`renderdoc-mcp` skill).
-- `free_cam` does not work with the whole-map terrain pass (the default renderer): the pass keeps drawing with the game camera, so the picture comes out mixed. Steer the craft to the view instead. Disable it again with `free_cam(enabled=false)`.
+- `free_cam` does not work with the whole-map terrain pass (the default renderer): the pass keeps drawing with the game camera, so the picture comes out mixed. Use `focus` instead, or steer the craft. Disable it again with `free_cam(enabled=false)`.
+
+## Looking at a unit from any side
+
+- `focus(target, yaw, pitch, dist)` points the game's own mission camera at a level object (a name from `objectives` / `kills`, a slot from `targets` / `objects`, or a world point) while the game runs on; the craft keeps flying as before. `orbit(dyaw, dpitch, ddist, dpan)` moves around it, `focus(off=true)` gives the camera back.
+- Units stream in around the player craft, not the camera, so only objects near the player can be focused. The camera holds the last place of a unit that dies.
+- The picture trails the game by two frames: on a held frame each `focus` / `orbit` steps three frames before you screenshot.
+- About 1.2-2.5 world units of `dist` frames an X-wing; the chase camera sits about 1 behind the craft. `pitch` + looks down from above.
+
+## VR without a headset
+
+- `launch(env={"ROGUESQ_VR_FAKE_YAW": "0", ...})` runs VR mode with a fake head (all-direction culls, the VR HUD). `vr_head(yaw, pitch, pos)` aims it (yaw + left, pitch + up, pos in meters, y up, z back); `dyaw` / `dpitch` / `dpos` change it, no arguments reads it. A held frame redraws with the new pose, no step needed.
+- It is a mono view: stereo, OpenXR swapchains and the hand controllers still need the XR simulator or a headset.
 - Light preset edits, `rt_features` and `rt_debug_view` show only after the next `step`. `lights_active` lists the lights that shone in the last frame and the traced sun.
 - Hard-shadow debug views 1-4 are not the soft path the final image uses; check the soft shadow view too.
 

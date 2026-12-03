@@ -119,6 +119,28 @@ if (romPath)
     before.forEach((t, i) => i !== cell && assert.equal(after[i], t));
   });
 
+  await check('add another level texture', async () => {
+    const lv = await level(2);
+    const n = plain(lv.hmp);
+    const own = RS64.parseTexTable(new DataView(lv.tex.buffer));
+    const foreign = RS64.parseTexTable(new DataView((await bytes('data/level/lv_0_TEX')).buffer)).find((i) => !own.includes(i));
+    const out = RS64.texAdd(lv, foreign);
+
+    assert.equal(out.id, n);
+    assert.equal(plain(out.hmp), n + 1);
+    assert.equal(field(out.tex, n), foreign);
+    assert.equal(field(out.tex, n + 1), field(lv.tex, n), 'the animated blocks follow it');
+    assert.equal(out.tex.length, lv.tex.length + 4);
+    assert.deepEqual(RS64.hmpGrid(RS64.parseHMP(new DataView(out.hmp.buffer))).tex, lv.grid.tex);
+    assert.equal(plain(lv.hmp), n, 'the input is left as it was');
+
+    const again = RS64.texAdd({ hmp: out.hmp, tex: out.tex }, foreign);
+
+    assert.equal(again.id, n);
+    assert.equal(again.tex.length, out.tex.length);
+    assert.equal(RS64.texAdd(lv, own[3]).id, 3);
+  });
+
   await check('dedupe', async () => {
     const lv = await level(1);
     const out = RS64.paintApply({ ...lv, cells: new Map(Array.from({ length: 10 }, (_, i) => [i, red])) });
@@ -224,6 +246,23 @@ if (romPath)
     assert.deepEqual(lv.hmp, hmp);
     assert.deepEqual(lv.tex, tex);
     assert.deepEqual(lv.grid.tex, texIds);
+  });
+
+  // Where a flyer is placed by default: its level's stock flight paths' typical height above the ground under them (above the player
+  // start on Battle Above Taloraan, which has no ground to speak of).
+  await check('flyer height', async () => {
+    const height = async (id) => {
+      const hdv = await rom.read(`data/level/lv_${id}/hmp`);
+
+      return RS64.flyerHeight(RS64.parseDAT(await rom.read(`data/level/lv_${id}/dat`)).items, RS64.hmpGrid(RS64.parseHMP(hdv)), hdv.getFloat32(0x10));
+    };
+
+    const eisley = await height('0');
+    const taloraan = await height('a');
+
+    assert.ok(eisley.height > 2 && eisley.height < 8 && !eisley.sky, JSON.stringify(eisley));
+    assert.ok(taloraan.sky && taloraan.height > 0 && taloraan.height < 30, JSON.stringify(taloraan));
+    assert.ok((await height('i')).height < eisley.height, 'Hoth flies lower than Mos Eisley');
   });
 }
 

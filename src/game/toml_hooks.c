@@ -1901,6 +1901,8 @@ int rs64_th_runInMissionFrame_800FA7D0(uint8_t* rdram, recomp_context* ctx) {
 int rs64_th_setHudFlagBit40AndStoreArg_entry(uint8_t* rdram, recomp_context* ctx)
 {
 
+    rs64_mission_log(rdram, ctx, "camera", 1);
+
     return rs64_camera_shots_script_cut(rdram, ctx);
 }
 
@@ -1956,6 +1958,7 @@ int rs64_th_runInMissionFrame_800FA94C(uint8_t* rdram, recomp_context* ctx) {
 void rs64_th_runInMissionFrame_800FAAC4(uint8_t* rdram, recomp_context* ctx) {
 
     rs64_hook(RS64_HOOK_MISSION_FRAME_CAMERA, rdram, ctx);
+    rs64_mission_camera(rdram);
 }
 
 // endMissionCleanup 0x800FB9E4
@@ -2011,6 +2014,8 @@ int rs64_th_datItemSetObjectiveBooleanCount_80065914(uint8_t* rdram, recomp_cont
 // setHudEnableBit4 0x800C7738
 int rs64_th_setHudEnableBit4_800C7738(uint8_t* rdram, recomp_context* ctx) {
 
+    rs64_mission_log(rdram, ctx, "fail", 0);
+
     if (rs64_hook(RS64_HOOK_RESULT_FAIL, rdram, ctx)) return 1;
 
     return 0;
@@ -2019,9 +2024,69 @@ int rs64_th_setHudEnableBit4_800C7738(uint8_t* rdram, recomp_context* ctx) {
 // setHudEnableBit8 0x800C776C
 int rs64_th_setHudEnableBit8_800C776C(uint8_t* rdram, recomp_context* ctx) {
 
+    rs64_mission_log(rdram, ctx, "win", 0);
+
     if (rs64_hook(RS64_HOOK_RESULT_SUCCESS, rdram, ctx)) return 1;
 
     return 0;
+}
+
+// The mission script's own calls, for ROGUESQ_LOG_MISSION: the stock script and the stock rules make them alike.
+void rs64_th_setObjectiveBoolean_entry(uint8_t* rdram, recomp_context* ctx)
+{
+    rs64_mission_log(rdram, ctx, "flag", 2);
+}
+
+void rs64_th_increaseObjectiveCount_entry(uint8_t* rdram, recomp_context* ctx)
+{
+    rs64_mission_log(rdram, ctx, "counter", 2);
+}
+
+void rs64_th_setObjectiveCount_entry(uint8_t* rdram, recomp_context* ctx)
+{
+    rs64_mission_log(rdram, ctx, "counter=", 2);
+}
+
+void rs64_th_playObjectiveVoiceLine1_entry(uint8_t* rdram, recomp_context* ctx)
+{
+    rs64_mission_log(rdram, ctx, "voice", 1);
+}
+
+void rs64_th_playObjectiveVoiceLine2_entry(uint8_t* rdram, recomp_context* ctx)
+{
+    rs64_mission_log(rdram, ctx, "voice", 2);
+}
+
+void rs64_th_activateObjectiveCompleteFlag_entry(uint8_t* rdram, recomp_context* ctx)
+{
+    rs64_mission_log(rdram, ctx, "objective done", 1);
+}
+
+void rs64_th_setObjectiveHiddenFlag_entry(uint8_t* rdram, recomp_context* ctx)
+{
+    rs64_mission_log(rdram, ctx, "objective hidden", 2);
+}
+
+void rs64_th_setObjectiveTimer_entry(uint8_t* rdram, recomp_context* ctx)
+{
+    rs64_mission_log(rdram, ctx, "timer", 2);
+}
+
+// setObjectiveBooleans: a0 = a zero-ended list of flags, a1 = the value; logged as one "flag" line each, as setObjectiveBoolean is.
+void rs64_th_setObjectiveBooleans_entry(uint8_t* rdram, recomp_context* ctx)
+{
+    rs64_mission_log(rdram, ctx, "flags", 2);
+}
+
+void rs64_th_delegateToLevelStageTick_entry(uint8_t* rdram, recomp_context* ctx)
+{
+    rs64_mission_log(rdram, ctx, "song", 2);
+}
+
+// checkObjectiveHandles: the stock rules' watchers run where the script's handlers are polled.
+void rs64_th_checkObjectiveHandles_entry(uint8_t* rdram, recomp_context* ctx)
+{
+    rs64_stock_rules_watch(rdram, ctx);
 }
 
 // npcWingmanUpdate 0x800D9A00
@@ -2245,6 +2310,13 @@ int rs64_th_spawnPlayerAtStCannonFire_entry(uint8_t* rdram, recomp_context* ctx)
     return rs64_hook(RS64_HOOK_ATST_FIRE, rdram, ctx);
 }
 
+// tallyMidDetailObject entry: a unit is destroyed (a0 = its context)
+void rs64_th_tallyMidDetailObject_entry(uint8_t* rdram, recomp_context* ctx)
+{
+
+    rs64_log_kill(rdram, (uint32_t)ctx->r4);
+}
+
 // setupNpcUpdateFunctions entry: a DAT record's unit spawns
 int rs64_th_setupNpcUpdateFunctions_entry(uint8_t* rdram, recomp_context* ctx)
 {
@@ -2428,6 +2500,12 @@ void rs64_th_hangarInitialize_entry(uint8_t* rdram, recomp_context* ctx) {
     rs64_ships_hangar_begin(rdram);
 }
 
+// The object array's allocation (a0 = its bytes): room for the ships.
+void rs64_th_hangarInitialize_800A9684(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    ctx->r4 = (gpr)(int32_t)rs64_ships_object_bytes((uint32_t)ctx->r4);
+}
+
 // After the koelsch object: the ships' objects, a0 the running object count.
 void rs64_th_hangarInitialize_800A98C4(uint8_t* rdram, recomp_context* ctx) {
     ctx->r4 = (gpr)(int32_t)rs64_ships_add_objects(rdram, (uint32_t)ctx->r4 & 0xFFFFu);
@@ -2557,7 +2635,7 @@ void rs64_th_composeNpcOrientationMatrix_800AB338(uint8_t* rdram, recomp_context
 }
 
 void rs64_th_composeNpcOrientationMatrix_800AB468(uint8_t* rdram, recomp_context* ctx) {
-    ctx->r2 = (gpr)(int32_t)rs64_ships_slot_loop((uint32_t)ctx->r20 & 0xFFu);
+    ctx->r2 = (gpr)(int32_t)rs64_ships_slot_loop(rdram, (uint32_t)ctx->r20 & 0xFFu);
 }
 
 // The per-bay word clear (v0 = 0x800CDA20 + 4 * (bay - 1)): past the stock eight it would land on the object counts.
@@ -2958,7 +3036,7 @@ void rs64_th_freeManifestSegmentAssets_80004A80(uint8_t* rdram, recomp_context* 
 // template's handlers; the pause list's line text (v0 at 0x800C2F1C, s4 -> its index) is the level's own.
 int rs64_th_initializeObjectiveTracking_entry(uint8_t* rdram, recomp_context* ctx) {
 
-    return rs64_mod_levels_objectives_init(rdram);
+    return rs64_mod_levels_objectives_init(rdram, ctx);
 }
 int rs64_th_checkComplexObjectives_entry(uint8_t* rdram, recomp_context* ctx)
 {
@@ -3584,6 +3662,12 @@ void rs64_th_executeActorType4Effect_800F8694(uint8_t* rdram, recomp_context* ct
 void rs64_th_executeActorType4Effect_800F870C(uint8_t* rdram, recomp_context* ctx) {
 
     if (!rs64_rate_tick()) ctx->r2 -= 1;
+}
+
+// executeActorType4Effect 0x800F8410: $s7 = the run, $v0 = player 0's down flag; nonzero takes the branch that flies at the run's +0xA0
+void rs64_th_executeActorType4Effect_800F8410(uint8_t* rdram, recomp_context* ctx) {
+
+    if (rs64_attack_run_target(rdram, (uint32_t)ctx->r23)) ctx->r2 = 1;
 }
 
 // executeActorType4Effect 0x800F90FC: random heading wobble: $f4 = turn rate * dt, $v0 = rand; a full 30 Hz step on tick frames, none in between

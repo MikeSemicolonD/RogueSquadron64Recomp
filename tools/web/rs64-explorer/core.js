@@ -2,8 +2,9 @@
 
 // The explorer's shared core (renderer, camera, materials, markers, picking); the other area scripts load after it, in order (the loader at the end of index.html). three.js arrives through window.RS64_THREE.
 const { THREE, OrbitControls, TransformControls, GLTFExporter } = window.RS64_THREE;
-const { parseShadowTextures, parseMusicCues, musicZoneSet, musicZoneEdit, musicConditionSources, musicGaps, musicRegionBox, musicMargin, musicAddTrigger, openRom, parseHOB, parseHMT, parseHMP, parseDAT, parseTexTable, decodeTerrainTex, encodeTerrainTex, terrainTexRGBA, paintApply, paintPath, paintBudget, PAINT_MARK, modAssetFile, parseVoiceLines, parseAnim, parseSpriteAnim, spriteKeys,
-  orderSetTarget, recordSetName, shotDropCameras, parseSdir, decodeMusyxAdpcm, wavBytes, parseSpeech, decodeMort, encodeMort, parseVoiceTable, parseMenuVoice, parseFrontText, parsePool, parseSfxTable, renderSfx, parseCutsceneVoice, parseMixTables, parseSongTable, parseSongGroups, parseSong, encodeTexture, encodeBPS, zipStore, hmpGrid, writeHMP, hmpResize, hmpShiftLights, datShift, cutsceneShift, hmpSetSun, datAddItem, datRemoveItem, modLevelsParse, modLevelsWrite, modLevelNew, modLevelAliases, SHIP_TEMPLATES, shipsParse, shipsWrite, shipBehaviours, SHIP_MAX, shipFreeSpot, shipNew, shipAliases, hobSetObjectName, hmtOwnTextures, hudIconSize, hudIconWrite, blueprintWrite, texFileRename, shipStandAt, shipSpotAt, shipHangarRemove, shipHangarAdd, medalInfo, datNameItem, RULE_WHENS, RULE_ACTIONS, RULES_PATH, RULES_JSON_PATH, rulesParse, rulesExtParse, CRAFT_RULE_EXT, modChecksOf, menuExtParse, zipUnpack, rulesScriptParse, rulesScriptWrite, rulesScriptCheck, rulesComplete, rulesVariables, condCheck, condRename, rulesWrite, ruleRefs, rulesRename, rulesBroken, datBlank, hmpFlat, datWaterGet, datWaterSet, datFlightInset, ENV_PATH, envParse, envWrite, recordInert, npcPathGet, npcSetPath, npcPathField, datRemoveIndexed, objectivesApply, objectiveTargets, isUnit, isTriggerArea, isFlightPath, WAVE_FIELDS, waveGet, waveSet, missionScript, scriptUnits, arrowWrite, arrowSources, unitDeath, levelUsedObjectiveSlots, levelUsedFlags, waveFlagFor, triggerWave, unitGate, unitGateSet, unitDeathSet, unitHasEvents, UNITS_ANY_LEVEL, UNITS_NEED_PATH, UNITS_OWN_PATH, UNIT_RECORD_FROM, MODEL_UNITS, PACKAGES_PATH, unitModelName, datAddDevastatorGuns, hmtRenameTextures, hmtRestoreNames, TRAIN_UNITS, datAddTrain, datRemoveUnit, trainOf, datAddEnemy, splineSetPoints, splinePoints, splineAt, splineCopy, splineNew, splineAttackEnd, splineSetAttackEnd, uniqueName, shotDestroyGet, shotDestroySet, shotSwapGet, shotSwapSet, shotRename, splineLoops, splineLoopBlocked, splineSetLoop, datRenameItem, triggerSetActivators, craftImportSlots, hobImportCraft, craftImportPlacement, craftClipBake, parseCutscene, cutsceneValue, createHistory, projectWrite, projectRead, crc32, writeCutscene, shotLinkGet, shotLinkSet, cutClips, cutDragClip, cutAddEvent, cutRemoveEvent, cutSetKey, cutRemoveKey, cutAddActor, cutRemoveActor, cutSetActorName, cutAddCamera, cutRemoveCamera, cutSetLength, cutBlank, cutSetChannelSpan, cutCurve, cutQuatToAxisAngle, cutAxisAngleToQuat, cutBakeActorPath, cutActorPose, cutBakeCameraPath, cutBakeCameraMode, cutShootAt, cutRetimeSnaps, cutUnbake, cutBake, cutBakedEvents, cutSyncModeSpans, CUT_LIMITS, CUT_ACTOR_EVENTS, cutMoveEvent, cutAnimateActor, CRAWL_PLANETS, CRAWL_PATH, crawlFontGaps, stockCrawls, crawlParse, crawlWrite, crawlFont, crawlLayout, encodeJpeg, CRAWL_STOCK_CAMERA, crawlCameraAt, gameFonts, glyphPackParse, glyphPackWrite, langChars, fontCovers, FONT_STRIP_HEADER, MOD_KINDS, modChangeKind, menuItemKey, menuItemKeys, menuLinks, exportPlan, menuParse, menuWrite, menuWriteSubset, menuMerge, menuLayout, menuFontGaps, NATIVE_MENUS, MENU_DEFAULT_BUTTONS, menuWithDefaults } = window.RS64;
+
+// The library (rs64assets.js) as globals, so its functions are called by the names its files give them.
+Object.assign(globalThis, window.RS64);
 const $ = (id) => document.getElementById(id);
 
 function elem(tag, props, ...children) {
@@ -35,6 +36,26 @@ function selectOf(pairs, value, props, missing)
 const u8 = (dv) => new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength);
 const dvOf = (bytes) => new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 
+// The items of a level's DAT (dir is the level's folder, as in selected).
+const levelItems = async (dir) => parseDAT(await rom.read(dir + '/dat')).items;
+
+// Draws stage through lens into target, leaving the renderer's own target and clear colour as they were; transparent clears to alpha 0 first.
+function renderOffscreen(stage, lens, target, transparent = true)
+{
+  const held = renderer.getRenderTarget();
+  const clear = renderer.getClearColor(new THREE.Color());
+  const alpha = renderer.getClearAlpha();
+
+  renderer.setRenderTarget(target);
+
+  if (transparent)
+    renderer.setClearColor(0x000000, 0);
+
+  renderer.render(stage, lens);
+  renderer.setRenderTarget(held);
+  renderer.setClearColor(clear, alpha);
+}
+
 // Canvas drawing cannot use the CSS tokens: white (dark theme) or black (light theme) at that opacity.
 const ink = (a) => `rgba(${getComputedStyle(document.documentElement).colorScheme === 'light' ? '0,0,0' : '255,255,255'},${a})`;
 
@@ -54,6 +75,48 @@ function store(key, value) {
     else
       localStorage.setItem(key, JSON.stringify(value));
   } catch {}
+}
+
+// Drags a floating panel by its heading (not its buttons) and double-click puts it back: setPos keeps the position (null = default),
+// place redraws, and key remembers it for the next visit.
+function dragByHead(head, panel, key, setPos, place) {
+  let drag = null;
+  let pos = null;
+
+  head.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('button'))
+      return;
+
+    const r = panel.getBoundingClientRect();
+
+    drag = { dx: e.clientX - r.left, dy: e.clientY - r.top };
+    pos = null;
+    head.setPointerCapture(e.pointerId);
+  });
+
+  head.addEventListener('pointermove', (e) => {
+    if (!drag)
+      return;
+
+    const main = panel.parentElement.getBoundingClientRect();
+
+    pos = { x: e.clientX - main.left - drag.dx, y: e.clientY - main.top - drag.dy };
+    setPos(pos);
+    place();
+  });
+
+  head.addEventListener('pointerup', () => {
+    if (drag && pos)
+      store(key, pos);
+
+    drag = null;
+  });
+
+  head.addEventListener('dblclick', () => {
+    setPos(null);
+    store(key, null);
+    place();
+  });
 }
 
 // File handles and the last ROM go in IndexedDB, which (unlike localStorage) holds them.
@@ -565,6 +628,21 @@ function updateViewNav()
   // Farther ends (more negative view z) first.
   placed.sort((a, b) => a.z - b.z).forEach((p) => $('viewAxes').append(navEnds[p.i]));
 }
+
+// The axis window moves by its grip; with no position kept it sits at the middle of the left edge.
+let navPos = stored('rs64.navPos', null);
+
+function placeViewNav()
+{
+  const nav = $('viewNav');
+
+  nav.style.left = navPos ? `${navPos.x}px` : '';
+  nav.style.top = navPos ? `${navPos.y}px` : '';
+  nav.style.transform = navPos ? 'none' : '';
+}
+
+dragByHead($('viewGrip'), $('viewNav'), 'rs64.navPos', (p) => (navPos = p), placeViewNav);
+placeViewNav();
 
 // Blender's numpad: 1 front, 3 right, 7 top (Ctrl: the opposite side), 5 toggles orthographic.
 addEventListener('keydown', (e) => {
@@ -2300,7 +2378,7 @@ function inspect(hit)
       tip: `DAT type ${o.userData.item.type}, subtype ${hex(o.userData.item.sub)}, record ${o.userData.item.index} at ${hex(o.userData.item.offset)}`,
       help: o.userData.item,
       place: o.userData.item,
-      voiceIds: triggerVoiceIds(o.userData.item, selected?.split('/').pop()).filter((v) => audioBank?.byIndex.get(audioBank.voiceMap[v]))
+      voiceIds: triggerVoiceIds(o.userData.item, selected).filter((v) => audioBank?.byIndex.get(audioBank.voiceMap[v]))
     };
 
   if (o.userData.tiles)
@@ -2481,7 +2559,7 @@ async function triggerEffect(it, dir)
   if (!flags.length && !counters.length)
     return { text: p ? '' : `${subject} does nothing.` };
 
-  const reads = new Set(globalThis.RS64_TRIGGER_VOICES?.[(modLevelOf(dir) ? 'lv_' + modLevelOf(dir).template.toString(36) : dir.split('/').pop())]?.reads ?? []);
+  const refs = stockRefs(levelScript(dir));
   const dv = await rom.read(dir + '/dat');
   const brings = [];
   const starts = [];
@@ -2505,7 +2583,7 @@ async function triggerEffect(it, dir)
   }
 
   const what = [...flags.map((f) => `flag ${f}`), ...counters.map((c) => `counter ${c}`)].join(' and ');
-  const script = [...flags.map((f) => 'b' + f), ...counters.map((c) => 'c' + c)].some((k) => reads.has(k));
+  const script = flags.some((f) => refs.flagReads.has(f)) || counters.some((c) => refs.counterReads.has(c));
 
   const tip = `It sets ${what}`;
 

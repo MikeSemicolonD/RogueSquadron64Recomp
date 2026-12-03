@@ -10,6 +10,11 @@ Crash and hang dumps are in [debugging-with-visual-studio.md](debugging-with-vis
 | Separate unit tests | `cmake --build build --config Release --target <name>` | `touch_input_test`, `video_config_test`, `transition_gate_test`, `input_bindings_test`, `fault_guard_test` |
 | Smoke test | `python -I tools/debug/smoke/smoke.py run`, then `compare` | Screenshots, game state, frame rate, memory and chase camera against a baseline run |
 | Replay hashes | `tools/debug/recordings/run-replays.ps1` (`run-replays.sh` on Linux) | Each mission recording still plays out the same, frame hash by frame hash |
+| Explorer | `node tools/web/rs64-explorer/tests/run_all.mjs` | The RS64 Explorer's library and pages, without the game |
+| Modding docs | `node tools/web/rs64-explorer/tests/test_e2e_docs.mjs <rom.z64>` | Each wiki and guide example done as its page says (in the Explorer by clicking), installed into a copy of the Release game in `build/E2E` and played; logs in `dumps/e2e/`. Add a scenario per new example |
+| Explorer recipes | `node tools/web/rs64-explorer/tests/test_e2e_recipes.mjs <rom.z64>` | Each recipe in `tests/recipes.mjs` made in the Explorer, exported and played the same way: every file it exports shows as used in the game's log, and the mission starts with nothing skipped |
+
+Both game suites take `--only <name,...>`, `--config Debug` (plays the Debug build, so a crash's `av_rva` symbolizes against `build/Debug`) and `--platform linux`, which plays the Linux build: natively on Linux, or from Windows the WSL Release build in `~/rs64-build-release`, as the smoke suite runs it.
 
 Run the unit tests and the smoke test's `perf,memory` sections before committing anything that could change frame rate, memory or game behaviour ([AGENTS.md](../../AGENTS.md#build--run) has the exact commands).
 
@@ -47,6 +52,10 @@ On Windows, `run` also writes the shader combinations every launch drew to `shad
 - A crash, assertion or SEH line in the game log fails its target and leaves `faults.txt`. A target that fails to run leaves `error.txt`.
 - `memory` takes the median because level 3 steps up once by about 64 MB, on the third or fourth replay, when the GPU allocator adds a block that it then keeps. A leak grows on every replay.
 - The default platform is the host's own: `windows` on Windows, `linux` on Linux, where it runs `build/Release` natively. From Windows, `--platforms linux,android,pi` runs the WSL build, the installed APK or the Pi over ssh, each configured with the MCP bridge on. `memory` runs only on the host's own game (on Linux it reads resident plus swapped memory from `/proc`), and from Windows `perf` runs on WSL only when named in `--sections`, since its frame rates go through Dozen. On Windows two games, each in its own copy of the game folder, play half the levels at once. The WSL game draws on a hidden Xvfb display (install `xvfb` in WSL), so it never takes focus. Set `RS64_WSL_SHOW=1` to see its window.
+
+## Bugs only in Release
+
+A bug that shows up only in Release, or only when the host is fast, is usually a game assumption that some producer is slower than a frame, not the compiler. `tickFormatMessageWorker` sent every reply as a pointer to one stack buffer; at -O2 it answered several requests before the menu polled once, the queued replies aliased, and SELECT GAME lost its medals and preview (fixed by the reply-ring hook in `rogue_squadron.toml`). `ROGUESQ_WATCH_ADDRS` and `ROGUESQ_DATA_BP` find the diverging write, and the CMake settings `RS64_OD_TARGETS` / `RS64_OD_SOURCES` bisect by optimization level.
 
 ## Stability / leak harness
 

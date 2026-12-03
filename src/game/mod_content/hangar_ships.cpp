@@ -1,5 +1,6 @@
 // Custom ships in the craft-select hangar: ships.json entries get a bay of their own after the stock ships and fly as their template
 // craft. Every hook is inert when no enabled mod lists a ship, so the stock hangar is unchanged.
+#include "game/game_state.h"
 #include "game/mod_content/asset_overrides.h"
 #include "game/mod_content/mod_ships.h"
 #include "host_api/host_api.h"
@@ -59,28 +60,34 @@ const std::set<std::string>& rs64_mod_files();
 
 namespace {
 
-// Host copies of the per-stop tables, one block: stop -> bay, stop -> craft (16 bytes each), then the two route positions (16 floats each).
+// Host copies of the per-stop and per-bay tables, one block laid out below.
 uint32_t s_tables = 0;
 uint32_t s_names = 0;
 uint32_t s_paths = 0;
 bool s_in_hangar = false;
+bool s_pool_checked = false;
 bool s_in_cutscene = false;
 int s_cut_player = -1;
 int s_flying = -1;
 
+constexpr uint32_t kShips = (uint32_t)rs64ships::kMaxShips;
+constexpr uint32_t kStops = (uint32_t)kStockStops + kShips;
+
+// stop -> bay and stop -> craft, a byte per stop.
 constexpr uint32_t kTblBay = 0x00u;
-constexpr uint32_t kTblCraft = 0x10u;
-constexpr uint32_t kTblU = 0x20u;
-constexpr uint32_t kTblV = 0x60u;
+constexpr uint32_t kTblCraft = kTblBay + kStops;
 // stop -> bay for the crew voice lines, whose per-bay tables hold only the stock eight: a ship's stop speaks its template's line.
-constexpr uint32_t kTblVoiceBay = 0xA0u;
-// The ships' words of the 8-word per-bay array at 0x800CDA20, which the object counts follow.
-constexpr uint32_t kTblBayWord = 0xB0u;
+constexpr uint32_t kTblVoiceBay = kTblCraft + kStops;
 // Ship slot -> object for the per-frame ship pose loop (composeNpcOrientationMatrix), whose 8-byte table is 0x800CC518.
-constexpr uint32_t kTblSlotObject = 0xD0u;
+constexpr uint32_t kTblSlotObject = kTblVoiceBay + kStops;
 // bay -> craft (0x800CC3F8 has room for 11 bays): stock bays 1..8, then one per ship.
-constexpr uint32_t kTblBayCraft = 0xE0u;
-constexpr uint32_t kTblSize = 0x100u;
+constexpr uint32_t kTblBayCraft = kTblSlotObject + kShips;
+// The two route positions of each stop, a float each.
+constexpr uint32_t kTblU = (kTblBayCraft + (uint32_t)kFirstBay + kShips + 3u) & ~3u;
+constexpr uint32_t kTblV = kTblU + 4u * kStops;
+// The ships' words of the 8-word per-bay array at 0x800CDA20, which the object counts follow.
+constexpr uint32_t kTblBayWord = kTblV + 4u * kStops;
+constexpr uint32_t kTblSize = kTblBayWord + 4u * kShips;
 constexpr uint32_t kBayWords = 0x800CDA20u;
 constexpr uint32_t kSlotObject = 0x800CC518u;
 // Per-slot shadow extents (12 bytes each); the ships' slots use their template's.
@@ -158,6 +165,7 @@ extern "C" void rs64_ships_hangar_begin(uint8_t* rdram)
 {
 
     s_in_hangar = !s_ships.empty();
+    s_pool_checked = false;
     s_line_swapped = -1;
 
     for (bool& p : s_line_played) p = false;
@@ -364,7 +372,18 @@ extern "C" uint32_t rs64_ships_bay_word(uint32_t addr)
 }
 
 // The pose loop runs on through one slot per ship.
-extern "C" uint32_t rs64_ships_slot_loop(uint32_t slot) {
+static void check_texture_pool(uint8_t* rdram);
+
+// The loop first runs once the hangar has loaded, so the texture pool is checked then.
+extern "C" uint32_t rs64_ships_slot_loop(uint8_t* rdram, uint32_t slot)
+{
+
+    if (s_in_hangar && !s_pool_checked)
+    {
+        s_pool_checked = true;
+        check_texture_pool(rdram);
+    }
+
     return slot < kStockSlots + (uint32_t)s_ships.size();
 }
 
@@ -395,6 +414,17 @@ extern "C" uint32_t rs64_ships_slot_extents(uint8_t* rdram, uint32_t addr)
 
 extern "C" uint32_t rs64_ships_voice_table(uint32_t original) {
     return s_tables && original == kStopBay ? s_tables + kTblVoiceBay : original;
+}
+
+// The object array's allocation (hangarInitialize 0x800A9684, a0 = 56 objects' bytes): room for every ship past the stock 48 objects.
+extern "C" uint32_t rs64_ships_object_bytes(uint32_t bytes)
+{
+
+    constexpr uint32_t kStockObjects = 48;
+
+    const uint32_t need = (kStockObjects + (uint32_t)s_ships.size()) * kObjectSize;
+
+    return need > bytes ? need : bytes;
 }
 
 // After the koelsch object (the last stock ship) is filled: one object per ship, named "+<id>" like the stock ships, so the generic
@@ -446,6 +476,64 @@ extern "C" uint32_t rs64_ships_model_path(uint8_t* rdram, uint32_t k)
 
 extern "C" int rs64_ships_count() {
     return (int)s_ships.size();
+}
+
+// What a ship puts in the hangar's texture pool, at most: its exterior's texture file (its template's when the mod has none) and its own
+// shadow, which hold its textures and palettes, plus room for their alignment.
+static uint32_t ship_texture_bytes(const rs64ships::Ship& s)
+{
+
+    const auto* hmt = rs64::assets::find("pl_crafts/" + s.id + "_HMT");
+    const auto* shadow = rs64::assets::find("pl_crafts/s_" + s.id);
+    uint32_t bytes = hmt ? hmt->size : (uint32_t)rs64::assets::rom_asset(std::string("pl_crafts/") + rs64ships::kExterior[s.tmpl] + "_HMT").size();
+
+    if (shadow) bytes += shadow->size;
+
+    return bytes + bytes / 8 + 0x1000u;
+}
+
+// The texture pool room the hangar adds for the ships, 0 for other scenes' pools. The hangar's pool is the first set while the state reads
+// menu.hangar, before hangarInitialize; the next scene's is set before the state moves on.
+extern "C" uint32_t rs64_ships_texture_room(void)
+{
+
+    static bool s_given = false;
+
+    if (s_ships.empty() || std::strcmp(rs64_state_current_id(), "menu.hangar") != 0)
+    {
+        s_given = false;
+
+        return 0;
+    }
+
+    if (s_given) return 0;
+
+    s_given = true;
+
+    uint32_t room = 0;
+
+    for (const auto& s : s_ships) room += ship_texture_bytes(s);
+
+    // Palettes fill the pool down from its end, so the end stays aligned.
+    return (room + 0xFFFu) & ~0xFFFu;
+}
+
+// Once the hangar has loaded: how full its texture pool is (data grows up from its start, palettes down from its end), and an overrun,
+// which the game never checks and which corrupts the heap.
+static void check_texture_pool(uint8_t* rdram)
+{
+
+    const uint32_t start = rs64::mips::rw(rdram, 0x8011A850u), end = rs64::mips::rw(rdram, 0x8011A854u);
+    const uint32_t data = rs64::mips::rw(rdram, 0x8011A7D8u), tlut = rs64::mips::rw(rdram, 0x8011A7D0u);
+
+    if (data > tlut)
+    {
+        fprintf(stderr, "[ships] the hangar's textures overran its texture pool by %u bytes; the game will crash\n", data - tlut);
+
+        return;
+    }
+
+    fprintf(stderr, "[ships] hangar textures: %u of %u KB\n", (data - start + end - tlut) / 1024, (end - start) / 1024);
 }
 
 // Turning, after the stock step wrote the stop byte: the stock seven then the ships, both ways round.

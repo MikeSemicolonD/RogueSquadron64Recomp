@@ -1149,6 +1149,20 @@ await check('cutClips maps id0_intro', async () => {
   assert.ok(clips.every((k) => k.start >= 0 && k.end <= c.frames && k.end >= k.start));
 });
 
+// Moving the first cut off frame 0 opened a gap played on the default camera, then cut (with the game's 3 black frames) to the same camera.
+await check('the first shot keeps its start at 0', async () => {
+  const c = await cutOf('data/cuts/id1_intro');
+  const first = () => c.events.filter((e) => e.type === 4).sort((a, b) => a.frame - b.frame)[0].frame;
+  const shot = () => RS64.cutClips(c, () => 1).find((k) => k.kind === 'shot');
+
+  assert.equal(first(), 0);
+  assert.equal(shot().lockStart, true);
+  RS64.cutDragClip(c, shot(), 'start', 120);
+  RS64.cutDragClip(c, shot(), 'move', 120);
+  assert.equal(first(), 0);
+  assert.ok(RS64.cutClips(c, () => 1).filter((k) => k.kind === 'shot')[1].lockStart === false, 'later shots still trim at their start');
+});
+
 await check('ripple trim moves only the cut', async () => {
   let c;
 
@@ -2219,6 +2233,94 @@ const eventSubs = (bytes, s) => {
   return (s.events ?? []).map((e) => items.find((x) => x.type === 7 && x.index === e.trigger)).map((t) => (t.sub === 0x4E ? '78:' + t.pathEvent.target : t.sub));
 };
 
+// What each path fires, as the events' subtypes in order: unchanged for every path an edit doesn't touch.
+const pathEventSubs = (bytes) => {
+  const items = RS64.parseDAT(new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)).items;
+  const t7 = new Map(items.filter((x) => x.type === 7).map((x) => [x.index, x.sub]));
+
+  return new Map(items.filter((x) => x.type === 3).map((s) => [s.name, (s.events ?? []).map((e) => t7.get(e.trigger))]));
+};
+
+await check('a path event deletes from its path, and a path deletes with the events only it fires', async () => {
+  const orig = bytesOf(await rom.read('data/level/lv_0/dat'));
+  const items = RS64.parseDAT(new DataView(orig.buffer)).items;
+  const count = (bytes, type) => RS64.parseDAT(new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)).items.filter((x) => x.type === type).length;
+  const path = items.find((x) => x.type === 3 && x.events?.length >= 2);
+  const before = pathEventSubs(orig);
+
+  assert.throws(() => RS64.datRemoveIndexed(orig, 7, path.events[0].trigger), /fires it/);
+
+  const noEvent = RS64.datRemovePathEvent(orig, path.events[0].trigger);
+  const after = pathEventSubs(noEvent);
+
+  assert.equal(count(noEvent, 7), count(orig, 7) - 1);
+  assert.deepEqual(after.get(path.name), before.get(path.name).slice(1));
+
+  for (const [name, subs] of before)
+    if (name !== path.name)
+      assert.deepEqual(after.get(name), subs, name);
+
+  const noPath = RS64.datRemovePath(orig, path.index);
+  const left = pathEventSubs(noPath);
+
+  assert.equal(count(noPath, 3), count(orig, 3) - 1);
+
+  // An event another path also fires stays.
+  const shared = new Set(items.filter((x) => x.type === 3 && x !== path).flatMap((s) => (s.events ?? []).map((e) => e.trigger)));
+
+  assert.equal(count(noPath, 7), count(orig, 7) - new Set(path.events.map((e) => e.trigger).filter((t) => !shared.has(t))).size);
+  assert.ok(!left.has(path.name));
+
+  for (const [name, subs] of before)
+    if (name !== path.name)
+      assert.deepEqual(left.get(name), subs, name);
+});
+
+await check('a path takes a new event of any kind, with its values set and no conditions', async () => {
+  const orig = bytesOf(await rom.read('data/level/lv_0/dat'));
+  const view = (b) => new DataView(b.buffer, b.byteOffset, b.byteLength);
+  const before = pathEventSubs(orig);
+  const path = RS64.parseDAT(view(orig)).items.find((x) => x.type === 3 && x.events?.length >= 2);
+
+  // A stock record of each kind, from whichever level has one.
+  const stock = new Map();
+
+  for (const p of [...rom.assets.keys()].filter((k) => /^data\/level\/lv_.\/dat$/.test(k)))
+  {
+    const dv = await rom.read(p);
+
+    for (const t of RS64.parseDAT(dv).items.filter((x) => x.pathEvent && !stock.has(x.sub)))
+      stock.set(t.sub, new Uint8Array(dv.buffer, dv.byteOffset + t.offset, dv.getUint32(t.offset + 8)).slice());
+  }
+
+  for (const sub of Object.keys(RS64.PATH_EVENT_VALUES).map(Number))
+  {
+    assert.ok(stock.has(sub), 'stock event ' + sub.toString(16));
+
+    const out = RS64.splineAddEvent(orig, path, 0.5, RS64.pathEventBlank(stock.get(sub)));
+    const items = RS64.parseDAT(view(out)).items;
+    const now = items.find((x) => x.type === 3 && x.name === path.name);
+    const added = items.filter((x) => x.type === 7).at(-1);
+    const after = pathEventSubs(out);
+
+    assert.equal(now.events.length, path.events.length + 1);
+    assert.deepEqual(now.events.map((e) => e.at), [...path.events.map((e) => e.at), 0.5].sort((a, b) => a - b));
+    assert.equal(now.events.find((e) => e.at === 0.5).trigger, added.index);
+    assert.equal(added.sub, sub);
+    assert.deepEqual([added.pathEvent.flag, added.pathEvent.counter, added.pathEvent.addCounter, added.pathEvent.setFlag], [0, 0, 0, 0]);
+
+    for (const [name, subs] of before)
+      if (name !== path.name)
+        assert.deepEqual(after.get(name), subs, name);
+
+    const [key, , kind] = RS64.PATH_EVENT_VALUES[sub][0];
+    const set = RS64.pathEventSet(out, added, key, kind === 'f32' ? 2.5 : 1);
+
+    assert.equal(RS64.pathEventGet(view(set), added)[key], kind === 'f32' ? 2.5 : 1);
+    assert.equal(set.length, out.length);
+  }
+});
+
 await check('a path copied from another level keeps its shape and safe events, under a findable unique name', async () => {
   const from = await lv3();
   const to = bytesOf(await rom.read('data/level/lv_0/dat'));
@@ -2326,6 +2428,7 @@ await check('levels.json round-trips and a new level gets a unique plain folder'
 
   levels = [a];
   assert.equal(RS64.modLevelNew(levels, 'dune sea ambush', 3).folder, 'dune_sea_ambush_2');
+  assert.equal(RS64.modLevelNew([], 'Dune Sea Ambush', 3, undefined, new Set(['dune_sea_ambush'])).folder, 'dune_sea_ambush_2');
 
   const text = RS64.modLevelsWrite(levels);
 
@@ -2699,6 +2802,18 @@ await check('a mod level aliases its template folder and cutscenes, and an alias
   assert.equal(map.get('data/level/dune/hmp'), 'data/level/lv_0/hmp');
   assert.equal(map.get('data/cuts/dune_intro'), 'data/cuts/id0_intro');
   assert.equal(map.get('data/cuts/dune_extro'), 'data/cuts/id0_extro');
+  assert.equal(map.get('data/level/dune/sky_HOB'), 'data/level/sky_0_HOB');
+  assert.equal(map.get('data/level/dune/sky_HMT'), 'data/level/sky_0_HMT');
+  assert.equal(new Map(RS64.modLevelAliases({ folder: 'k', template: 9 }, rom.assets.keys())).get('data/level/k/sky_HOB'), 'data/level/sky_8_HOB');
+
+  // Every stock level gets its own sky slot, reading as the sky the game's loader gives it.
+  const skies = new Map(RS64.stockSkyAliases(rom.assets.keys()));
+
+  assert.equal(skies.get('data/level/lv_0/sky_HMT'), 'data/level/sky_0_HMT');
+  assert.equal(skies.get('data/level/lv_9/sky_HOB'), 'data/level/sky_8_HOB');
+  assert.equal(skies.get('data/level/lv_g/sky_HOB'), 'data/level/sky_0_HOB');
+  assert.equal(skies.get('data/level/lv_h/sky_HOB'), 'data/level/sky_5_HOB');
+  assert.equal(skies.get('data/level/lv_k/sky_HOB'), 'data/level/sky_1_HOB');
   assert.ok(![...map.keys()].some((k) => k.includes('lv_0_TEX') || k.startsWith('data/level/lv_1')));
 
   const r = RS64.openRom(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length));
@@ -3046,6 +3161,24 @@ await check('layout replaces and anchors like the game', () => {
   const { rows } = RS64.menuLayout(doc, 'game_settings', gs, () => true, 8);
 
   assert.deepEqual(rows.map((r) => r.alias ?? r.id), ['auto_roll', 'x', 'auto_level', 'free_camera', 'crosshairs', 'ds', 'restore_defaults', 'back']);
+});
+
+// The menu guide's quick start anchors after high_resolution, which the shipped display-settings mod replaces.
+await check('an anchor to a replaced or hidden entry lands where it stood', () => {
+  const gs = ['auto_roll', 'auto_level', 'free_camera', 'crosshairs', 'high_resolution', 'restore_defaults', 'back'].map((alias) => ({ alias, label: { en: alias } }));
+
+  const doc = {
+    hide: { game_settings: ['auto_level'] },
+    buttons: [
+      { id: 'ds', menu: 'game_settings', replace: 'high_resolution' },
+      { id: 'fs', menu: 'game_settings', after: 'high_resolution' },
+      { id: 'al', menu: 'game_settings', before: 'auto_level' }
+    ]
+  };
+
+  const { rows } = RS64.menuLayout(doc, 'game_settings', gs, () => true, 8);
+
+  assert.deepEqual(rows.map((r) => r.alias ?? r.id), ['auto_roll', 'al', 'free_camera', 'crosshairs', 'ds', 'fs', 'restore_defaults', 'back']);
 });
 
 await check('layout drops spacers then cuts at 8', () => {
@@ -3446,15 +3579,17 @@ await check('new ship: ships.json entry, hangar records moved to its spot, model
   assert.deepEqual(names(moved).sort(), ['red_wing', 'red_wing_camstart', 'red_wing_camwatch', 'red_wing_route'], 'one set of records after a move');
   assert.equal(RS64.parseDAT(new DataView(moved.buffer)).items.length, RS64.parseDAT(new DataView(once.buffer)).items.length);
 
-  // With the hangar scene, ships past the fixed spots get a free spot of their own, apart from the others, up to SHIP_MAX.
+  // With the hangar scene, ships past the fixed spots get a free spot of their own up to SHIP_MAX: well apart for the first ten, then
+  // closer as the floor fills (Place in hangar moves them).
   const many = [...ships];
 
   while (many.length < RS64.SHIP_MAX)
   {
     const s = RS64.shipNew(many, 'More', 'awing', [], stockDat);
+    const apart = many.length < 10 ? 5 : 3;
 
     assert.ok(s?.pos, `ship ${many.length + 1} has its own spot`);
-    assert.ok(many.every((o) => Math.hypot(RS64.shipPos(o)[0] - s.pos[0], RS64.shipPos(o)[1] - s.pos[1]) > 5), JSON.stringify(s.pos));
+    assert.ok(many.every((o) => Math.hypot(RS64.shipPos(o)[0] - s.pos[0], RS64.shipPos(o)[1] - s.pos[1]) > apart), `ship ${many.length + 1} at ${JSON.stringify(s.pos)}`);
     many.push(s);
   }
 
@@ -3519,6 +3654,64 @@ await check('new ship: ships.json entry, hangar records moved to its spot, model
   const hob = RS64.hobSetObjectName(await rom.read('data/pl_crafts/xwing_HOB'), 'red_wing');
 
   assert.equal(RS64.parseHOB(new DataView(hob.buffer)).objects?.[0]?.name ?? new TextDecoder().decode(hob.subarray(8, 16)), 'red_wing');
+});
+
+// A unit's side is a field of its record that its kind's spawn code reads (0 rebel, 1 imperial, 2 civilian), checked in game against live units.
+await check('unit sides read and write by kind', async () => {
+  const levels = await Promise.all(Array.from({ length: 19 }, async (_, l) => {
+    const dv = await rom.read(`data/level/lv_${l.toString(36)}/dat`);
+
+    return { bytes: new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength).slice(), units: RS64.parseDAT(dv).items.filter((x) => x.type === 0) };
+  }));
+
+  const first = (sub) => {
+    const lv = levels.find((l) => l.units.some((x) => x.sub === sub));
+
+    return { bytes: lv.bytes, it: lv.units.find((x) => x.sub === sub) };
+  };
+
+  const side = (b, it) => RS64.unitSideGet(new DataView(b.buffer, b.byteOffset, b.byteLength), it);
+  const tie = first(0x0C);
+  const prop = first(0x14);
+
+  assert.equal(side(tie.bytes, tie.it), 1);
+  assert.equal(side(first(0x3B).bytes, first(0x3B).it), 1, 'stormtroopers are imperial');
+  assert.equal(side(first(0x3C).bytes, first(0x3C).it), 0, 'rebel pilots are rebels');
+  assert.equal(side(first(0x3D).bytes, first(0x3D).it), 2, 'civilians are civilians');
+  assert.ok([0, 1, 2].includes(side(prop.bytes, prop.it)));
+  assert.equal(side(first(0x01).bytes, first(0x01).it), null, 'the player start has no side');
+  assert.equal(side(first(0x2B).bytes, first(0x2B).it), 0, 'rebel transports are rebels');
+  assert.equal(side(first(0x2D).bytes, first(0x2D).it), 1, 'cargo transports are imperial');
+  assert.equal(side(first(0x48).bytes, first(0x48).it), 1, "Moff Seerdon's shuttle is imperial");
+  assert.equal(side(first(0x2A).bytes, first(0x2A).it), 1, 'radar dishes are imperial');
+  assert.equal(side(first(0x4A).bytes, first(0x4A).it), 1, 'power generators are imperial');
+  assert.ok([0, 1, 2].includes(side(first(0x21).bytes, first(0x21).it)));
+  assert.ok([0, 1, 2].includes(side(first(0x24).bytes, first(0x24).it)));
+  assert.ok([0, 1, 2].includes(side(first(0x43).bytes, first(0x43).it)));
+  assert.equal(side(first(0x32).bytes, first(0x32).it), null, 'shields have no side');
+
+  const out = RS64.unitSideSet(tie.bytes, tie.it, 0);
+
+  assert.equal(side(out, tie.it), 0);
+  assert.equal(out.length, tie.bytes.length);
+  assert.ok([...out].filter((b, i) => b !== tie.bytes[i]).length <= 1, 'only the side changed');
+  assert.equal(side(RS64.unitSideSet(prop.bytes, prop.it, 1), prop.it), 1);
+});
+
+// An attack order's target category (+0x47, its fallback +0x4B): what kind of unit on the other side it sends the unit after.
+await check('attack order categories read and write', async () => {
+  const dv = await rom.read('data/level/lv_8/dat');
+  const bytes = new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength).slice();
+  const order = RS64.parseDAT(dv).items.find((x) => x.type === 7 && x.sub === 0x20);
+
+  assert.equal(RS64.orderCategoryGet(dv, order), 4);
+
+  const out = RS64.orderCategorySet(bytes, order, 1);
+  const odv = new DataView(out.buffer);
+
+  assert.equal(RS64.orderCategoryGet(odv, order), 1);
+  assert.equal(odv.getInt8(order.offset + 0x4B), 1, 'the fallback follows');
+  assert.equal(RS64.parseDAT(odv).items.find((x) => x.index === order.index && x.type === 7).pathEvent.target, order.pathEvent.target, 'the named target stays');
 });
 
 if (failed) { console.log(`${failed} failed`); process.exit(1); }

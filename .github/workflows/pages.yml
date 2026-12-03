@@ -22,10 +22,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  build:
     runs-on: ubuntu-latest
     steps:
       # Sparse, no submodules: the site keeps the repo's paths so existing links still work. The browser build's play page stays off the site for now.
@@ -37,7 +34,23 @@ jobs:
             /screenshots/Capture*.png
             /tools/web/
             !/tools/web/play/
+            /src/video/default_lights.json
+            /tests/level_rules_script_cases.json
           sparse-checkout-cone-mode: false
+
+      # An Explorer test that needs neither the ROM nor a browser stops the deploy when it fails (a name moved code left undefined, say).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Explorer tests
+        working-directory: tools/web/rs64-explorer/tests
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
+        run: |
+          npm ci
+          node run_all.mjs --no-rom --no-browser
+          rm -rf node_modules ../../../../tests
 
       - uses: actions/configure-pages@v5
 
@@ -45,5 +58,13 @@ jobs:
         with:
           path: .
 
+  # A separate job: deploy-pages in the uploading job sometimes finds no artifact yet.
+  deploy:
+    needs: build
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v4

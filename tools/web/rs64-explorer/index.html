@@ -16,14 +16,14 @@
   "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
 } }
 </script>
-<!-- Cache-busted: browsers otherwise keep an old parser after rs64assets.js changes, even on a normal reload. -->
+<!-- Cache-busted: browsers otherwise keep an old parser after the library changes, even on a normal reload. -->
 <script>document.write('<script src="rs64assets.js?v=' + Date.now() + '"><\/script>');</script>
 <script src="voice_cats.js"></script>
 </head>
 <body class="no-rom">
 <aside>
   <header>
-    <div class="titleRow"><h1>RS64 EXPLORER</h1><span class="titleBtns"><button id="goalsBtn" class="needs-rom" data-icon="goals" title="Where to start" aria-label="Where to start"></button><button id="audioBtn" hidden title="Mute the sound" aria-label="Mute the sound"></button><button id="themeBtn" title="Switch between the dark and light theme" aria-label="Switch between the dark and light theme">&#9681;</button></span></div>
+    <div class="titleRow"><h1>RS64 EXPLORER<span class="alphaTag" title="An early version: some things are still rough">Alpha</span></h1><span class="titleBtns"><button id="goalsBtn" class="needs-rom" data-icon="goals" title="Where to start" aria-label="Where to start"></button><button id="audioBtn" hidden title="Mute the sound" aria-label="Mute the sound"></button><button id="themeBtn" title="Switch between the dark and light theme" aria-label="Switch between the dark and light theme">&#9681;</button></span></div>
     <a class="toolLink" id="saveEditorLink" href="save-editor/" target="_blank" rel="noopener" title="The save editor, a separate tool (opens in a new tab)">&larr; Save editor</a>
     <button id="btnBack" hidden style="width:100%;margin-bottom:8px"></button>
     <input type="file" id="romfile" accept=".z64,.v64,.n64">
@@ -68,10 +68,10 @@
   <button id="navToggle" class="needs-rom" title="Hide the sidebar" aria-label="Hide the sidebar" aria-expanded="true"></button>
   <div id="lightPanel" class="panel needs-rom" hidden></div>
   <div id="goalPanel" class="panel needs-rom" hidden></div>
-  <div id="viewNav" class="panel needs-rom" hidden><svg id="viewAxes" viewBox="-36 -36 72 72" width="72" height="72" role="group" aria-label="View axes"></svg><button id="viewOrtho" data-icon="camPersp" title="Perspective view: click for orthographic, which flattens the view for precise placement (numpad 5)"></button></div>
+  <div id="viewNav" class="panel needs-rom" hidden><span id="viewGrip" data-icon="grip" title="Drag to move, double-click to put it back"></span><svg id="viewAxes" viewBox="-36 -36 72 72" width="72" height="72" role="group" aria-label="View axes"></svg><button id="viewOrtho" data-icon="camPersp" title="Perspective view: click for orthographic, which flattens the view for precise placement (numpad 5)"></button></div>
   <div id="topLeft">
     <div id="editPanel" class="panel needs-rom" hidden>
-      <div class="editHead"><button id="editTab" data-icon="edit" aria-pressed="false" title="Edit level: switch from viewing to editing terrain, objects and events. Export mod saves the changes"></button><button id="editSpace" data-modes="objects events" title="Global axes"></button><div class="heightBtns" data-modes="terrain"><button id="btnHeightOut" title="Save the terrain as a heightmap image">Export</button><button id="btnHeightIn" title="Load a heightmap image onto the terrain">Import</button></div></div>
+      <div class="editHead"><button id="editTab" data-icon="edit" aria-pressed="false" title="Edit level: switch from viewing to editing terrain, objects and events. Export mod saves the changes"></button><button id="btnLinks" data-modes="objects events" data-icon="events" aria-pressed="false" title="Show the selected object's level events beside this panel"></button><button id="editSpace" data-modes="objects events" title="Global axes"></button><div class="heightBtns" data-modes="terrain"><button id="btnHeightOut" title="Save the terrain as a heightmap image">Export</button><button id="btnHeightIn" title="Load a heightmap image onto the terrain">Import</button></div></div>
       <div id="editBody">
         <div class="modes" role="group" aria-label="Edit mode"><button data-mode="objects" data-icon="objects" title="Objects: select, move, rotate, scale, duplicate and delete placed objects"></button><button data-mode="events" data-icon="events" title="Events: select, move and add paths, zones and triggers"></button><button data-mode="terrain" data-icon="terrain" title="Terrain: sculpt, paint and heightmaps"></button></div>
         <input type="checkbox" id="optSculpt" hidden>
@@ -85,6 +85,7 @@
           <label title="Height change per brush step, in the level's stored height units">Strength <input type="range" id="sculptStrength" min="1" max="20" value="4"><output id="sculptStrengthVal">4</output></label>
           <div class="pair"><label title="Placed objects keep their height above the ground when you raise or lower the terrain under them"><input type="checkbox" id="optFollow" checked> Objects follow</label><label title="Outline the ground tiles: each paints one texture and counts toward the level's tile limit"><input type="checkbox" id="optTileGrid"> Show tiles</label></div>
           <div class="lookRow"><button id="btnLook" title="The level's water, fog and clouds"></button><button id="btnMapSize" data-icon="scale" title="Map size and flight area: drag their sides"></button></div>
+          <select id="sculptTexFrom" title="Paint with this level's textures, or add one from another level"></select>
           <div id="sculptPalette" class="texPalette" role="listbox" aria-label="Paint texture"></div>
           <div class="sculptFoot"><label id="sculptBudgetRow" hidden>Ground tiles <meter id="sculptBudget" min="0" max="8191" low="6500" high="7800" optimum="0"></meter></label><label id="paintBudgetRow" hidden>Textures near any spot <meter id="paintBudget" min="0" max="360" low="240" high="300" optimum="0"></meter></label><span id="sculptInfo"></span></div>
         </div>
@@ -102,6 +103,7 @@
   </div>
   <div id="selHud" class="panel needs-rom"></div>
   <div id="cutAddMenu" class="panel" hidden></div>
+  <div id="skyMenu" class="panel" hidden></div>
   <div id="composeFrame" hidden><canvas id="composeFade" width="160" height="100"></canvas></div>
   <div id="composeHint" class="panel" hidden>Frame the picture. Click or press Enter to take it, Esc to cancel</div>
   <div id="legend" class="panel" hidden><label class="master" title="Show or hide every marker kind"><input type="checkbox" id="optMarkers" checked><b>Markers</b></label><div id="legendRows"></div></div>
@@ -144,8 +146,8 @@
     <div id="cutPickRow"><select id="cutPick" title="The level's cutscenes and in-mission sequences"></select><button id="cutAdd" data-icon="add" aria-expanded="false" title="Add a cutscene to this level"></button><button id="cutDel" data-icon="delete" hidden title="Delete this cutscene"></button></div>
     <label id="cutSeqNameRow" hidden title="Trigger areas and rules start this sequence by its name">Name <input id="cutSeqName" type="text" maxlength="47"></label>
     <b>Scene</b>
-    <label><input type="checkbox" id="optSky" checked> Skybox</label>
-    <label for="optFog" title="1x is the game's own fog range (it follows the camera)"><input type="checkbox" id="optFog"> Fog distance <input type="range" id="optFogDist" aria-label="Fog distance" min="1" max="8" step="0.1" value="1" data-notch="5" disabled><output id="fogVal">1x</output></label>
+    <label><input type="checkbox" id="optSky" checked title="Show the sky in this view (the level keeps it)"><span class="eyes" aria-hidden="true"><span class="icon on"><img src="icons/eye.svg" alt=""></span><span class="icon off"><img src="icons/eye-off.svg" alt=""></span></span> Skybox <button id="skyPick" hidden aria-expanded="false" title="Change this level's sky" aria-label="Change this level's sky"></button></label>
+    <label for="optFog" title="1x is the game's own fog range (it follows the camera)"><input type="checkbox" id="optFog" title="Show the fog in this view (the level keeps it)"><span class="eyes" aria-hidden="true"><span class="icon on"><img src="icons/eye.svg" alt=""></span><span class="icon off"><img src="icons/eye-off.svg" alt=""></span></span> Fog distance <input type="range" id="optFogDist" aria-label="Fog distance" min="1" max="8" step="0.1" value="1" data-notch="5" disabled><output id="fogVal">1x</output></label>
     <b>Markers</b>
     <label title="Lifts each spline above the splines it overlaps so stacked paths can be told apart">Spread paths <input type="range" id="optSpread" min="0" max="3" step="0.1" value="0" data-notch="5"><output id="spreadVal">0</output></label>
   </div>
@@ -201,8 +203,11 @@
       </aside>
   <div id="tip" class="panel" hidden></div>
   <div id="info" class="panel" hidden></div>
+  <div id="flyHeight" class="flyHeight" hidden></div>
   <div id="addBar" data-modes="objects events" class="panel needs-rom" hidden>
     <div id="addResize" title="Drag to make this taller"></div>
+    <div id="addResizeL" class="addEdge" title="Drag to narrow, double-click to widen again"></div>
+    <div id="addResizeR" class="addEdge" title="Drag to narrow, double-click to widen again"></div>
     <div class="addSide">
       <b class="addHead">Add to level</b>
       <input id="addSearch" type="search" placeholder="Search to add…" title="Pick something to add, then click where it goes (Esc cancels)">
@@ -229,7 +234,9 @@
     <span data-modes="terrain">Shift / Alt+drag</span><span data-modes="terrain">raise and lower swapped / pick a texture</span>
     <span data-modes="events" data-when="path">Drag / Shift+drag</span><span data-modes="events" data-when="path">move a point / change its height</span>
     <span data-modes="events" data-when="path">Ctrl / Alt+click</span><span data-modes="events" data-when="path">add a point after / delete a point</span>
+    <button id="helpHide" data-icon="close" title="Hide the controls"></button>
   </div>
+  <button id="helpShow" class="panel needs-rom" data-icon="help" title="Show the controls" hidden></button>
   <div id="busy" role="status" aria-live="polite" hidden><span class="spinner"></span><span id="busyText"></span></div>
   <div id="drop"><div class="box" role="button" tabindex="0" title="Choose a ROM file">
     <h2>Drop your Rogue Squadron (USA v1.0 <code>.z64</code>) ROM here</h2>
@@ -246,7 +253,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 
 window.RS64_THREE = { THREE, OrbitControls, TransformControls, GLTFExporter };
-for (const src of ['core.js', 'audio.js', 'effects.js', 'ui.js', 'cutscenes.js', 'levels.js', 'fonts.js', 'menus.js', 'lights.js', 'webmcp.js']) await new Promise((ok, fail) => document.body.append(Object.assign(document.createElement('script'), { src: `${src}?v=${Date.now()}`, onload: ok, onerror: fail })));
+for (const src of ['core.js', 'audio.js', 'effects.js', 'model/view.js', 'level/view.js', 'ui.js', 'model/edit.js', 'level/terrain.js', 'cutscene/list.js', 'cutscene/view.js', 'cutscene/crawl.js', 'cutscene/timeline.js', 'cutscene/sequence.js', 'cutscene/keys.js', 'cutscene/shots.js', 'cutscene/structure.js', 'level/delete.js', 'level/edit.js', 'level/settings.js', 'level/paths.js', 'level/rules.js', 'level/add.js', 'level/panels.js', 'level/export.js', 'fonts.js', 'menus.js', 'lights.js', 'webmcp.js']) await new Promise((ok, fail) => document.body.append(Object.assign(document.createElement('script'), { src: `${src}?v=${Date.now()}`, onload: ok, onerror: fail })));
 dispatchEvent(new Event('rs64-scripts-loaded'));
 </script>
 </body>

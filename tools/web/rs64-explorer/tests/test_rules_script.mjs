@@ -39,7 +39,7 @@ check('shared_cases', () => {
     const clean = doc.rules.filter((r, i) => {
       const last = (doc.rules[i + 1]?.line ?? Infinity) - 1;
 
-      return !r.raw && ![...marked].some((l) => l >= r.line && l <= last);
+      return !r.raw && !r.remove && ![...marked].some((l) => l >= r.line && l <= last);
     });
 
     assert.equal(clean.length, c.rules, c.name);
@@ -61,6 +61,32 @@ check('round_trip', () => {
   assert.deepEqual(doc.rules[0].actions[0], { do: 'message', seconds: 6, text: 'Hold the bridge' });
   assert.deepEqual(doc.rules[2], { when: 'after', seconds: 120, every: true, actions: [{ do: 'voice', id: 627 }], line: 12 });
   assert.equal(doc.rules[3].when, 'true');
+});
+
+// Nested ifs, stop, named rules and remove lines read back the same; a single rule prints byte for byte.
+check('round_trip_nested', () => {
+  const nested = caseOf('nested_if_stop').text;
+  const doc = RS64.rulesScriptParse(nested);
+
+  assert.equal(RS64.rulesScriptWrite(doc), nested);
+  assert.deepEqual(doc.rules[0].actions[0], { do: 'if', if: 'counter(86) >= 3', actions: [{ do: 'fail' }, { do: 'voice', id: 363 }, { do: 'stop' }] });
+
+  const named = RS64.rulesScriptParse(caseOf('named_rules').text);
+
+  assert.deepEqual(strip(RS64.rulesScriptParse(RS64.rulesScriptWrite(named))), strip(named));
+  assert.equal(named.rules[0].as, 'stock_80103424');
+  assert.deepEqual(named.rules[0].actions[0], { do: 'run', name: 'stock_80103384', after: 3 });
+  assert.deepEqual(named.rules[1].when, 'run');
+  assert.deepEqual(named.rules[2].remove, 'stock_80103508');
+});
+
+check('unknown_stock_id', () => {
+  const text = 'remove stock_deadbeef\nwhen flag 26 as stock_80103424\n    win\nend\n';
+  const marks = RS64.rulesScriptCheck(text, { ...parserOnly, stockIds: new Set(['stock_80103424']) });
+
+  assert.equal(marks.length, 1);
+  assert.equal(lineOf(text, marks[0].from), 1);
+  assert.match(marks[0].reason, /no stock rule stock_deadbeef on this level/);
 });
 
 // Rules the explorer makes one click at a time print, read back the same, and are marked until finished.
@@ -127,6 +153,17 @@ check('check_marks_objects_and_objectives', () => {
   assert.deepEqual(marks.sort(), ['bridge_zone', 'gate', 'nothing_here', 'objective_done'].sort());
 });
 
+check('check_marks_units_that_keep_their_side', () => {
+  const objects = new Map([['probe', 'unit'], ['walker', 'unit']]);
+  const text = 'when start\n    side probe rebel\n    side walker rebel\nend\n';
+  const marks = RS64.rulesScriptCheck(text, { objects, fixedSide: new Set(['probe']) }).map((m) => text.slice(m.from, m.to));
+
+  assert.deepEqual(marks, ['probe']);
+  assert.equal(RS64.unitSwitchesSide({ type: 0, sub: 0x0E }), false, 'probe droids keep their side');
+  assert.equal(RS64.unitSwitchesSide({ type: 0, sub: 0x1F }), true, 'AT-STs switch');
+  assert.equal(RS64.unitSwitchesSide({ type: 0, sub: 0x14 }), false, 'buildings keep their side');
+});
+
 check('complete_by_slot', () => {
   const ctx = { objects: new Map([['gate', 'unit'], ['garage_zone', 'area'], ['bridge_zone', 'area']]), objectives: true };
   const head = 'when start\n    set bridge_held true\nend\n';
@@ -152,6 +189,13 @@ check('refs_and_rename', () => {
   assert.deepEqual(RS64.ruleRefs(doc.rules[0]).map((r) => [r.field, r.name]), [['if', 'gate'], ['if', 'zone']]);
   assert.equal(RS64.rulesRename(doc, 'gate', 'door'), 1);
   assert.equal(doc.rules[0].if, 'destroyed(door) and entered(zone)');
+
+  // Names inside an "if" body and its condition are found and renamed too.
+  const nested = RS64.rulesScriptParse('every frame\n    if destroyed(gate)\n        destroy gate\n    end\nend\n');
+
+  assert.deepEqual(RS64.ruleRefs(nested.rules[0]).map((r) => [r.field, r.name]), [['actions.0.if', 'gate'], ['actions.0.actions.0.unit', 'gate']]);
+  assert.equal(RS64.rulesRename(nested, 'gate', 'door'), 2);
+  assert.equal(RS64.rulesScriptWrite(nested), 'every frame\n    if destroyed(door)\n        destroy door\n    end\nend\n');
 });
 
 console.log(failed ? `${failed} failed` : 'all ok');

@@ -1040,6 +1040,11 @@ extern "C" int rs64_ls_replaying(void) {
     return st().mode == Mode::Replay ? 1 : 0;
 }
 
+// The mission frame a recording or replay is on (0 outside one), for logs that compare two runs frame by frame.
+extern "C" uint32_t rs64_ls_mission_frame(void) {
+    return st().active ? st().frame : 0;
+}
+
 extern "C" float rs64_ls_throttle(float live) {
 
     State& s = st();

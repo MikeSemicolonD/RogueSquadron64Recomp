@@ -53,7 +53,7 @@ For a headless run that drives past the title without a controller, pass `--fake
 
 **Keep one test session on one configuration.** Don't pair a Release instance with a Debug one (a Release co-op host with a Debug MCP client, say), and don't switch configs mid-session: their staged mods, saves and speeds differ. Use Debug only when it has something the test needs that Release lacks. MCP instance `p2` is for co-op tests; single-player tests use `p1`.
 
-Unit tests: `cmake --build build --config Release --target rs64_unit_tests` builds and runs the host, multiplayer-mod and relay-server tests plus `style_check`. They are defined in `tests/CMakeLists.txt` (the mod's in `mods/multiplayer-native/tests/`, the relay's in `relay-server/tests/`), which also configures on its own with only the submodules: `cmake -S tests -B build-tests`. `touch_input_test`, `video_config_test`, `transition_gate_test`, `input_bindings_test` and `fault_guard_test` are separate `EXCLUDE_FROM_ALL` targets.
+Unit tests: `cmake --build build --config Release --target rs64_unit_tests` builds and runs the host, multiplayer-mod and relay-server tests plus `style_check`. They are defined in `tests/CMakeLists.txt` (the mod's in `mods/multiplayer-native/tests/`, the relay's in `relay-server/tests/`), which also configures on its own with only the submodules: `cmake -S tests -B build-tests`. A few tests are [separate targets](docs/engine/debug-tools.md#unit-tests).
 
 **Before committing code that could change frame rate, memory or game behaviour**, run the unit tests above, then `python -I tools/debug/smoke/smoke.py run --tag current --sections perf,memory --filter perf_level03_ultra,memory_level03` and `smoke.py compare --tag current`. Its `perf_level03_ultra` and `memory_level03` lines must read `ok`; ignore the "missing" rows. Delete `dumps/smoke/current` after. Docs, comments and small tool-only changes skip the smoke run.
 
@@ -89,7 +89,7 @@ For rendering that is wrong on one GPU or driver only (Pi v3dv, Android, a WSL o
 
 For a hang, or a recompiled function that faults on data that decodes fine offline, suspect a codegen mistranslation of a rare instruction on that path (the voice-freeze cause was the `*al` link-branches) before deep subsystem RE.
 
-For a bug that shows up only in Release (or only when the host is fast), suspect a game assumption that some producer is slower than a frame before suspecting the compiler. Example: `tickFormatMessageWorker` sent every reply as a pointer to one stack buffer; at -O2 it answered several requests before the menu polled once, the queued replies aliased, and SELECT GAME lost its medals/preview (fixed by the reply-ring hook in `rogue_squadron.toml`). `ROGUESQ_WATCH_ADDRS` and `ROGUESQ_DATA_BP` find the diverging write; the CMake `RS64_OD_TARGETS` / `RS64_OD_SOURCES` settings bisect by optimization level.
+For a bug that shows up only in Release (or only when the host is fast), suspect a game assumption that some producer is slower than a frame before suspecting the compiler ([example and tools](docs/engine/debug-tools.md#bugs-only-in-release)).
 
 ## Avoid these dead ends (already disproven)
 
@@ -109,7 +109,7 @@ For a bug that shows up only in Release (or only when the host is fast), suspect
 ### Build / regeneration
 
 - **Hand-editing `funcs_*.c` for game-logic overrides** — next regen silently strips it. Use a `[[patches.hook]]`. Diagnostic `fprintf` probes are fine.
-- **Regenerating `funcs_*.c` with a stale N64Recomp binary** — a binary built from old source errors on the `cache` instruction (its entrypoint recompile reads past the 0xC bound into `func_8000040C`) and **truncates `funcs.h` to ~7 lines**. `regen_funcs` rebuilds `N64RecompCLI` first, so this only happens with an `N64RECOMP_EXE` override pointing at an old exe; rebuild it and rerun `regen_funcs`. A good regen produces a ~2561-line `funcs.h`.
+- **Regenerating `funcs_*.c` with a stale N64Recomp binary** (an `N64RECOMP_EXE` override to an old exe; `regen_funcs` otherwise rebuilds it first): it errors on the `cache` instruction and **truncates `funcs.h` to ~7 lines**. Rebuild it and rerun `regen_funcs`; a good regen gives a ~2560-line `funcs.h`.
 - **Never write repo files via Python `open(...,'w')`** — a bad Python write once truncated the entire GBI core and it had to be rebuilt from goldens. Use the editor tools.
 - **Python steps in CMake or the build/regen pipeline** — a plain build needs no Python. Generate at build time with C++ (N64Recomp) or CMake script logic. Python is fine for offline tools under `tools/`.
 
@@ -187,13 +187,13 @@ For a bug that shows up only in Release (or only when the host is fast), suspect
 - **Env gates on hot paths must read the environment once.** Use a `static const` initializer, or a distinct uninitialized sentinel checked with `== -1`. Never cache "off" as a negative value that a `< 0` check re-reads: 12 such gates in the F5 GBI ran `getenv()` on every command and were half the walk time.
 - **Read env vars through the shared `recomp::dbg::env_*` helpers** (`src/util/debug_logs.h`: `env_on`/`env_int`/`env_str`/`env_u32`), not open-coded `getenv` parsing.
 - Prefer **editing existing files** over creating new ones. The runtime is already large; new files attract drift.
-- **Web JS** (`tools/web`): run `node tools/web/rs64-explorer/tests/jsfmt.mjs --write` after editing it. Its layout rules are in [docs/engine/web-js-style.md](docs/engine/web-js-style.md); read them before writing JS there.
+- **Web JS** (`tools/web`): run `node tools/web/rs64-explorer/tests/jsfmt.mjs --write` after editing it. Before committing Explorer JS, run `tests/run_all.mjs` there (it must end `0 failed`; about 6 minutes). A new edit tool needs a case in `tests/test_page_edits.mjs`. Its layout rules are in [docs/engine/web-js-style.md](docs/engine/web-js-style.md); read them before writing JS there.
 
 ## UI and docs
 
 - **Minimal UI controls.** When placing buttons and toggles (RS64 Explorer, ImGui panels), keep them few and compact, use an icon with a tooltip instead of a text label wherever the action reads from an icon, and keep a toggle away from a destructive button. The RS64 Explorer's full design rules are in [tools/web/rs64-explorer/DESIGN.md](tools/web/rs64-explorer/DESIGN.md); follow them and update that file when a new rule is agreed.
 - **Text a user reads in a tool says only what they need to use it**: VS Code task `detail`s and prompts, tooltips, help and status lines. Leave out how it works inside, such as how a path is resolved.
-- **README and docs: write for the reader who needs it.** There are three readers: players (want a download and how to run it), builders (build, run, simple mods) and engine developers (internals, debugging). The README is curated by the maintainer: don't add sections to it without asking. A README build section holds only what a builder needs to act (commands, a gotcha that blocks the build, a link); player details (supported GPUs, distro/board lists, save locations, config keys) go in [docs/guides/building-all-platforms.md](docs/guides/building-all-platforms.md#what-players-need), and a runtime caveat is one bullet under Status. State each fact in one place and link to it; don't copy a doc's details into the README. Mark platforms that only build as untested. [docs/README.md](docs/README.md) is the docs index; put a new doc in `docs/guides/` (builders), `docs/engine/` (engine how-to) or `docs/reference/` (RE notes), and list it in the index under that reader.
+- **README and docs: write for the reader who needs it** (players, builders or engine developers). The README is curated by the maintainer: don't add sections to it without asking. State each fact in one place and link to it; [where each kind of fact goes](docs/README.md#where-a-fact-goes).
 - **When a fix resolves or changes a README Status issue**, update that entry in the same change.
 - **Never mention or link `plans/` from committed files** (README, `docs/`, code and config comments). `plans/` is gitignored and never committed, so those references are dead for everyone else. State the fact or direction in plain words instead.
 
@@ -204,7 +204,7 @@ For a bug that shows up only in Release (or only when the host is fast), suspect
   ```c
   { static int n=0; ++n; if (n<=10 || (n%50)==0) { fprintf(stderr, "..."); fflush(stderr); } }
   ```
-- **Diagnostic accumulators must be bounded.** A `static` set/map/vector that a debug probe grows keyed by an ever-changing value (address, hash, DL/frame id) leaks over a long logging session. In `lib/rt64` use `rt64diag::BoundedSet` / `BoundedMap` ([lib/rt64/src/common/rt64_diag_bounds.h](lib/rt64/src/common/rt64_diag_bounds.h), FIFO eviction, default 5000, override `ROGUESQ_DIAG_CAP`); once saturated a set reports a recent-window count (`<= cap`), not an all-time total. Address/config-keyed trackers need no cap. The fixed ~4.9 GB Private / ~11 GB Virtual at boot is RT64's GPU commit, not a leak.
+- **Diagnostic accumulators must be bounded.** A `static` set/map/vector a debug probe grows keyed by an ever-changing value (address, hash, DL/frame id) leaks; in `lib/rt64` use `rt64diag::BoundedSet` / `BoundedMap` ([rt64_diag_bounds.h](lib/rt64/src/common/rt64_diag_bounds.h)). Address/config-keyed trackers need no cap. The fixed ~4.9 GB Private / ~11 GB Virtual at boot is RT64's GPU commit, not a leak.
 - **Remove a debug env var once the fix or feature it served is done** — the gate, the code behind it, its row in [docs/engine/debug-trace-env-vars.md](docs/engine/debug-trace-env-vars.md), and any comment naming it. Keep one only if it can test, validate or probe for other bugs (a trace category, a dump, an address watch, an A/B toggle for a still-heuristic path). A probe for one frame, one address or one already-verified fix does not qualify.
 
 ## Settings and identity

@@ -103,7 +103,7 @@ param(
     [switch]$HostLeaveMenus
 )
 $ErrorActionPreference = "Stop"
-if ($Level -eq 20) { throw "CHICKEN (level 20) is solo only: the co-op menus cannot start it." }
+if ($Lobby -and $Level -eq 20) { throw "CHICKEN (level 20) cannot start from the co-op menus; boot it from its recording instead." }
 $root = (Resolve-Path "$PSScriptRoot\..\..\..").Path
 $exe = (Resolve-Path (Join-Path $root $Binary)).Path
 $exeDir = Split-Path $exe

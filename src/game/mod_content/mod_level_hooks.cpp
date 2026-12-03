@@ -32,6 +32,7 @@
 #include "game/mod_content/camera_shots.h"
 #include "game/mod_content/mod_levels.h"
 #include "game/mod_content/level_rules.h"
+#include "game/mod_content/stock_rules.h"
 #include "game/mod_content/level_environment.h"
 #include "lockstep/lockstep_core.h"
 #include "rs64/camera_shots.h"
@@ -309,6 +310,17 @@ std::set<std::string> s_mod_level_files;
 // Every enabled mod's asset names (the files under assets/, .from / .bps stripped).
 const std::set<std::string>& rs64_mod_files() {
     return s_mod_level_files;
+}
+
+// The mod level being played's own copy of a template file (its _TEX, _PAINT or a file in its folder), else the path itself.
+std::string rs64_mod_level_file(const std::string& path)
+{
+
+    if (s_current_mod_level < 0) return path;
+
+    const std::string mod = rs64levels::remapPath(path, s_mod_levels[s_current_mod_level], s_mod_level_files);
+
+    return mod.empty() ? path : mod;
 }
 
 namespace {
@@ -634,6 +646,19 @@ extern "C" void rs64_mod_levels_menu(int state) {
 
 extern "C" int rs64_mod_levels_playing() {
     return s_current_mod_level >= 0;
+}
+
+// The playing mod level as "mod/id" and its own medal_info records (none when it keeps the template's); empty when no mod level plays.
+std::string rs64_mod_levels_medals(std::vector<uint8_t>* records)
+{
+
+    if (s_current_mod_level < 0) return {};
+
+    const auto& l = s_mod_levels[s_current_mod_level];
+
+    if (l.hasMedals) *records = rs64levels::medalRecords(l);
+
+    return l.mod + "/" + l.id;
 }
 
 // SELECT LEVEL confirmed a walker level, whose CHICKEN start needs no craft.
@@ -987,13 +1012,19 @@ const std::vector<rs64levels::Objective>* own_objectives() {
 
 // initializeObjectiveTracking entry: the pause list shows the level's objectives (missionObjectiveTextIds row non-zero, count, none
 // hidden or complete). Returns 1 to skip the template's handlers.
-extern "C" int rs64_mod_levels_objectives_init(uint8_t* rdram)
+namespace {
+int stock_rules_init(uint8_t* rdram, recomp_context* ctx);
+extern bool s_stock_on;
+}
+
+extern "C" int rs64_mod_levels_objectives_init(uint8_t* rdram, recomp_context* ctx)
 {
 
     const auto* objs = own_objectives();
 
-    if (!objs) return 0;
+    if (!objs) return stock_rules_init(rdram, ctx);
 
+    s_stock_on = false;
     s_obj_elapsed = 0;
     s_obj_done = 0;
     s_obj_failed = 0;
@@ -1127,6 +1158,9 @@ extern "C" void rs64_mod_levels_pause_voice(uint8_t* rdram, recomp_context* ctx)
 // ---- Level rules: assets/level/<folder>/rules.txt (or rules.json) from enabled mods, run against the level being played ----
 namespace {
 std::map<std::string, std::vector<rs64rules::Rule>> s_rules_by_folder;
+
+// A mod's "remove stock_<id>" lines per level folder: the stock mission rules it takes out.
+std::map<std::string, std::vector<std::string>> s_removes_by_folder;
 // A ship's rules sit in s_rules_by_folder under this prefix and its id.
 constexpr const char* kShipRulesPrefix = "ship:";
 std::map<std::string, std::vector<std::string>> s_packages_by_folder;
@@ -1139,6 +1173,9 @@ bool s_rules_pending = false;
 float s_rules_elapsed = 0;
 constexpr uint32_t kRuleName = RS64_HR_RULE_NAME;
 
+// The second name of a two-name call (send <unit> to <path>).
+constexpr uint32_t kRuleName2 = RS64_HR_RULE_NAME_2;
+
 int rule_int(const rs64rules::Action& a, const char* key, int fallback = 0)
 {
     return rs64rules::paramNumber(a, key, fallback);
@@ -1147,6 +1184,11 @@ int rule_int(const rs64rules::Action& a, const char* key, int fallback = 0)
 std::string rule_str(const rs64rules::Action& a, const char* key)
 {
     return rs64rules::paramText(a, key);
+}
+
+float rule_float(const rs64rules::Action& a, const char* key)
+{
+    return std::strtof(rs64rules::paramText(a, key).c_str(), nullptr);
 }
 
 // Voice ids the speech table has (mod_level_voice_carrier scans the same range).
@@ -1202,7 +1244,7 @@ bool rule_do(uint8_t* rdram, recomp_context* ctx, const rs64rules::Action& a, co
     {
         const int voice = level_voice(rdram, s_rules_folder, rule_int(a, "id", -1), rule_str(a, "file"));
 
-        if (voice >= 0) rs64::mips::mips_call(rdram, ctx, 0x800C7D1Cu, { (uint32_t)voice, 0u });
+        if (voice >= 0) rs64::mips::mips_call(rdram, ctx, 0x800C7D1Cu, { (uint32_t)voice, float_bits(rule_float(a, "after")) });
     }
     else if (k == "music")
     {
@@ -1248,6 +1290,52 @@ bool rule_do(uint8_t* rdram, recomp_context* ctx, const rs64rules::Action& a, co
     }
     else if (k == "destroy") destroy_level_object(rdram, ctx, rule_str(a, "unit"), tag);
     else if (k == "camera") cut_to_camera(rdram, ctx, rule_str(a, "camera"), kRuleName);
+    else if (k == "counterSet") rs64::mips::mips_call(rdram, ctx, 0x800C75C0u, { (uint32_t)rule_int(a, "counter"), (uint32_t)rule_int(a, "value") });
+
+    // initSpeechPlaybackState through dispatchHudEffectUpdate: the queued and playing voice lines stop.
+    else if (k == "stopVoices") rs64::mips::mips_call(rdram, ctx, 0x800C7D44u, {});
+
+    // setObjectiveHiddenFlag(hidden, objective): the pause list's line for that objective.
+    else if (k == "objectiveShow" || k == "objectiveHide") rs64::mips::mips_call(rdram, ctx, 0x800C7660u, { k == "objectiveHide" ? 1u : 0u, (uint32_t)rule_int(a, "objective") });
+    else if (k == "sound") rs64::mips::mips_call(rdram, ctx, 0x800C7D98u, { (uint32_t)rule_int(a, "cue") });
+
+    // The 8 mission timers (f32 at 0x8010C9F8) that timer(n) reads.
+    else if (k == "timer") rs64::mips::mips_call(rdram, ctx, 0x800C76FCu, { (uint32_t)rule_int(a, "timer"), float_bits(rule_float(a, "seconds")) });
+
+    // The song variable table at 0x801399F8 that stepActiveSongTracks reads.
+    else if (k == "songVariable") rs64::mips::mips_call(rdram, ctx, 0x800C7648u, { (uint32_t)rule_int(a, "index"), (uint32_t)rule_int(a, "value") });
+    else if (k == "tracking") rs64::mips::mips_call(rdram, ctx, 0x800C7CECu, {}, {}, rule_float(a, "scale"));
+    else if (k == "damage" || k == "songState" || k == "songAmbient" || k == "effect" || k == "send" || k == "side")
+    {
+        // Named calls: the name in kRuleName (and send's path in kRuleName2); a song item is a DAT music item such as MUSICRNG_LevelSettings.
+        wstr(rdram, kRuleName, rule_str(a, k == "songState" || k == "songAmbient" ? "name" : "unit").substr(0, 0x3F));
+
+        if (k == "damage") rs64::mips::mips_call(rdram, ctx, 0x800C7390u, { kRuleName, (uint32_t)rule_int(a, "amount") });
+
+        // The game's own side switch (0x800C7C88: message 9, command 8 to the named unit), side 0 rebel, 1 imperial, 2 civilian.
+        else if (k == "side")
+        {
+            const std::string side = rule_str(a, "side");
+            const uint32_t to = side == "rebel" ? 0u : (side == "imperial" ? 1u : 2u);
+
+            // The record too, so a unit not loaded yet (or one that leaves range and respawns) spawns on the new side; co-op games load units at different moments.
+            const uint32_t item = level_object(rdram, ctx, rule_str(a, "unit"));
+            const int field = item ? rs64rules::unitSideField(rw(rdram, item) >> 16) : -1;
+
+            if (field >= 0 && (uint32_t)field + 4u <= rw(rdram, item + 8u)) ww(rdram, item + (uint32_t)field, to);
+
+            wstr(rdram, kRuleName, rule_str(a, "unit").substr(0, 0x3F));
+            rs64::mips::mips_call(rdram, ctx, 0x800C7C88u, { kRuleName, to });
+        }
+        else if (k == "songState") rs64::mips::mips_call(rdram, ctx, 0x800C7D60u, { kRuleName, (uint32_t)rule_int(a, "value") });
+        else if (k == "songAmbient") rs64::mips::mips_call(rdram, ctx, 0x800C7D7Cu, { kRuleName, (uint32_t)rule_int(a, "value") });
+        else if (k == "effect") rs64::mips::mips_call(rdram, ctx, 0x800C7978u, { kRuleName, float_bits(rule_float(a, "a")), (uint32_t)rule_int(a, "b"), float_bits(rule_float(a, "c")) });
+        else
+        {
+            wstr(rdram, kRuleName2, rule_str(a, "path").substr(0, 0x3F));
+            rs64::mips::mips_call(rdram, ctx, 0x800C7AB0u, { kRuleName, kRuleName2 });
+        }
+    }
     else if (!run_mod_rule_action(rdram, ctx, a))
     {
         fprintf(stderr, "%s: no action %s; skipped\n", tag.c_str(), k.c_str());
@@ -1258,12 +1346,149 @@ bool rule_do(uint8_t* rdram, recomp_context* ctx, const rs64rules::Action& a, co
     return true;
 }
 
+// What the rules read from the game: flags (the byte, as the stock scripts compare it), counters, a unit's health, a mod's checks, and the reads
+// the stock mission scripts make (timer(), distance(), hitpoints(), speed(), difficulty(), restarted(), random()).
+rs64rules::Facts rules_facts(uint8_t* rdram, recomp_context* ctx)
+{
+
+    const uint32_t flags = rs64::ls::relocated(0x801388A0u);
+    const uint32_t counts = rs64::ls::relocated(0x80138060u);
+    rs64rules::Facts facts;
+
+    facts.flag = [rdram, flags](int i) { return i >= 1 && i <= 128 ? (int)rb(rdram, flags + (uint32_t)(i - 1)) : 0; };
+    facts.counter = [rdram, counts](int i) { return i >= 1 && i <= 128 ? (int32_t)rw(rdram, counts + (uint32_t)(i - 1) * 4u) : 0; };
+
+    // getDatItemHealthPercentage 0x800C7C28 returns a 0-100 float in f0 (100 when the name is missing or the unit has no NPC).
+    facts.health = [rdram, ctx](const std::string& name) {
+
+        wstr(rdram, kRuleName, name.substr(0, 0x3F));
+
+        return (int)rs64::mips::mips_call(rdram, ctx, 0x800C7C28u, { kRuleName }).f0;
+    };
+
+    facts.mod = [rdram, ctx](const std::string& name, const std::string& arg) { return rs64::host::rule_condition(name.c_str(), rdram, ctx, arg.c_str()); };
+
+    const auto named = [rdram, ctx](uint32_t fn, const std::string& name) {
+
+        wstr(rdram, kRuleName, name.substr(0, 0x3F));
+
+        return rs64::mips::mips_call(rdram, ctx, fn, { kRuleName });
+    };
+
+    facts.timer = [rdram](int i) { return (double)rs64::mips::rf(rdram, 0x8010C9F8u + (uint32_t)i * 4u); };
+    facts.distance = [named](const std::string& n) { return (double)named(0x800C78A0u, n).f0; };
+    facts.hitpoints = [named](const std::string& n) { return (int)named(0x800C7B60u, n).v0; };
+    facts.speed = [rdram, ctx] { return (double)rs64::mips::mips_call(rdram, ctx, 0x800C794Cu, {}).f0; };
+    // The difficulty word, and mainGameLoop's byte at 0x80137CE0: 1 on a fresh mission start, 0 once a lost life has restarted it.
+    // The difficulty word, and mainGameLoop's byte that is 0 until the mission's first frame has run.
+    facts.difficulty = [rdram] { return (int)rw(rdram, 0x80137CE4u); };
+    facts.restarted = [rdram] { return rb(rdram, 0x80137CE0u) == 0; };
+    facts.random = [rdram, ctx](int n) { return (int)rs64::mips::mips_call(rdram, ctx, 0x800C77D0u, { (uint32_t)n }).v0; };
+
+    return facts;
+}
+
 void rules_run(uint8_t* rdram, recomp_context* ctx)
 {
 
     const std::string tag = "[rules] " + s_rules_folder;
 
     for (const auto& a : s_rules.take()) rule_do(rdram, ctx, a, tag);
+}
+
+// ---- Stock mission rules: a proven level's script run as rules (stock_rules.h) when a mod edits them, or any level with ROGUESQ_STOCK_RULES=1 ----
+rs64rules::Runner s_stock;
+bool s_stock_on = false;
+float s_stock_elapsed = 0;
+std::string s_stock_tag;
+constexpr uint32_t kStockCamera = RS64_HR_STOCK_CAMERA;
+
+// One stock rules action as the stock script makes it: flags, counters, camera cuts and completed objectives through the game's own calls.
+void stock_do(uint8_t* rdram, recomp_context* ctx, const rs64rules::Action& a)
+{
+
+    const std::string& k = a.kind;
+
+    if (k == "flag") rs64::mips::mips_call(rdram, ctx, 0x800C7540u, { (uint32_t)rule_int(a, "flag"), (uint32_t)rule_int(a, "value", 1) });
+    else if (k == "counter") rs64::mips::mips_call(rdram, ctx, 0x800C75ECu, { (uint32_t)rule_int(a, "counter"), (uint32_t)rule_int(a, "add", 1) });
+    else if (k == "objectiveDone") rs64::mips::mips_call(rdram, ctx, 0x800C76B0u, { (uint32_t)rule_int(a, "objective") });
+    else if (k == "camera")
+    {
+        // The cut keeps the name's address and reads it on a later frame, so the name has a scratch of its own.
+        wstr(rdram, kStockCamera, rule_str(a, "camera").substr(0, 0x3F));
+        rs64::mips::mips_call(rdram, ctx, 0x800C7884u, { kStockCamera });
+    }
+    else rule_do(rdram, ctx, a, s_stock_tag);
+}
+
+void stock_executor(uint8_t* rdram, recomp_context* ctx)
+{
+    s_stock.setExecutor([rdram, ctx](const rs64rules::Action& a) { stock_do(rdram, ctx, a); });
+}
+
+// initializeObjectiveTracking entry, on a level without objectives of its own: with a mod's stock edits on a proven level (or
+// ROGUESQ_STOCK_RULES=1) the stock rules run in place of the script. Returns 1 to skip the script.
+int stock_rules_init(uint8_t* rdram, recomp_context* ctx)
+{
+
+    static const bool forced = recomp::dbg::env_on("ROGUESQ_STOCK_RULES");
+    const int level = (int)rw(rdram, 0x80130B70u);
+    const char* mod = rs64_mod_levels_current_folder();
+    const std::string folder = rs64rules::rulesFolder(mod ? mod : "", level);
+    const auto& removes = s_removes_by_folder[folder];
+    const auto& mine = s_rules_by_folder[folder];
+    const auto isStock = [](const std::string& id) { return id.rfind("stock_", 0) == 0; };
+    const bool edits = !removes.empty() || std::any_of(mine.begin(), mine.end(), [&](const rs64rules::Rule& r) { return isStock(r.id); });
+
+    s_stock_on = false;
+
+    if (!forced && !edits) return 0;
+
+    auto stock = rs64stock::read(recomp::get_rom(), level);
+
+    if (stock.rules.empty() || (!forced && (!rs64stock::proven(level) || !stock.ok)))
+    {
+        fprintf(stderr, "[rules] %s: stock edits need a proven level and a US v1.0 ROM; the stock script runs\n", folder.c_str());
+        return 0;
+    }
+
+    if (!stock.ok) fprintf(stderr, "[rules] %s: part of the stock script cannot be read as rules; it runs without it\n", folder.c_str());
+
+    // The mod's edits: "remove stock_<id>" drops a stock rule and a rule "as stock_<id>" replaces it; an id the level lacks is skipped.
+    auto& rules = stock.rules;
+
+    const auto find = [&](const std::string& id) { return std::find_if(rules.begin(), rules.end(), [&](const rs64rules::Rule& r) { return r.id == id; }); };
+
+    for (const auto& id : removes)
+    {
+        if (find(id) == rules.end()) fprintf(stderr, "[rules] %s: no stock rule %s; skipped\n", folder.c_str(), id.c_str());
+        else rules.erase(find(id));
+    }
+
+    for (const auto& r : mine)
+    {
+        if (!isStock(r.id)) continue;
+
+        if (find(r.id) == rules.end()) fprintf(stderr, "[rules] %s: no stock rule %s; skipped\n", folder.c_str(), r.id.c_str());
+        else *find(r.id) = r;
+    }
+
+    s_stock_tag = "[stock] " + folder;
+    s_stock.setSlots(true);
+
+    for (const auto& e : s_stock.reset(rules, [](const std::string&) { return true; }, true))
+    {
+        fprintf(stderr, "[rules] %s stock: %s; skipped\n", folder.c_str(), e.c_str());
+    }
+
+    fprintf(stderr, "[rules] %s: %zu stock mission rules run in place of the script\n", folder.c_str(), rules.size());
+
+    s_stock_on = true;
+    s_stock_elapsed = 0;
+    stock_executor(rdram, ctx);
+    s_stock.start(rules_facts(rdram, ctx));
+
+    return 1;
 }
 
 bool s_mission_running = false;
@@ -1594,7 +1819,11 @@ extern "C" void rs64_rules_init()
             std::ifstream& in = script ? script : json;
             const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
             std::vector<std::string> errors;
-            auto rules = script ? rs64rules::parseScript(text, errors) : rs64rules::parseRules(text, errors);
+            std::vector<std::string> removes;
+            auto rules = script ? rs64rules::parseScript(text, errors, &removes) : rs64rules::parseRules(text, errors);
+            auto& removed = s_removes_by_folder[folder];
+
+            removed.insert(removed.end(), removes.begin(), removes.end());
 
             for (const auto& e : errors) fprintf(stderr, "[rules] %s %s: %s\n", d.mod_id.c_str(), folder.c_str(), e.c_str());
 
@@ -1705,6 +1934,9 @@ extern "C" void rs64_rules_frame(uint8_t* rdram, recomp_context* ctx)
 
         if (shipRules != s_rules_by_folder.end()) rules.insert(rules.end(), shipRules->second.begin(), shipRules->second.end());
 
+        // A rule "as stock_<id>" replaces a stock mission rule and runs with them (stock_rules_init), not here.
+        std::erase_if(rules, [](const rs64rules::Rule& r) { return r.id.rfind("stock_", 0) == 0; });
+
         for (const auto& e : s_rules.reset(rules, known, own_objectives() != nullptr, known_mod)) {
             fprintf(stderr, "[rules] %s: %s; skipped\n", s_rules_folder.c_str(), e.c_str());
         }
@@ -1723,22 +1955,7 @@ extern "C" void rs64_rules_frame(uint8_t* rdram, recomp_context* ctx)
 
     if (s_message_left > 0 && (s_message_left -= dt) <= 0) s_message_text.clear();
 
-    const uint32_t flags = rs64::ls::relocated(0x801388A0u);
-    const uint32_t counts = rs64::ls::relocated(0x80138060u);
-    rs64rules::Facts facts;
-
-    facts.flag = [&](int i) { return i >= 1 && i <= 128 && rb(rdram, flags + (uint32_t)(i - 1)) != 0; };
-    facts.counter = [&](int i) { return i >= 1 && i <= 128 ? (int32_t)rw(rdram, counts + (uint32_t)(i - 1) * 4u) : 0; };
-
-    // getDatItemHealthPercentage 0x800C7C28 returns a 0-100 float in f0 (100 when the name is missing or the unit has no NPC).
-    facts.health = [&](const std::string& name) {
-
-        wstr(rdram, kRuleName, name.substr(0, 0x3F));
-
-        return (int)rs64::mips::mips_call(rdram, ctx, 0x800C7C28u, { kRuleName }).f0;
-    };
-
-    facts.mod = [&](const std::string& name, const std::string& arg) { return rs64::host::rule_condition(name.c_str(), rdram, ctx, arg.c_str()); };
+    const auto facts = rules_facts(rdram, ctx);
 
     for (const auto& [name, object] : rs64::host::take_rule_events()) s_rules.event({ rs64rules::When::Custom, object, "", name });
 
@@ -1811,6 +2028,15 @@ extern "C" int rs64_mod_levels_objectives_tick(uint8_t* rdram, recomp_context* c
 
     const auto* objs = own_objectives();
 
+    // The stock rules' every frame block runs where the script's per-frame check did.
+    if (!objs && s_stock_on)
+    {
+        stock_executor(rdram, ctx);
+        s_stock.tickFrame(ctx->f12.fl, rules_facts(rdram, ctx));
+
+        return 1;
+    }
+
     if (!objs) return 0;
 
     s_obj_elapsed += ctx->f12.fl;
@@ -1876,6 +2102,44 @@ extern "C" int rs64_mod_levels_objectives_tick(uint8_t* rdram, recomp_context* c
 }
 
 // calculateFriendliesSaved entry: a level with its own objectives counts none. Returns 1 to skip the template's count.
+// checkObjectiveHandles entry ($f12 = frame time): the stock rules' watchers and timed runs, where the script's handlers were polled.
+extern "C" void rs64_stock_rules_watch(uint8_t* rdram, recomp_context* ctx)
+{
+
+    if (!s_stock_on) return;
+
+    const float dt = ctx->f12.fl;
+
+    s_stock_elapsed += dt;
+    stock_executor(rdram, ctx);
+    s_stock.tickWatchers(dt, s_stock_elapsed, rules_facts(rdram, ctx));
+}
+
+// ROGUESQ_LOG_MISSION=1: one line per mission-script call (a flag set, a voice line, a camera cut, ...) with the recording's frame, so a
+// stock run and a stock-rules run of the same recording can be compared. args: how many of a0, a1 the call takes.
+extern "C" void rs64_mission_log(uint8_t* rdram, recomp_context* ctx, const char* what, int args)
+{
+
+    static const bool on = recomp::dbg::env_on("ROGUESQ_LOG_MISSION");
+
+    if (!on) return;
+
+    const uint32_t f = rs64_ls_mission_frame();
+
+    if (std::strcmp(what, "camera") == 0) fprintf(stderr, "[mission] f=%u camera %s\n", f, rstr(rdram, (uint32_t)ctx->r4, 63).c_str());
+    else if (std::strcmp(what, "flags") == 0)
+    {
+        for (uint32_t a = (uint32_t)ctx->r4, k = 0; rb(rdram, a) && k < 128; a++, k++) fprintf(stderr, "[mission] f=%u flag %u %d\n", f, rb(rdram, a), (int32_t)ctx->r5);
+    }
+    else if (std::strcmp(what, "song") == 0) fprintf(stderr, "[mission] f=%u song %s %d\n", f, rstr(rdram, (uint32_t)ctx->r4, 63).c_str(), (int32_t)ctx->r5);
+
+    // playObjectiveVoiceLine1 is playObjectiveVoiceLine2 with no delay, so both log as "voice <id> <delay>".
+    else if (std::strcmp(what, "voice") == 0 && args == 1) fprintf(stderr, "[mission] f=%u voice %d 0\n", f, (int32_t)ctx->r4);
+    else if (args == 2) fprintf(stderr, "[mission] f=%u %s %d %d\n", f, what, (int32_t)ctx->r4, (int32_t)ctx->r5);
+    else if (args == 1) fprintf(stderr, "[mission] f=%u %s %d\n", f, what, (int32_t)ctx->r4);
+    else fprintf(stderr, "[mission] f=%u %s\n", f, what);
+}
+
 extern "C" int rs64_mod_levels_objectives_friendlies(uint8_t* rdram, recomp_context* ctx) {
 
     if (!own_objectives()) return 0;
@@ -1918,9 +2182,23 @@ extern "C" int rs64_mod_levels_entry_medal(uint8_t* rdram, uint32_t index)
 extern "C" uint32_t rs64_mod_levels_lookup(uint8_t* rdram, uint32_t name)
 {
 
-    if ((s_current_mod_level < 0 && !s_playing_crawl) || (name & 0xFF800000u) != 0x80000000u) return name;
+    if ((s_current_mod_level < 0 && !s_playing_crawl && s_mod_level_files.empty()) || (name & 0xFF800000u) != 0x80000000u) return name;
 
     const std::string cur = rstr(rdram, name, 255);
+
+    // A stock level's own sky from a mod, by the level byte the sky loader reads (gGameSettings currentLevel); the medal ceremony forces a sky of its own.
+    if (s_current_mod_level < 0 && !s_playing_crawl)
+    {
+        const std::string sky = rb(rdram, 0x80130B38u) ? std::string() : rs64levels::stockSkyPath(cur, rb(rdram, 0x80130B40u), s_mod_level_files);
+
+        if (sky.empty()) return name;
+
+        wstr(rdram, kLookupName, rs64levels::manifestPath(sky).substr(0, 0xFF));
+
+        fprintf(stderr, "[levels] %s -> %s\n", cur.c_str(), sky.c_str());
+
+        return kLookupName;
+    }
 
     if (s_playing_crawl)
     {

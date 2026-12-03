@@ -19,6 +19,9 @@ const Override* find(const std::string& path);
 // Cart offset of the silent voice stream `seconds` long (1-10) that level-rule messages play.
 uint32_t silence_rom(int seconds);
 
+// The cartridge's own copy of the data-blob asset at path (no segment name, e.g. "medal_info"), empty when there is none.
+std::vector<uint8_t> rom_asset(const std::string& path);
+
 std::vector<std::pair<std::string, std::string>> read_from_map(const std::filesystem::path& assets);
 
 }

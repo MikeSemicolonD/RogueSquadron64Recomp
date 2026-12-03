@@ -20,7 +20,7 @@ In Terrain mode, pick a **Tool** and drag:
 ![The Terrain mode panel](images/level-terrain.png)
 
 - **Raise**, **Lower**, **Flatten**, **Smooth**, with **Radius** and **Strength**.
-- **Paint texture** paints the picked swatch. **Pick texture** or **Alt+drag** picks one up.
+- **Paint texture** paints the picked swatch, and **Soft paint** blends it over the ground with soft edges. **Pick texture** or **Alt+drag** picks one up. **Ctrl+click** more swatches to paint a mix: each tile takes one of them at random. The list above the swatches shows another level's textures: click one to add it to this level and paint with it.
 - The two shape buttons make the brush round or square. Flatten's **Height** sets the level (empty: where you start).
 - Keys: **1**-**6** tools, **[** **]** brush size, **Shift+drag** swaps Raise and Lower.
 - **Objects follow** keeps things on the ground. **Show tiles** outlines tiles.
@@ -37,23 +37,29 @@ In Objects or Events mode:
 - **W**, **E**, **R** move, rotate, scale; **X** toggles world / local axes, **F** focuses the view on it. The panel has exact values.
 - **Name** renames it; rules, camera shots and paths follow. The player start and names a stock script uses can't change.
 - **Ctrl+D** duplicates, **Delete** removes (refused, with the reason, if the mission needs it).
-- A window beside the panel lists its objectives and level events: its rules, when it spawns and what destroying it spawns.
+- The events button at the top of the panel opens a window beside it listing the selected object's objectives and level events: its rules, when it spawns and what destroying it spawns. It stays open for each object you pick until you press it again.
 
-**Add to level** (the bar along the bottom, which scrolls sideways): pick an item and click where it goes, or drag it in by its grip. Enemies keep placing until **Esc**. *From another level* items are copied from that mission. A **Camera** is added at your view.
+**Add to level** (the bar along the bottom, which scrolls sideways): pick an item and click where it goes, or drag it in by its grip. Enemies keep placing until **Esc**. A flying enemy hovers at the height the level's own flyers use, shown by the cursor; hold **Shift** and move the mouse up or down to change it. *From another level* items are copied from that mission. A **Camera** is added at your view.
 
 ## Enemies and flags
 
 A unit that doesn't start in the level has a **Spawns** level event saying when it enters: **when a flag is set** (by a trigger area being entered, a unit being destroyed or a level event), or **when an object is destroyed** (pick the condition, then the object). **+ Add…**, *Spawn this later, not at the start* adds one. Power-ups and the troopers that pour out of a destroyed bunker work this way. A power-up also has a **When picked up** event that picks the upgrade it gives: advanced lasers, missiles, torpedoes, bombs or shields, or seeker missiles, torpedoes or cluster missiles. A unit's **When destroyed** level event lists what destroying it spawns and the cutscenes that play; click it to change them, or add one with **+ Add…** (in the list or that window). Troopers that appear in a ground-unit area show it as **Area**. Units from other levels, including turrets and vehicles, are in **Add to level**.
 
+**Side** sets which side a unit fights on: Rebel, Imperial or Civilian. A Rebel unit shows as friendly on the radar, isn't counted as a kill, and its attack orders pick targets from the Imperial side; a Rebel TIE whose path ends in an attack goes after the nearest Imperial unit instead of you. The rule action **Switch unit side** changes it during the mission, for any unit but probe droids, radar dishes, power generators, buildings and the World Devastator. An attack order (a path event) goes after the unit it names first, while that unit is alive; **Goes after** picks what it goes after next, or with none named: the player, ground units, craft, buildings and turrets, special targets, everything, or nothing more.
+
 A flag is a switch in the mission: something sets it (an area entered, a unit destroyed) and every unit waiting for it spawns. A trigger area sets one with **Set flag** in its **When entered** level event; **New flag…** makes one with a name.
 
-A rule can also bring in a new wave of enemies: the **Spawn** action. It starts with your last kind, count (up to 8) and path; change them or click a path in the view with the pin, then **Create wave**.
+A rule can also bring in a new wave of enemies: the **Spawn** action. It starts with your last kind, count (up to 8) and path, and a **side** makes the wave Rebel or Civilian instead of Imperial; change them or click a path in the view with the pin, then **Create wave**.
 
 The **Level-wide events** list shows every flag the level uses, such as *When flag 2 is set, spawn …*. Click one to give it a name (the name replaces the number everywhere), see what sets it, and spawn more units with it: search, tick the units, or tick **All shown**, then **Spawn**. The spawn pickers in **When destroyed** work the same way.
 
+Below them, **Stock mission** lists the level's own mission script as rules, read from your ROM: what it does at the start, what it checks every frame, and what it does when each flag or counter is reached. Open a row to see its actions. A flag's window says which stock rules set it and what the mission does when it is set.
+
+An opened row has two buttons: **Edit** copies the rule into your mod's rules, where you change it in the script view, and **Remove** takes it out of the mission. Your mod then holds only those changes; the game reads the rest of the mission from the player's own copy.
+
 ## Flight paths
 
-Pick a path in the unit's panel. *(then attacks the player)* marks paths ending in an attack run. **Copy from another level…** or **New path** add one; both end in an attack, since a path leading nowhere crashes the game.
+Pick a path in the unit's panel. *(then attacks the player)* marks paths ending in an attack run. **Copy from another level…** (type to search by level, path or craft) or **New path** add one; both end in an attack, since a path leading nowhere crashes the game.
 
 In Events mode, drag a path's points (**Shift+drag**: height, **Ctrl+click**: add after, **Alt+click**: delete, minimum 4). Craft fly from the second point to the second-last.
 

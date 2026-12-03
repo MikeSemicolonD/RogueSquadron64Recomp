@@ -1,0 +1,1536 @@
+'use strict';
+
+// ---- Level editing ----
+// The Edit button switches the level view from viewing to editing: Terrain (sculpt and paint), Objects (placed type-0 items) and Events
+// (paths, zones, triggers and the rest). A left click selects; the gizmo moves a proxy in game space (the world group's frame) and each
+// finished drag or field change rewrites the item's floats in place in the level DAT. Q/W/E/R pick the tool as in Unity; with the right
+// mouse button held those keys fly the camera instead.
+let rulesPanelDir = null;
+let lookPanelDir = null;
+let editMode = null;
+let lastEditMode = 'objects';
+let editTool = 'translate';
+let sel = null;
+let placing = null;
+let placeBusy = false;
+let keepPlacing = false;
+let objDir = null;
+let objRows = [];
+let objItems = [];
+let objPick = null;
+let levelPanelDir = null;
+let levelPanelKey = '';
+let levelSaving = Promise.resolve();
+let rulePathPick = null;
+let lastSpawn = { kind: 0x0C, count: 4 };
+let objSaving = Promise.resolve();
+const objBoxes = [];
+let rmbHeld = false;
+let addTemplates = new Map();
+const gizmo = new TransformControls(camera, canvas);
+const editProxy = new THREE.Object3D();
+const _eq = new THREE.Quaternion();
+scene.add(gizmo.getHelper());
+gizmo.addEventListener('mouseDown', onTrackGizmoDown);
+gizmo.addEventListener('mouseUp', onTrackGizmoUp);
+gizmo.addEventListener('mouseUp', onCrawlGizmoUp);
+gizmo.addEventListener('objectChange', onCrawlGizmoMove);
+
+// The gizmo also draws an unconnected arrowhead / box on each axis's negative side; keep only the ones on a line. Their invisible pickers
+// go too, or a click on whatever sits on that side of the axis grabs the gizmo instead.
+const gizmoRoot = gizmo.getHelper().children.find((c) => c.gizmo);
+const gizmoParts = gizmoRoot?.gizmo;
+
+for (const g of [gizmoParts?.translate, gizmoParts?.scale, gizmoRoot?.picker?.translate, gizmoRoot?.picker?.scale])
+  for (const h of [...(g?.children ?? [])])
+  {
+    const a = { X: 'x', Y: 'y', Z: 'z' }[h.name];
+
+    if (!a)
+      continue;
+
+    // Handle offsets are baked into each geometry (setupGizmo), so test where the geometry sits.
+    h.geometry.computeBoundingBox();
+
+    if (h.geometry.boundingBox.getCenter(new THREE.Vector3())[a] < -0.05)
+      h.removeFromParent();
+  }
+
+// Edit panel buttons are icons (icons/<name>.svg); each keeps its label as the title (and accessible name).
+function setEditIcon(b, name) {
+  b.innerHTML = iconImg(name);
+  b.setAttribute('aria-label', b.title);
+}
+
+// A panel button drawn as an icon, its label as the tooltip and accessible name.
+function iconButton(icon, title, onclick) {
+  const b = elem('button', { title, onclick });
+
+  setEditIcon(b, icon);
+
+  return b;
+}
+
+for (const b of $('editPanel').querySelectorAll('[data-icon]'))
+  setEditIcon(b, b.dataset.icon);
+
+for (const b of document.querySelectorAll('.histRow [data-icon], #cutEdit, #cutPickRow [data-icon], #cutInspector [data-icon], #viewNav [data-icon]'))
+  setEditIcon(b, b.dataset.icon);
+
+// The selected object's level events window opens with its button (off by default), remembered for the next visit.
+let linksOn = !!stored('rs64.linksOn', false);
+
+$('btnLinks').setAttribute('aria-pressed', linksOn);
+
+$('btnLinks').onclick = () => {
+  linksOn = !linksOn;
+  store('rs64.linksOn', linksOn || null);
+  $('btnLinks').setAttribute('aria-pressed', linksOn);
+  syncSelPanel();
+};
+
+// The controls list hides to a help button in its corner, remembered for the next visit.
+function showHelp(on)
+{
+  $('help').hidden = !on;
+  $('helpShow').hidden = on;
+  store('rs64.helpHidden', on ? null : true);
+}
+
+for (const b of [$('helpHide'), $('helpShow')])
+  setEditIcon(b, b.dataset.icon);
+
+$('helpHide').onclick = () => showHelp(false);
+$('helpShow').onclick = () => showHelp(true);
+showHelp(!stored('rs64.helpHidden', false));
+
+// The side panel's and the brush's sliders get step arrows that move them one notch, the same as dragging. The label names its slider, or a click on its text would press the first arrow.
+for (const input of document.querySelectorAll('#opts input[type=range], #sculptRadius, #sculptStrength, #optFogDist, #optSpread'))
+{
+  const [down, up] = input.dataset.steps?.split('|') ?? ['Decrease', 'Increase'];
+
+  const arrow = (icon, title, step) => {
+
+    const b = iconButton(icon, title, () => {
+
+      const before = input.value;
+
+      step();
+
+      if (input.value !== before)
+        input.dispatchEvent(new Event('input'));
+    });
+
+    b.type = 'button';
+    b.className = 'step';
+
+    return b;
+  };
+
+  input.closest('label').htmlFor ||= input.id;
+  input.before(arrow('chevronLeft', down, () => input.stepDown(+input.dataset.notch || 1)));
+  input.after(arrow('chevronRight', up, () => input.stepUp(+input.dataset.notch || 1)));
+}
+
+// Fog distance back to 1x (the level's or cutscene's own), shown only when it is elsewhere.
+const fogReset = iconButton('undo', 'Back to the level\'s or cutscene\'s own fog distance (1x)', () => {
+  $('optFogDist').value = 1;
+  $('optFogDist').dispatchEvent(new Event('input'));
+});
+
+const syncFogReset = () => (fogReset.hidden = +$('optFogDist').value === 1);
+
+fogReset.id = 'fogReset';
+fogReset.type = 'button';
+fogReset.className = 'step';
+$('fogVal').after(fogReset);
+$('optFogDist').addEventListener('input', syncFogReset);
+syncFogReset();
+
+// The published site serves the save editor at save-editor/; in the repo it sits beside this folder.
+if (/\/rs64-explorer\/(index\.html)?$/.test(location.pathname))
+  $('saveEditorLink').href = '../save-editor/rs64_save_editor.html';
+
+$('btnMod').append(elem('span', { id: 'btnModLabel', textContent: 'Export mod' }));
+$('btnMod').removeAttribute('aria-label');
+$('btnOpen').onclick = openProject;
+$('btnSave').onclick = saveProject;
+$('btnUndo').onclick = undoEdit;
+$('btnRedo').onclick = redoEdit;
+
+// Global (world) axes by default: X red, Y green pointing up, Z blue. Local follows the object's own (game, Y-down) frame.
+let editSpace = 'world';
+
+function setEditSpace(space)
+{
+  editSpace = space;
+  gizmo.setSpace(space);
+
+  const b = $('editSpace');
+
+  b.title = space === 'world' ? 'Global axes: X red, Y green (up), Z blue. Click or press X for the object\'s local axes' : 'Local axes: the object\'s own frame. Click or press X for global axes';
+  b.textContent = space === 'world' ? 'Global' : 'Local';
+  b.setAttribute('aria-label', b.title);
+
+  if (sel)
+    attachGizmo();
+}
+
+setEditSpace('world');
+$('editSpace').onclick = () => setEditSpace(editSpace === 'world' ? 'local' : 'world');
+gizmo.addEventListener('dragging-changed', (e) => (controls.enabled = !e.value));
+gizmo.addEventListener('objectChange', () => sel && proxyToItem());
+
+// A press on the gizmo that moves nothing is not an edit.
+const editState = () => sel && JSON.stringify([sel.it.pos, sel.it.rot, sel.it.scale, sel.it.size, sel.pathAt]);
+let dragStart = null;
+gizmo.addEventListener('mouseDown', () => (dragStart = editState()));
+gizmo.addEventListener('mouseUp', () => sel && editState() !== dragStart && commitSel());
+canvas.addEventListener('pointerdown', (e) => e.button === 2 && (rmbHeld = true));
+addEventListener('pointerup', (e) => e.button === 2 && (rmbHeld = false));
+
+// Which transforms mean something in the DAT: placed models and zones have a rotation and a scale/size; the other type-0 markers (starts,
+// restarts, cameras, spawns) a facing but no scale that matters; splines, triggers and path events a position only (spline points are
+// relative to it, so moving a spline moves the whole path; a path event slides along its spline).
+const editTools = (s) => (isMusicZone(s.it) ? ['translate', 'scale'] : (s.o.userData.placedItem || s.it.type === 6 ? ['translate', 'rotate', 'scale'] : (s.it.type === 0 ? ['translate', 'rotate'] : ['translate'])));
+const TOOL_KEYS = { KeyQ: 'view', KeyW: 'translate', KeyE: 'rotate', KeyR: 'scale' };
+const editItemOf = (o) => o.userData.placedItem ?? (o.parent?.name === 'markers' ? o.userData.item : null);
+
+// Each mode clicks and hovers only what it edits: Objects = placed objects plus object markers (starts, cameras), Events = the other markers. Terrain and other kinds never get in the way.
+// A box marks the hovered item and the selection. Objects mode = placed models; Events mode = every legend marker (spawns, restarts and cameras included).
+const editTargetsFor = (mode) => (mode === 'objects' ? root.children.filter((o) => o.userData.placedItem && o.visible) : visibleMarkers());
+const editTargets = () => editTargetsFor(editMode);
+
+// Everything editable under the cursor in both edit modes, nearest first, each with the mode it is edited in (ground in front hides it).
+function editHitsAll(e)
+{
+  const ground = groundDistance(e);
+  const found = [];
+
+  pick(e, []);
+
+  for (const mode of ['objects', 'events'])
+    for (const h of raycaster.intersectObjects(editTargetsFor(mode), true))
+    {
+      let o = h.object;
+      let shown = h.distance <= ground + GROUND_SLACK;
+
+      for (let p = o; p; p = p.parent)
+        if (!p.visible)
+          shown = false;
+
+      while (o && !editItemOf(o))
+        o = o.parent;
+
+      const one = o && musicOuter(o);
+
+      if (shown && one && !found.some((x) => x.o === one))
+        found.push({ o: one, mode, at: h.distance });
+    }
+
+  return found.sort((a, b) => a.at - b.at);
+}
+
+// How far along the cursor's ray the ground is (Infinity with no terrain); a marker past it is hidden by the ground and is not picked.
+// Markers sit on or just under the ground (draped rings), hence the small allowance.
+const GROUND_SLACK = 0.5;
+
+function groundDistance(e)
+{
+  const terrain = root?.getObjectByName('terrain');
+  const p = terrain?.visible && terrain.userData.tiles ? terrainRay(e, terrain) : null;
+
+  return p ? terrain.localToWorld(p.clone()).distanceTo(raycaster.ray.origin) : Infinity;
+}
+
+function editHit(e) {
+  const ground = root ? groundDistance(e) : Infinity;
+  const h = root && pick(e, editTargets());
+  let o = h && h.distance <= ground + GROUND_SLACK ? h.object : null;
+
+  while (o && !editItemOf(o))
+    o = o.parent;
+
+  return o ? musicOuter(o) : null;
+}
+
+// Right-click in Objects / Events mode lists every editable item under the cursor (nearest first) instead of the inspect card, so nested or
+// overlapping ones can be picked; hovering a row boxes it in the view.
+function editPickList(e)
+{
+  if (editMode !== 'objects' && editMode !== 'events')
+    return null;
+
+  // Both edit modes' things, so one list reaches all of them; picking one in the other mode switches to it.
+  const hits = editHitsAll(e);
+  const found = hits.map((h) => h.o);
+  const modeOf = new Map(hits.map((h) => [h.o, h.mode]));
+
+  const choose = (o) => {
+    if (modeOf.get(o) !== editMode)
+      setEditMode(modeOf.get(o));
+
+    lastPlaced = null;
+    select(o);
+  };
+
+  // A path event lists before its path, and a low detail region after the high one the game would use there.
+  const rank = (o) => isLowLod(editItemOf(o)) - !!editItemOf(o).pathEvent;
+
+  found.sort((a, b) => rank(a) - rank(b));
+
+  $('tip').hidden = true;
+
+  // A right-click only shows a popup, never selects: the list (one row or more), or on bare ground its card.
+  if (!found.length)
+    return null;
+
+  const el = $('info');
+  const list = elem('div');
+
+  el.textContent = '';
+  list.className = 'pickList';
+
+  el.append(elem('b', {
+    className: 'pickHead',
+    textContent: `${found.length} under the cursor`
+  }));
+
+  for (const o of found)
+  {
+    const it = editItemOf(o);
+    const placed = !!o.userData.placedItem;
+    const row = elem('div');
+    const color = placed ? TYPES[0].color : TYPES[markerKind(it)]?.color ?? 0xffffff;
+
+    row.className = 'pickRow';
+    row.tabIndex = 0;
+    row.setAttribute('role', 'button');
+    row.innerHTML = `<i style="background:#${color.toString(16).padStart(6, '0')}"></i><div>${esc(it.name || it.label || '(unnamed)')}</div><div class="kd">${esc(placed ? o.userData.source?.name ?? 'Object' : TYPES[markerKind(it)]?.label ?? 'Type ' + it.type)}</div>`;
+    row.onmouseenter = row.onfocus = () => boxAround(hoverBox, o !== sel?.o && o);
+    row.onmouseleave = row.onblur = () => boxAround(hoverBox, null);
+    row.onclick = () => choose(o);
+    row.onkeydown = (k) => k.key === 'Enter' && choose(o);
+    list.append(row);
+  }
+
+  el.append(list);
+
+  const r = canvas.getBoundingClientRect();
+
+  el.style.left = Math.min(e.clientX - r.left + 12, r.width - 390) + 'px';
+  el.style.top = Math.min(e.clientY - r.top + 12, r.height - 220) + 'px';
+  el.hidden = false;
+
+  return 'pick:' + found.map((o) => o.uuid).join();
+}
+
+const hoverBox = new THREE.BoxHelper(new THREE.Object3D(), 0x8ab4ff);
+const selBox = new THREE.BoxHelper(new THREE.Object3D(), 0xe8b84a);
+hoverBox.visible = selBox.visible = false;
+scene.add(hoverBox, selBox);
+
+// A hover or selection outline: a box, or for a trigger ball its gradient fill (kept while the other outline still marks it).
+function boxAround(box, o) {
+  const fill = (o && o.userData.areaFill) || null;
+  const prev = box.userData.fill;
+  const other = box === hoverBox ? selBox : hoverBox;
+
+  box.userData.fill = fill;
+
+  if (prev && prev !== fill && prev !== other.userData.fill)
+    prev.visible = false;
+
+  if (fill)
+    fill.visible = true;
+
+  box.visible = !!o && !fill;
+
+  if (o && !fill) {
+    o.updateMatrixWorld(true);
+    box.setFromObject(o);
+  }
+}
+
+// Hover in Objects / Events mode; returns false when the normal marker tooltip should run.
+let editHovered = null;
+
+function editHudRows(o)
+{
+  const it = editItemOf(o);
+  const f = (v) => v.map((n) => String(+n.toFixed(2)));
+  const placed = !!o.userData.placedItem;
+
+  const rows = [
+    [o === editHovered ? 'hover' : 'selected', it.name || it.label || '(unnamed)'],
+    ['kind', placed ? 'Object' : TYPES[markerKind(it)]?.label ?? 'Type ' + it.type]
+  ];
+
+  if (placed && o.userData.source)
+    rows.push(['model', o.userData.source.name]);
+
+  rows.push(['subtype', SUBTYPES[it.sub] ?? hex(it.sub)]);
+
+  const pn = it.pathNodes?.[0];
+
+  if (pn)
+    rows.push(['along', `${pn.s.name || 'spline'} ${(((o === sel?.o && sel.pathAt) ?? pn.s.events[pn.k].at) * 100).toFixed(1)}%`]);
+  else
+    rows.push(['position', f(it.pos)]);
+
+  if (it.rot && !pn)
+    rows.push(['rotation', f(it.rot)]);
+
+  if (it.scale && placed)
+    rows.push(['scale', f(it.scale)]);
+
+  if (it.size)
+    rows.push(['size', f(it.size)]);
+
+  if (it.radius > 0)
+    rows.push(['radius', +it.radius.toFixed(2)]);
+
+  // The X, Y and Z of position, rotation, scale and size line up in columns (the HUD is monospace).
+  const vecs = rows.filter((r) => Array.isArray(r[1]));
+  const width = [0, 1, 2].map((k) => Math.max(...vecs.map((r) => r[1][k]?.length ?? 0)));
+
+  for (const r of vecs)
+    r[1] = r[1].map((s, k) => s.padStart(width[k])).join(', ');
+
+  return rows;
+}
+
+canvas.addEventListener('pointerleave', () => {
+  if (!editHovered)
+    return;
+
+  editHovered = null;
+  hud();
+});
+
+function editHover(e)
+{
+  if (!editMode)
+    return false;
+
+  const o = (editMode === 'objects' || editMode === 'events') && !e.buttons && !gizmo.axis && !placing ? editHit(e) : null;
+
+  if (o !== editHovered) {
+    editHovered = o;
+    hud();
+  }
+
+  boxAround(hoverBox, o !== sel?.o && o);
+  canvas.style.cursor = o || placing ? 'pointer' : '';
+
+  if (editMode !== 'events' || !o)
+    $('tip').hidden = true;
+
+  return editMode !== 'events' || !o;
+}
+
+function setEditMode(m)
+{
+  // One object's event window belongs to the mode it was opened in.
+  if (m !== editMode && rulesPanelFocus?.it)
+    $('rulesPanel').hidden = true;
+
+  if (m)
+    lastEditMode = m;
+
+  editMode = m;
+  placing = null;
+  objSetPick(null);
+  stopRulePathPick();
+
+  if (m !== 'objects' && m !== 'events')
+    closeObjectives();
+
+  $('editPanel').classList.toggle('open', !!m);
+  $('editTab').classList.toggle('on', !!m);
+  $('editTab').setAttribute('aria-pressed', !!m);
+
+  for (const b of $('editBody').querySelectorAll('[data-mode]'))
+    b.classList.toggle('on', b.dataset.mode === m);
+
+  // Edit-panel controls and help rows name the modes they show in; "none" is viewing.
+  for (const el of document.querySelectorAll('[data-modes]'))
+    el.hidden = !el.dataset.modes.split(' ').includes(m ?? 'none');
+
+  $('optSculpt').checked = m === 'terrain';
+  loadSculpt();
+  $('info').hidden = true;
+  hud();
+
+  if (m !== 'events')
+    $('rulesPanel').hidden = true;
+
+  if (m === 'events')
+    fillAddKinds();
+
+  if (m === 'objects')
+    fillAddEnemies();
+
+  select(null);
+
+  // Called once while the page loads, before lights.js defines it.
+  window.lightsPanel?.();
+}
+
+$('editTab').onclick = () => setEditMode(editMode ? null : lastEditMode);
+
+for (const b of $('editBody').querySelectorAll('[data-mode]'))
+  b.onclick = () => setEditMode(b.dataset.mode);
+
+for (const b of $('editBody').querySelectorAll('[data-tool]'))
+  b.onclick = () => setTool(b.dataset.tool);
+
+function setTool(t) {
+  editTool = t;
+
+  for (const b of $('editBody').querySelectorAll('[data-tool]'))
+    b.classList.toggle('on', b.dataset.tool === t);
+
+  attachGizmo();
+}
+
+function attachGizmo()
+{
+  const tools = sel && !sel.fixed ? editTools(sel) : [];
+
+  for (const b of $('editBody').querySelectorAll('[data-tool]'))
+    b.disabled = !!sel && b.dataset.tool !== 'view' && !tools.includes(b.dataset.tool);
+
+  // No handles while placing, or a click near the last placed thing would grab them.
+  if (tools.includes(editTool) && !placing && !rulePathPick)
+  {
+    gizmo.setMode(editTool);
+
+    // A path event gets one arrow along its spline (the proxy's X is the tangent there); zones are footprints (height unused), so no vertical move.
+    gizmo.setSpace(sel.pathNode ? 'local' : editSpace);
+    gizmo.showX = true;
+    gizmo.showY = !sel.pathNode && (sel.it.type !== 6 || editTool !== 'translate');
+    gizmo.showZ = !sel.pathNode;
+    gizmo.attach(editProxy);
+  }
+  else
+    gizmo.detach();
+
+  showCorners();
+}
+
+// A cutscene opened from a level event: Back returns to the level with that object, list and event window as they were.
+async function previewCutscene(path)
+{
+  backTo = null;
+  rememberLevel(true);
+
+  // The cutscene reloads its level, which drops the way back; it is put back once the cutscene is open.
+  const back = backTo;
+
+  await showCutscene(path);
+  backTo = back;
+
+  // The preview plays in the same level, so the way back only needs to say Back.
+  if (back)
+  {
+    $('btnBack').innerHTML = `${iconImg('chevronLeft')} Back`;
+    $('btnBack').title = 'Back to editing, as you left it';
+  }
+
+  syncBackButton();
+}
+
+// The list window shows the level's own events (the globe) instead of the selected object's.
+let levelEventsOn = false;
+
+function select(marker)
+{
+  const o = marker && musicOuter(marker);
+
+  // Picking an object leaves the level's list, and the level window opened from it.
+  if (o && levelEventsOn)
+  {
+    levelEventsOn = false;
+
+    if (!rulesPanelFocus?.it)
+      $('rulesPanel').hidden = true;
+  }
+
+  // A selection (or clicking empty space) closes the right-click card.
+  $('info').hidden = true;
+  editHovered = null;
+  sel = null;
+  gizmo.detach();
+  editProxy.removeFromParent();
+
+  if (o)
+  {
+    const it = editItemOf(o);
+
+    // NPCs on a spline start on it whatever their own position says, and path events fire at a fraction along their spline,
+    // so both move with the spline instead.
+    sel = {
+      o,
+      it,
+      fixed: o.userData.path ? `It starts where its path ${it.model} starts. Move the path in Events mode to move it.` : null,
+      pathNode: it.pathNodes?.[0]
+    };
+
+    if (sel.pathNode)
+      sel.pathAt = sel.pathNode.s.events[sel.pathNode.k].at;
+
+    o.parent.add(editProxy);
+    sel.base = { scale: it.scale?.slice(), size: it.size?.slice(), mq: o.quaternion.clone(), ms: o.scale.clone(), pos0: it.pos.slice() };
+
+    if (musicPartner(it))
+      sel.base.gaps = musicGaps(it.musicRegion ?? it, it.musicTrigger ?? it);
+
+    itemToProxy();
+    sel.base.q = editProxy.quaternion.clone();
+  }
+
+  syncSelPanel();
+  attachGizmo();
+  boxAround(selBox, sel?.o);
+  boxAround(hoverBox, null);
+}
+
+// A zone's gizmo sits at its footprint centre (pos + R * size / 2 over X/Z), so moving, rotating and scaling all pivot there.
+const _xAxis = new THREE.Vector3(1, 0, 0);
+const zoneHalf = (it) => new THREE.Vector3(it.size[0] / 2, 0, it.size[2] / 2).applyMatrix4(placementRotation(it.rot));
+
+function itemToProxy()
+{
+  const { o, it, base } = sel;
+
+  editProxy.position.set(...(o.userData.path ? pathStart(o.userData.path) : it.pos));
+
+  if (it.type === 6)
+  {
+    editProxy.position.add(zoneHalf(it));
+    editProxy.position.y = levelHeight(editProxy.position.x, editProxy.position.z);
+  }
+
+  editProxy.quaternion.setFromRotationMatrix(it.rot ? placementRotation(it.rot) : new THREE.Matrix4());
+
+  if (sel.pathNode)
+    editProxy.quaternion.setFromUnitVectors(_xAxis, sel.pathNode.curve.getTangentAt(sel.pathAt));
+
+  const ratio = (now, was) => (now && was?.[0] ? now.map((v, a) => (was[a] ? v / was[a] : 1)) : [1, 1, 1]);
+
+  editProxy.scale.set(...(it.size ? ratio(it.size, base.size) : ratio(it.scale, base.scale)));
+}
+
+// Path events fire at a fraction along their spline (arc length, as drawn): a drag slides the (first) node to the nearest point on it.
+function slidePathEvent(at)
+{
+  const { o, pathNode: { curve } } = sel;
+  const dragged = at == null;
+  const before = sel.pathAt;
+
+  if (dragged) {
+    let bd = Infinity;
+
+    for (let i = 0; i <= 500; i++)
+    {
+      const d = curve.getPointAt(i / 500).distanceToSquared(editProxy.position);
+
+      if (d < bd)
+        [bd, at] = [d, i / 500];
+    }
+  }
+
+  sel.pathAt = at;
+
+  const tangent = curve.getTangentAt(at);
+
+  o.position.copy(curve.getPointAt(at));
+
+  // Turned in place where the bead has its own copy (see drapeZone); the shared untilted bead is swapped instead.
+  const turned = beadGeometry(tangent);
+
+  if (o.geometry !== GEO.bead && turned !== GEO.bead)
+  {
+    for (const k of ['position', 'normal'])
+    {
+      o.geometry.attributes[k]?.array.set(turned.attributes[k].array);
+
+      if (o.geometry.attributes[k])
+        o.geometry.attributes[k].needsUpdate = true;
+    }
+
+    turned.dispose();
+  }
+  else
+    o.geometry = turned;
+
+  // The order's other beads stay put and its links keep their far ends.
+  for (const c of o.children)
+  {
+    if (c.userData.to)
+      aimLink(c, o.position);
+    else if (c.userData.at)
+      c.position.fromArray(c.userData.at).sub(o.position);
+  }
+
+  if (dragged && at !== before)
+    moveHandlesTo(o.position, tangent);
+
+  boxAround(selBox, o);
+  syncSelPanel();
+}
+
+// Puts the move handles back on the bead mid-drag, facing along the path, and carries on the drag from there.
+function moveHandlesTo(point, tangent)
+{
+  editProxy.position.copy(point);
+  editProxy.quaternion.setFromUnitVectors(_xAxis, tangent);
+  editProxy.updateWorldMatrix(true, false);
+
+  const world = editProxy.getWorldPosition(new THREE.Vector3());
+
+  gizmo.pointStart.copy(gizmo.pointEnd).add(gizmo.worldPositionStart).sub(world);
+  gizmo.worldPositionStart.copy(world);
+  editProxy.getWorldQuaternion(gizmo.worldQuaternionStart);
+  gizmo._positionStart.copy(point);
+  gizmo._quaternionStart.copy(editProxy.quaternion);
+}
+
+// A roam area's ball or ring depends on where it sits against the ground.
+function redrawRoam(o, it)
+{
+  if (markerKind(it) !== 'troam')
+    return;
+
+  const isArea = (c) => c.userData.triggerArea;
+  const old = o.children.find(isArea);
+  const area = makeMarker(it).children.find(isArea);
+
+  if (!old || !area)
+    return;
+
+  old.geometry.dispose();
+  old.removeFromParent();
+  o.add(area);
+}
+
+function proxyToItem()
+{
+  if (sel.pathNode)
+    return slidePathEvent();
+
+  const { it, base } = sel;
+  const p = editProxy;
+  const d = p.position.toArray().map((v, a) => v - it.pos[a]);
+
+  it.pos = p.position.toArray();
+  redrawRoam(sel.o, it);
+
+  if (it.rot && gizmo.mode === 'rotate')
+  {
+    const e = new THREE.Euler().setFromQuaternion(p.quaternion, 'ZYX');
+
+    it.rot = [e.x, e.y, e.z].map((r) => THREE.MathUtils.radToDeg(r));
+  }
+
+  const k = p.scale.toArray();
+
+  // An unscaled object (scale 0 = the game default, drawn at 0.25) keeps its 0 until it is actually scaled.
+  if (base.scale && k.some((v) => v !== 1))
+    it.scale = (base.scale[0] ? base.scale : [0.25, 0.25, 0.25]).map((v, a) => v * k[a]);
+
+  if (base.size)
+    it.size = base.size.map((v, a) => v * k[a]);
+
+  if (it.type === 6) {
+    const c = p.position.clone().sub(zoneHalf(it));
+
+    it.pos = [c.x, base.pos0[1], c.z];
+  }
+
+  if (it.points)
+    for (const pt of it.points)
+      for (let a = 0; a < 3; a++)
+        pt[a] += d[a];
+
+  showItemChange();
+  syncSelPanel();
+}
+
+function showItemChange()
+{
+  const { o, it, base } = sel;
+
+  if (o.userData.compose)
+    o.userData.compose();
+  else if (it.type === 6)
+    drapeZone(o, it);
+  else
+  {
+    o.position.set(...it.pos);
+    o.quaternion.copy(editProxy.quaternion).multiply(_eq.copy(base.q).invert()).multiply(base.mq);
+    o.scale.copy(base.ms).multiply(editProxy.scale);
+  }
+
+  if (it.type === 3)
+    root.traverse((h) => h.userData.path === it && h.userData.compose());
+
+  const partner = musicPartner(it);
+  const other = partner && markerOf(o, partner);
+
+  // A resized region leaves its inner box where it is.
+  if (other && it.size.every((v, a) => v === base.size[a]))
+    drapeZone(other, { ...partner, pos: [partner.pos[0] + it.pos[0] - base.pos0[0], partner.pos[1], partner.pos[2] + it.pos[2] - base.pos0[2]] });
+
+  boxAround(selBox, o);
+}
+
+// Redraws a zone's marker over the ground as item says it is now (it may be a preview of an item not yet changed).
+// The new shape is written into the marker's own buffers (same step count as it was built with): a WebGPU mesh or line given a new geometry while shown fails the whole frame.
+function drapeZone(o, item)
+{
+  const fresh = makeMarker(item, (o.geometry.attributes.position.count - 1) / 4);
+
+  for (const [mine, theirs] of [[o, fresh], [o.children[0], fresh.children[0]]])
+  {
+    const p = mine.geometry.attributes.position;
+
+    p.array.set(theirs.geometry.attributes.position.array);
+    p.needsUpdate = true;
+    mine.geometry.computeBoundingSphere();
+    theirs.geometry.dispose();
+  }
+
+  o.position.copy(fresh.position);
+}
+
+// A music region and its trigger area act as one item: the game reads only their position and size, so neither rotates.
+const isMusicZone = (it) => it.type === 6 && (it.sub === 0x10 || it.sub === 0x39);
+const musicPartner = (it) => (it.type === 6 ? it.musicRegion ?? it.musicTrigger ?? null : null);
+const markerOf = (o, item) => o.parent.children.find((m) => m.userData.item === item);
+
+// The two boxes select as one object, the outer box standing for both.
+function musicOuter(o)
+{
+  const region = editItemOf(o)?.musicRegion;
+
+  return (region && markerOf(o, region)) || o;
+}
+
+function mapSize()
+{
+  const h = root?.getObjectByName('terrain')?.userData.tiles?.hmp;
+
+  return h ? [h.w * 2, h.h * 2] : [Infinity, Infinity];
+}
+
+function musicFollow(it, partner, base)
+{
+  if (it.musicRegion)
+    return void Object.assign(partner, musicRegionBox(partner, it, base.gaps));
+
+  // A moved region carries its trigger area; a resized one leaves it there and can't shrink past it, as the part outside would do nothing.
+  if (it.size.every((v, a) => v === base.size[a]))
+    partner.pos = [partner.pos[0] + it.pos[0] - base.pos0[0], partner.pos[1], partner.pos[2] + it.pos[2] - base.pos0[2]];
+  else
+    Object.assign(it, musicRegionBox(it, partner, musicGaps(it, partner).map((g) => Math.max(g, 0))));
+}
+
+// target is what was edited: the selection, or a music region's inner box dragged by its own corners.
+async function commitSel(target = sel)
+{
+  const { o, it } = target;
+  const partner = musicPartner(it);
+
+  if (partner)
+    musicFollow(it, partner, target.base);
+
+  redrawRoam(o, it);
+
+  if (sel.pathNode)
+  {
+    // The node is { f32 fraction, u16, u16 } at spline + [+0x2C] + k * 8; the trigger's own position is not used by the path code.
+    const { s, k, curve } = sel.pathNode;
+    const at = sel.pathAt;
+
+    await editAsset(selected + '/dat', (bytes) => {
+      const dv = dvOf(bytes);
+
+      dv.setFloat32(s.offset + dv.getUint32(s.offset + 0x2C) + k * 8, at);
+    });
+
+    s.events[k].at = at;
+    it.pos = it.nodePoints[0] = curve.getPointAt(at).toArray();
+
+    return select(o);
+  }
+
+  await editAsset(selected + '/dat', (bytes) => {
+    const dv = dvOf(bytes);
+    const put = (off, v) => v.forEach((x, a) => dv.setFloat32(it.offset + off + a * 4, x));
+
+    put(0x10, it.pos);
+
+    if (it.rot)
+      put(0x1C, it.rot);
+
+    if (it.type === 0 && it.scale[0])
+      put(0x28, it.scale);
+
+    if (it.size)
+      put(0x28, it.size);
+
+    if (partner)
+      [[0x10, partner.pos], [0x28, partner.size]].forEach(([off, v]) => v.forEach((x, a) => dv.setFloat32(partner.offset + off + a * 4, x)));
+  });
+
+  // Zones are draped on the terrain when built, so a changed zone is rebuilt rather than left transformed.
+  if (it.type === 6) {
+    const other = partner && markerOf(o, partner);
+
+    if (other)
+    {
+      const rebuilt = makeMarker(partner);
+
+      rebuilt.visible = other.visible;
+      other.parent.add(rebuilt);
+      other.removeFromParent();
+    }
+
+    const nm = makeMarker(it);
+
+    nm.visible = o.visible;
+    o.parent.add(nm);
+    o.removeFromParent();
+    select(nm);
+  } else
+    select(o);
+}
+
+// Mid-mission camera shot: the trigger's first firing in a mission plays one of the level's camera items (DAT 0/0x26) and its next
+// cameras. The links live in the mod's camera_shots.txt (virtual asset mod/camera_shots.txt, exported raw at the mod root).
+const SHOT_LINKS = 'mod/camera_shots.txt';
+
+// The selected item again after its level reloads (an edit can move or grow its record).
+async function reselect(type, index)
+{
+  await reloadLevel(selected);
+  select(editObjects().findLast(([, x]) => x.type === type && x.index === index && !x.pathEvent)?.[0] ?? null);
+}
+
+// Edits the level's DAT, then reloads and reselects the item (its record may move or grow).
+async function editItem(it, change, label, dir = selected) {
+  await editAsset(dir + '/dat', change, label);
+  await reselect(it.type, it.index);
+}
+
+// Every editable object in the scene with its level item, in scene order.
+function editObjects() {
+  const out = [];
+
+  root.traverse((o) => {
+    const x = editItemOf(o);
+
+    if (x)
+      out.push([o, x]);
+  });
+
+  return out;
+}
+
+// Selects the level object of that name (a unit in Objects mode) and moves the view onto it.
+function selectNamed(name)
+{
+  lastPlaced = null;
+
+  const find = () => editObjects().find(([, x]) => x.name === name)?.[0];
+  let o = find();
+
+  if (o && isUnit(editItemOf(o)) && editMode !== 'objects') {
+    setEditMode('objects');
+    o = find();
+  }
+
+  if (!o)
+    return;
+
+  const d = o.getWorldPosition(new THREE.Vector3()).sub(controls.target);
+
+  controls.target.add(d);
+  camera.position.add(d);
+  select(o);
+}
+
+function syncSelPanel()
+{
+  syncHelp();
+
+  const it = sel?.it;
+
+  $('selInfo').textContent = !sel
+    ? `Click ${editMode === 'objects' ? 'an object' : 'an event marker'} to select it`
+    : `${it.name || '(unnamed)'}: ${sel.fixed ? SUBTYPES[it.sub] : (it.type === 0 && it.model ? it.model : TYPES[markerKind(it)]?.label ?? 'item')}`;
+
+  const f = $('selFields');
+
+  f.textContent = '';
+
+  if (sel?.fixed)
+    f.append(elem('small', { className: 'dim', textContent: sel.fixed }));
+
+  if (sel && !sel.fixed && !sel.pathNode)
+    f.append(nameRow(it));
+
+  if (sel?.pathNode)
+  {
+    const row = elem('label');
+
+    row.textContent = `Along ${sel.pathNode.s.name || 'spline'} %`;
+
+    const loops = !!sel.pathNode.s.loops;
+    const inp = elem('input', { type: 'number', step: 'any', value: +(sel.pathAt * 100).toFixed(2), ...(loops ? {} : { min: 0, max: 100 }) });
+
+    inp.onchange = () => {
+      const n = parseFloat(inp.value);
+
+      if (!Number.isFinite(n))
+        return;
+
+      slidePathEvent(loops ? (((n / 100) % 1) + 1) % 1 : THREE.MathUtils.clamp(n / 100, 0, 1));
+      inp.value = +(sel.pathAt * 100).toFixed(2);
+      commitSel();
+    };
+
+    row.append(inp);
+    f.append(row);
+
+    if (it.sub === 0x20)
+      f.append(orderCategoryRow(it));
+
+    if (ORDER_TARGETS[it.sub])
+      f.append(orderTargetRow(it));
+
+    if (PATH_EVENT_FIELDS[it.sub])
+      f.append(...pathEventValueRows(it));
+  }
+  else if (sel && !sel.fixed)
+    for (const [label, , key] of PLACE_FIELDS)
+    {
+      // Only placed models use their scale; the other type-0 markers ignore it.
+      if (!Array.isArray(it[key]) || (key === 'scale' && !sel.o.userData.placedItem) || (key === 'rot' && isMusicZone(it)))
+        continue;
+
+      // A fixed label width, so the X, Y and Z fields of every row line up.
+      const row = elem('label', { className: 'field' }, elem('span', { textContent: label }));
+
+      it[key].forEach((v, a) => {
+        const inp = elem('input', { type: 'number', step: 'any', value: +v.toFixed(3), title: 'XYZ'[a] });
+
+        inp.onchange = () => {
+          const n = parseFloat(inp.value);
+
+          if (!Number.isFinite(n))
+            return;
+
+          const d = key === 'pos' ? n - it.pos[a] : 0;
+
+          it[key] = it[key].slice();
+          it[key][a] = n;
+
+          if (it.points && d)
+            for (const pt of it.points)
+              pt[a] += d;
+
+          itemToProxy();
+          showItemChange();
+          commitSel();
+        };
+
+        row.append(inp);
+      });
+
+      f.append(row);
+    }
+
+  if (sel && editMode === 'events' && isTriggerArea(it))
+    f.append(triggerRadiusRow(it));
+
+  if (sel && editMode === 'events' && markerKind(it) === 'troam')
+    f.append(roamGroundNote(it));
+
+  const ruleKind = !sel ? null : (editMode === 'events' && it.type === 7 && it.pathEvent ? 'path' : (editMode === 'events' && it.type === 7 && it.onEnter ? 'area' : (editMode === 'objects' && isUnit(it) ? 'unit' : null)));
+
+  // The object's level events, when it appears and what destroying it brings in sit in their own window beside this panel, while its
+  // button is on; not while placing or for what was just placed (placing selects it), only for an object picked by hand.
+  const links = $('linksPanel');
+  const eventsMode = editMode === 'objects' || editMode === 'events';
+  const linked = linksOn && !levelEventsOn && sel && !sel.pathNode && eventsMode && !placing && !isLastPlaced(it);
+
+  links.replaceChildren();
+  links.hidden = levelEventsOn ? !eventsMode : !linked || !ruleKind;
+  $('btnRules').classList.toggle('on', levelEventsOn);
+
+  if (levelEventsOn && eventsMode)
+    links.append(levelEventsList());
+  else if (linked)
+  {
+    if (editMode === 'events' && isTriggerArea(it))
+      links.append(triggerSection(it));
+
+    links.append(usedByRow(it, ruleKind));
+  }
+
+  // One object's event window follows the selection: a spawn edit reselects the unit and shows the new state, another object closes it.
+  const same = it && rulesPanelFocus?.it?.type === it.type && rulesPanelFocus.it.index === it.index;
+
+  if (it && !$('rulesPanel').hidden && rulesPanelFocus && !same)
+    $('rulesPanel').hidden = true;
+  else if (same && !$('rulesPanel').hidden && ['destroyed', 'appears', 'entered', 'pickup'].includes(rulesPanelFocus.focus))
+    openRulesPanel({ ...rulesPanelFocus, it });
+
+  if (sel && editMode === 'objects' && it.type === 0 && WAVE_FIELDS[it.sub])
+    f.append(waveEnemyRow(it));
+
+  if (sel && editMode === 'objects' && it.type === 0)
+    f.append(sideRow(it));
+
+  if (sel && editMode === 'events' && it.type === 0 && it.sub === 0x27)
+    f.append(npcPathRow(it, 'None (stays put)'));
+
+  if (sel && editMode === 'objects' && it.type === 0 && UNITS_NEED_PATH.has(it.sub) && !UNITS_OWN_PATH.has(it.sub))
+    f.append(npcPathRow(it));
+
+  if (sel && editMode === 'events' && it.waypoint)
+    f.append(arrowPanel(it));
+
+  const musicRegion = it?.type === 6 ? it.musicRegion ?? (it.sub === 0x10 ? it : null) : null;
+
+  if (sel && editMode === 'events' && musicRegion)
+    f.append(musicPanel(musicRegion));
+
+  if (sel && editMode === 'events' && eventHelpUrl(it))
+    $('selInfo').append(' ', eventHelpLink(it));
+
+  if (sel && editMode === 'events' && isFlightPath(it) && !sel.pathNode)
+    f.append(pathLoopRow(it), pathAttackRow(it), pathAddEventRow(it));
+
+  $('btnDup').disabled = !sel || !!sel.fixed || !!it.pathEvent;
+  $('btnDel').disabled = !sel || !canDelete(it);
+
+  $('btnObjectives').hidden = !modLevelOf(selected);
+
+  if (objDir && objDir !== selected)
+    closeObjectives();
+
+  if (levelPanelDir !== selected)
+    $('levelPanel').hidden = true;
+
+  if (rulesPanelDir !== selected)
+    $('rulesPanel').hidden = true;
+
+  if (lookPanelDir !== selected)
+    closeLookPanel();
+
+  hud();
+}
+
+const MUSIC_NEW_MARGIN = 5;
+
+// A music trigger area is duplicated through its region, which makes the copy's own trigger.
+function duplicateSel()
+{
+  const it = sel.it.musicRegion ?? sel.it;
+
+  addItem(it, [it.pos[0] + 4, it.pos[1], it.pos[2]]);
+}
+
+$('btnDup').onclick = () => sel && !sel.fixed && !sel.it.pathEvent && duplicateSel();
+$('btnDel').onclick = () => sel && canDelete(sel.it) && deleteItem(sel.it);
+
+// Left clicks in Objects / Events mode select (or place) instead of opening the info card.
+function editClick(e)
+{
+  if (editMode !== 'objects' && editMode !== 'events')
+    return false;
+
+  // A click on the same spot again steps through what is under it, even where the selection's move handle sits (a click is no drag).
+  const again = !!sel && !!lastEditClick && Math.hypot(e.clientX - lastEditClick[0], e.clientY - lastEditClick[1]) <= 4;
+
+  if ((gizmo.axis && !again) || placeBusy)
+    return true;
+
+  if (rulePathPick)
+  {
+    rulePathClick(e);
+
+    return true;
+  }
+
+  if (objPick)
+  {
+    if (objPick.row.goal === 'reach')
+      objPickArea(e);
+    else
+      objToggleUnit(editHit(e));
+
+    return true;
+  }
+
+  if (placing)
+  {
+    const path = placingPath(e);
+
+    if (path)
+      return placeEnemy(placing, null, path), true;
+
+    if (placingFlyer())
+    {
+      const p = placePoint(e);
+
+      if (p)
+        placeKind(placing, p.toArray());
+
+      return true;
+    }
+
+    const terrain = root.getObjectByName('terrain');
+    const hit = pick(e, terrain ? [terrain] : [root]);
+
+    if (!hit)
+      return true;
+
+    placeKind(placing, root.worldToLocal(hit.point.clone()).toArray());
+
+    return true;
+  }
+
+  // Clicking the same spot again steps to the next thing under it, in either edit mode, switching to that mode.
+  const all = again ? editHitsAll(e) : [];
+  const at = all.findIndex((h) => h.o === sel?.o);
+
+  // Nothing of this mode under the cursor: the nearest thing of the other one, in its mode.
+  const next = (at >= 0 && all.length > 1 ? all[(at + 1) % all.length] : null) ?? (editHit(e) ? null : editHitsAll(e)[0]);
+  const hit = next?.o ?? editHit(e);
+
+  lastEditClick = [e.clientX, e.clientY];
+
+  // Clicking off an object also closes its event window (another object's click closes it in syncSelPanel).
+  if (!hit && rulesPanelFocus?.it)
+    $('rulesPanel').hidden = true;
+
+  if (next && next.mode !== editMode)
+    setEditMode(next.mode);
+
+  lastPlaced = null;
+  select(hit);
+
+  return true;
+}
+
+let lastEditClick = null;
+
+const EDIT_MODES = ['objects', 'events', 'terrain'];
+
+// F: frames what is selected in the level or cutscene editor from the current viewing angle. Returns whether there was something to frame.
+function focusSelected()
+{
+  const tr = cutEditing && cut?.file ? cutTrack : null;
+  const o = tr ? (tr.actor != null ? cut.nodes[tr.actor] : tr.holder ?? editProxy) : ((editMode === 'objects' || editMode === 'events') && sel?.o);
+
+  if (!o)
+    return false;
+
+  if (tr && $('cutCam').checked)
+    cutFreeView();
+
+  frameObject(o);
+
+  return true;
+}
+
+// Moves the camera to fit o from the current viewing angle.
+function frameObject(o)
+{
+  o.updateWorldMatrix(true, true);
+
+  const box = new THREE.Box3().setFromObject(o);
+  const sphere = box.isEmpty() ? new THREE.Sphere(o.getWorldPosition(new THREE.Vector3()), 0.5) : box.getBoundingSphere(new THREE.Sphere());
+  const away = camera.position.clone().sub(controls.target).normalize();
+  const reach = Math.max(sphere.radius, 0.3) / Math.sin(THREE.MathUtils.degToRad(camera.fov) / 2);
+
+  controls.target.copy(sphere.center);
+  camera.position.copy(sphere.center).addScaledVector(away, reach * 1.3);
+  controls.update();
+}
+
+// Shows the object named name (framed and outlined) without selecting it, so what is selected and its windows stay as they are.
+function viewNamed(name)
+{
+  const o = editObjects().find(([, x]) => x.name === name)?.[0];
+
+  if (!o)
+    return;
+
+  frameObject(o);
+  boxAround(hoverBox, o !== sel?.o && o);
+}
+
+function editKey(e)
+{
+  // Tab / Shift+Tab cycle the edit modes while editing.
+  if (editMode && e.code === 'Tab' && !e.ctrlKey && !e.altKey && !e.metaKey)
+  {
+    e.preventDefault();
+    setEditMode(EDIT_MODES[(EDIT_MODES.indexOf(editMode) + (e.shiftKey ? 2 : 1)) % 3]);
+
+    return true;
+  }
+
+  if (editMode === 'terrain')
+    return sculptActive() && sculptKey(e);
+
+  if (editMode !== 'objects' && editMode !== 'events')
+    return false;
+
+  if (TOOL_KEYS[e.code] && !rmbHeld && !e.ctrlKey && !e.metaKey && !e.altKey)
+    setTool(TOOL_KEYS[e.code]);
+  else if (e.code === 'KeyX' && !e.ctrlKey && !e.metaKey)
+    setEditSpace(editSpace === 'world' ? 'local' : 'world');
+  else if (DELETE_KEYS.has(e.key) && sel && canDelete(sel.it))
+    deleteItem(sel.it);
+  else if (e.code === 'KeyD' && (e.ctrlKey || e.metaKey) && sel && !sel.fixed && !sel.it.pathEvent)
+  {
+    e.preventDefault();
+    duplicateSel();
+  }
+  else if (e.code === 'Escape') {
+    if (rulePathPick)
+      return stopRulePathPick(), true;
+
+    if (objPick)
+      return objSetPick(null), true;
+
+    if (!placing)
+      select(null);
+
+    stopPlacing();
+  } else
+    return false;
+
+  return true;
+}
+
+// Zones in Scale mode also get corner handles: dragging one moves that corner over the ground while the opposite corner stays put. A zone
+// spans pos .. pos + R * size (X/Z), as makeMarker draws it.
+const cornerMat = new THREE.MeshBasicMaterial({ color: 0xe8b84a, depthTest: false, transparent: true });
+const innerCornerMat = new THREE.MeshBasicMaterial({ color: TYPES.zmtrig.color, depthTest: false, transparent: true });
+const cornerGeo = new THREE.SphereGeometry(1, 12, 8);
+const _cw = new THREE.Vector3();
+
+// Constant on-screen size: about 1.2% of the distance to the camera.
+const sizeCorners = () => [
+  ...corners,
+  ...(flightArea?.handles ?? [])
+].forEach((h) => h.scale.setScalar(camera.position.distanceTo(h.getWorldPosition(_cw)) * 0.012));
+let corners = [];
+let cornerDrag = null;
+
+function cornerPoint(it, cu, cv)
+{
+  const p = new THREE.Vector3(cu * it.size[0], 0, cv * it.size[2]).applyMatrix4(placementRotation(it.rot)).add(new THREE.Vector3(...it.pos));
+
+  p.y = levelHeight(p.x, p.z) - 0.2;
+
+  return p;
+}
+
+// A selected path gets a handle per control point: drag moves it over the ground, Shift+drag changes its height, Ctrl+click adds a
+// point after it, Alt+click deletes it.
+const pathPointMat = new THREE.MeshBasicMaterial({ color: 0x4ac0e8, depthTest: false, transparent: true });
+
+function showCorners()
+{
+  for (const c of corners)
+    c.removeFromParent();
+
+  corners = [];
+
+  if (sel && editMode === 'events' && sel.it.type === 3 && sel.it.sub === 3 && sel.it.points?.length >= 4 && !sel.pathNode)
+  {
+    sel.it.points.forEach((p, k) => {
+      const h = new THREE.Mesh(cornerGeo, pathPointMat);
+
+      h.position.set(...p);
+      h.renderOrder = 10;
+      h.userData.pathPoint = k;
+      sel.o.parent.add(h);
+      corners.push(h);
+    });
+
+    return;
+  }
+
+  if (!sel || sel.it.type !== 6 || editTool !== 'scale')
+    return;
+
+  for (const [target, mat] of [[sel.it, cornerMat], ...(sel.it.musicTrigger ? [[sel.it.musicTrigger, innerCornerMat]] : [])])
+  {
+    for (const [cu, cv] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
+      const h = new THREE.Mesh(cornerGeo, mat);
+
+      h.position.copy(cornerPoint(target, cu, cv));
+      h.renderOrder = 10;
+      h.userData.corner = [cu, cv];
+      h.userData.cornerItem = target;
+      sel.o.parent.add(h);
+      corners.push(h);
+    }
+  }
+}
+
+// Capture-phase listeners run before the orbit controls and the gizmo, so a corner drag neither orbits nor reselects.
+canvas.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0 || !corners.length)
+    return;
+
+  const h = pick(e, corners);
+
+  if (!h)
+    return;
+
+  if (h.object.userData.pathPoint !== undefined && (e.ctrlKey || e.altKey))
+  {
+    e.stopImmediatePropagation();
+    e.preventDefault();
+
+    const it = sel.it;
+    const k = h.object.userData.pathPoint;
+    const pts = it.points.map((p) => p.slice());
+
+    if (e.altKey) {
+      if (pts.length <= 4)
+        return alert('A path needs at least 4 points.');
+
+      pts.splice(k, 1);
+    } else
+    {
+      const a = pts[k];
+      const b = pts[k + 1] ?? a.map((v, ax) => 2 * v - pts[k - 1][ax]);
+
+      pts.splice(k + 1, 0, a.map((v, ax) => (v + b[ax]) / 2));
+    }
+
+    return setPathPoints(it, pts, `${e.altKey ? 'Delete' : 'Add'} point ${k + (e.altKey ? 1 : 2)}`);
+  }
+
+  if (h.object.userData.pathPoint !== undefined)
+  {
+    cornerDrag ={ point: h.object.userData.pathPoint, handle: h.object, vertical: e.shiftKey };
+    controls.enabled = false;
+    canvas.setPointerCapture(e.pointerId);
+    e.stopImmediatePropagation();
+
+    return;
+  }
+
+  const it = h.object.userData.cornerItem;
+  const rot = placementRotation(it.rot);
+  const [cu, cv] = h.object.userData.corner;
+  const A = new THREE.Vector3((1 - cu) * it.size[0], 0, (1 - cv) * it.size[2]).applyMatrix4(rot).add(new THREE.Vector3(...it.pos));
+
+  cornerDrag = {
+    it,
+    o: it === sel.it ? sel.o : markerOf(sel.o, it),
+    cu,
+    cv,
+    A,
+    rot,
+    inv: rot.clone().invert(),
+    y: h.object.position.y,
+    pos0: new THREE.Vector3(...it.pos)
+  };
+
+  controls.enabled = false;
+  canvas.setPointerCapture(e.pointerId);
+  e.stopImmediatePropagation();
+}, true);
+canvas.addEventListener('pointermove', (e) => {
+  if (!cornerDrag)
+    return;
+
+  e.stopImmediatePropagation();
+
+  const r = canvas.getBoundingClientRect();
+  const c = cornerDrag;
+  const it = c.it ?? sel.it;
+  const o = c.o ?? sel.o;
+
+  pointer.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  raycaster.setFromCamera(pointer, camera);
+
+  if (c.point !== undefined)
+  {
+    // Over the ground: a level plane through the point; height: an upright plane through it facing the camera.
+    const at = root.localToWorld(c.handle.position.clone());
+    const up = root.localToWorld(new THREE.Vector3(0, 1, 0)).sub(root.localToWorld(new THREE.Vector3()));
+    const normal = c.vertical ? camera.getWorldDirection(new THREE.Vector3()).projectOnPlane(up).normalize() : up.normalize();
+    const w = raycaster.ray.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(normal, at), new THREE.Vector3());
+
+    if (!w)
+      return;
+
+    const l = root.worldToLocal(w);
+    const p = c.handle.position;
+
+    if (c.vertical)
+      p.y = l.y;
+    else
+      p.set(l.x, p.y, l.z);
+
+    it.points[c.point] = p.toArray();
+
+    return;
+  }
+
+  const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(new THREE.Vector3(0, 1, 0), root.localToWorld(new THREE.Vector3(0, c.y, 0)));
+  const w = raycaster.ray.intersectPlane(plane, new THREE.Vector3());
+
+  if (!w)
+    return;
+
+  const d = root.worldToLocal(w).sub(c.A).applyMatrix4(c.inv);
+
+  it.size = [c.cu ? d.x : -d.x, it.size[1], c.cv ? d.z : -d.z];
+
+  const p = new THREE.Vector3(c.cu ? 0 : d.x, 0, c.cv ? 0 : d.z).applyMatrix4(c.rot).add(c.A);
+
+  it.pos = [p.x, c.pos0.y, p.z];
+
+  drapeZone(o, it);
+
+  if (it.musicRegion)
+    drapeZone(sel.o, { ...it.musicRegion, ...musicRegionBox(it.musicRegion, it, sel.base.gaps) });
+
+  corners.forEach((h) => h.position.copy(cornerPoint(h.userData.cornerItem, ...h.userData.corner)));
+  boxAround(selBox, sel.o);
+  syncSelPanel();
+}, true);
+canvas.addEventListener('pointerup', (e) => {
+  if (!cornerDrag)
+    return;
+
+  e.stopImmediatePropagation();
+
+  const c = cornerDrag;
+
+  cornerDrag = null;
+  controls.enabled = true;
+
+  if (c.point === undefined)
+    return commitSel(c.it === sel.it ? sel : { o: c.o, it: c.it, base: sel.base });
+
+  const it = sel.it;
+
+  setPathPoints(it, it.points, `Move point ${c.point + 1}`);
+}, true);
