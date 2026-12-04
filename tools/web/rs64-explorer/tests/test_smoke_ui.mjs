@@ -848,6 +848,10 @@ await check('cutscene_mode_trim', async () => {
 
 // A right-click on a clip that covers the lane (the intro's music) still reaches the lane's add menu, through Add here.
 await check('cutscene_add_here_on_clip', async () => {
+  // The cutscene was started from blank above, so it gets its own music cue (undone at the end).
+  await page.evaluate(() => cutAddEventAt(1, 30));
+  await page.waitForTimeout(1500);
+
   const k = await page.evaluate(() => cut.clips.findIndex((c) => c.lane === 'audio' && c.event?.type === 1));
   const b = await page.locator(`#cutTimeline .tlClip[data-clip="${k}"]`).boundingBox();
 
@@ -855,6 +859,8 @@ await check('cutscene_add_here_on_clip', async () => {
   await page.locator('#cutAddMenu button', { hasText: 'Add here' }).click({ timeout: 3000 });
   assert.ok(await page.evaluate(() => !!$('cutAudioMenu')), 'the Audio add menu opens');
   await page.evaluate(() => $('cutAudioMenu').remove());
+  await page.evaluate(() => undoEdit());
+  await page.waitForTimeout(1500);
 });
 
 // The Audio lane's sound search finds a sound outside the 102-entry cutscene table, greyed with the reason.
