@@ -354,7 +354,7 @@ static bool plumeClearDebugLine() {
 // Metal only writes the file when MTL_CAPTURE_ENABLED=1 is also set and the OS allows it; otherwise, run from Xcode with
 // GPU Frame Capture set to Metal and the capture opens there. The capture spans PLUME_CAPTURE_PRESENTS presents
 // (default 3), so the game's own rendering, which runs on other queues than the present, falls inside it.
-static void plumeCaptureTick(MTL::Device *device) {
+static void plumeCaptureTick(MTL::Device *device, MTL::CommandQueue *queue) {
     static const char *atValue = std::getenv("PLUME_CAPTURE_AT");
     if (atValue == nullptr) {
         return;
@@ -406,7 +406,16 @@ static void plumeCaptureTick(MTL::Device *device) {
     }
 
     NS::Error *error = nullptr;
-    if (manager->startCapture(descriptor, &error)) {
+    bool started = manager->startCapture(descriptor, &error);
+    if (!started) {
+        std::fprintf(stderr, "plume_capture: device capture refused (%s), trying the present queue\n",
+            (error != nullptr) ? error->localizedDescription()->utf8String() : "unknown error");
+        descriptor->setCaptureObject(queue);
+        error = nullptr;
+        started = manager->startCapture(descriptor, &error);
+    }
+
+    if (started) {
         state = 1;
         presentsLeft = presentCount;
         std::fprintf(stderr, "plume_capture started at %.1f s, %d presents, file %s\n", elapsed, presentCount, file);
@@ -419,4 +428,4 @@ static void plumeCaptureTick(MTL::Device *device) {
     descriptor->release();
 }
 
-#define PLUME_CAPTURE_TICK() plumeCaptureTick(commandQueue->mtl->device());
+#define PLUME_CAPTURE_TICK() plumeCaptureTick(commandQueue->mtl->device(), commandQueue->mtl);
