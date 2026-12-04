@@ -346,3 +346,69 @@ static bool plumeClearDebugLine() {
             dbgTex ? int(dbgTex->width()) : 0, dbgTex ? int(dbgTex->height()) : 0, (void *)dbgTex,    \
             int(dbgAtt->loadAction()), dbgCc.red, dbgCc.green, dbgCc.blue, dbgCc.alpha);              \
     }
+
+#include <chrono>
+
+// Optional frame capture: PLUME_CAPTURE_AT=<seconds> saves the GPU work of the next few presents after that many seconds
+// from the first present as an Xcode GPU trace (PLUME_CAPTURE_FILE, default rs64_frame.gputrace in the working directory).
+// Metal only writes the file when MTL_CAPTURE_ENABLED=1 is also set. The capture spans PLUME_CAPTURE_PRESENTS presents
+// (default 3), so the game's own rendering, which runs on other queues than the present, falls inside it.
+static void plumeCaptureTick(MTL::Device *device) {
+    static const char *atValue = std::getenv("PLUME_CAPTURE_AT");
+    if (atValue == nullptr) {
+        return;
+    }
+
+    static const double atSeconds = std::atof(atValue);
+    static const char *presentsValue = std::getenv("PLUME_CAPTURE_PRESENTS");
+    static const int presentCount = (presentsValue != nullptr) ? std::max(1, std::atoi(presentsValue)) : 3;
+    static const auto start = std::chrono::steady_clock::now();
+    static int state = 0;
+    static int presentsLeft = 0;
+    MTL::CaptureManager *manager = MTL::CaptureManager::sharedCaptureManager();
+    if (state == 1) {
+        if (--presentsLeft <= 0) {
+            manager->stopCapture();
+            state = 2;
+            std::fprintf(stderr, "plume_capture stopped\n");
+        }
+
+        return;
+    }
+
+    if (state != 0) {
+        return;
+    }
+
+    const double elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+    if (elapsed < atSeconds) {
+        return;
+    }
+
+    state = 2;
+    if (!manager->supportsDestination(MTL::CaptureDestinationGPUTraceDocument)) {
+        std::fprintf(stderr, "plume_capture: GPU trace files unsupported; set MTL_CAPTURE_ENABLED=1\n");
+        return;
+    }
+
+    const char *fileValue = std::getenv("PLUME_CAPTURE_FILE");
+    const char *file = (fileValue != nullptr) ? fileValue : "rs64_frame.gputrace";
+    MTL::CaptureDescriptor *descriptor = MTL::CaptureDescriptor::alloc()->init();
+    descriptor->setCaptureObject(device);
+    descriptor->setDestination(MTL::CaptureDestinationGPUTraceDocument);
+    descriptor->setOutputURL(NS::URL::fileURLWithPath(NS::String::string(file, NS::UTF8StringEncoding)));
+    NS::Error *error = nullptr;
+    if (manager->startCapture(descriptor, &error)) {
+        state = 1;
+        presentsLeft = presentCount;
+        std::fprintf(stderr, "plume_capture started at %.1f s, %d presents, file %s\n", elapsed, presentCount, file);
+    }
+    else {
+        std::fprintf(stderr, "plume_capture failed to start: %s\n",
+            (error != nullptr) ? error->localizedDescription()->utf8String() : "unknown error");
+    }
+
+    descriptor->release();
+}
+
+#define PLUME_CAPTURE_TICK() plumeCaptureTick(commandQueue->mtl->device());

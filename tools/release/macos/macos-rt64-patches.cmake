@@ -7,6 +7,7 @@
 #   PLUME_NO_EMPTY_CLEAR_WORKAROUND=1  clear-only-pass workaround off
 #   PLUME_DEBUG_DEPTH=1                print depth diagnostics (include/macos/plume_depth_debug.h)
 #   PLUME_DEBUG_CLEARS=1               print colour clears and each render pass's colour load action
+#   PLUME_CAPTURE_AT=<s> MTL_CAPTURE_ENABLED=1   save an Xcode GPU trace of a few frames after <s> seconds
 #   PLUME_FORCE_DEPTH_CLIP, PLUME_DEPTH_ALWAYS, PLUME_DEPTH_CLEAR_HALF, PLUME_BLEND_ONE_ZERO,
 #   PLUME_SKIP_DEPTH_DRAWS, PLUME_FORCE_CLEAR_DSS   experiments, see plume_depth_debug.h
 set(RT64_ROOT "${CMAKE_SOURCE_DIR}/lib/rt64")
@@ -195,7 +196,12 @@ set(PLUME_PATCH_OLD_31
     "        assert((!clearRects || clearRectsCount <= MAX_CLEAR_RECTS) && \"Too many clear rects\");\n\n        // For full framebuffer clears")
 set(PLUME_PATCH_NEW_31
     "        assert((!clearRects || clearRectsCount <= MAX_CLEAR_RECTS) && \"Too many clear rects\");\n        PLUME_CLEAR_DEBUG_COLOR()\n\n        // For full framebuffer clears")
-foreach(PLUME_PATCH_INDEX 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31)
+# 32. Diagnostics: see plumeCaptureTick in plume_depth_debug.h (PLUME_CAPTURE_AT=<seconds>, MTL_CAPTURE_ENABLED=1).
+set(PLUME_PATCH_OLD_32
+    "        assert(layer != nullptr && \"Cannot present without a valid layer.\");\n")
+set(PLUME_PATCH_NEW_32
+    "        assert(layer != nullptr && \"Cannot present without a valid layer.\");\n        PLUME_CAPTURE_TICK()\n")
+foreach(PLUME_PATCH_INDEX 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32)
     string(FIND "${PLUME_METAL_SOURCE}" "${PLUME_PATCH_OLD_${PLUME_PATCH_INDEX}}" PLUME_PATCH_AT)
     if(PLUME_PATCH_AT EQUAL -1)
         message(FATAL_ERROR "plume_metal.cpp no longer matches macOS compatibility patch ${PLUME_PATCH_INDEX}")
