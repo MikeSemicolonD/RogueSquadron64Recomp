@@ -574,7 +574,7 @@ function select(marker)
     sel = {
       o,
       it,
-      fixed: o.userData.path ? `It starts where its path ${it.model} starts. Move the path in Events mode to move it.` : null,
+      fixed: o.userData.path ? `It starts where its path ${o.userData.path.name} starts. Move the path in Events mode to move it.` : null,
       pathNode: it.pathNodes?.[0]
     };
 

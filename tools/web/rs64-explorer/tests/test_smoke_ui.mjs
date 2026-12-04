@@ -282,6 +282,9 @@ await check('place_flyer_path', async () => {
 
   const onPath = await state();
 
+  // The placed unit's panel names the path it starts on.
+  assert.match(await page.evaluate(() => document.body.innerText), new RegExp(`It starts where its path ${pathName} starts`));
+
   await box.click();
   await box.fill('New path');
   await box.press('Enter');
