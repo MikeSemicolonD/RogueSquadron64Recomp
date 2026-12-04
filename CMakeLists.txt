@@ -107,6 +107,10 @@ if (MSVC)
     add_link_options(/guard:cf)
 endif()
 
+if (APPLE)
+    add_compile_options("$<$<COMPILE_LANGUAGE:CXX,OBJCXX>:-include${CMAKE_SOURCE_DIR}/include/macos/macos_libcxx_prelude.h>")
+endif()
+
 set(RT64_STATIC TRUE)
 set(RT64_SDL_WINDOW_VULKAN TRUE)
 add_compile_definitions(HLSL_CPU)
@@ -118,6 +122,11 @@ add_subdirectory(${CMAKE_SOURCE_DIR}/lib/rt64 ${CMAKE_BINARY_DIR}/rt64)
 # plume only borrows SDL's include path, so without this it can compile before SDL has copied its headers there.
 if (TARGET sdl_headers_copy)
     add_dependencies(plume sdl_headers_copy)
+endif()
+
+# Metal fixes for macOS before 13 and for Intel Mac GPU drivers.
+if (APPLE)
+    include(${CMAKE_SOURCE_DIR}/tools/release/macos/macos-rt64-patches.cmake)
 endif()
 
 set(RS64_DAWN_DIR "" CACHE PATH "Dawn release package with Tint, for the browser build's WGSL shaders (rs64_web_shaders)")
@@ -623,6 +632,13 @@ elseif (APPLE)
     find_package(Threads REQUIRED)
     target_include_directories(RogueSquadron64Recomp PRIVATE ${SDL2_INCLUDE_DIRS})
     target_link_libraries(RogueSquadron64Recomp PRIVATE ${CMAKE_DL_LIBS} Threads::Threads SDL2::SDL2)
+
+    # SDL_GameControllerDB (main.cpp points SDL at it), so generic USB pads get a gamepad layout.
+    add_custom_command(TARGET RogueSquadron64Recomp POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_SOURCE_DIR}/tools/release/macos/controllers/gamecontrollerdb.txt"
+            "$<TARGET_FILE_DIR:RogueSquadron64Recomp>/gamecontrollerdb.txt"
+        VERBATIM)
 else()
     find_package(Threads REQUIRED)
     target_link_libraries(RogueSquadron64Recomp PRIVATE SDL2::SDL2 ${CMAKE_DL_LIBS} Threads::Threads)

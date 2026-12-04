@@ -487,10 +487,23 @@ static void rebuild_joy_map_locked() {
     }
 }
 
+static bool n64_pad_at(int device_index)
+{
+
+    return rs64::input::is_n64_style_pad(SDL_JoystickGetDeviceVendor(device_index), SDL_JoystickGetDeviceProduct(device_index), SDL_JoystickNameForIndex(device_index));
+}
+
+// An N64-shaped pad stays a raw joystick: the shared gamepad layout (and the menus' fixed pad A/B) would put its buttons on the wrong N64 buttons.
+static bool opens_as_gamepad(int device_index)
+{
+
+    return SDL_IsGameController(device_index) && !n64_pad_at(device_index);
+}
+
 static void open_raw_joystick(int device_index)
 {
 
-    if (SDL_IsGameController(device_index)) return;
+    if (opens_as_gamepad(device_index)) return;
 
     SDL_Joystick* j = SDL_JoystickOpen(device_index);
 
@@ -527,7 +540,13 @@ static void open_raw_joystick(int device_index)
 
     if (added && dev >= 0)
     {
-        rs64::input::add_joystick_defaults(g_bindings, dev, axes, buttons, hats);
+        if (n64_pad_at(device_index)) {
+            rs64::input::add_n64_pad_defaults(g_bindings, dev);
+        }
+        else {
+            rs64::input::add_joystick_defaults(g_bindings, dev, axes, buttons, hats);
+        }
+
         rs64::input::save_bindings(g_bindings, rs64::input::default_config_path());
     }
 
@@ -547,7 +566,7 @@ static void open_raw_joystick(int device_index)
     rebuild_joy_map_locked();
 
     fprintf(stderr, "[input] joystick J%d \"%s\" axes=%d buttons=%d hats=%d rumble=%s%s\n", dev + 1, name ? name : "?",
-            axes, buttons, hats, SDL_JoystickHasRumble(j) ? "yes" : (oj.haptic ? "haptic" : "no"), added ? " (new: PC-style defaults bound)" : "");
+            axes, buttons, hats, SDL_JoystickHasRumble(j) ? "yes" : (oj.haptic ? "haptic" : "no"), added ? (n64_pad_at(device_index) ? " (new: N64 layout bound)" : " (new: PC-style defaults bound)") : "");
     fflush(stderr);
 }
 
@@ -952,7 +971,7 @@ static void update_gyro_sensor() {
     }
 }
 
-static void apply_fullscreen_if_requested() {
+void apply_fullscreen_if_requested() {
 
 #ifndef __ANDROID__
 
@@ -1064,7 +1083,10 @@ void poll_input()
 
 #endif
 
+#if !defined(__APPLE__)
     apply_fullscreen_if_requested();
+#endif
+
     update_keyboard_shift();
 
 #ifdef __ANDROID__
@@ -1081,7 +1103,7 @@ void poll_input()
         fflush(stderr);
 
         for (int i = 0; i < n; ++i) {
-            if (SDL_IsGameController(i)) open_gamepad(i);
+            if (opens_as_gamepad(i)) open_gamepad(i);
             else open_raw_joystick(i);
         }
     }
@@ -1102,7 +1124,14 @@ void poll_input()
 
     SDL_Event e;
 
+    // poll_input runs on the SI thread, and Cocoa throws when events are pumped off the main thread, so macOS takes what update_gfx pumped.
+#if defined(__APPLE__)
+    while (SDL_PeepEvents(&e, 1, SDL_GETEVENT, SDL_FIRSTEVENT, SDL_LASTEVENT) > 0) {
+#else
     while (SDL_PollEvent(&e)) {
+#endif
+
+
         switch (e.type)
         {
         case SDL_WINDOWEVENT:
@@ -1303,7 +1332,8 @@ void poll_input()
             // reclaims SDL/GPU/process resources. Matches the crash handlers' _Exit.
             _Exit(EXIT_SUCCESS);
         case SDL_CONTROLLERDEVICEADDED:
-            open_gamepad(e.cdevice.which);
+            if (opens_as_gamepad(e.cdevice.which)) open_gamepad(e.cdevice.which);
+
             break;
         case SDL_CONTROLLERDEVICEREMOVED:
             close_gamepad(e.cdevice.which);
@@ -1828,7 +1858,12 @@ void rebind_open_joysticks_locked() {
 
         if (added && dev >= 0)
         {
-            rs64::input::add_joystick_defaults(g_bindings, dev, SDL_JoystickNumAxes(oj.joy), SDL_JoystickNumButtons(oj.joy), SDL_JoystickNumHats(oj.joy));
+            if (rs64::input::is_n64_style_pad(SDL_JoystickGetVendor(oj.joy), SDL_JoystickGetProduct(oj.joy), name)) {
+                rs64::input::add_n64_pad_defaults(g_bindings, dev);
+            }
+            else {
+                rs64::input::add_joystick_defaults(g_bindings, dev, SDL_JoystickNumAxes(oj.joy), SDL_JoystickNumButtons(oj.joy), SDL_JoystickNumHats(oj.joy));
+            }
         }
     }
 

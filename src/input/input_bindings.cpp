@@ -322,6 +322,39 @@ void add_joystick_defaults(Bindings& b, int dev, int num_axes, int num_buttons, 
     }
 }
 
+bool is_n64_style_pad(uint16_t vendor, uint16_t product, const char* name)
+{
+
+    return vendor == 0x0079 && product == 0x0006 && name && std::strcmp(name, "Generic USB Joystick") == 0;
+}
+
+void add_n64_pad_defaults(Bindings& b, int dev)
+{
+
+    if (dev < 0 || dev >= (int)b.joy_devices.size()) return;
+
+    auto add = [&](Target t, SourceKind k, int code, int dir) { b.targets[(int)t].push_back(Source{ k, code, (int8_t)dir, (int8_t)dev }); };
+
+    // Raw button numbers of the N64-shaped pad, as in the Blocksphere and Beetle Adventure Racing ports.
+    static const std::pair<Target, int> buttons[] = {
+        { Target::CUp, 0 }, { Target::CRight, 1 }, { Target::CDown, 2 }, { Target::CLeft, 3 }, { Target::LTrig, 4 },
+        { Target::RTrig, 5 }, { Target::A, 6 }, { Target::Z, 7 }, { Target::B, 8 }, { Target::Start, 9 },
+    };
+
+    for (const auto& [t, code] : buttons) {
+        add(t, SourceKind::JoyButton, code, 0);
+    }
+
+    add(Target::StickLeft,  SourceKind::JoyAxis, 0, -1);
+    add(Target::StickRight, SourceKind::JoyAxis, 0, +1);
+    add(Target::StickUp,    SourceKind::JoyAxis, 1, -1);
+    add(Target::StickDown,  SourceKind::JoyAxis, 1, +1);
+    add(Target::DpadUp,    SourceKind::JoyHat, 0, 0x01);
+    add(Target::DpadRight, SourceKind::JoyHat, 0, 0x02);
+    add(Target::DpadDown,  SourceKind::JoyHat, 0, 0x04);
+    add(Target::DpadLeft,  SourceKind::JoyHat, 0, 0x08);
+}
+
 Bindings default_bindings()
 {
 

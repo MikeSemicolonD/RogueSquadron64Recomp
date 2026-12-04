@@ -1,0 +1,207 @@
+diff --git a/N64Recomp/RSPRecomp/src/rsp_recomp.cpp b/N64Recomp/RSPRecomp/src/rsp_recomp.cpp
+index 3254fe9..23b2173 100644
+--- a/N64Recomp/RSPRecomp/src/rsp_recomp.cpp
++++ b/N64Recomp/RSPRecomp/src/rsp_recomp.cpp
+@@ -706,7 +706,7 @@ bool read_config(const std::filesystem::path& config_path, RSPRecompilerConfig&
+     RSPRecompilerConfig ret{};
+ 
+     try {
+-        const toml::table config_data = toml::parse_file(config_path.u8string());
++        const toml::table config_data = toml::parse_file(config_path.string());
+         std::filesystem::path basedir = std::filesystem::path{ config_path }.parent_path();
+ 
+         std::optional<uint32_t> text_offset = config_data["text_offset"].value<uint32_t>();
+diff --git a/N64Recomp/RecompModTool/main.cpp b/N64Recomp/RecompModTool/main.cpp
+index 4287a6f..f2e0584 100644
+--- a/N64Recomp/RecompModTool/main.cpp
++++ b/N64Recomp/RecompModTool/main.cpp
+@@ -168,8 +168,8 @@ static bool validate_dependency_string(const std::string& val, size_t& name_leng
+         name_length_temp = colon_pos;
+         
+         // Validate the dependency's id and version.
+-        validated_name = N64Recomp::validate_mod_id(std::string_view{val.begin(), val.begin() + colon_pos});
+-        validated_version = validate_version_string(std::string_view{val.begin() + colon_pos + 1, val.end()}, has_label);
++        validated_name = N64Recomp::validate_mod_id(std::string_view{val}.substr(0, colon_pos));
++        validated_version = validate_version_string(std::string_view{val}.substr(colon_pos + 1), has_label);
+     }
+ 
+     if (validated_name && validated_version) {
+diff --git a/N64Recomp/src/config.cpp b/N64Recomp/src/config.cpp
+index f445815..7bd529b 100644
+--- a/N64Recomp/src/config.cpp
++++ b/N64Recomp/src/config.cpp
+@@ -472,7 +472,7 @@ N64Recomp::Config::Config(const char* path) {
+                 if (!file.has_value()) {
+                     throw toml::parse_error("Invalid patch_files entry", el.source());
+                 }
+-                const toml::table file_data = toml::parse_file(concat_if_not_empty(basedir, file.value()).u8string());
++                const toml::table file_data = toml::parse_file(concat_if_not_empty(basedir, file.value()).string());
+                 if (const toml::table* file_patches = file_data["patches"].as_table()) {
+                     std::vector<N64Recomp::InstructionPatch> extra_insns = get_instruction_patches(file_patches);
+                     instruction_patches.insert(instruction_patches.end(), extra_insns.begin(), extra_insns.end());
+@@ -567,7 +567,7 @@ bool N64Recomp::Context::from_symbol_file(const std::filesystem::path& symbol_fi
+     N64Recomp::Context ret{};
+ 
+     try {
+-        const toml::table config_data = toml::parse_file(symbol_file_path.u8string());
++        const toml::table config_data = toml::parse_file(symbol_file_path.string());
+         const toml::node_view config_sections_value = config_data["section"];
+ 
+         if (!config_sections_value.is_array()) {
+@@ -748,7 +748,7 @@ bool N64Recomp::Context::import_reference_context(const N64Recomp::Context& refe
+ // Reads a data symbol file and adds its contents into this context's reference data symbols.
+ bool N64Recomp::Context::read_data_reference_syms(const std::filesystem::path& data_syms_file_path) {
+     try {
+-        const toml::table data_syms_file_data = toml::parse_file(data_syms_file_path.u8string());
++        const toml::table data_syms_file_data = toml::parse_file(data_syms_file_path.string());
+         const toml::node_view data_sections_value = data_syms_file_data["section"];
+ 
+         if (!data_sections_value.is_array()) {
+diff --git a/N64Recomp/src/mod_symbols.cpp b/N64Recomp/src/mod_symbols.cpp
+index 7318a07..61dce20 100644
+--- a/N64Recomp/src/mod_symbols.cpp
++++ b/N64Recomp/src/mod_symbols.cpp
+@@ -298,7 +298,7 @@ bool parse_v1(std::span<const char> data, const std::unordered_map<uint32_t, uin
+             return false;
+         }
+ 
+-        std::string_view mod_id{ string_data + mod_id_start, string_data + mod_id_start + mod_id_size };
++        std::string_view mod_id{ string_data + mod_id_start, mod_id_size };
+         mod_context.add_dependency(std::string{mod_id});
+     }
+ 
+@@ -326,7 +326,7 @@ bool parse_v1(std::span<const char> data, const std::unordered_map<uint32_t, uin
+             return false;
+         }
+ 
+-        std::string_view import_name{ string_data + name_start, string_data + name_start + name_size };
++        std::string_view import_name{ string_data + name_start, name_size };
+ 
+         mod_context.add_import_symbol(std::string{import_name}, dependency_index);
+     }
+@@ -349,7 +349,7 @@ bool parse_v1(std::span<const char> data, const std::unordered_map<uint32_t, uin
+             return false;
+         }
+ 
+-        std::string_view dependency_event_name{ string_data + name_start, string_data + name_start + name_size };
++        std::string_view dependency_event_name{ string_data + name_start, name_size };
+ 
+         size_t dummy_dependency_event_index;
+         mod_context.add_dependency_event(std::string{dependency_event_name}, dependency_index, dummy_dependency_event_index);
+@@ -394,7 +394,7 @@ bool parse_v1(std::span<const char> data, const std::unordered_map<uint32_t, uin
+             return false;
+         }
+ 
+-        std::string_view export_name_view{ string_data + name_start, string_data + name_start + name_size };
++        std::string_view export_name_view{ string_data + name_start, name_size };
+         std::string export_name{export_name_view};
+ 
+         if (!mod_context.functions[func_index].name.empty()) {
+@@ -456,7 +456,7 @@ bool parse_v1(std::span<const char> data, const std::unordered_map<uint32_t, uin
+             return false;
+         }
+ 
+-        std::string_view import_name{ string_data + name_start, string_data + name_start + name_size };
++        std::string_view import_name{ string_data + name_start, name_size };
+ 
+         mod_context.add_event_symbol(std::string{import_name});
+     }
+diff --git a/librecomp/src/mods.cpp b/librecomp/src/mods.cpp
+index b278e9b..e8e0f06 100644
+--- a/librecomp/src/mods.cpp
++++ b/librecomp/src/mods.cpp
+@@ -104,6 +104,11 @@ bool get_to_vec(const nlohmann::json& val, std::vector<T2>& out) {
+ #define PATHFMT "%s"
+ #endif
+ 
++#if defined(__APPLE__)
++#include <mach/mach.h>
++#include <mach/mach_vm.h>
++#endif
++
+ template<class... Ts>
+ struct overloaded : Ts... { using Ts::operator()...; };
+ template<class... Ts>
+@@ -279,6 +284,13 @@ void unprotect(void* target_func, uint64_t* old_flags) {
+     if (result != 0) {
+         result = mprotect((void*)page_start, length, PROT_READ | PROT_WRITE);
+     }
++#elif defined(__APPLE__)
++    // The executable's __TEXT has a maximum protection of r-x, so mprotect cannot make it writable; VM_PROT_COPY gives the pages a private writable copy.
++    const kern_return_t kr = mach_vm_protect(mach_task_self(), page_start, length, FALSE, VM_PROT_READ | VM_PROT_WRITE | VM_PROT_COPY);
++    int result = kr == KERN_SUCCESS ? 0 : -1;
++    if (result != 0) {
++        fprintf(stderr, "[mods] mach_vm_protect failed (%d) at %p; code patching will crash\n", kr, target_func);
++    }
+ #else
+     int result = mprotect((void*)page_start, length, PROT_READ | PROT_WRITE);
+ #endif
+diff --git a/librecomp/src/recomp.cpp b/librecomp/src/recomp.cpp
+index b5fc89c..630901f 100644
+--- a/librecomp/src/recomp.cpp
++++ b/librecomp/src/recomp.cpp
+@@ -10,10 +10,13 @@
+ #include <iostream>
+ #include <optional>
+ #include <mutex>
++#include <condition_variable>
+ #include <array>
+ #include <atomic>
+ #include <cinttypes>
++#if __has_include(<cuchar>)
+ #include <cuchar>
++#endif
+ #include <charconv>
+ 
+ #include "recomp.h"
+@@ -475,6 +478,23 @@ extern "C" void do_break(uint32_t vram) {
+ std::optional<std::u8string> current_game = std::nullopt;
+ std::atomic<GameStatus> game_status = GameStatus::None;
+ 
++// std::atomic::wait/notify_all are unavailable in Xcode 13's libc++ (macOS 11), so on Apple the same wake-up goes through a mutex and condition variable.
++#if defined(__APPLE__)
++static std::mutex game_status_mutex;
++static std::condition_variable game_status_cv;
++static void game_status_notify_all() {
++    { std::lock_guard<std::mutex> lock(game_status_mutex); }
++    game_status_cv.notify_all();
++}
++static void game_status_wait(GameStatus old) {
++    std::unique_lock<std::mutex> lock(game_status_mutex);
++    game_status_cv.wait(lock, [old]() { return game_status.load() != old; });
++}
++#else
++static void game_status_notify_all() { game_status.notify_all(); }
++static void game_status_wait(GameStatus old) { game_status.wait(old); }
++#endif
++
+ // osDestroyThread throws ultramodern::thread_terminated when a thread ends itself;
+ // it must be swallowed so only that one thread unwinds. Catch it in the same frame
+ // that invokes the recompiled function: under /O2 the throw did not reliably
+@@ -689,7 +709,7 @@ void recomp::start_game(const std::u8string& game_id) {
+     std::lock_guard<std::mutex> lock(current_game_mutex);
+     current_game = game_id;
+     game_status.store(GameStatus::Running);
+-    game_status.notify_all();
++    game_status_notify_all();
+ }
+ 
+ bool ultramodern::is_game_started() {
+@@ -703,7 +723,7 @@ void ultramodern::quit() {
+     exited.store(true);
+     GameStatus desired = GameStatus::None;
+     game_status.compare_exchange_strong(desired, GameStatus::Quit);
+-    game_status.notify_all();
++    game_status_notify_all();
+     std::lock_guard<std::mutex> lock(current_game_mutex);
+     current_game.reset();
+ }
+@@ -809,7 +829,7 @@ void recomp::mods::set_mod_index(const std::string &mod_game_id, const std::stri
+ }
+ 
+ bool wait_for_game_started(uint8_t* rdram, recomp_context* context) {
+-    game_status.wait(GameStatus::None);
++    game_status_wait(GameStatus::None);
+ 
+     switch (game_status.load()) {
+         // TODO refactor this to allow a project to specify what entrypoint function to run for a give game.

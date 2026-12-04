@@ -494,7 +494,9 @@ adb install -r app\build\outputs\apk\release\RogueSquadron64Recomp-release.apk
 >
 > It isn't notarized: run `xattr -dr com.apple.quarantine RogueSquadron64Recomp.app` once before opening it.
 
-On a Mac, the Linux / macOS commands above should apply (Xcode Command Line Tools + `brew install cmake ninja sdl2`)
+On a Mac, `bash tools/setup/setup.sh` builds natively with the full Xcode (13.2.1 on macOS 11 Big Sur); what to install first is in [building-all-platforms.md](docs/guides/building-all-platforms.md#macos-host-native-intel-on-macos-11-big-sur).
+
+The 1.0.1 release stops at startup on macOS 11 and 12 (`gpuResourceID: unrecognized selector`); builds from this source include the fix.
 
 Without a Mac, the game cross-compiles from **WSL2 / Linux** with [osxcross](https://github.com/tpoechtrager/osxcross):
 

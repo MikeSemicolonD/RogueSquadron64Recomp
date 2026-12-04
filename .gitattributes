@@ -3,3 +3,7 @@
 
 # Shell scripts run inside Linux containers
 *.sh text eol=lf
+
+# Applied with git apply on macOS
+*.patch text eol=lf
+tools/release/macos/docker-mips/* text eol=lf

@@ -94,6 +94,8 @@ Platform libraries
 
 SDL2                                         zlib                    licenses/SDL2.txt
   https://www.libsdl.org/                    Copyright (C) 1997-2025 Sam Lantinga
+SDL_GameControllerDB (macOS)                 zlib                    licenses/SDL_GameControllerDB.txt
+  https://github.com/mdqinc/SDL_GameControllerDB
 RenderDoc in-application API header          MIT                     licenses/renderdoc.txt
   https://github.com/baldurk/renderdoc       Copyright (c) 2015-2026 Baldur Karlsson
 

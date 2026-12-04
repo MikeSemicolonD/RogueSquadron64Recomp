@@ -1241,7 +1241,7 @@ func = "shutdownMusyXVoices"
 before_vram = 0x8009BCEC
 text = '{ rs64_th_shutdownMusyXVoices_8009BCEC(rdram, ctx); }'
 
-# Mission frames clear the whole screen instead of the camera's clear list: the list skips areas the game expects its sky to cover, and during a fast roll a
+# Mission frames clear through the camera's clear list, which carries the fog colour below the sky; the whole-screen clear (ROGUESQ_WHOLE_SCREEN_CLEAR) is black there. The list skips areas the game expects its sky to cover, and during a fast roll a
 # strip of it is left uncovered, which on the N64 still holds the previous frame but under RT64 shows the render target's stale contents.
 [[patches.hook]]
 func = "setActiveRenderListPtr"

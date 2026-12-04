@@ -2,14 +2,27 @@
 # Package macOS cross-builds (cross-build.sh) as a zip holding RogueSquadron64Recomp.app, README.txt and LICENSE.txt.
 # Two build dirs (arm64 then x86_64) make a universal app with lipo; each slice keeps the ad-hoc signature its linker wrote.
 # Not stripped: that would break the signature arm64 macOS needs. The build is not notarized, so players clear the quarantine flag (README).
+# On a Mac it packages the native build from tools/setup/setup.sh instead (one build dir, this Mac's architecture, SDL from build-deps).
 # Usage: tools/release/macos/package.sh <out.zip> <arm64-build-dir> [x86_64-build-dir]
+#        tools/release/macos/package.sh <out.zip> build/Release   (on a Mac)
 set -euo pipefail
 REPO="$(cd "$(dirname "$0")/../../.." && pwd)"
-OUT="$(realpath -m "$1")"
+mkdir -p "$(dirname "$1")"
+OUT="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
 shift
 BUILDS=("$@")
+NATIVE=0
 LIPO="${OSXCROSS:-$HOME/osxcross/target}/bin/lipo"
 ARCHS=(arm64 x86_64)
+SDL_ROOT="$HOME/mac-deps"
+
+if [ "$(uname -s)" = Darwin ]; then
+    NATIVE=1
+    LIPO=lipo
+    ARCHS=("$(uname -m)")
+    SDL_ROOT="$REPO/build-deps/macos"
+    [ "${#BUILDS[@]}" = 1 ] || { echo "error: on a Mac, pass the one native build dir (build/Release)" >&2; exit 1; }
+fi
 
 for b in "${BUILDS[@]}"; do
     [ -x "$b/RogueSquadron64Recomp" ] || { echo "error: exe not found in $b (build it first)" >&2; exit 1; }
@@ -34,10 +47,32 @@ merge() {
 
 sdls=()
 for i in "${!BUILDS[@]}"; do
-    sdls+=("$HOME/mac-deps/${ARCHS[$i]}/lib/libSDL2-2.0.0.dylib")
+    if [ "$NATIVE" = 1 ]; then
+        sdls+=("$SDL_ROOT-${ARCHS[$i]}/lib/libSDL2-2.0.0.dylib")
+    else
+        sdls+=("$SDL_ROOT/${ARCHS[$i]}/lib/libSDL2-2.0.0.dylib")
+    fi
 done
 merge "$app/MacOS/RogueSquadron64Recomp" "${BUILDS[@]/%//RogueSquadron64Recomp}"
 merge "$app/MacOS/libSDL2-2.0.0.dylib" "${sdls[@]}"
+
+# The native build finds SDL in build-deps through its build rpath; the app finds it beside the exe, and the edited exe is signed again.
+if [ "$NATIVE" = 1 ]; then
+    exe="$app/MacOS/RogueSquadron64Recomp"
+
+    sdl_ref="$(otool -L "$exe" | awk '/libSDL2-2\.0\.0\.dylib/ { print $1; exit }')"
+
+    if [ -n "$sdl_ref" ] && [ "$sdl_ref" != "@rpath/libSDL2-2.0.0.dylib" ]; then
+        install_name_tool -change "$sdl_ref" @rpath/libSDL2-2.0.0.dylib "$exe"
+    fi
+
+    if ! otool -l "$exe" | grep -q 'path @executable_path '; then
+        install_name_tool -add_rpath @executable_path "$exe"
+    fi
+
+    codesign --force --sign - "$app/MacOS/libSDL2-2.0.0.dylib"
+    codesign --force --sign - "$exe"
+fi
 
 # The game finds Resources/mods through SDL_GetBasePath and copies them to Application Support on launch.
 if [ -d "${BUILDS[0]}/mods" ]; then
@@ -47,6 +82,8 @@ if [ -d "${BUILDS[0]}/mods" ]; then
     done
     rm -rf "$app/Resources/mods/steam-relay"
 fi
+
+cp "$REPO/tools/release/macos/controllers/gamecontrollerdb.txt" "$app/Resources/gamecontrollerdb.txt"
 
 # favicon.ico's 7th entry is the 256x256 PNG; an icns may hold it as-is under type ic08.
 ico="$REPO/favicon.ico"

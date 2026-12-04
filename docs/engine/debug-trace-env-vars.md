@@ -287,6 +287,7 @@ Probes:
 | `ROGUESQ_LOG_TEXRECT_TALL=<px>` | off | Every F5 texrect at least this tall and 16 px wide: screen rect, S/T start and step, cycle type, colour image, scissor, texture source and width, load-tile and render-tile coordinates, prim alpha, blender, filter and combiner. Menu backgrounds are 64x32 tiles (`30` isolates them). |
 | `ROGUESQ_LOG_VI_CHANGES` | off | The VI registers as presented (after the menu present fix) whenever any of them changes. |
 | `ROGUESQ_FB_COPY_GPU` | on | `0` makes textures read from a known framebuffer come from RDRAM instead of RT64's GPU render-target copy, to A/B framebuffer-as-texture alignment. |
+| `ROGUESQ_WHOLE_SCREEN_CLEAR` | off | Set: mission frames clear the whole screen instead of through the camera's clear list (`setActiveRenderListPtr`). That clear is black, so the land past the fog and the sky below the horizon show black; it covers the strip a fast roll can leave uncovered. |
 | `ROGUESQ_LOG_FOG_DRAWS` | off | Each distinct draw state whose blender reads the fog colour, once (and at 1000 hits): otherMode, combiner, geometry mode, prim and fog colours, fog mul/offset. |
 | `ROGUESQ_F5_PRIM_FLATTEN` / `ROGUESQ_F5_PRIM_FLATTEN_VTX` | on / on | zSource=PRIM faces are moved onto the primDepth plane and drawn with per-vertex depth (sky pins >= 0x7F00 stay PRIM); under an id'd node they get their own id with vertex interpolation. |
 | `ROGUESQ_F5_BAKED_VTX_INTERP` | on | Faces under a fixed non-node matrix with no id (searchlights, glows baked in camera space) get an id and vertex interpolation. |

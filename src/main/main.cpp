@@ -191,6 +191,25 @@ ultramodern::gfx_callbacks_t::gfx_data_t create_gfx()
         SDL_SetHint(SDL_HINT_AUDIODRIVER, "dummy");
     }
 
+#if defined(__APPLE__)
+
+    // With a generic USB pad, macOS wrote past SDL's HIDAPI report buffer and crashed at random; its own controller support does not.
+    SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI, "0");
+
+    // SDL_GameControllerDB beside the executable (Resources in the app) gives generic USB pads a gamepad layout.
+    if (char* base = SDL_GetBasePath())
+    {
+        const std::string db = std::string(base) + "gamecontrollerdb.txt";
+
+        SDL_free(base);
+
+        if (std::filesystem::exists(db)) {
+            SDL_SetHint(SDL_HINT_GAMECONTROLLERCONFIG_FILE, db.c_str());
+        }
+    }
+
+#endif
+
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER | SDL_INIT_AUDIO | SDL_INIT_SENSOR) != 0)
     {
         fprintf(stderr, "SDL_Init failed: %s\n", SDL_GetError());
@@ -453,6 +472,10 @@ void update_gfx(ultramodern::gfx_callbacks_t::gfx_data_t)
 {
     // Window messages only dispatch on the thread that owns the window, so events (and RT64's F1-F4 filter) must be pumped here.
     SDL_PumpEvents();
+
+#if defined(__APPLE__)
+    apply_fullscreen_if_requested();
+#endif
 
     // The game thread reads the close request in poll_input; while it is held (an MCP or capture pause) or hung, a close left unread for 1 s exits here.
     static Uint32 s_quit_since = 0;
@@ -808,7 +831,10 @@ int main(int argc, char* argv[])
         return a;
     });
 
+    // RT64's inspector has no Metal ImGui backend (ImGui::NewFrame crashed without one), so the ImGui panels are off on macOS until it has one.
+#if !defined(__APPLE__)
     RT64::SetRenderHookImgui(&draw_dev_ui);
+#endif
 
 #ifdef _WIN32
 

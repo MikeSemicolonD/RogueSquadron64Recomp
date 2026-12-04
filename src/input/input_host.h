@@ -62,6 +62,7 @@ namespace rs64::app {
     std::string hotkey_key(rs64::input::Hotkey h);
 
     void poll_input();
+    void apply_fullscreen_if_requested();
     bool get_n64_input(int controller_num, uint16_t* buttons, float* x, float* y);
     void set_rumble(int controller_num, bool on);
     ultramodern::input::connected_device_info_t get_connected_device_info(int controller_num);
