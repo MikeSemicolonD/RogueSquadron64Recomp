@@ -18,7 +18,7 @@ The route a unit flies. The legend lists one row per kind of unit (AT-AT, TIE fi
 A path can link on to others, and craft carry on along them. Select a path in Events mode to see its whole route:
 
 - The linked paths light up. An arrow shows where each link joins, grey when the link is only taken under a condition.
-- A ball marks each end. Amber: an event there sends the craft off. Red: nothing does, so a craft that gets there crashes the game.
+- A ball marks each end. Grey: an event there sends the craft off. Amber: nothing does. An enemy craft that reaches such an end can crash the game, so give it an attack, a link or a loop.
 - Dragging the point where two paths join moves both ends, so the join stays closed.
 - The green **+** past an end adds a new path that carries the route on, and moves the end attack onto it.
 

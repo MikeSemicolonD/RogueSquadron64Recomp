@@ -1249,11 +1249,11 @@ function npcPathRow(it, noneLabel)
 }
 
 // ---- Routes: a selected flight path's linked pieces drawn as one, an arrow where each link joins (grey when its slot has a condition),
-// a ball at each end (amber: an event sends the craft off, red: nothing does, and a craft there crashes the game) and a + past each end ----
+// a ball at each end (grey: an event sends the craft off, amber: nothing does, which crashed the game for an enemy craft on Mos Eisley) and a + past each end ----
 let routeViz = null;
 let routeDrawn = 0;
 const routeLineMat = new THREE.LineBasicMaterial({ color: 0xffe08a, depthTest: false, transparent: true });
-const routeEndMats = [0xff3030, 0xffb020].map((color) => new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true, opacity: 0.6 }));
+const routeEndMats = [0xffb020, 0xc8ccd4].map((color) => new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true, opacity: 0.6 }));
 const routeAddMat = new THREE.MeshBasicMaterial({ color: 0x5ad07a, depthTest: false, transparent: true });
 
 async function showRoute()

@@ -507,8 +507,8 @@ await check('route_glue', async () => {
   assert.deepEqual([await pathPoints('WEDGE_Spline_03'), await pathPoints('WEDGE_Spline_04')], [a0, b0], 'one undo puts both back');
 });
 
-// A placed TIE's new path ends in an attack (amber end); its + appends <name>_02, linked, starting at the old end, with the attack moved on to
-// it. Undo removes it. With its attack turned off the path's end shows red.
+// A placed TIE's new path ends in an attack (grey end); its + appends <name>_02, linked, starting at the old end, with the attack moved on to
+// it. Undo removes it. With its attack turned off the path's end shows amber.
 await check('route_extend', async () => {
   await page.evaluate(() => setEditMode('objects'));
 
@@ -557,7 +557,7 @@ await check('route_extend', async () => {
     await editItem(it, (b) => splineSetAttackEnd(b, it, false), 'No attack');
   }, name);
 
-  assert.deepEqual((await chooseRoute(name)).ends, [{ name, events: false }], 'red: nothing sends the craft off');
+  assert.deepEqual((await chooseRoute(name)).ends, [{ name, events: false }], 'amber: nothing sends the craft off');
   await page.evaluate(() => setEditMode(null));
 });
 
