@@ -667,6 +667,36 @@ await check('cutscene_voice_from_file', async () => {
   assert.ok(before === 0 && after > 1, `silent before the line, heard after: ${before}, ${after}`);
 });
 
+// Draw route from a view at the craft's own height (the wiki's fly-by): clicks across the view land out in the scene, not on the lens.
+await check('cutscene_route_at_eye_height', async () => {
+  await page.evaluate(() => cut.playing && $('cutPlay').click());
+  await page.selectOption('#cutAddActor', 'pl_crafts/xwing');
+  await page.waitForTimeout(2500);
+  await page.click('#cutRoute');
+
+  const c = await page.locator('canvas').first().boundingBox();
+
+  for (const [fx, fy] of [[0.25, 0.45], [0.5, 0.45], [0.75, 0.7]])
+  {
+    await page.mouse.click(c.x + c.width * fx, c.y + c.height * fy);
+    await page.waitForTimeout(500);
+  }
+
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(1000);
+
+  const r = await page.evaluate(() => {
+    root.updateMatrixWorld();
+
+    const cam = root.worldToLocal(camera.position.clone());
+    const pts = cutAuth.tracks[`act:${cutTrack.actor}`].snaps.map((s) => new THREE.Vector3(...s.p).multiplyScalar(0.25));
+
+    return { near: Math.min(...pts.map((p) => p.distanceTo(cam))), gap: Math.min(...pts.slice(1).map((p, i) => p.distanceTo(pts[i]))) };
+  });
+
+  assert.ok(r.near > 5 && r.gap > 3, `points out in the scene and spread: ${JSON.stringify(r)}`);
+});
+
 // The Audio lane's sound search finds a sound outside the 102-entry cutscene table, greyed with the reason.
 await check('cutscene_sound_not_in_table', async () => {
   const got = await page.evaluate(() => {
