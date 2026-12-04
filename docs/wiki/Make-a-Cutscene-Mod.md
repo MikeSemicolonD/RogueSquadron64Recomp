@@ -34,6 +34,14 @@ Click the **pencil** on the timeline. The inspector window opens.
 - **Event…** adds an event at the playhead. **Fade in** comes up from black over one second.
 - **Duration** lengthens or cuts the end.
 
+### Fog
+
+The **three dots** at the end of the Fog distance row open the cutscene's fog: where it starts, its colour and what it does when a player raises the draw distance. The whole cutscene uses it.
+
+To change the fog partway through, click the **plus** in that window. It adds a **Fog** clip at the playhead on the Scene lane. Pick the clip to set its colour, and drag its end to blend over more frames. The fog stays as set until the next Fog clip.
+
+The **Light shafts** rows set the level's sunlit haze, used in its cutscenes and mission alike.
+
 ### Actors
 
 - **Actor…** adds a cutscene model or player craft.
