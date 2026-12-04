@@ -360,19 +360,8 @@ $('cutAddKind').onchange = async () => {
 
   $('cutAddKind').value = '';
 
-  if (!cut?.file || Number.isNaN(type))
-    return;
-
-  const frame = Math.round(cut.t * cut.file.frames);
-  const like = cut.file.events.filter((e) => e.type === type).sort((a, b) => Math.abs(a.frame - frame) - Math.abs(b.frame - frame))[0];
-  let at = -1;
-
-  if (await editCutFile('Add ' + (TL_KIND[type] ?? 'event'), (f) => (at = cutAddEvent(f, {
-    type,
-    frame,
-    p: [...(like?.p ?? cutNewParams(type))]
-  }))))
-    selectCutEvent(at);
+  if (cut?.file && !Number.isNaN(type))
+    await cutAddEventAt(type, Math.round(cut.t * cut.file.frames));
 };
 
 addEventListener('keydown', async (e) => {
@@ -528,19 +517,20 @@ function cutSfxLabel(n)
   return `${n} ${audioBank?.sfx.find((r) => r.index === id)?.label ?? 'sfx ' + hex(id)}`;
 }
 
-// One audio event at a frame, with the other parameters of the nearest event of its kind.
-async function cutAddAudioEvent(type, p0, frame)
+// One event at a frame, with the parameters of the nearest event of its kind (or zeros), then set(p).
+async function cutAddEventAt(type, frame, set = () => {})
 {
   const like = cut.file.events.filter((e) => e.type === type).sort((a, b) => Math.abs(a.frame - frame) - Math.abs(b.frame - frame))[0];
+  const p = [...(like?.p ?? cutNewParams(type))];
   let at = -1;
 
-  if (await editCutFile('Add ' + TL_KIND[type], (f) => (at = cutAddEvent(f, {
-    type,
-    frame,
-    p: [p0, ...(like?.p ?? cutNewParams(type)).slice(1)]
-  }))))
+  set(p);
+
+  if (await editCutFile('Add ' + (TL_KIND[type] ?? 'event'), (f) => (at = cutAddEvent(f, { type, frame, p }))))
     selectCutEvent(at);
 }
+
+const cutAddAudioEvent = (type, p0, frame) => cutAddEventAt(type, frame, (p) => (p[0] = p0));
 
 // The event an Audio list row adds as, [type, p0]: a song cue, a voice line or a cutscene sound; null when cutscenes have no slot for it
 // (a sound outside the 102-entry table, a sample).

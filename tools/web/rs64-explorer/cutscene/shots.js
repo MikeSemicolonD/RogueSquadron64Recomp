@@ -367,11 +367,10 @@ function syncCutModeButtons()
 
 const cutPressedMode = () => $('insMode').querySelector('[aria-pressed="true"]')?.dataset.cmode ?? '';
 
-async function setCutMode(mode)
+async function setCutMode(mode, actor = $('cutModeActor').value)
 {
   const k = cutTrack?.cam;
   const f = cut?.file;
-  const actor = $('cutModeActor').value;
 
   if (k == null || !f)
     return;

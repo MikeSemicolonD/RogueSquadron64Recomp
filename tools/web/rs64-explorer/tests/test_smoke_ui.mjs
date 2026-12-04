@@ -539,6 +539,38 @@ await check('cutscene_fill_and_fog_reset', async () => {
   assert.deepEqual(reset, [false, true, false, '1'], 'hidden at 1x, shown at 1.5x, back to 1 and hidden after a click');
 });
 
+// A right-click on an actor's Action row at 2 s, Effect, Fire explosion: one effect there naming that actor. Its clip's menu deletes it.
+await check('cutscene_lane_menu', async () => {
+  await open('cutscene', 'data/cuts/id0_intro');
+  await page.waitForTimeout(2500);
+
+  if (!(await page.evaluate(() => cutEditing)))
+    await page.click('#cutEdit');
+
+  const box = await page.locator('#cutTimeline .tlTrack').nth(2).boundingBox();
+  const [F, actor, before] = await page.evaluate(() => [cut.file.frames, cut.actionRows[0], cut.file.events.filter((e) => e.type === 5).length]);
+
+  const pick = async (label) => {
+    await page.locator('#cutAddMenu button', { hasText: label }).first().click();
+    await page.waitForTimeout(500);
+  };
+
+  await page.mouse.click(box.x + (60 / F) * box.width, box.y + 4, { button: 'right' });
+  await pick('Effect');
+  await pick('Fire explosion');
+
+  const added = await page.evaluate(() => cut.file.events.filter((e) => e.type === 5 && e.frame === 60).map((e) => e.p));
+
+  assert.deepEqual(added.map((p) => [p[0], p[2]]), [[actor, 0]], 'one fire explosion at frame 60 on the row\'s actor');
+
+  const k = await page.evaluate(() => cut.clips.findIndex((c) => c.event?.type === 5 && c.event.frame === 60));
+  const clip = await page.locator(`#cutTimeline .tlClip[data-clip="${k}"]`).boundingBox();
+
+  await page.mouse.click(clip.x + clip.width / 2, clip.y + clip.height / 2, { button: 'right' });
+  await pick('Delete');
+  assert.equal(await page.evaluate(() => cut.file.events.filter((e) => e.type === 5).length), before, 'deleted from its menu');
+});
+
 await check('effects_tab', () => page.click('#tabEffects'));
 await check('effect_sheet', () => page.evaluate(() => showEffect('data/explo2_IMGS')), 100);
 await check('effect_simulation', () => page.evaluate(() => showEffect('sim:destroy')), 40);
