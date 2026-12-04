@@ -1768,9 +1768,9 @@ async function showCutscene(path)
   };
 
   // The level's environment.json fog for this cutscene (intro, extro or special), under its type 24 fog events.
-  const fogKind = path.match(/_(intro|extro|special)$/)?.[1];
-
-  cut.fogEntry = fogKind && lv ? envParse(await virtualText(ENV_PATH(rulesFolderOf(lv)))).cutscenes?.[fogKind] ?? null : null;
+  cut.fogKind = lv ? path.match(/_(intro|extro|special)$/)?.[1] ?? null : null;
+  cut.fogDir = lv;
+  cut.fogEntry = cut.fogKind ? envParse(await virtualText(ENV_PATH(rulesFolderOf(lv)))).cutscenes?.[cut.fogKind] ?? null : null;
 
   // cinematicLoopBody 0x800A6168: below silver the ceremony stops at frame 0x222, at silver at 0x47F; gold plays it all.
   cut.endFrame = !ceremony || tier === 3 ? data.frames : (tier === 2 ? 0x47F : 0x222);

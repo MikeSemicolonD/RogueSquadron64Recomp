@@ -43,11 +43,15 @@ function lookColor(label, resetTip, rgb, fallback, change)
   return elem('label', {}, label, pick, ...(rgb ? [iconButton('undo', resetTip, () => change(undefined))] : []));
 }
 
-function lookPanel()
+// section: null for the whole panel, 'fog' or 'sky' for the Scene panel's settings buttons. With a cutscene open, the fog rows are the
+// cutscene's own entry in its level's environment.json.
+function lookPanel(section = null)
 {
-  const dir = selected;
+  const cutKind = section === 'fog' && cut?.fogKind && cut.fogDir ? cut.fogKind : null;
+  const dir = cutKind ? cut.fogDir : selected;
   const box = elem('div', { className: 'levelRules look' });
   const path = ENV_PATH(rulesFolderOf(dir));
+  const shows = (s) => !section || section === s;
 
   // reload: false for what only this panel and the flight area box show, so the view isn't rebuilt.
   const changeEnv = async (label, change, reload = true) => {
@@ -57,13 +61,26 @@ function lookPanel()
     await editText(path, envWrite(doc), label);
 
     if (reload)
-      await reloadLevel(dir);
+      await (cutKind ? refreshView() : reloadLevel(dir));
 
     await render();
   };
 
   // Drops a section that holds no settings, so an untouched level stays exactly the game's.
   const setFog = (key, value) => changeEnv('Fog', (doc) => {
+    if (cutKind)
+    {
+      doc.cutscenes = { ...doc.cutscenes, [cutKind]: { ...doc.cutscenes?.[cutKind], [key]: value } };
+
+      if (Object.values(doc.cutscenes[cutKind]).every((v) => v === undefined))
+        delete doc.cutscenes[cutKind];
+
+      if (!Object.keys(doc.cutscenes).length)
+        delete doc.cutscenes;
+
+      return;
+    }
+
     doc.fog = { ...doc.fog, [key]: value };
 
     if (Object.values(doc.fog).every((v) => v === undefined))
@@ -78,7 +95,8 @@ function lookPanel()
 
     const setWater = (patch, label) => editAsset(dir + '/dat', (b) => datWaterSet(b, { ...datWaterGet(b), ...patch }), label).then(() => reloadLevel(dir)).then(render);
 
-    const fogStart = doc.fog?.start ?? (levelFog?.frac ?? 0.9);
+    const own = cutKind ? doc.cutscenes?.[cutKind] : doc.fog;
+    const fogStart = own?.start ?? doc.fog?.start ?? (levelFog?.frac ?? 0.9);
     const clouds = doc.clouds;
     const windX = clouds?.wind?.[0] ?? 0;
     const windZ = clouds?.wind?.[1] ?? 0;
@@ -87,13 +105,14 @@ function lookPanel()
     const setWind = (spd, deg) => setClouds('wind', [+(spd * Math.cos(deg * Math.PI / 180)).toFixed(3), +(spd * Math.sin(deg * Math.PI / 180)).toFixed(3)]);
 
     // Unset, the game thins fog that starts close and moves the rest out (FogReach::Auto).
-    const reach = selectOf(FOG_REACH, doc.fog?.reach && doc.fog.reach !== 'auto' ? doc.fog.reach : (fogStart < 0.85 ? 'thin' : 'scale'));
+    const ownReach = own?.reach ?? doc.fog?.reach;
+    const reach = selectOf(FOG_REACH, ownReach && ownReach !== 'auto' ? ownReach : (fogStart < 0.85 ? 'thin' : 'scale'));
 
     reach.onchange = () => setFog('reach', reach.value);
 
     const parts = [];
 
-    if (water)
+    if (water && !section)
     {
       parts.push(lookSection('Water', water.on, (on) => setWater({ on }, 'Water')));
 
@@ -137,22 +156,33 @@ function lookPanel()
       world: ownLight.world
     }), 'Sun').then(() => reloadLevel(dir)).then(render);
 
-    parts.push(
-      elem('div', { className: 'lookHead' }, elem('b', { textContent: 'Sun' }), ...(changed ? [iconButton('undo', 'Back to the level\'s own sun', resetSun)] : [])),
-      lookSlider('Direction', 'Where the sun is, in degrees round the map', sunFrom, 0, 359, 1, (v) => setSun(v, sunUp, strength, 'Sun direction')),
-      lookSlider('Height', 'Degrees above the horizon: low suns give long shadows', sunUp, 5, 90, 1, (v) => setSun(sunFrom, v, strength, 'Sun height')),
-      lookSlider('Strength', 'Against the level\'s own sun: 1 is as the game has it', strength, 0, 2, 0.05, (v) => setSun(sunFrom, sunUp, v, 'Sun strength'))
-    );
+    if (!section)
+      parts.push(
+        elem('div', { className: 'lookHead' }, elem('b', { textContent: 'Sun' }), ...(changed ? [iconButton('undo', 'Back to the level\'s own sun', resetSun)] : [])),
+        lookSlider('Direction', 'Where the sun is, in degrees round the map', sunFrom, 0, 359, 1, (v) => setSun(v, sunUp, strength, 'Sun direction')),
+        lookSlider('Height', 'Degrees above the horizon: low suns give long shadows', sunUp, 5, 90, 1, (v) => setSun(sunFrom, v, strength, 'Sun height')),
+        lookSlider('Strength', 'Against the level\'s own sun: 1 is as the game has it', strength, 0, 2, 0.05, (v) => setSun(sunFrom, sunUp, v, 'Sun strength'))
+      );
 
-    parts.push(
-      elem('div', { className: 'lookHead' }, elem('b', { textContent: 'Fog' })),
-      lookSlider('Fog starts at', 'How far out the fog begins, as a share of the view distance', +fogStart.toFixed(2), 0.1, 0.95, 0.05, (v) => setFog('start', v)),
-      elem('label', { title: 'What the fog does when the player raises the draw distance' }, 'Far view', reach),
-      lookColor('Fog colour', 'Back to the level\'s own colour', doc.fog?.color, levelFog ? hexRgb('#' + levelFog.color.getHexString()) : [128, 128, 128], (c) => setFog('color', c)),
-      lookSection('Clouds', !!clouds, (on) => changeEnv('Clouds', (d) => (on ? (d.clouds = {}) : delete d.clouds)))
-    );
+    const levelColor = doc.fog?.color ?? (levelFog ? hexRgb('#' + levelFog.color.getHexString()) : [128, 128, 128]);
 
-    if (clouds)
+    // In a cutscene, a fog change at the playhead: a Fog clip, edited in the event inspector.
+    const addChange = cutKind && cut.file
+      ? [iconButton('add', 'Add a fog change at the playhead', () => cutAddEventAt(24, Math.round(cut.t * cut.file.frames)))]
+      : [];
+
+    if (shows('fog'))
+      parts.push(
+        elem('div', { className: 'lookHead' }, elem('b', { textContent: cutKind ? 'Cutscene fog' : 'Fog' }), ...addChange),
+        lookSlider('Fog starts at', 'How far out the fog begins, as a share of the view distance', +fogStart.toFixed(2), 0.1, 0.95, 0.05, (v) => setFog('start', v)),
+        elem('label', { title: 'What the fog does when the player raises the draw distance' }, 'Far view', reach),
+        lookColor('Fog colour', cutKind ? 'Back to the level\'s fog colour' : 'Back to the level\'s own colour', own?.color, levelColor, (c) => setFog('color', c))
+      );
+
+    if (shows('sky'))
+      parts.push(lookSection('Clouds', !!clouds, (on) => changeEnv('Clouds', (d) => (on ? (d.clouds = {}) : delete d.clouds))));
+
+    if (clouds && shows('sky'))
     {
       const pinned = clouds.altitude !== undefined;
       const pin = elem('input', { type: 'checkbox', checked: pinned, title: 'Keep the clouds at one height, for levels with ground. Off, they stay around the player, as on Taloraan' });
@@ -171,9 +201,12 @@ function lookPanel()
       parts.push(lookColor('Cloud colour', 'Back to the tan Taloraan colour', clouds.tint, [182, 140, 87], (c) => setClouds('tint', c)));
     }
 
+    if (section)
+      return box.replaceChildren(...parts);
+
     // Until a side is changed every side uses the level's own inset; then all four are kept in environment.json.
-    const own = datFlightInset(dv);
-    const insets = doc.bounds ?? [own, own, own, own];
+    const inset = datFlightInset(dv);
+    const insets = doc.bounds ?? [inset, inset, inset, inset];
     const [W, H] = mapSize();
     const setBounds = (b) => changeEnv('Flight area', (d) => (b ? (d.bounds = b) : delete d.bounds), false);
     const side = (label, k) => lookSlider(label, 'How far in from this edge of the map the craft is turned back', insets[k], 0, (k < 2 ? W : H) - insets[k ^ 1] - 2, 0.5, (v) => setBounds(insets.map((x, i) => (i === k ? v : x))));
@@ -222,11 +255,23 @@ async function flightAreaShow(on)
   });
 }
 
-function openLookPanel() {
+const LOOK_TITLES = { fog: 'Fog', sky: 'Sky' };
+let lookShown = null;
+
+function openLookPanel(section = null)
+{
   lookPanelDir = selected;
-  $('lookBody').replaceChildren(lookPanel());
+  lookShown = section;
+  $('lookPanel').querySelector('.rulesPanelHead b').textContent = LOOK_TITLES[section] ?? 'Water, fog and clouds';
+  $('lookBody').replaceChildren(lookPanel(section));
   $('lookPanel').hidden = false;
 }
+
+// The Scene panel's settings buttons beside the Fog and Skybox eyes: a second click closes them.
+const lookToggle = (section) => () => ($('lookPanel').hidden || lookPanelDir !== selected || lookShown !== section ? openLookPanel(section) : closeLookPanel());
+
+$('fogVal').parentElement.append(Object.assign(iconButton('more', 'Fog settings', lookToggle('fog')), { id: 'fogMore', type: 'button' }));
+$('skyPick').after(Object.assign(iconButton('more', 'Sky settings', lookToggle('sky')), { id: 'skyMore', type: 'button' }));
 
 setEditIcon($('btnLook'), 'globe');
 $('btnLook').append('Water, fog and clouds…');
@@ -237,7 +282,7 @@ const closeLookPanel = () => {
   showFlightArea(null);
 };
 
-$('btnLook').onclick = () => ($('lookPanel').hidden || lookPanelDir !== selected ? openLookPanel() : closeLookPanel());
+$('btnLook').onclick = lookToggle(null);
 setEditIcon($('lookClose'), 'close');
 $('lookClose').onclick = closeLookPanel;
 
