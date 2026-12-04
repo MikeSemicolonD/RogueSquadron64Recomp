@@ -989,10 +989,15 @@ async function openProject()
   const text = (b) => new TextDecoder().decode(b ?? new Uint8Array(0));
   const read = new Map();
 
-  // A mod level's files are aliases of its template's: the alias must exist before its original is read. Older projects carry no
-  // aliases, so theirs come from the project's own levels.json.
+  // A mod level's files are aliases of its template's: the alias must exist before its original is read. Older projects carry no aliases, so theirs come from the project's own levels.json.
+  // A project open before this one can hold the same mod level folder copied from another level: its alias and original don't apply.
   const readOriginal = async (p, info) => {
-    if (edits.has(p))
+    if (info?.from && rom.aliases.has(p) && rom.aliases.get(p) !== info.from)
+    {
+      rom.unalias(p);
+      rom.alias(p, info.from);
+    }
+    else if (edits.has(p))
       return edits.get(p).slice();
 
     if (virtualAsset(p))

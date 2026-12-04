@@ -1,7 +1,8 @@
 // node tools/web/rs64-explorer/tests/test_smoke_ui.mjs <rom.z64>   (US v1.0 ROM; needs `npm install` here and Edge or Playwright's Chromium)
 // Opens one of everything in a real browser: no page or console error, each 3D view draws, and a level still draws after the other views.
 import assert from 'node:assert/strict';
-import { arg, launchExplorer } from './page.mjs';
+import { readFile } from 'node:fs/promises';
+import { acceptDialog, arg, launchExplorer } from './page.mjs';
 
 const romPath = process.argv[2];
 
@@ -815,6 +816,60 @@ await check('library_in_a_worker', async () => {
   }));
 
   assert.equal(n, await page.evaluate(() => Object.keys(RS64).length), 'the worker builds the same library');
+});
+
+// Opening a project while another is open: both have a mod level in the same folder, copied from different stock levels, each with an edit.
+await check('open_project_after_project', async () => {
+  const tool = (p, name, args) => p.evaluate(([n, a]) => WEBMCP_TOOLS.find((t) => t.name === n).run(a), [name, args]);
+
+  const make = async (from) => {
+    const p = await explorer.open({ setup: (x) => x.on('dialog', acceptDialog) });
+
+    await tool(p, 'rs64_mod_level_new', { from, title: 'My Copy' });
+    await p.waitForTimeout(3000);
+
+    await p.evaluate(() => {
+      $('editTab').click();
+      setEditMode('objects');
+    });
+
+    await tool(p, 'rs64_level_add_enemy', { sub: 19, pos: [0, -6, 0] });
+
+    const saved = p.waitForEvent('download');
+
+    await p.click('#btnSave');
+
+    const bytes = await readFile(await (await saved).path());
+
+    await p.close();
+
+    return bytes;
+  };
+
+  const projects = [await make('data/level/lv_0'), await make('data/level/lv_2')];
+  const c = await explorer.open();
+  const alerts = [];
+
+  c.on('dialog', (d) => {
+    alerts.push(d.message());
+    d.accept();
+  });
+
+  const levels = [];
+
+  for (const buffer of projects)
+  {
+    const chooser = c.waitForEvent('filechooser');
+
+    await c.click('#btnOpen');
+    await (await chooser).setFiles({ name: 'p.rs64proj', mimeType: 'application/octet-stream', buffer });
+    await c.waitForFunction(() => history.at === 2, null, { timeout: 60000 }).catch(() => {});
+    levels.push(await c.evaluate(() => modLevels.map((l) => l.template)));
+  }
+
+  await c.close();
+  assert.deepEqual(alerts, [], 'no error opening the second project');
+  assert.deepEqual(levels, [[0], [2]], 'each project brings its own copy');
 });
 
 // The page also opens straight from disk, with no server.
