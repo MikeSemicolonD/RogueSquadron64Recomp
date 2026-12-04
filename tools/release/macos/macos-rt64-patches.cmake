@@ -8,6 +8,7 @@
 #   PLUME_DEBUG_DEPTH=1                print depth diagnostics (include/macos/plume_depth_debug.h)
 #   PLUME_DEBUG_CLEARS=1               print colour clears and each render pass's colour load action
 #   PLUME_CAPTURE_AT=<s> MTL_CAPTURE_ENABLED=1   save an Xcode GPU trace of a few frames after <s> seconds
+#   PLUME_NO_COUNTERS=1                no Metal counters (timestamps), which Xcode's frame capture refuses
 #   PLUME_FORCE_DEPTH_CLIP, PLUME_DEPTH_ALWAYS, PLUME_DEPTH_CLEAR_HALF, PLUME_BLEND_ONE_ZERO,
 #   PLUME_SKIP_DEPTH_DRAWS, PLUME_FORCE_CLEAR_DSS   experiments, see plume_depth_debug.h
 set(RT64_ROOT "${CMAKE_SOURCE_DIR}/lib/rt64")
@@ -201,7 +202,20 @@ set(PLUME_PATCH_OLD_32
     "        assert(layer != nullptr && \"Cannot present without a valid layer.\");\n")
 set(PLUME_PATCH_NEW_32
     "        assert(layer != nullptr && \"Cannot present without a valid layer.\");\n        PLUME_CAPTURE_TICK()\n")
-foreach(PLUME_PATCH_INDEX 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32)
+# 33-35. Diagnostics: PLUME_NO_COUNTERS=1 keeps plume off the Metal counters API so Xcode can capture (see plumeCountersAllowed).
+set(PLUME_PATCH_OLD_33
+    "timestampCounterSet = findTimestampCounterSet();")
+set(PLUME_PATCH_NEW_33
+    "timestampCounterSet = plumeCountersAllowed() ? findTimestampCounterSet() : nullptr;")
+set(PLUME_PATCH_OLD_34
+    "        this->device = device;\n\n        MTL::CounterSampleBufferDescriptor *sampleBufferDesc")
+set(PLUME_PATCH_NEW_34
+    "        this->device = device;\n        if (device->timestampCounterSet == nullptr) {\n            results.resize(queryCount, 0);\n            return;\n        }\n\n        MTL::CounterSampleBufferDescriptor *sampleBufferDesc")
+set(PLUME_PATCH_OLD_35
+    "        const MetalQueryPool *interfaceQueryPool = static_cast<const MetalQueryPool *>(queryPool);\n")
+set(PLUME_PATCH_NEW_35
+    "        const MetalQueryPool *interfaceQueryPool = static_cast<const MetalQueryPool *>(queryPool);\n        if (interfaceQueryPool->sampleBuffer == nullptr) {\n            return;\n        }\n")
+foreach(PLUME_PATCH_INDEX 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35)
     string(FIND "${PLUME_METAL_SOURCE}" "${PLUME_PATCH_OLD_${PLUME_PATCH_INDEX}}" PLUME_PATCH_AT)
     if(PLUME_PATCH_AT EQUAL -1)
         message(FATAL_ERROR "plume_metal.cpp no longer matches macOS compatibility patch ${PLUME_PATCH_INDEX}")

@@ -429,3 +429,11 @@ static void plumeCaptureTick(MTL::Device *device, MTL::CommandQueue *queue) {
 }
 
 #define PLUME_CAPTURE_TICK() plumeCaptureTick(commandQueue->mtl->device(), commandQueue->mtl);
+
+// Xcode's GPU frame capture refuses an app that uses the Metal counters API ("Counters APIs are not supported"), which plume
+// uses for timestamp queries. PLUME_NO_COUNTERS=1 leaves the timestamp counter set out, so query pools record nothing and
+// read back zeros, and Xcode can capture.
+static bool plumeCountersAllowed() {
+    static const bool allowed = std::getenv("PLUME_NO_COUNTERS") == nullptr;
+    return allowed;
+}
