@@ -98,6 +98,8 @@ using namespace rs64::app;
 #ifdef __APPLE__
 #include "SDL2/SDL_syswm.h"
 #include "SDL2/SDL_metal.h"
+#include <objc/message.h>
+#include <objc/runtime.h>
 #endif
 #endif
 
@@ -429,8 +431,15 @@ ultramodern::renderer::WindowHandle create_window(ultramodern::gfx_callbacks_t::
     SDL_VERSION(&wm.version);
     SDL_GetWindowWMInfo(sdl_window, &wm);
     SDL_MetalView view = SDL_Metal_CreateView(sdl_window);
+    void* layer = SDL_Metal_GetLayer(view);
 
-    return { wm.info.cocoa.window, SDL_Metal_GetLayer(view) };
+    // RT64 keeps N64 coverage in the frame's alpha, which is 0 where the game fills a background (white behind the boot logo, fogged-out land);
+    // a non-opaque layer let the window show through there as black.
+    using SetOpaque = void (*)(void*, SEL, BOOL);
+
+    reinterpret_cast<SetOpaque>(objc_msgSend)(layer, sel_registerName("setOpaque:"), YES);
+
+    return { wm.info.cocoa.window, layer };
 
 #else
     return sdl_window;
