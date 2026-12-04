@@ -89,12 +89,12 @@ $('btnLinks').onclick = () => {
   syncSelPanel();
 };
 
-// The controls list hides to a help button in its corner, remembered for the next visit.
+// The controls list waits behind a help button in its corner until asked for, remembered for the next visit.
 function showHelp(on)
 {
   $('help').hidden = !on;
   $('helpShow').hidden = on;
-  store('rs64.helpHidden', on ? null : true);
+  store('rs64.helpShown', on || null);
 }
 
 for (const b of [$('helpHide'), $('helpShow')])
@@ -102,7 +102,7 @@ for (const b of [$('helpHide'), $('helpShow')])
 
 $('helpHide').onclick = () => showHelp(false);
 $('helpShow').onclick = () => showHelp(true);
-showHelp(!stored('rs64.helpHidden', false));
+showHelp(!!stored('rs64.helpShown', false));
 
 // The side panel's and the brush's sliders get step arrows that move them one notch, the same as dragging. The label names its slider, or a click on its text would press the first arrow.
 for (const input of document.querySelectorAll('#opts input[type=range], #sculptRadius, #sculptStrength, #optFogDist, #optSpread'))

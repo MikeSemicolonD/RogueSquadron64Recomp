@@ -80,7 +80,7 @@ main:has(:is(#rulesPanel, #crawlPanel, #lookPanel, #objPanel, #levelPanel, #cutP
 #selInfo:not(:empty) { border-bottom: 1px solid var(--line); padding-bottom: 6px; }
 #linksPanel { width: 300px; min-width: 240px; min-height: 120px; resize: both; max-height: calc(100vh - var(--add-h, 220px) - 40px); overflow: auto; display: grid; gap: 6px; align-content: start; pointer-events: auto; }
 #linksPanel > * + * { border-top: 1px solid var(--line); padding-top: 6px; }
-#linksPanel .eventList { display: grid; gap: 4px; }
+#linksPanel .eventList, #linksPanel .eventList details.stockFlags[open] { display: grid; gap: 4px; }
 #linksPanel .rulesPanelHead { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
 #linksPanel .rulesPanelHead b { white-space: nowrap; }
 #linksPanel .rulesPanelHead select { flex: 0 1 8em; width: 8em; min-width: 0; }
@@ -91,7 +91,7 @@ main:has(:is(#rulesPanel, #crawlPanel, #lookPanel, #objPanel, #levelPanel, #cutP
 #linksPanel .eventList button.item { text-align: left; white-space: pre-line; }
 #linksPanel .eventList button.item.bad { color: var(--bad); }
 #linksPanel .eventList button.item.on { outline: 1px solid var(--accent); }
-#linksPanel .eventList details.stock > summary { cursor: pointer; }
+#linksPanel .eventList :is(details.stock, details.stockFlags) > summary { cursor: pointer; }
 #linksPanel .eventList details.stock.bad > summary { color: var(--bad); }
 #linksPanel .eventList details.stock pre, #linksPanel pre.stockText { font: 12px/18px ui-monospace, Consolas, monospace; margin: 4px 0 0; white-space: pre; overflow: auto; opacity: .7; max-height: 24em; }
 main:has(#editPanel[hidden]) #linksPanel, main:has(#editPanel:not(.open)) #linksPanel { display: none; }

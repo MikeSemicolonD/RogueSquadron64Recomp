@@ -24,6 +24,10 @@ lightGizmo.addEventListener('dragging-changed', (e) => (controls.enabled = !e.va
 lightGizmo.addEventListener('mouseUp', () => lightGizmo.object && lightMoved(lightGizmo.object));
 let lightsDoc = { presets: [] };
 let lightSel = null;
+
+// In a level the list opens only for a picked light or from the Markers list, and closes when another level opens.
+let lightsListFor = null;
+
 let lightsHere = [];
 let lightsLevel = null;
 let lightsFx = null;
@@ -1012,7 +1016,9 @@ function lightScope(p)
 function lightsPanel()
 {
   const panel = $('lightPanel');
-  const shown = !!root && ((mode === 'models' && !selectedLevel && !selectedEffect) || (mode === 'levels' && selectedLevel && !!lightsLevel && editMode === 'objects') || (mode === 'effects' && selectedEffect && !!lightsFx));
+  const asked = lightsListFor === selected || (!!lightOf(lightSel) && lightsHere.includes(lightPreset(lightSel.preset)));
+  const inLevel = mode === 'levels' && selectedLevel && !!lightsLevel && editMode === 'objects' && asked;
+  const shown = !!root && ((mode === 'models' && !selectedLevel && !selectedEffect) || inLevel || (mode === 'effects' && selectedEffect && !!lightsFx));
 
   panel.hidden = !shown;
   panel.classList.toggle('inLevel', mode !== 'models');
@@ -1034,6 +1040,9 @@ function lightsPanel()
 
   if (lightsFx?.sheet)
     tools.unshift(iconButton('lightAdd', 'Light this effect: a light on every sprite of this effect while it shows one of its frames, fading with the sprite', lightsAddFx));
+
+  if (mode === 'levels')
+    tools.push(iconButton('close', 'Close the lights list', () => lightsListToggle(false)));
 
   const kids = [elem('div', { className: 'editHead' }, elem('b', { textContent: `Ray-traced lights (${count})` }), elem('span', { className: 'lightTools' }, ...tools))];
   const none = lightsFx ? (lightsFx.sheet ? 'No light preset on this effect\'s sprites.' : 'No light preset on these sprites. Light an effect sheet (Explosions, Particles) and it lights here too.')
@@ -1070,6 +1079,17 @@ function lightsPanel()
     kids.push(...lightFields(p, l));
 
   panel.replaceChildren(...kids);
+}
+
+// Closing also lets go of the picked light, which would otherwise keep the list open.
+function lightsListToggle(open = lightsListFor !== selected)
+{
+  lightsListFor = open ? selected : null;
+
+  if (!open && lightSel)
+    lightSelect(null);
+  else
+    lightsPanel();
 }
 
 const coneDeg = (cos) => (cos == null || cos >= 1 ? 0 : Math.round(THREE.MathUtils.radToDeg(Math.acos(Math.min(Math.max(-cos, -1), 1)))));

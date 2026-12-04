@@ -98,7 +98,7 @@ await check('level_edit_modes', async () => {
   await page.evaluate(() => setEditMode(null));
 }, 2000);
 
-// The axis window moves by its grip (double-click puts it back); the controls list hides to a help button and comes back.
+// The axis window moves by its grip (double-click puts it back); the controls list starts behind a help button, opens and hides again.
 await check('movable_axes_and_hidable_help', async () => {
   const navAt = () => page.evaluate(() => $('viewNav').getBoundingClientRect().top);
   const before = await navAt();
@@ -115,16 +115,19 @@ await check('movable_axes_and_hidable_help', async () => {
 
   const back = await navAt();
 
-  await page.click('#helpHide');
-
-  const hidden = await page.evaluate(() => [$('help').hidden, $('helpShow').hidden]);
+  const helpState = () => page.evaluate(() => [$('help').hidden, $('helpShow').hidden]);
+  const atStart = await helpState();
 
   await page.click('#helpShow');
 
-  const shown = await page.evaluate(() => [$('help').hidden, $('helpShow').hidden]);
+  const shown = await helpState();
+
+  await page.click('#helpHide');
+
+  const hidden = await helpState();
 
   assert.ok(Math.abs(moved - before) > 100 && Math.abs(back - before) < 2, `axis window ${before} -> ${moved} -> ${back}`);
-  assert.deepEqual([hidden, shown], [[true, false], [false, true]], 'the help hides to its button and comes back');
+  assert.deepEqual([atStart, shown, hidden], [[true, false], [false, true], [true, false]], 'the help starts behind its button, opens and hides again');
 });
 
 // The Add to level bar narrows by dragging a side edge, and a double-click on that edge widens it again.
@@ -245,7 +248,6 @@ await check('place_flyer_path', async () => {
   await page.evaluate(() => {
     $('editTab').click();
     setEditMode('objects');
-    $('lightPanel').hidden = true;
 
     // Paths drawn under the cursor would take the click (a path clicked in the view wins over the box), so the legend hides them.
     const markers = root.getObjectByName('markers');
@@ -268,9 +270,7 @@ await check('place_flyer_path', async () => {
 
   const view = await page.locator('#view').boundingBox();
 
-  // The lights panel opens again with each placed unit's selection and would cover the view's right half.
   const place = async (dx) => {
-    await page.evaluate(() => ($('lightPanel').hidden = true));
     await page.mouse.click(view.x + view.width / 2 + dx, view.y + view.height * 0.6);
     await page.waitForTimeout(300);
     await page.waitForFunction(() => !placeBusy, null, { timeout: 30000 });
@@ -347,7 +347,6 @@ await check('fly_height_leaves_with_cursor', async () => {
   await page.evaluate(() => {
     $('editTab').click();
     setEditMode('objects');
-    $('lightPanel').hidden = true;
     placing = 'enemy:12';
     renderAddList();
   });
@@ -415,7 +414,6 @@ await check('path_point_hover', async () => {
   const at = await page.evaluate(() => {
     $('editTab').click();
     setEditMode('events');
-    $('lightPanel').hidden = true;
     select(editObjects().find(([, x]) => isFlightPath(x) && x.name === 'Spline_TIE_Bomber_01')[0]);
 
     const p = corners[1].getWorldPosition(new THREE.Vector3()).project(camera);
@@ -960,7 +958,6 @@ await check('paint_added_texture_shows', async () => {
   await page.evaluate(() => {
     $('editTab').click();
     setEditMode('terrain');
-    $('lightPanel').hidden = true;
 
     const w = controls.target.clone();
 
@@ -1060,6 +1057,85 @@ await check('hide_light_icons', async () => {
   assert.deepEqual(on, before, 'icons back');
 });
 
+// Mos Eisley's Level-wide events: flags only the stock mission reads sit in one closed group under Stock mission, and a search opens it.
+await check('stock_flags_folded', async () => {
+  await open('level', 'data/level/lv_0');
+  await page.waitForTimeout(2500);
+
+  await page.evaluate(() => {
+    $('editTab').click();
+    setEditMode('events');
+  });
+
+  await page.click('#btnRules');
+  await page.waitForSelector('#linksPanel details.stockFlags', { timeout: 20000 });
+
+  const only = /^When flag \d+ is set, it is read by the stock mission's [^\n]*$/;
+
+  const rows = () => page.evaluate(() => ({
+    top: [...document.querySelectorAll('#linksPanel .eventList > .eventList > button.item, #linksPanel .eventList > button.item')].map((b) => b.textContent),
+    folded: [...document.querySelectorAll('#linksPanel details.stockFlags button.item')].map((b) => b.textContent),
+    open: $('linksPanel').querySelector('details.stockFlags').open
+  }));
+
+  const before = await rows();
+  const flag = /flag (\d+)/.exec(before.folded[0] ?? '')?.[1];
+
+  await page.fill('#linksPanel input[type=search]', `flag ${flag} is`);
+  await page.waitForTimeout(300);
+
+  const searched = await rows();
+
+  await page.fill('#linksPanel input[type=search]', '');
+  await page.evaluate(() => setEditMode(null));
+
+  assert.ok(before.folded.length > 3 && before.folded.every((t) => only.test(t)), `stock-only flags folded: ${before.folded.slice(0, 3)}`);
+  assert.ok(!before.top.some((t) => only.test(t)), `none left on top: ${before.top.filter((t) => only.test(t)).slice(0, 2)}`);
+  assert.ok(!before.open && searched.open, 'closed at first, opened by a search that matches one');
+});
+
+// In a level the lights list stays shut in Objects mode until the Markers list's button or a picked light opens it, and its close button shuts it.
+await check('lights_list_on_request', async () => {
+  const shut = () => page.evaluate(() => $('lightPanel').hidden);
+
+  await page.evaluate(() => {
+    $('editTab').click();
+    setEditMode('objects');
+  });
+
+  await page.waitForTimeout(600);
+
+  const atStart = await shut();
+
+  await page.click('#legend [aria-label="Show the lights list"]');
+  await page.waitForTimeout(300);
+
+  const opened = await shut();
+
+  await page.click('#lightPanel [aria-label="Close the lights list"]');
+  await page.waitForTimeout(300);
+
+  const closed = await shut();
+
+  await page.evaluate(() => {
+    const p = lightsHere.find((x) => x.lights.length);
+
+    lightSelect({ preset: p.name, light: p.lights[0].name });
+  });
+
+  await page.waitForFunction(() => !$('lightPanel').hidden, null, { timeout: 20000 }).catch(() => {});
+
+  const picked = await shut();
+
+  await page.click('#lightPanel [aria-label="Close the lights list"]');
+  await page.waitForFunction(() => $('lightPanel').hidden, null, { timeout: 20000 }).catch(() => {});
+
+  const unpicked = await shut();
+
+  await page.evaluate(() => setEditMode(null));
+  assert.deepEqual([atStart, opened, closed, picked, unpicked], [true, false, true, false, true], 'shut, opened by the button, shut, opened by a picked light, shut');
+});
+
 // The rules script view underlines a side switch on a unit whose kind keeps its side (a probe droid), and not one on a stormtrooper.
 await check('rules_script_marks', async () => {
   await open('level', 'data/level/lv_0');
@@ -1139,7 +1215,7 @@ await check('remembers_placement', async () => {
 
   await drag('#viewGrip', 150, -100);
   await drag('#addResizeL', 40, 0);
-  await page.click('#helpHide');
+  await page.click('#helpShow');
 
   const state = () => page.evaluate(() => ({ nav: [$('viewNav').style.left, $('viewNav').style.top], help: $('help').hidden, insets: addInsets.l }));
   const before = await state();
@@ -1149,8 +1225,8 @@ await check('remembers_placement', async () => {
 
   const after = await state();
 
-  await page.evaluate(() => ['rs64.navPos', 'rs64.helpHidden', 'rs64.addInsets'].forEach((k) => localStorage.removeItem(k)));
-  assert.ok(before.nav[0] && before.help && before.insets > 30, `not set before the reload: ${JSON.stringify(before)}`);
+  await page.evaluate(() => ['rs64.navPos', 'rs64.helpShown', 'rs64.addInsets'].forEach((k) => localStorage.removeItem(k)));
+  assert.ok(before.nav[0] && !before.help && before.insets > 30, `not set before the reload: ${JSON.stringify(before)}`);
   assert.deepEqual(after, before);
 });
 
@@ -1210,9 +1286,11 @@ await check('open_project_after_project', async () => {
   {
     const chooser = c.waitForEvent('filechooser');
 
+    // The first project already left history at 2, so the wait is for the level list the new project reads in.
+    await c.evaluate(() => (window.levelsBefore = modLevels));
     await c.click('#btnOpen');
     await (await chooser).setFiles({ name: 'p.rs64proj', mimeType: 'application/octet-stream', buffer });
-    await c.waitForFunction(() => history.at === 2, null, { timeout: 60000 }).catch(() => {});
+    await c.waitForFunction(() => modLevels !== window.levelsBefore && history.at === 2, null, { timeout: 60000 }).catch(() => {});
     levels.push(await c.evaluate(() => modLevels.map((l) => l.template)));
   }
 

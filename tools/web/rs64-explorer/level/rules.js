@@ -1379,6 +1379,13 @@ function levelEventsList()
 
     for (const b of list.querySelectorAll('button.item, details.stock'))
       b.hidden = !!q && !b.textContent.toLowerCase().includes(q);
+
+    // The folded flags open while a search matches one of them.
+    for (const g of list.querySelectorAll('details.stockFlags'))
+    {
+      g.open = !!q && [...g.querySelectorAll('button.item')].some((b) => !b.hidden);
+      g.hidden = !!q && !g.open;
+    }
   };
 
   let asText = !!stored('rs64.rulesScript', false);
@@ -1407,7 +1414,11 @@ function levelEventsList()
         syncSelPanel();
       })));
 
-    const flagItems = flagged.map(([x, l]) => elem('button', {
+    // A flag that spawns nothing, has no name and that only the stock mission reads tells a modder nothing they set up: those fold away.
+    const stockReads = stockRefs(levelScript(dir)).flagReads;
+    const stockOnly = ([x, l]) => !l.spawns.length && !named.has(x) && readers.get(x).length === 1 && !!stockReads.get(x)?.length;
+
+    const flagRow = ([x, l]) => elem('button', {
       className: 'item',
       textContent: [
         l.spawns.length && listed(`When ${flagLabel(x)} is set, spawn`, l.spawns.map((t) => t.name)),
@@ -1415,7 +1426,10 @@ function levelEventsList()
       ].filter(Boolean).join('\nand ').replace(/^(?!When)/, `When ${flagLabel(x)} is set, it `),
       ruleIndex: [`flag:${x}`],
       onclick: () => openRulesPanel({ kind: 'level', flag: x })
-    }));
+    });
+
+    const flagItems = flagged.filter((f) => !stockOnly(f)).map(flagRow);
+    const stockFlagItems = flagged.filter(stockOnly).map(flagRow);
 
     list.replaceChildren(...flagItems, ...[...groups].map(([when, g]) => elem('button', {
       className: 'item' + (g.some(([, i]) => broken.has(i)) ? ' bad' : ''),
@@ -1425,7 +1439,7 @@ function levelEventsList()
       onclick: () => openRulesPanel({ kind: 'level', focus: g[0][1] })
     })));
 
-    if (!groups.size && !flagItems.length)
+    if (!groups.size && !flagItems.length && !stockFlagItems.length)
       list.append(elem('span', { className: 'dim', textContent: 'None yet' }));
 
     // The stock mission's own rules, read from the ROM: one row each, opened to show its text. Raw lines are what the rules cannot say yet.
@@ -1467,10 +1481,15 @@ function levelEventsList()
       }), elem('pre', { textContent: ruleBody(r) }), ...(editable && !changed ? [stockTools(r)] : []));
     });
 
-    if (stockRows.length)
-      list.append(elem('b', { textContent: 'Stock mission' }), ...stockRows);
+    const stockFlags = stockFlagItems.length ? [elem('details', { className: 'stockFlags' }, elem('summary', {
+      className: 'item',
+      textContent: `Flags the stock mission reads (${stockFlagItems.length})`
+    }), ...stockFlagItems)] : [];
 
-    search.hidden = groups.size + flagItems.length + stockRows.length < 4;
+    if (stockRows.length || stockFlags.length)
+      list.append(elem('b', { textContent: 'Stock mission' }), ...stockFlags, ...stockRows);
+
+    search.hidden = groups.size + flagItems.length + stockFlagItems.length + stockRows.length < 4;
 
     // The same events as rules.txt text, in this window; the button switches back.
     textBtn.classList.toggle('on', asText);

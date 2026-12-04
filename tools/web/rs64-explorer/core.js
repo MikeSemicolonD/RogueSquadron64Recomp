@@ -2270,6 +2270,7 @@ function renderLegend(markers)
 
   lights.innerHTML = `<input type="checkbox" id="legendLights" ${lightIconsHidden ? '' : 'checked'}><span>Ray-traced lights</span>`;
   lights.querySelector('input').onchange = (e) => setLightIconsHidden(!e.target.checked);
+  lights.append(iconButton('lightList', 'Show the lights list', () => lightsListToggle()));
   el.append(lights);
 
   applyMarkerVisibility(markers);
