@@ -48,12 +48,13 @@ const TL_KIND = {
   13: 'Walk rate',
   15: 'Fireworks / debris',
   16: 'NPC burst',
-  17: 'Fog',
+  17: 'Draw range',
   19: 'Smoothing',
   20: 'NPCs cleared',
   21: 'Effect flag',
   22: 'Render pass',
-  23: 'Fade in'
+  23: 'Fade in',
+  24: 'Fog'
 };
 
 // What each event's four parameters mean (spawnCutsceneEffectsAndCues, processCutsceneActions; see cutEventInfo): [label, tooltip].
@@ -80,6 +81,12 @@ const CUT_PARAM_NAMES = {
   19: [['Flag', 'Key smoothing on (1) or off (0)']],
   21: [['Flag', 'Effect parameter flag']],
   22: [['On', 'Extra render pass on (1) or off (0)']],
+  24: [
+    ['Colour', 'The fog colour it blends to'],
+    ['Far view', 'What the fog does when the player raises the cutscene draw distance'],
+    ['Blend frames', 'How long it takes to blend from the fog before (0 changes at once)'],
+    ['Starts at x1000', 'Where the fog begins, in thousandths of the view distance (0 keeps it)']
+  ],
 };
 
 // Parameters the game reads from their low byte with 0 standing for a default ("type:param" -> it): music and sound volume (full) and
@@ -90,7 +97,12 @@ const CUT_BYTE_PARAMS = { '1:1': 0x7f, '3:1': 0x7f, '3:2': 0x40 };
 const cutVoiceIds = () => [...(audioBank?.voiceMap ?? [])].map((speech, v) => (speech ? v : -1)).filter((v) => v >= 0);
 
 // A new event with none of its kind to copy: a stock cutscene's usual music and sound volume and pan, and the first voice line that has a recording.
-const cutNewParams = (type) => ({ 0: [cutVoiceIds()[0] ?? 0, 0, 0, 0], 1: [0, 0x7d, 0, 0], 3: [0, 0x64, 0x40, 0] })[type] ?? [0, 0, 0, 0];
+const cutNewParams = (type) => ({
+  0: [cutVoiceIds()[0] ?? 0, 0, 0, 0],
+  1: [0, 0x7d, 0, 0],
+  3: [0, 0x64, 0x40, 0],
+  24: [0xff000000, 0xff, 30, 0]
+})[type] ?? [0, 0, 0, 0];
 
 function cutEventInfo(e, data)
 {
@@ -136,6 +148,11 @@ function cutEventInfo(e, data)
     case 10: return ['scene', '#ffffff', 'Ending transition can start'];
     case 12: return ['audio', '#a0703a', 'Stop a voice'];
     case 17: return ['scene', '#9aa3b5', `Draw range / fog ${p[0]} to ${p[1]}`];
+    case 24: return [
+      'scene',
+      '#7fb0c8',
+      `Fog ${p[0] === 0xff000000 ? 'colour kept' : '#' + (p[0] & 0xffffff).toString(16).padStart(6, '0')} over ${p[2]} frames`
+    ];
     case 19: return ['scene', '#5b6bd8', `Key smoothing flag ${p[0]}`];
     case 21: return ['scene', '#5b6bd8', `Effect parameter flag ${p[0]}`];
     case 22: return ['scene', '#5b6bd8', `Extra render pass ${p[0] ? 'on' : 'off'}`];

@@ -211,6 +211,19 @@ const CASES = [
     args: async () => (await open('cutscene', 'data/cuts/id0_intro'), { type: 3, frame: 30, params: [8, 75, 65, 0] })
   },
   {
+    name: 'cutscene_add_fog_event',
+    edit: 'rs64_cutscene_add_event',
+    read: cutRead,
+    args: async () => (await open('cutscene', 'data/cuts/id0_intro'), { type: 24, frame: 100, params: [0x0000ff, 0xff, 60, 0] }),
+    expect: ([file]) => {
+      const fog = file.events.filter((e) => e.type === 24);
+
+      return fog.length === 1 && fog[0].kind === 'Fog' && fog[0].frame === 100 && fog[0].params.join() === [0x0000ff, 0xff, 60, 0].join()
+        ? null
+        : `fog event: ${JSON.stringify(fog)}`;
+    }
+  },
+  {
     name: 'cutscene_delete_event',
     edit: 'rs64_cutscene_delete_event',
     read: cutRead,
@@ -322,6 +335,11 @@ async function runCase(c)
 
     if (errors.length)
       return `page error: ${errors[0]}`;
+
+    const expectWhy = c.expect?.(postRead);
+
+    if (expectWhy)
+      return expectWhy;
 
     await page.evaluate(() => refreshView());
     await page.waitForTimeout(500);

@@ -280,14 +280,21 @@ function fogFar()
 }
 
 // Every frame, since the range moves with the camera.
-function updateFog() {
+function updateFog()
+{
   if (!scene.fog || !levelFog)
     return;
 
-  const far = fogFar() * +$('optFogDist').value;
+  // A cutscene's own fog (cut.fogNow): a reach that holds the fog keeps it at 1x, as rs64_fog_dist does in game (the thinning tail is not drawn).
+  const now = cut?.fogNow;
+  const holds = now && (now.reach === 'stock' || now.reach === 'thin' || (now.reach === 'auto' && now.start < 0.85));
+  const far = fogFar() * (holds ? 1 : +$('optFogDist').value);
 
-  scene.fog.near = far * levelFog.frac;
+  scene.fog.near = far * (now?.start ?? levelFog.frac);
   scene.fog.far = far;
+
+  if (now)
+    scene.fog.color.setHex((now.rgb[0] << 16) | (now.rgb[1] << 8) | now.rgb[2]);
 }
 
 function applyFog()
@@ -858,7 +865,8 @@ async function showLevel(dir, keepView = false, skyOverride = null)
 
     levelFog = {
       color: new THREE.Color().setRGB(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, THREE.SRGBColorSpace),
-      frac: fog?.start ?? (lvIndex === 2 ? 0.3 : 0.9)
+      frac: fog?.start ?? (lvIndex === 2 ? 0.3 : 0.9),
+      reach: fog?.reach ?? 'auto'
     };
 
     applyFog();

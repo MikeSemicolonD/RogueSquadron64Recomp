@@ -1767,6 +1767,11 @@ async function showCutscene(path)
     flipY: data.actors.map((a) => a.model && [0x1A, 0x1B].includes(cutAsset(cutBase(a.name)).index))
   };
 
+  // The level's environment.json fog for this cutscene (intro, extro or special), under its type 24 fog events.
+  const fogKind = path.match(/_(intro|extro|special)$/)?.[1];
+
+  cut.fogEntry = fogKind && lv ? envParse(await virtualText(ENV_PATH(rulesFolderOf(lv)))).cutscenes?.[fogKind] ?? null : null;
+
   // cinematicLoopBody 0x800A6168: below silver the ceremony stops at frame 0x222, at silver at 0x47F; gold plays it all.
   cut.endFrame = !ceremony || tier === 3 ? data.frames : (tier === 2 ? 0x47F : 0x222);
   cut.end = cut.endFrame / data.frames;
@@ -2345,6 +2350,16 @@ function applyCutscene(dt)
   // type-10 frame or 10 frames before the end (cinematicInitializer). shortcut: the game ramps a textured overlay's alpha there
   // (initCinematicSceneAssets), drawn here as a fade to black over CUT_FADE seconds.
   const fr = cut.t * data.frames;
+  const ownFog = levelFog && !cut.crawl && (cut.fogEntry || data.events.some((e) => e.type === 24));
+  const lvRgb = levelFog?.color.getHex() ?? 0;
+
+  // A cutscene with its own fog (an environment.json entry or type 24 events) hands updateFog the fog at this frame.
+  cut.fogNow = ownFog ? cutFogAt({
+    rgb: [lvRgb >> 16, (lvRgb >> 8) & 0xff, lvRgb & 0xff],
+    reach: levelFog.reach,
+    start: levelFog.frac
+  }, cut.fogEntry, data.events, fr) : null;
+
   const endAt = Math.min(cut.endFrame - 10, ...data.events.filter((e) => e.type === 10).map((e) => e.frame));
 
   // In-mission sequences have neither: cuts are immediate and the teardown drops straight back to the gameplay view (no letterbox).

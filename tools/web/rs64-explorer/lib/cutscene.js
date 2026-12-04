@@ -1579,7 +1579,7 @@
   }
 
   // Timeline clips (frames) from the events: a camera shot runs to the next cut; an actor is on screen from a show (6) to its next hide
-  // (7); music (1) plays to the next cue or a stop (2); S-foils (11) last p2 frames; walk rate (13) and fog (17) hold to the next of their
+  // (7); music (1) plays to the next cue or a stop (2); S-foils (11) and fog blends (24) last p2 frames; walk rate (13) and draw range (17) hold to the next of their
   // kind; voice (0) and sounds (3) are as long as their audio (audioLength(e) seconds, or null) with locked ends; the rest are instants.
   // startEvent / endEvent are the events a drag of that end moves (null: the clip's edge is the cutscene's, or a stop to be created).
   const CUT_LANES = {
@@ -1593,7 +1593,8 @@
     17: 'scene',
     19: 'scene',
     21: 'scene',
-    22: 'scene'
+    22: 'scene',
+    24: 'scene'
   };
 
   function cutClips(data, audioLength)
@@ -1652,9 +1653,9 @@
 
         clip(lane, 'music', e.frame, stop?.frame ?? cue?.frame ?? F, { startEvent: e, endEvent: stop ?? null, event: e });
       }
-      else if (e.type === 11)
+      else if (e.type === 11 || e.type === 24)
       {
-        clip(lane, 'foils', e.frame, e.frame + e.p[2], { startEvent: e, event: e });
+        clip(lane, e.type === 11 ? 'foils' : 'fogBlend', e.frame, e.frame + e.p[2], { startEvent: e, event: e });
       }
       else if (e.type === 13 || e.type === 17)
       {
@@ -1706,14 +1707,14 @@
 
       at(clip.startEvent, s);
 
-      if (clip.kind === 'foils')
+      if (clip.kind === 'foils' || clip.kind === 'fogBlend')
         clip.startEvent.p[2] = Math.max(1, clip.end - clip.startEvent.frame);
     }
     else if (part === 'end' && !clip.lockEnd)
     {
       const end = Math.max(clip.start + 1, Math.min(F, clip.end + dFrames));
 
-      if (clip.kind === 'foils')
+      if (clip.kind === 'foils' || clip.kind === 'fogBlend')
         clip.startEvent.p[2] = end - clip.start;
       else if (clip.endEvent)
         at(clip.endEvent, end);
@@ -1760,8 +1761,36 @@
     return 0.5 * (-u3 + 2 * u2 - u) * p0 + (1.5 * u3 - 2.5 * u2 + 1) * p1 + (-1.5 * u3 + 2 * u2 + 0.5 * u) * p2 + 0.5 * (u3 - u2) * p3;
   }
 
+  const FOG_REACHES = ['auto', 'scale', 'thin', 'stock'];
+
+  // The fog at a cutscene frame, as the game's sampleFogEvents (level_environment.h): the environment.json entry over the level's fog, then each
+  // type 24 event blends colour and start from the fog at its frame over p2 frames (p0 0xFF000000, p1 0xFF and p3 0 keep), reach switching at once.
+  function cutFogAt(base, entry, events, frame)
+  {
+    let now = { rgb: [...(entry?.color ?? base.rgb)], reach: entry?.reach ?? base.reach, start: entry?.start ?? base.start };
+    const fog = events.filter((e) => e.type === 24).sort((a, b) => a.frame - b.frame);
+
+    for (let i = 0; i < fog.length && fog[i].frame <= frame; i++)
+    {
+      const [color, reach, blend, start] = fog[i].p.map((v) => v >>> 0);
+      const until = i + 1 < fog.length ? Math.min(frame, fog[i + 1].frame) : frame;
+      const t = blend ? Math.min(Math.max((until - fog[i].frame) / blend, 0), 1) : 1;
+
+      if (color !== 0xff000000)
+        now.rgb = now.rgb.map((v, k) => Math.round(v + (((color >> (16 - 8 * k)) & 0xff) - v) * t));
+
+      if (reach < FOG_REACHES.length)
+        now.reach = FOG_REACHES[reach];
+
+      if (start)
+        now.start += (start / 1000 - now.start) * t;
+    }
+
+    return now;
+  }
+
   Object.assign(L, {
-    cutsceneShift, CRAWL_PLANETS, CRAWL_PATH, crawlFontGaps, stockCrawls, CRAWL_STOCK_CAMERA, crawlCameraAt, crawlParse, crawlWrite, FONT_STRIP_HEADER,
+    FOG_REACHES, cutFogAt, cutsceneShift, CRAWL_PLANETS, CRAWL_PATH, crawlFontGaps, stockCrawls, CRAWL_STOCK_CAMERA, crawlCameraAt, crawlParse, crawlWrite, FONT_STRIP_HEADER,
     crawlFont, gameFonts, glyphPackParse, glyphPackWrite, fontCovers, langChars, crawlLayout, parseCutscene, writeCutscene, CUT_LIMITS,
     CUT_ACTOR_EVENTS, cutRecomputeSlopes, cutAddEvent, cutRemoveEvent, cutMoveEvent, cutSetKey, cutRemoveKey, cutAddActor, cutAnimateActor,
     cutSetActorName, cutRemoveActor, cutAddCamera, cutRemoveCamera, cutSetLength, cutBlank, cutSetChannelSpan, cutCurve, cutAxisAngleToQuat,

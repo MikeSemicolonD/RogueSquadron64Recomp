@@ -441,6 +441,9 @@ function cutParamPicker(e, k)
   if (k === 0 && e.type === 4)
     return opts(f.cameras.map((c, n) => c && [n, `Camera ${n}`]).filter(Boolean));
 
+  if (k === 1 && e.type === 24)
+    return opts([[0xff, 'Keep'], [0, 'Auto'], ...FOG_REACH.map(([id, text]) => [FOG_REACHES.indexOf(id), text])]);
+
   return null;
 }
 
@@ -488,6 +491,14 @@ function fillCutEvPanel()
       if (byteDefault)
         return `<label title="${esc(tip)}">${esc(label)} <input type="number" min="1" max="127" data-k="${k}" data-byte="1" value="${(v & 0xff) || byteDefault}"></label>`;
 
+      // A fog event's colour: until one is picked it keeps the fog's (0xFF000000), shown as the level's.
+      if (e.type === 24 && k === 0)
+      {
+        const rgb = v === 0xff000000 && levelFog ? levelFog.color.getHex() : v & 0xffffff;
+
+        return `<label title="${esc(tip)}">${esc(label)} <input type="color" data-k="0" data-rgb="1" value="#${rgb.toString(16).padStart(6, '0')}"></label>`;
+      }
+
       return `<label title="${esc(tip)}">${esc(label)} ${pick ? `<select data-k="${k}">${pick}</select>` : `<input type="number" data-k="${k}" value="${v}">`}</label>`;
     }).join('') + `<button data-icon="delete" title="Delete this event (Delete key)" id="cutEvDel"></button>`;
   setEditIcon($('cutEvDel'), 'delete');
@@ -497,7 +508,7 @@ function fillCutEvPanel()
     inp.onchange = async () => {
       const i = cutSelEvent;
       const k = inp.dataset.k;
-      const v = +inp.value;
+      const v = inp.dataset.rgb ? parseInt(inp.value.slice(1), 16) : +inp.value;
 
       if (Number.isNaN(v))
         return;
