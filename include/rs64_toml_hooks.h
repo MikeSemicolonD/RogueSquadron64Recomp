@@ -397,7 +397,7 @@ void rs64_log_dat_spawn(uint8_t* rdram, uint32_t record);
 void rs64_th_tallyMidDetailObject_entry(uint8_t* rdram, recomp_context* ctx);
 void rs64_log_kill(uint8_t* rdram, uint32_t npc);
 void rs64_mission_camera(uint8_t* rdram);
-void rs64_env_fog_color(recomp_context* ctx);
+void rs64_env_fog_color(uint8_t* rdram, recomp_context* ctx);
 void rs64_env_flight_bounds(uint8_t* rdram);
 void rs64_th_loadPlayerStartPosition_800B0060(uint8_t* rdram, recomp_context* ctx);
 void rs64_env_clouds_load(uint8_t* rdram, recomp_context* ctx);

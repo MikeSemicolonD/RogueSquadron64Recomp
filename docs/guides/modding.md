@@ -168,6 +168,9 @@ Fog and clouds are in `assets/level/<folder>/environment.json`, where `<folder>`
 - `fog.reach`: at a longer draw distance, `scale` moves the fog out with it, `thin` keeps the stock fog and thins it out to the new edge, and `stock` holds a solid wall. Left out, `thin` when `start` is under 0.85, otherwise `scale`.
 - `bounds`: the flight area, as `[min X, max X, min Z, max Z]`: how far in from each map edge, in units (a cell is 2), the craft is turned back. Left out, every side uses the level's own distance from its `player_StartPosition` (0 to 12 on stock levels, 30 on Gerrard V).
 - `clouds`: its presence adds Battle Above Taloraan's cloud sheets. `wind` is `[x, z]` in units per second. `altitude` holds them around one height (Y points down, so above the ground is negative); left out, they stay around the player, which suits a level with no ground. `tint` replaces their tan colour.
+- `cutscenes`: fog for the level's `intro`, `extro` or `special` cutscene, with the same `start`, `reach` and `color` fields as `fog`, for example `"cutscenes": { "intro": { "color": [40, 60, 90] } }`. A field left out keeps the level's.
+- Inside a cutscene, event type 24 changes the fog from its frame. Its first parameter is the colour as `0xRRGGBB` (`0xFF000000` keeps it), the second the reach (0 auto, 1 scale, 2 thin, 3 stock, 255 keeps it), the third how many frames it blends over from the fog before it, and the fourth the start times 1000 (0 keeps it). Reach changes at once. The RS64 Explorer adds it as a *Fog* clip.
+- A player who keeps the game's cutscene draw distance (the default) sees stock-range cutscenes, so a cutscene's `reach` shows only with that setting off.
 
 ### Models from other levels
 
