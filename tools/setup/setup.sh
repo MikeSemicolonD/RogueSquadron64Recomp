@@ -95,6 +95,19 @@ if [ "$MACOS" = 1 ]; then
     patch_file="$REPO/tools/release/macos/patches/N64ModernRuntime-xcode13.patch"
 
     if ! git -C lib/N64ModernRuntime apply --reverse --check "$patch_file" 2> /dev/null; then
+
+        # An earlier version of the patch may be applied: put the files it touches back to the submodule's commit first.
+        if ! git -C lib/N64ModernRuntime apply --check "$patch_file" 2> /dev/null; then
+            patched_files=()
+
+            while IFS=$'\t' read -r _ _ f; do
+                patched_files+=("$f")
+            done < <(git -C lib/N64ModernRuntime apply --numstat "$patch_file")
+
+            echo "Restoring ${patched_files[*]} in lib/N64ModernRuntime before patching"
+            git -C lib/N64ModernRuntime checkout -- "${patched_files[@]}"
+        fi
+
         git -C lib/N64ModernRuntime apply "$patch_file" || fail "the Xcode 13 patch no longer applies to lib/N64ModernRuntime"
     fi
 
