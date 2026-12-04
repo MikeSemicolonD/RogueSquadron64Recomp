@@ -435,5 +435,9 @@ static void plumeCaptureTick(MTL::Device *device, MTL::CommandQueue *queue) {
 // read back zeros, and Xcode can capture.
 static bool plumeCountersAllowed() {
     static const bool allowed = std::getenv("PLUME_NO_COUNTERS") == nullptr;
+    if (!allowed) {
+        std::fprintf(stderr, "plume: Metal counters off (PLUME_NO_COUNTERS)\n");
+    }
+
     return allowed;
 }
