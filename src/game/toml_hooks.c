@@ -1381,6 +1381,12 @@ void rs64_th_shutdownMusyXVoices_8009BCEC(uint8_t* rdram, recomp_context* ctx) {
 // setActiveRenderListPtr entry: no camera clear list, so emitFrameRdpInitDl clears the whole screen.
 void rs64_th_setActiveRenderListPtr_entry(uint8_t* rdram, recomp_context* ctx) {
 
+    static int s_keep_list = -1;
+
+    if (s_keep_list == -1) s_keep_list = getenv("ROGUESQ_CAMERA_CLEAR_LIST") != NULL;
+
+    if (s_keep_list) return;
+
     ctx->r4 = 0;
 }
 
