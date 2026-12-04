@@ -241,14 +241,14 @@ const cutAudioLength = (e) => {
 
 const CUT_EFFECTS = ['Fire explosion', 'Ion burst', 'Shock rings', 'Debris'];
 
-// A right-click on a lane offers what belongs there at that time (the playhead jumps there first), on an event's clip what can be done
-// to it. On the Action lane an actor's row offers that actor's actions; empty space asks for the actor first.
-function cutLaneMenu(e, lane, track, actionRows)
+// A right-click on a lane offers what belongs there at that time (the playhead jumps there first), on a clip what can be done to it plus Add here
+// for the lane's menu (clips can cover a lane). On the Action lane an actor's row offers that actor's actions, empty space asks for the actor first.
+function cutLaneMenu(e, lane, track, actionRows, onClip = true)
 {
   const f = cut.file;
   const r = track.getBoundingClientRect();
   const frame = Math.round(THREE.MathUtils.clamp((e.clientX - r.left) / r.width, 0, 1) * f.frames);
-  const clip = cut.clips[e.target.closest('.tlClip')?.dataset.clip];
+  const clip = onClip ? cut.clips[e.target.closest('.tlClip')?.dataset.clip] : null;
   const ev = clip?.event;
   const actors = f.actors.map((a, i) => i).filter((i) => f.actors[i].model);
 
@@ -257,6 +257,7 @@ function cutLaneMenu(e, lane, track, actionRows)
   const open = (rows) => toggleAddMenu(elem('span'), rows, [e.clientX, e.clientY]);
   const pickActor = (list, then) => () => open(list.map((i) => [cutActorTitle(f.actors, i), '', () => then(i)]));
   const add = (type, set) => () => cutAddEventAt(type, frame, set);
+  const addHere = ['Add here…', '', () => cutLaneMenu(e, lane, track, actionRows, false)];
 
   e.preventDefault();
 
@@ -267,14 +268,14 @@ function cutLaneMenu(e, lane, track, actionRows)
   $('cutTime').dispatchEvent(new Event('input'));
 
   if (clip?.auth)
-    return open([['Delete', clip.label, () => cutDeleteAuth(clip.auth)]]);
+    return open([['Delete', clip.label, () => cutDeleteAuth(clip.auth)], addHere]);
 
   if (ev && !cut.seq)
   {
     const i = f.events.indexOf(ev);
 
     if (clip.baked)
-      return open([['Set by a Shoot at or camera mode clip', 'Change that clip', () => {}]]);
+      return open([['Set by a Shoot at or camera mode clip', 'Change that clip', () => {}], addHere]);
 
     return open([
       ['Edit…', TL_KIND[ev.type] ?? '', () => selectCutEvent(i)],
@@ -285,7 +286,8 @@ function cutLaneMenu(e, lane, track, actionRows)
           selectCutEvent(i);
           document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }));
         }
-      ]
+      ],
+      addHere
     ]);
   }
 
