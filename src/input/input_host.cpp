@@ -952,7 +952,7 @@ static void update_gyro_sensor() {
     }
 }
 
-static void apply_fullscreen_if_requested() {
+void apply_fullscreen_if_requested() {
 
 #ifndef __ANDROID__
 
@@ -1064,7 +1064,10 @@ void poll_input()
 
 #endif
 
+#if !defined(__APPLE__)
     apply_fullscreen_if_requested();
+#endif
+
     update_keyboard_shift();
 
 #ifdef __ANDROID__
@@ -1102,7 +1105,13 @@ void poll_input()
 
     SDL_Event e;
 
+    // poll_input runs on the SI thread, and Cocoa throws when events are pumped off the main thread, so macOS takes what update_gfx pumped.
+#if defined(__APPLE__)
+    while (SDL_PeepEvents(&e, 1, SDL_GETEVENT, SDL_FIRSTEVENT, SDL_LASTEVENT) > 0) {
+#else
     while (SDL_PollEvent(&e)) {
+#endif
+
         switch (e.type)
         {
         case SDL_WINDOWEVENT:

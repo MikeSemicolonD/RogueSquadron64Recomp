@@ -107,6 +107,10 @@ if (MSVC)
     add_link_options(/guard:cf)
 endif()
 
+if (APPLE)
+    add_compile_options("$<$<COMPILE_LANGUAGE:CXX,OBJCXX>:-include${CMAKE_SOURCE_DIR}/include/macos/macos_libcxx_prelude.h>")
+endif()
+
 set(RT64_STATIC TRUE)
 set(RT64_SDL_WINDOW_VULKAN TRUE)
 add_compile_definitions(HLSL_CPU)

@@ -111,6 +111,34 @@ sudo apt install flatpak flatpak-builder
 
 `tools/release/linux/make-flatpak.sh` adds Flathub for the current user and installs `org.freedesktop.Platform` and `org.freedesktop.Sdk` 26.08 for the target architecture on first use, a few hundred MB each. aarch64 bundles also need `sudo apt install qemu-user-static`: its emulator registrations carry the `F` (fix-binary) flag, without which the arm64 SDK's `/bin/sh` can't start inside Flatpak's sandbox (`bwrap: execvp /bin/sh: No such file or directory`).
 
+## macOS host (native, Intel on macOS 11 Big Sur)
+
+Written for the oldest Mac the game supports: Intel, macOS 11 Big Sur, where Xcode 13.2.1 is the newest Xcode. Not yet run end to end on a Mac.
+
+| Install | Why |
+| --- | --- |
+| Full **Xcode 13.2.1** (not only the Command Line Tools), selected with `sudo xcode-select -s /Applications/Xcode.app` | Its `metal` compiles the Metal shaders; `xcrun -sdk macosx metal --version` must print a version |
+| CMake, Ninja and Python 3.11+ (the python.org universal2 installer) | Big Sur's own Python is too old for `make_elf_from_syms.py` |
+| Docker Desktop, running (on Big Sur, an older release that lists macOS 11) | MIPS GCC for the patches ELF and code mods. Without `mips64-elf-gcc` or `mips-linux-gnu-gcc` on `PATH`, `tools/release/macos/docker-mips/` runs Ubuntu 24.04's `mips-linux-gnu-gcc` and `ld` in a container, built on first use. MacPorts' `mips-elf-gcc` is GCC 3.4.6 and failed to build on Big Sur with Xcode 13.2.1. Through the wrapper, `patches.elf` came out byte-identical to a native Ubuntu build |
+
+Then `bash tools/setup/setup.sh path/to/rom.z64`. On macOS it also builds SDL 2.32.10 into `build-deps/`. Play from `build/Release`, or package it with `bash tools/release/macos/package.sh dist/RogueSquadron64Recomp-macos.zip build/Release`, which writes a `RogueSquadron64Recomp.app` for this Mac's architecture with SDL beside the exe, signed ad hoc. Tested on an Intel Mac with macOS 11.7.
+
+What is different on macOS:
+
+| Change | Where | Why |
+| --- | --- | --- |
+| Standard headers are pre-included in every C++ file | `include/macos/macos_libcxx_prelude.h`, `CMakeLists.txt` | Xcode 13's libc++ includes fewer headers indirectly, and RT64 and N64Recomp rely on them |
+| `jsNum` formats with the shortest exact `%g` instead of floating-point `std::to_chars` | `src/game/mod_content/stock_rules.h` | `std::to_chars(double)` needs macOS 13.3 |
+| RT64 idle work defaults to off on Intel Macs | `src/video/rt64_render_context.cpp` | The Intel driver crashed inside it. `"idleWorkActive": true` under `advanced` in `roguesq_video.json` turns it back on |
+| The ImGui panels are off: the controls window (invert, stick range, mouse curve, joysticks and HOTAS, rumble detail, lightbar), the mods list, notices, the FPS counter and the shader-compile indicator | `src/main/main.cpp` | RT64's inspector has no Metal ImGui backend. The in-game Controls and MODS pages still work |
+| `poll_input` takes events with `SDL_PeepEvents`, and fullscreen changes are applied from `update_gfx` | `src/input/input_host.cpp`, `src/main/main.cpp` | `poll_input` runs on a game thread, and Cocoa allows the event pump and window changes only on the main thread |
+
+Open on macOS:
+
+- The boot logos show on black instead of white.
+- In missions, black patches show where distant land meets the sky, and the snow level's sky is black.
+- One crash on an Intel Iris Plus, seen once on the level select screen, inside the driver while two threads encoded clears at once.
+
 ## Browser (Windows host, untested)
 
 Plays with WebGPU graphics and sound in Chrome or Edge; data-only mods ship with it; code mods, co-op and ray tracing are still to come. It reuses `src/game/state_table.inl`, `build/factor5_ucode/*.c` and the host tools from a Windows Release build, and compiles `RecompiledFuncsWeb/` (the co-op relocation recompiled in), which the Windows build makes with `cmake --build build --config Debug --target regen_funcs_web`.
