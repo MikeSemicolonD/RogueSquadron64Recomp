@@ -649,6 +649,24 @@ await check('cutscene_action_clips', async () => {
   assert.equal(await page.evaluate(() => Object.values(cutAuth.tracks).flatMap((t) => t.modes ?? []).length), 0, 'mode deleted');
 });
 
+// The editor's voice mix comes from the file's own voice events: a blank intro with one line at 12 s is silent before it, not the stock lines.
+await check('cutscene_voice_from_file', async () => {
+  const energy = () => page.evaluate(() => {
+    const d = cut.voiceBuf?.getChannelData(0) ?? new Float32Array(0);
+    const sum = (a, b) => d.subarray(a * 16000, b * 16000).reduce((s, x) => s + Math.abs(x), 0);
+
+    return [sum(0, 12), sum(12, 17)];
+  });
+
+  await page.evaluate(() => editCutFile('Start from blank', (g) => cutBlank(g, g.length), (doc) => (doc.tracks = {})));
+  await page.evaluate(() => cutAddAudioEvent(0, cutVoiceIds()[0], 12 * cut.file.fps));
+  await page.waitForTimeout(2500);
+
+  const [before, after] = await energy();
+
+  assert.ok(before === 0 && after > 1, `silent before the line, heard after: ${before}, ${after}`);
+});
+
 await check('effects_tab', () => page.click('#tabEffects'));
 await check('effect_sheet', () => page.evaluate(() => showEffect('data/explo2_IMGS')), 100);
 await check('effect_simulation', () => page.evaluate(() => showEffect('sim:destroy')), 40);

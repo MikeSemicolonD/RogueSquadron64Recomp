@@ -1402,6 +1402,8 @@ function startCutAudio(T) {
   cut.audioAt = now;
 }
 
+let cutVoiceKey = null;
+
 async function loadCutAudio(path)
 {
   if (!audioBank)
@@ -1422,8 +1424,23 @@ async function loadCutAudio(path)
   loadCutSfx(c);
   syncCutGains();
 
-  // The voice mix is read straight from the file, so a ceremony with no medal (its voice events rewritten to hides) gets none.
-  const voiceRow = c.data.voiceRow ?? (c.data.events.some((e) => e.type === 0) && audioBank.voice.find((r) => r.key === 'c' + name));
+  // The voice mix is built from the file's own voice events (the Audio tab's timing), so an edited or new cutscene sounds as it plays,
+  // and a ceremony with no medal (its voice events rewritten to hides) gets none. One mix per file content is cached.
+  const voices = c.data.events.filter((e) => e.type === 0);
+  const voiceKey = `cutv:${name}:${c.data.length}:${voices.map((e) => `${e.frame}/${e.p[0]}`).join()}`;
+
+  const voiceRow = c.data.voiceRow ?? (voices.length && {
+    key: voiceKey,
+    kind: 'cut',
+    rate: 16000,
+    length: c.data.length,
+    parts: voices.map((e) => ({ row: audioBank.byIndex.get(audioBank.voiceMap[e.p[0]]), at: e.frame / c.data.fps, voiceId: e.p[0] })).filter((p) => p.row)
+  });
+
+  if (cutVoiceKey !== voiceKey)
+    pcmCache.delete(cutVoiceKey);
+
+  cutVoiceKey = voiceKey;
 
   if (voiceRow)
   {
