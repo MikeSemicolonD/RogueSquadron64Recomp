@@ -173,11 +173,50 @@ function lookPanel(section = null)
 
     if (shows('fog'))
       parts.push(
-        elem('div', { className: 'lookHead' }, elem('b', { textContent: cutKind ? 'Cutscene fog' : 'Fog' }), ...addChange),
+        ...(section && !cutKind ? [] : [elem('div', { className: 'lookHead' }, elem('b', { textContent: cutKind ? 'Cutscene fog' : 'Fog' }), ...addChange)]),
         lookSlider('Fog starts at', 'How far out the fog begins, as a share of the view distance', +fogStart.toFixed(2), 0.1, 0.95, 0.05, (v) => setFog('start', v)),
         elem('label', { title: 'What the fog does when the player raises the draw distance' }, 'Far view', reach),
         lookColor('Fog colour', cutKind ? 'Back to the level\'s fog colour' : 'Back to the level\'s own colour', own?.color, levelColor, (c) => setFog('color', c))
       );
+
+    // Light shafts: the haze of the level's light preset (roguesq_lights.json). Changing a game preset saves this mod's copy of it by name.
+    const lvNum = /\/lv_[0-9a-z]$/.test(stockDir(dir)) ? parseInt(stockDir(dir).slice(-1), 36) : -1;
+
+    if (section === 'fog' && lvNum >= 0)
+    {
+      await readLights();
+
+      const hazed = lightsAll().find((q) => !q.mesh && !q.sprite && q.level === lvNum && q.haze);
+      const haze = hazed?.haze ?? { amount: 0, range: 8000 };
+
+      const setHaze = async (key, value) => {
+        await readLights();
+
+        let p = lightsAll().find((q) => !q.mesh && !q.sprite && q.level === lvNum && q.haze);
+
+        if (!p)
+          lightsDoc.presets.push(p = { name: `haze_${rulesFolderOf(dir)}`, enabled: true, level: lvNum, haze: { amount: 0, range: 8000 }, lights: [] });
+
+        p.haze = { ...p.haze, [key]: value };
+
+        if (value === undefined)
+          delete p.haze[key];
+
+        await writeLights('Light shafts');
+        await render();
+      };
+
+      const amount = lookSlider('Amount', 'How much sunlit haze shows the light shafts; 0 is none', haze.amount, 0, 0.9, 0.05, (v) => setHaze('amount', v));
+      const sun = haze.color?.map((c) => Math.round(Math.min(1, c) * 255));
+
+      amount.querySelector('input').name = 'hazeAmount';
+      parts.push(
+        elem('div', { className: 'lookHead' }, elem('b', { textContent: 'Light shafts' })),
+        amount,
+        lookSlider('Reach', 'How far from the camera the haze builds up, in game units', haze.range, 2000, 16000, 500, (v) => setHaze('range', v)),
+        lookColor('Haze colour', 'Back to the level\'s sun colour', sun, [255, 236, 200], (c) => setHaze('color', c && c.map((v) => +(v / 255).toFixed(3))))
+      );
+    }
 
     if (shows('sky'))
       parts.push(lookSection('Clouds', !!clouds, (on) => changeEnv('Clouds', (d) => (on ? (d.clouds = {}) : delete d.clouds))));
@@ -265,6 +304,15 @@ function openLookPanel(section = null)
   $('lookPanel').querySelector('.rulesPanelHead b').textContent = LOOK_TITLES[section] ?? 'Water, fog and clouds';
   $('lookBody').replaceChildren(lookPanel(section));
   $('lookPanel').hidden = false;
+
+  // From a Scene panel button it opens just above that panel, clear of the cutscene timeline; the panel's own button keeps its place.
+  const p = $('lookPanel');
+  const home = p.offsetParent.getBoundingClientRect();
+  const s = $('scene').getBoundingClientRect();
+
+  Object.assign(p.style, section
+    ? { top: 'auto', bottom: `${home.bottom - s.top + 8}px`, right: `${home.right - s.right}px` }
+    : { top: '', bottom: '', right: '' });
 }
 
 // The Scene panel's settings buttons beside the Fog and Skybox eyes: a second click closes them.

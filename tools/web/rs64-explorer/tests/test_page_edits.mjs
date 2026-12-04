@@ -94,13 +94,19 @@ const setLook = (button, selector, value) => page.evaluate(([b, s, v]) => {
   if ($('lookPanel').hidden)
     $(b).click();
 
-  return new Promise((done) => setTimeout(() => {
+  return new Promise((done) => setTimeout(done, 500)).then(() => {
     const el = $('lookBody').querySelector(s);
 
-    el.value = v;
+    if (!el)
+      throw new Error(`no ${s} in the ${$('lookPanel').querySelector('b').textContent} window`);
+
+    if (el.type === 'checkbox')
+      el.checked = v;
+    else
+      el.value = v;
+
     el.dispatchEvent(new Event('change'));
-    done();
-  }, 500));
+  });
 }, [button, selector, value]);
 
 const cutRead = [['rs64_cutscene', {}], ['rs64_cutscene_keys', { actor: 1 }]];
@@ -234,6 +240,26 @@ const CASES = [
     read: envRead,
     args: async () => open('level', LV0),
     expect: ([env]) => (env.fog?.color?.join() === '16,32,48' ? null : `environment.json: ${JSON.stringify(env)}`),
+    after: () => page.evaluate(() => $('lookPanel').hidden || $('lookClose').click())
+  },
+  {
+    name: 'level_light_shafts_from_scene_panel',
+    edit: () => setLook('fogMore', 'input[name=hazeAmount]', '0.2'),
+    read: [() => page.evaluate(async () => lightsParse(await virtualText('mod/roguesq_lights.json')).presets)],
+    args: async () => open('level', 'data/level/lv_a'),
+    expect: ([presets]) => {
+      const p = presets.find((q) => q.name === 'haze_taloraan');
+
+      return p && p.level === 10 && p.haze.amount === 0.2 && p.haze.range === 8000 ? null : `presets: ${JSON.stringify(presets)}`;
+    },
+    after: () => page.evaluate(() => $('lookPanel').hidden || $('lookClose').click())
+  },
+  {
+    name: 'level_clouds_from_scene_panel',
+    edit: () => setLook('skyMore', 'input[type=checkbox]', true),
+    read: envRead,
+    args: async () => open('level', LV0),
+    expect: ([env]) => (env.clouds && !Object.keys(env.clouds).length ? null : `environment.json: ${JSON.stringify(env)}`),
     after: () => page.evaluate(() => $('lookPanel').hidden || $('lookClose').click())
   },
   {
