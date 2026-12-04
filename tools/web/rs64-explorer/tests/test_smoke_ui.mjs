@@ -338,6 +338,41 @@ await check('place_flyer_path', async () => {
   assert.equal(after.ties.at(-1), other, 'the placed TIE moved onto the path typed into its own box');
 });
 
+// A path point handle changes colour under the cursor, so it reads as something to drag.
+await check('path_point_hover', async () => {
+  const at = await page.evaluate(() => {
+    $('editTab').click();
+    setEditMode('events');
+    $('lightPanel').hidden = true;
+    select(editObjects().find(([, x]) => isFlightPath(x) && x.name === 'Spline_TIE_Bomber_01')[0]);
+
+    const p = corners[1].getWorldPosition(new THREE.Vector3()).project(camera);
+    const r = canvas.getBoundingClientRect();
+
+    return { x: r.left + ((p.x + 1) / 2) * r.width, y: r.top + ((1 - p.y) / 2) * r.height, color: corners[1].material.color.getHex() };
+  });
+
+  const color = () => page.evaluate(() => corners[1].material.color.getHex());
+  const tipShown = () => page.evaluate(() => !$('tip').hidden);
+
+  await page.mouse.move(at.x, at.y);
+  await page.waitForTimeout(100);
+
+  const over = await color();
+  const tip = await tipShown();
+
+  await page.mouse.move(at.x + 200, at.y + 200);
+  await page.waitForTimeout(100);
+
+  const away = await color();
+
+  await page.evaluate(() => setEditMode(null));
+
+  assert.notEqual(over, at.color, 'the hovered handle changes colour');
+  assert.equal(away, at.color, 'it goes back once the cursor leaves');
+  assert.ok(!tip, 'no path tooltip covers the handle');
+});
+
 // The Delete button on Barkhesh (it has paths nothing names): a unit the mission's script doesn't name, then such a path.
 await open('level', 'data/level/lv_1');
 await page.waitForTimeout(2500);

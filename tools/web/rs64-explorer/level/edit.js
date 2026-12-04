@@ -413,7 +413,8 @@ function editHover(e)
   if (!editMode)
     return false;
 
-  const o = (editMode === 'objects' || editMode === 'events') && !e.buttons && !gizmo.axis && !placing ? editHit(e) : null;
+  const handle = hoverCorner(e);
+  const o = (editMode === 'objects' || editMode === 'events') && !e.buttons && !gizmo.axis && !placing && !handle ? editHit(e) : null;
 
   if (o !== editHovered) {
     editHovered = o;
@@ -421,7 +422,7 @@ function editHover(e)
   }
 
   boxAround(hoverBox, o !== sel?.o && o);
-  canvas.style.cursor = o || placing ? 'pointer' : '';
+  canvas.style.cursor = handle ? 'move' : (o || placing ? 'pointer' : '');
 
   if (editMode !== 'events' || !o)
     $('tip').hidden = true;
@@ -1348,6 +1349,29 @@ function cornerPoint(it, cu, cv)
 // A selected path gets a handle per control point: drag moves it over the ground, Shift+drag changes its height, Ctrl+click adds a
 // point after it, Alt+click deletes it.
 const pathPointMat = new THREE.MeshBasicMaterial({ color: 0x4ac0e8, depthTest: false, transparent: true });
+const handleHoverMat = new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true });
+let hoverHandle = null;
+
+// Lights the path point or zone corner handle under the cursor; true when there is one.
+function hoverCorner(e)
+{
+
+  const h = (corners.length && !e.buttons && pick(e, corners)?.object) || null;
+
+  if (h !== hoverHandle) {
+    if (hoverHandle)
+      hoverHandle.material = hoverHandle.userData.mat;
+
+    hoverHandle = h;
+
+    if (h) {
+      h.userData.mat = h.material;
+      h.material = handleHoverMat;
+    }
+  }
+
+  return !!h;
+}
 
 function showCorners()
 {
@@ -1355,6 +1379,7 @@ function showCorners()
     c.removeFromParent();
 
   corners = [];
+  hoverHandle = null;
 
   if (sel && editMode === 'events' && sel.it.type === 3 && sel.it.sub === 3 && sel.it.points?.length >= 4 && !sel.pathNode)
   {
