@@ -45,7 +45,12 @@ if [ "$MACOS" = 1 ]; then
     done
 
     xcrun -sdk macosx metal --version > /dev/null 2>&1 || fail "Xcode's Metal compiler was not found; install the full Xcode (not only the Command Line Tools) and run: sudo xcode-select -s /Applications/Xcode.app"
-    command -v mips-elf-gcc > /dev/null || command -v mips64-elf-gcc > /dev/null || fail "no MIPS GCC (mips-elf-gcc or mips64-elf-gcc) is installed; with MacPorts: sudo port install mips-elf-gcc"
+
+    # No current MIPS GCC is packaged for macOS 11, so without one on PATH Ubuntu's runs in Docker.
+    if ! command -v mips64-elf-gcc > /dev/null && ! command -v mips-linux-gnu-gcc > /dev/null; then
+        docker info > /dev/null 2>&1 || fail "no MIPS GCC is installed and Docker is not running; start Docker Desktop and run this again"
+        MIPS_ARGS=(-DMIPS_GCC="$REPO/tools/release/macos/docker-mips/mips-linux-gnu-gcc" -DMIPS_LD="$REPO/tools/release/macos/docker-mips/mips-linux-gnu-ld")
+    fi
 
     ARCH="$(uname -m)"
     PRELUDE="$REPO/include/macos/macos_libcxx_prelude.h"

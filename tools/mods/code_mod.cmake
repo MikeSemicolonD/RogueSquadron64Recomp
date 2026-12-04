@@ -15,10 +15,10 @@ if (NOT MIPS_TOOLCHAIN_DIR)
     set(MIPS_TOOLCHAIN_DIR "$ENV{MIPS_TOOLCHAIN_DIR}")
 endif()
 
-# Without a toolchain folder, use whichever MIPS GCC is on PATH (Ubuntu: gcc-mips-linux-gnu binutils-mips-linux-gnu, MacPorts: mips-elf-gcc).
+# Without a toolchain folder, use whichever MIPS GCC is on PATH (Ubuntu: gcc-mips-linux-gnu binutils-mips-linux-gnu).
 if (NOT EXISTS "${MIPS_TOOLCHAIN_DIR}/bin/mips64-elf-gcc${RS64_HOST_EXE_SUFFIX}")
-    find_program(MIPS_GCC NAMES mips64-elf-gcc mips-linux-gnu-gcc mips-elf-gcc DOC "MIPS C compiler")
-    find_program(MIPS_LD NAMES mips64-elf-ld mips-linux-gnu-ld mips-elf-ld DOC "MIPS linker")
+    find_program(MIPS_GCC NAMES mips64-elf-gcc mips-linux-gnu-gcc DOC "MIPS C compiler")
+    find_program(MIPS_LD NAMES mips64-elf-ld mips-linux-gnu-ld DOC "MIPS linker")
 else()
     set(MIPS_GCC "${MIPS_TOOLCHAIN_DIR}/bin/mips64-elf-gcc${RS64_HOST_EXE_SUFFIX}" CACHE FILEPATH "MIPS C compiler")
     set(MIPS_LD  "${MIPS_TOOLCHAIN_DIR}/bin/mips64-elf-ld${RS64_HOST_EXE_SUFFIX}" CACHE FILEPATH "MIPS linker")

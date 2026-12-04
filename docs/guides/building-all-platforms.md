@@ -119,7 +119,7 @@ Written for the oldest Mac the game supports: Intel, macOS 11 Big Sur, where Xco
 | --- | --- |
 | Full **Xcode 13.2.1** (not only the Command Line Tools), selected with `sudo xcode-select -s /Applications/Xcode.app` | Its `metal` compiles the Metal shaders; `xcrun -sdk macosx metal --version` must print a version |
 | CMake, Ninja and Python 3.11+ (the python.org universal2 installer) | Big Sur's own Python is too old for `make_elf_from_syms.py` |
-| [MacPorts](https://www.macports.org/install.php), then `sudo port install mips-elf-gcc` | MIPS GCC for the patches ELF and code mods (`mips-elf-gcc` / `mips-elf-ld`); Homebrew no longer supports Big Sur |
+| Docker Desktop, running (on Big Sur, an older release that lists macOS 11) | MIPS GCC for the patches ELF and code mods. Without `mips64-elf-gcc` or `mips-linux-gnu-gcc` on `PATH`, `tools/release/macos/docker-mips/` runs Ubuntu 24.04's `mips-linux-gnu-gcc` and `ld` in a container, built on first use. MacPorts' `mips-elf-gcc` is GCC 3.4.6 and failed to build on Big Sur with Xcode 13.2.1. Through the wrapper, `patches.elf` came out byte-identical to a native Ubuntu build |
 
 Then `bash tools/setup/setup.sh path/to/rom.z64`. On macOS it also applies `tools/release/macos/patches/N64ModernRuntime-xcode13.patch` to `lib/N64ModernRuntime` (skipped when already applied), and builds SDL 2.32.10 into `build-deps/`. Play from `build/Release`.
 
