@@ -445,6 +445,122 @@ await check('path_point_hover', async () => {
   assert.ok(!tip, 'no path tooltip covers the handle');
 });
 
+// Route editor helpers: select a flight path in Events mode and wait for its route, a handle's screen point, a path's points.
+const chooseRoute = async (name) => {
+  await page.evaluate((name) => {
+    $('editTab').click();
+    setEditMode('events');
+    select(editObjects().find(([, x]) => isFlightPath(x) && x.name === name)[0]);
+  }, name);
+  await page.waitForFunction(() => root.getObjectByName('route'), null, { timeout: 5000 });
+
+  return page.evaluate(() => root.getObjectByName('route').userData);
+};
+
+const handleAt = (k) => page.evaluate((k) => {
+  const o = k === '+' ? corners.find((c) => c.userData.extend !== undefined) : corners.find((c) => c.userData.pathPoint === k);
+  const p = o.getWorldPosition(new THREE.Vector3()).project(camera);
+  const r = canvas.getBoundingClientRect();
+
+  return { x: r.left + ((p.x + 1) / 2) * r.width, y: r.top + ((1 - p.y) / 2) * r.height };
+}, k);
+
+const pathPoints = (name) => page.evaluate(async (name) => parseDAT(await rom.read(selected + '/dat')).items.find((x) => x.type === 3 && x.name === name)?.points, name);
+
+// Linked pieces read as one route: the A-wings' start and its arms on The Search for the Nonnah, all 9 WEDGE pieces (9 joins, the loop back
+// included, no unsafe end) on Ambush at Mos Eisley.
+await check('route_view', async () => {
+  const awing = await chooseRoute('Spline_AWing01_Start');
+
+  assert.ok(['Spline_AWing01_01', 'Spline_AWing01_02', 'Spline_AWing01_03'].every((n) => awing.pieces.includes(n)), awing.pieces.join());
+
+  await open('level', 'data/level/lv_0');
+  await page.waitForTimeout(2500);
+
+  const wedge = await chooseRoute('WEDGE_Spline_04');
+
+  assert.deepEqual([wedge.pieces.filter((n) => n.startsWith('WEDGE_Spline_0')).length, wedge.pieces.length, wedge.arrows, wedge.ends], [9, 9, 9, []]);
+});
+
+// Dragging WEDGE_Spline_03's last travel point drags WEDGE_Spline_04's start (and its outer point) along; one undo puts both back.
+await check('route_glue', async () => {
+  await chooseRoute('WEDGE_Spline_03');
+
+  const [a0, b0] = [await pathPoints('WEDGE_Spline_03'), await pathPoints('WEDGE_Spline_04')];
+  const k = a0.length - 2;
+  const at = await handleAt(k);
+
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.down();
+  await page.mouse.move(at.x + 30, at.y + 10, { steps: 6 });
+  await page.mouse.up();
+  await page.waitForTimeout(1500);
+
+  const [a1, b1] = [await pathPoints('WEDGE_Spline_03'), await pathPoints('WEDGE_Spline_04')];
+  const d = a1[k].map((v, i) => v - a0[k][i]);
+  const off = (p, q) => Math.hypot(...p.map((v, i) => v - q[i] - d[i]));
+
+  assert.ok(Math.hypot(...d) > 0.5 && off(b1[1], b0[1]) < 0.05 && off(b1[0], b0[0]) < 0.05, 'the next piece start followed');
+
+  await page.evaluate(() => undoEdit());
+  await page.waitForTimeout(1500);
+  assert.deepEqual([await pathPoints('WEDGE_Spline_03'), await pathPoints('WEDGE_Spline_04')], [a0, b0], 'one undo puts both back');
+});
+
+// A placed TIE's new path ends in an attack (amber end); its + appends <name>_02, linked, starting at the old end, with the attack moved on to
+// it. Undo removes it. With its attack turned off the path's end shows red.
+await check('route_extend', async () => {
+  await page.evaluate(() => setEditMode('objects'));
+
+  const name = await page.evaluate(async () => {
+    await addEnemy(12, [0, -6, 0], null, null, true);
+
+    const dv = await rom.read(selected + '/dat');
+
+    return npcPathGet(dv, parseDAT(dv).items.filter((x) => x.type === 0 && x.sub === 12).at(-1));
+  });
+
+  assert.deepEqual((await chooseRoute(name)).ends, [{ name, events: true }]);
+
+  await page.evaluate(() => focusSelected());
+  await page.waitForTimeout(1500);
+
+  const plus = await handleAt('+');
+
+  await page.mouse.click(plus.x, plus.y);
+  await page.waitForTimeout(2000);
+
+  const r = await page.evaluate(async (name) => {
+    const dv = await rom.read(selected + '/dat');
+    const items = parseDAT(dv).items;
+    const first = items.find((x) => x.type === 3 && x.name === name);
+    const next = items.find((x) => x.type === 3 && x.name === name + '_02');
+
+    return {
+      link: PATH_LINK_FIELDS.slice(0, 7).flatMap((f) => nameListGet(dv, first, f)),
+      attacks: [splineAttackEnd(u8(dv), first), next && splineAttackEnd(u8(dv), next)],
+      joined: next && Math.hypot(...first.points.at(-2).map((v, i) => v - next.points[1][i])),
+      selected: sel?.it.name
+    };
+  }, name);
+
+  assert.deepEqual([r.link, r.attacks, r.selected], [[name + '_02'], [false, true], name + '_02']);
+  assert.ok(r.joined < 0.01, 'the new piece starts at the old end');
+
+  await page.evaluate(() => undoEdit());
+  await page.waitForTimeout(1500);
+  assert.equal(await pathPoints(name + '_02'), undefined, 'undo removes it');
+
+  await page.evaluate(async (name) => {
+    const it = parseDAT(await rom.read(selected + '/dat')).items.find((x) => x.type === 3 && x.name === name);
+
+    await editItem(it, (b) => splineSetAttackEnd(b, it, false), 'No attack');
+  }, name);
+
+  assert.deepEqual((await chooseRoute(name)).ends, [{ name, events: false }], 'red: nothing sends the craft off');
+  await page.evaluate(() => setEditMode(null));
+});
+
 // The Delete button on Barkhesh (it has paths nothing names): a unit the mission's script doesn't name, then such a path.
 await open('level', 'data/level/lv_1');
 await page.waitForTimeout(2500);

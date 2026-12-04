@@ -1794,6 +1794,67 @@
     return out;
   }
 
+  // The route a path is part of: the named paths linked to it through the continuation slots, followed both ways. Each link carries its
+  // slot's condition word (0 = always taken), and each end (a piece with no onward link) whether it has any path event to send its craft off.
+  function splineRoute(dv, items, item)
+  {
+    const byName = new Map(items.filter((x) => x.type === 3 && x.name).map((x) => [x.name, x]));
+
+    const onward = (p) => PATH_LINK_SLOTS.flatMap((f) => nameListGet(dv, p, f).map((n) => ({
+      from: p,
+      to: byName.get(n),
+      cond: dv.getUint32(p.offset + f + 4)
+    })));
+
+    const links = [...byName.values()].flatMap(onward).filter((l) => l.to);
+    const pieces = new Set([item]);
+    const todo = [item];
+
+    while (todo.length)
+    {
+      const p = todo.pop();
+
+      for (const l of links)
+      {
+        const q = l.from === p ? l.to : (l.to === p ? l.from : null);
+
+        if (q && !pieces.has(q))
+        {
+          pieces.add(q);
+          todo.push(q);
+        }
+      }
+    }
+
+    const mine = links.filter((l) => pieces.has(l.from));
+    const ends = [...pieces].filter((p) => !mine.some((l) => l.from === p)).map((p) => ({ item: p, events: splineEvents(dv, p).nodes.length > 0 }));
+
+    return { pieces, links: mine, ends };
+  }
+
+  // Appends a piece at a path's end: named after it with its number raised (Foo_03 -> Foo_04, Foo -> Foo_02), 4 points straight on from
+  // the end along the last leg, linked from the path's first free slot. The end attack moves to the new piece, which gets one in any case.
+  function splineExtend(bytes, index, attack)
+  {
+    const find = (b) => parseDAT(viewOf(b)).items.find((x) => x.type === 3 && x.index === index);
+    const it = find(bytes);
+    const [a, b] = [it.points.at(-3), it.points.at(-2)];
+    const m = /^(.*?)(\d+)$/.exec(it.name);
+    const name = uniqueName(bytes, m ? m[1] + String(+m[2] + 1).padStart(m[2].length, '0') : it.name + '_02');
+    let out = splineAttackEnd(bytes, it) ? splineSetAttackEnd(bytes, it, false) : bytes;
+
+    out = splineNew(out, find(out), out, { name, at: b, attack, heading: Math.atan2(b[0] - a[0], b[2] - a[2]) }).bytes;
+
+    const added = parseDAT(viewOf(out)).items.filter((x) => x.type === 3).at(-1);
+    const now = find(out);
+    const free = PATH_LINK_SLOTS.find((x) => !nameListGet(viewOf(out), now, x).length && !viewOf(out).getUint32(now.offset + x + 4));
+
+    if (free === undefined)
+      throw new Error(`${it.name} has no free slot for a link`);
+
+    return { bytes: nameListSet(out, now, free, [name]), index: added.index };
+  }
+
   // Names an item, and moves the NPCs flying it (a path, or "+name" for a roam area), the trigger areas it sets off and the paths
   // continuing into it to the new name.
   function datRenameItem(orig, item, name)
@@ -2015,6 +2076,6 @@
     pathEventBlank, splineAddEvent, datRemovePathEvent, datRemovePath, TRAIN_UNITS, trainLinks, trainOf, datRemoveUnit, datAddTrain, datRemoveItem,
     datShift, DAT_TYPES, parseDAT, parseMusicCues, arrowWrite, arrowSources, datNameItem, orderSetTarget, unitSwitchesSide, unitSideGet, unitSideSet,
     orderCategoryGet, orderCategorySet, recordSetName, nameListGet, triggerSetActivators, PATH_LINK_FIELDS, splineLoops, splineLoopBlocked,
-    splineSetLoop, datRenameItem, musicGaps, musicRegionBox, musicMargin, musicAddTrigger, musicZoneEdit, musicConditionSources, musicZoneSet
+    splineSetLoop, splineRoute, splineExtend, datRenameItem, musicGaps, musicRegionBox, musicMargin, musicAddTrigger, musicZoneEdit, musicConditionSources, musicZoneSet
   });
 };

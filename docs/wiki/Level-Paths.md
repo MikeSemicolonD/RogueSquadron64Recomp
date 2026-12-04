@@ -13,6 +13,15 @@ The route a unit flies. The legend lists one row per kind of unit (AT-AT, TIE fi
 - Wave skimmers and World Devastators each get their own path, which ends in a stop order. Removing that order crashes the game when they reach the end.
 - A train is placed and deleted as a whole.
 
+### Routes
+
+A path can link on to others, and craft carry on along them. Select a path in Events mode to see its whole route:
+
+- The linked paths light up. An arrow shows where each link joins, grey when the link is only taken under a condition.
+- A ball marks each end. Amber: an event there sends the craft off. Red: nothing does, so a craft that gets there crashes the game.
+- Dragging the point where two paths join moves both ends, so the join stays closed.
+- The green **+** past an end adds a new path that carries the route on, and moves the end attack onto it.
+
 ## Unused paths
 
 Paths no unit in the level flies, either directly or by a link from another path. Some stock ones may still be picked by spawners the editor does not read yet. The cross marks the start.

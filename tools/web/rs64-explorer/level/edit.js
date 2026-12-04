@@ -1380,6 +1380,7 @@ function showCorners()
 
   corners = [];
   hoverHandle = null;
+  showRoute();
 
   if (sel && editMode === 'events' && sel.it.type === 3 && sel.it.sub === 3 && sel.it.points?.length >= 4 && !sel.pathNode)
   {
@@ -1424,6 +1425,14 @@ canvas.addEventListener('pointerdown', (e) => {
   if (!h)
     return;
 
+  if (h.object.userData.extend !== undefined)
+  {
+    e.stopImmediatePropagation();
+    e.preventDefault();
+
+    return extendPath(h.object.userData.extend);
+  }
+
   if (h.object.userData.pathPoint !== undefined && (e.ctrlKey || e.altKey))
   {
     e.stopImmediatePropagation();
@@ -1451,7 +1460,7 @@ canvas.addEventListener('pointerdown', (e) => {
 
   if (h.object.userData.pathPoint !== undefined)
   {
-    cornerDrag ={ point: h.object.userData.pathPoint, handle: h.object, vertical: e.shiftKey };
+    cornerDrag ={ point: h.object.userData.pathPoint, handle: h.object, vertical: e.shiftKey, from: sel.it.points[h.object.userData.pathPoint].slice() };
     controls.enabled = false;
     canvas.setPointerCapture(e.pointerId);
     e.stopImmediatePropagation();
@@ -1555,7 +1564,5 @@ canvas.addEventListener('pointerup', (e) => {
   if (c.point === undefined)
     return commitSel(c.it === sel.it ? sel : { o: c.o, it: c.it, base: sel.base });
 
-  const it = sel.it;
-
-  setPathPoints(it, it.points, `Move point ${c.point + 1}`);
+  movePathPoint(sel.it, c.point, c.from, `Move point ${c.point + 1}`);
 }, true);

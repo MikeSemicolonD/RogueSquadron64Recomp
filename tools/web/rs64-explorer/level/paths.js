@@ -1247,3 +1247,125 @@ function npcPathRow(it, noneLabel)
 
   return row;
 }
+
+// ---- Routes: a selected flight path's linked pieces drawn as one, an arrow where each link joins (grey when its slot has a condition),
+// a ball at each end (amber: an event sends the craft off, red: nothing does, and a craft there crashes the game) and a + past each end ----
+let routeViz = null;
+let routeDrawn = 0;
+const routeLineMat = new THREE.LineBasicMaterial({ color: 0xffe08a, depthTest: false, transparent: true });
+const routeEndMats = [0xff3030, 0xffb020].map((color) => new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true, opacity: 0.6 }));
+const routeAddMat = new THREE.MeshBasicMaterial({ color: 0x5ad07a, depthTest: false, transparent: true });
+
+async function showRoute()
+{
+  routeViz?.removeFromParent();
+  routeViz = null;
+
+  const s = sel;
+  const drawn = ++routeDrawn;
+
+  if (!s || editMode !== 'events' || !isFlightPath(s.it) || !s.it.name || s.pathNode)
+    return;
+
+  const dv = await rom.read(selected + '/dat');
+
+  // A newer selection or redraw while the DAT was read draws instead.
+  if (sel !== s || drawn !== routeDrawn)
+    return;
+
+  const items = parseDAT(dv).items;
+  const r = splineRoute(dv, items, items.find((x) => x.type === 3 && x.index === s.it.index));
+  const v = (p) => new THREE.Vector3(...p);
+  const g = new THREE.Group();
+
+  for (const p of r.pieces)
+    g.add(Object.assign(new THREE.Line(new THREE.BufferGeometry().setFromPoints(new THREE.CatmullRomCurve3(p.points.map(v), false, 'centripetal').getPoints(p.points.length * 12)), routeLineMat), { renderOrder: 9 }));
+
+  for (const l of r.links)
+  {
+    const [a, b] = [v(l.to.points[1]), v(l.to.points[2])];
+    const len = THREE.MathUtils.clamp(a.distanceTo(b) * 0.3, 1, 6);
+    const arrow = new THREE.ArrowHelper(b.sub(a).normalize(), a, len, l.cond ? 0x8a8f9a : 0xffffff, len * 0.5, len * 0.35);
+
+    arrow.traverse((o) => {
+      o.renderOrder = 10;
+
+      if (o.material)
+        o.material.depthTest = false;
+    });
+
+    g.add(arrow);
+  }
+
+  // The + sits a short step on from the end along the last leg; it goes in with the point handles so it picks and lights up like them.
+  for (const e of r.ends)
+  {
+    const [a, b] = [v(e.item.points.at(-3)), v(e.item.points.at(-2))];
+    const ball = new THREE.Mesh(cornerGeo, routeEndMats[+e.events]);
+    const add = new THREE.Mesh(cornerGeo, routeAddMat);
+
+    ball.position.copy(b);
+    ball.scale.setScalar(1.8);
+    ball.renderOrder = 9;
+    g.add(ball);
+    add.position.copy(b).addScaledVector(b.clone().sub(a).normalize(), THREE.MathUtils.clamp(a.distanceTo(b) * 0.5, 2, 20));
+    add.renderOrder = 10;
+    add.userData.extend = e.item.index;
+    s.o.parent.add(add);
+    corners.push(add);
+  }
+
+  g.name = 'route';
+  g.userData = { pieces: [...r.pieces].map((p) => p.name), arrows: r.links.length, ends: r.ends.map((e) => ({ name: e.item.name, events: e.events })) };
+  s.o.parent.add(g);
+  routeViz = g;
+}
+
+// Moves point k of a path (dragged from `from`). A joined end, the travel point beside a link within 1 unit of the other piece's, drags
+// that piece's end (travel and outer point) along, for every piece it joins, in one step.
+async function movePathPoint(it, k, from, label)
+{
+  const dv = await rom.read(selected + '/dat');
+  const items = parseDAT(dv).items;
+  const { links } = splineRoute(dv, items, items.find((x) => x.type === 3 && x.index === it.index));
+  const d = it.points[k].map((x, a) => x - from[a]);
+  const near = (p) => Math.hypot(...p.map((x, a) => x - from[a])) <= 1;
+  const moved = new Map([[it.index, it.points]]);
+
+  const shift = (p, ks) => {
+    const pts = moved.get(p.index) ?? p.points.map((q) => q.slice());
+
+    for (const j of ks)
+      pts[(j + pts.length) % pts.length] = pts[(j + pts.length) % pts.length].map((x, a) => x + d[a]);
+
+    moved.set(p.index, pts);
+  };
+
+  for (const l of links.filter((x) => x.from !== x.to))
+  {
+    if (k === it.points.length - 2 && l.from.index === it.index && near(l.to.points[1]))
+      shift(l.to, [0, 1]);
+
+    if (k === 1 && l.to.index === it.index && near(l.from.points.at(-2)))
+      shift(l.from, [-2, -1]);
+  }
+
+  await editAsset(selected + '/dat', (bytes) => [...moved].reduce((b, [index, pts]) => splineSetPoints(b, parseDAT(dvOf(b)).items.find((x) => x.type === 3 && x.index === index), pts), bytes), `${label}: ${it.name || 'path'}`);
+  await reselect(it.type, it.index);
+}
+
+// The + past a route's end: a new piece carries the route on from there, selected so its points can be dragged at once.
+async function extendPath(index)
+{
+  const attack = await getAttackTemplate();
+  let added = null;
+
+  await editAsset(selected + '/dat', (bytes) => {
+    const r = splineExtend(bytes, index, attack);
+
+    added = r.index;
+
+    return r.bytes;
+  }, 'Extend route');
+  await reselect(3, added);
+}
