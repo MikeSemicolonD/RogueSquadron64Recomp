@@ -214,6 +214,10 @@ int find_or_add_joy_device(Bindings& b, const std::string& guid, int ordinal, co
 // to Throttle (positional speed). Other axes are left for the Controls window.
 void add_joystick_defaults(Bindings& b, int dev, int num_axes, int num_buttons, int num_hats);
 
+// USB pads shaped like the N64 controller, which SDL reports as a DragonRise "Generic USB Joystick" (0079:0006): each button binds to its N64 namesake.
+bool is_n64_style_pad(uint16_t vendor, uint16_t product, const char* name);
+void add_n64_pad_defaults(Bindings& b, int dev);
+
 // The in-game Controls screen: bindings shown and edited per device (the mouse counts as keyboard).
 enum class Device : uint8_t { Keyboard, Gamepad, Joystick, Vr };
 
