@@ -564,10 +564,16 @@ function cutAudioMenu(x, y, frame)
   const list = elem('div', { className: 'cutAudioList' });
   const search = elem('input', { type: 'search', placeholder: 'Search' });
 
+  // Sounds outside the cutscene table still show, greyed (type null), so a search for one says why it can't be added.
+  const table = new Set([...Array(CUT_SFX_COUNT).keys()].map((n) => (romBytes[CUT_SFX + n * 2] << 8) | romBytes[CUT_SFX + n * 2 + 1]));
+
   const choices = {
     music: [...Array(64).keys()].map((n) => [1, n, audioBank?.music.find((r) => r.index === cutSong({ p: [n] }))?.name ?? `cue ${n}`]),
     voice: Array.from(audioBank?.voiceMap ?? [], (_, v) => [0, v, `${v} ${voiceLine(v) ?? ''}`]).filter(([, , l]) => l.trim().includes(' ')),
-    sound: [...Array(CUT_SFX_COUNT).keys()].map((n) => [3, n, cutSfxLabel(n)]),
+    sound: [
+      ...[...Array(CUT_SFX_COUNT).keys()].map((n) => [3, n, cutSfxLabel(n)]),
+      ...(audioBank?.sfx ?? []).filter((r) => !table.has(r.index)).map((r) => [null, r.index, r.label ?? 'sfx ' + hex(r.index)])
+    ],
   };
 
   const tabs = elem('div', { className: 'cutAudioTabs' });
@@ -581,6 +587,9 @@ function cutAudioMenu(x, y, frame)
 
     list.replaceChildren(...choices[cutAudioTab].filter(([, , l]) => !q || l.toLowerCase().includes(q)).map(([type, p0, label]) => {
       const b = elem('button', { textContent: label, title: `Add at ${(frame / cut.file.fps).toFixed(2)} s` });
+
+      if (type == null)
+        return Object.assign(b, { disabled: true, title: 'Cutscenes can only play the 102 cutscene sounds' });
 
       b.onclick = () => {
         close();

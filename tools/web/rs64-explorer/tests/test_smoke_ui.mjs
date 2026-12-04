@@ -667,6 +667,31 @@ await check('cutscene_voice_from_file', async () => {
   assert.ok(before === 0 && after > 1, `silent before the line, heard after: ${before}, ${after}`);
 });
 
+// The Audio lane's sound search finds a sound outside the 102-entry cutscene table, greyed with the reason.
+await check('cutscene_sound_not_in_table', async () => {
+  const got = await page.evaluate(() => {
+    const table = new Set([...Array(CUT_SFX_COUNT).keys()].map((n) => (romBytes[CUT_SFX + n * 2] << 8) | romBytes[CUT_SFX + n * 2 + 1]));
+    const other = audioBank.sfx.find((r) => !table.has(r.index) && r.label);
+
+    cutAudioTab = 'sound';
+    cutAudioMenu(100, 100, 30);
+
+    const m = $('cutAudioMenu');
+    const s = m.querySelector('input[type=search]');
+
+    s.value = other.label;
+    s.dispatchEvent(new Event('input'));
+
+    const b = [...m.querySelectorAll('.cutAudioList button')].find((x) => x.textContent.includes(other.label));
+
+    m.remove();
+
+    return [b?.disabled, b?.title];
+  });
+
+  assert.deepEqual(got, [true, 'Cutscenes can only play the 102 cutscene sounds']);
+});
+
 await check('effects_tab', () => page.click('#tabEffects'));
 await check('effect_sheet', () => page.evaluate(() => showEffect('data/explo2_IMGS')), 100);
 await check('effect_simulation', () => page.evaluate(() => showEffect('sim:destroy')), 40);
