@@ -48,6 +48,8 @@ if [ -d "${BUILDS[0]}/mods" ]; then
     rm -rf "$app/Resources/mods/steam-relay"
 fi
 
+cp "$REPO/tools/release/macos/controllers/gamecontrollerdb.txt" "$app/Resources/gamecontrollerdb.txt"
+
 # favicon.ico's 7th entry is the 256x256 PNG; an icns may hold it as-is under type ic08.
 ico="$REPO/favicon.ico"
 png_size=$(od -An -t u4 -j $((6 + 16 * 6 + 8)) -N 4 "$ico" | tr -d ' ')
