@@ -391,6 +391,21 @@ await check('new_path_follows_unit_facing', async () => {
   assert.ok(got > 0.99, `the path leaves along the unit's facing (cos ${got})`);
 });
 
+// A placed TIE bomber's new path counts as its own (the bomber keeps the path name at its path pointer, not right after its own name).
+await check('placed_unit_path_assigned', async () => {
+  const got = await page.evaluate(async () => {
+    await addEnemy(0x13, controls.target.toArray(), null, null, true);
+
+    const dv = await rom.read(selected + '/dat');
+    const bomber = parseDAT(dv).items.filter((x) => x.type === 0 && x.sub === 0x13).at(-1);
+    const path = root.getObjectByName('markers').children.map((m) => m.userData.item).find((x) => x?.type === 3 && x.name === npcPathGet(dv, bomber));
+
+    return { name: bomber.name, users: path?.users ?? [] };
+  });
+
+  assert.ok(got.users.includes(got.name), `the path lists ${got.name} as its user (${got.users})`);
+});
+
 // A path point handle changes colour under the cursor, so it reads as something to drag.
 await check('path_point_hover', async () => {
   const at = await page.evaluate(() => {
@@ -574,6 +589,70 @@ await check('menus_tab', () => page.click('#tabMenus'));
 await check('models_tab', () => page.click('#tabModels'));
 await check('levels_tab', () => page.click('#tabLevels'));
 await check('level_after_other_views', () => open('level', 'data/level/lv_0'), 2000);
+
+// Tiles painted with a texture added from another level draw that texture, not the atlas's first one.
+await check('paint_added_texture_shows', async () => {
+  await page.evaluate(() => {
+    $('editTab').click();
+    setEditMode('terrain');
+    $('lightPanel').hidden = true;
+
+    const w = controls.target.clone();
+
+    camera.position.set(w.x, w.y + 60, w.z + 0.01);
+    controls.update();
+  });
+
+  await page.waitForTimeout(800);
+  await page.click('[data-sculpt=paint]');
+  await page.selectOption('#sculptTexFrom', 'data/level/lv_i');
+  await page.waitForTimeout(800);
+  await page.locator('#sculptPalette canvas').last().click();
+  await page.waitForTimeout(1500);
+
+  const v = await page.locator('#view').boundingBox();
+  const before = await page.evaluate(() => [...sculpt.grid.tex]);
+
+  await page.mouse.move(v.x + v.width * 0.5, v.y + v.height * 0.5);
+  await page.mouse.down();
+  await page.mouse.move(v.x + v.width * 0.5 + 30, v.y + v.height * 0.5, { steps: 4 });
+  await page.mouse.up();
+  await page.waitForTimeout(2500);
+
+  const got = await page.evaluate((was) => {
+    const g = sculpt.grid;
+    const cell = g.tex.findIndex((t, i) => t !== was[i] && t === sculpt.tex);
+    const terrain = root.getObjectByName('terrain');
+    const img = terrain.material.map.image;
+    const n = 4 / (1 << +$('optTerrainLod').value) + 1;
+    const base = ((Math.floor(cell / g.w) + TERRAIN_PAD) * (g.w + 2 * TERRAIN_PAD) + (cell % g.w) + TERRAIN_PAD) * n * n;
+    const uv = terrain.geometry.attributes.uv.array;
+    const slot = Math.floor((uv[base * 2] * img.width) / 64) + 16 * Math.floor((uv[base * 2 + 1] * img.height) / 64);
+
+    const mean = (px, at) => [0, 1, 2].map((c) => {
+      let s = 0;
+
+      for (let y = 0; y < 64; y++)
+        for (let x = 0; x < 64; x++)
+          s += px[at(x, y) + c];
+
+      return s / 4096;
+    });
+
+    const ox = (slot % 16) * 64;
+    const oy = Math.floor(slot / 16) * 64;
+    const drawn = mean(img.data, (x, y) => ((oy + y) * img.width + ox + x) * 4);
+    const want = mean(decodeTerrainTex(sculpt.bank, sculpt.texIds[sculpt.tex]), (x, y) => (y * 64 + x) * 4);
+
+    setEditMode(null);
+
+    return { cell, drawn, want };
+  }, before);
+
+  assert.ok(got.cell >= 0, 'the stroke painted a tile with the added texture');
+  assert.ok(got.drawn.every((c, k) => Math.abs(c - got.want[k]) < 2), `the tile draws the added texture (${got.drawn} vs ${got.want})`);
+});
+
 await check('second_level', () => open('level', 'data/level/lv_1'), 2000);
 
 // The sky picker draws a thumbnail of every stock sky offscreen.

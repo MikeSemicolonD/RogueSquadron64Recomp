@@ -10,6 +10,9 @@ const TERRAIN_PAD = 20;
 // Where a craft on this path starts: the game's route runs from the second point, the first only shapes the curve.
 const pathStart = (path) => path.points[1] ?? path.points[0];
 
+// The path a unit flies: its path pointer where its kind has one (a placed or renamed unit can keep another string after its name), else the name after its own.
+const unitPath = (dv, n) => (npcPathField(n) && npcPathGet(dv, n)) || n.model;
+
 // paint: the level's painted textures (paintPath), for _TEX fields with PAINT_MARK. spare: extra atlas slots that paintCell(cell, rgba) fills to show a cell image
 // during a Soft paint stroke; it returns false once they run out.
 function buildTerrain(hmp, texIds, bank, paint = null, spare = 0)
@@ -160,9 +163,12 @@ function buildTerrain(hmp, texIds, bank, paint = null, spare = 0)
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   g.setIndex(new THREE.BufferAttribute(idx, 1));
 
-  const update = (hm, box) => {
-    if (hm.w !== hmp.w || hm.h !== hmp.h || hm.tiles.some((t) => texIds[t.tex] !== undefined && !slots.has(texIds[t.tex])))
+  // ids: the level's texture list now, which grows when a texture is added; one with no atlas slot needs a full rebuild.
+  const update = (hm, box, ids = texIds) => {
+    if (hm.w !== hmp.w || hm.h !== hmp.h || hm.tiles.some((t) => ids[t.tex] !== undefined && !slots.has(ids[t.tex])))
       return false;
+
+    texIds = ids;
 
     // One tile more each way for the normals across the box edge; a box on the map edge reaches across the drawn border too.
     const x0 = box.x0 <= 0 ? -P : box.x0 - 1;
@@ -537,7 +543,7 @@ async function showLevel(dir, keepView = false, skyOverride = null)
 
   for (const s of splines)
   {
-    const users = dat.items.filter((n) => n.type === 0 && n.model === s.name);
+    const users = dat.items.filter((n) => n.type === 0 && unitPath(datDv, n) === s.name);
 
     if (!users.length)
       continue;
@@ -676,7 +682,8 @@ async function showLevel(dir, keepView = false, skyOverride = null)
 
       // Spline-following NPCs spawn at their path's start (npcAtAtUpdate/npcAtStUpdate record type 3), not the shared item
       // position. The reference is the spline's full name.
-      const path = npc && it.model && dat.items.find((s) => s.type === 3 && s.points?.length && s.name === it.model);
+      const pathName = npc && unitPath(datDv, it);
+      const path = pathName && dat.items.find((s) => s.type === 3 && s.points?.length && s.name === pathName);
 
       if (path)
         holder.userData.path = path;

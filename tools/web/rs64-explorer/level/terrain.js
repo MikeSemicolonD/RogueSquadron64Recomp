@@ -715,7 +715,7 @@ function rebuildTerrain(box = null)
 
   sculpt.regrid = false;
 
-  if (box && terrain.userData.update?.(hmp, box)) {
+  if (box && terrain.userData.update?.(hmp, box, sculpt.texIds)) {
     terrain.userData.tiles = { hmp, texIds: sculpt.texIds };
     sculptBudget(hmp.tiles.length);
 
