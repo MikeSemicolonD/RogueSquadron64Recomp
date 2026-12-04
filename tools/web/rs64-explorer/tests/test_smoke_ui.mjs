@@ -697,6 +697,36 @@ await check('cutscene_route_at_eye_height', async () => {
   assert.ok(r.near > 5 && r.gap > 3, `points out in the scene and spread: ${JSON.stringify(r)}`);
 });
 
+// A camera mode bar's end handle trims the mode 1 s, and undo puts it back.
+await check('cutscene_mode_trim', async () => {
+  const box = await page.locator('#cutTimeline .tlTrack').nth(0).boundingBox();
+  const [F, fps] = await page.evaluate(() => [cut.file.frames, cut.file.fps]);
+  const t1 = () => page.evaluate(() => Object.values(cutAuth.tracks).flatMap((t) => t.modes ?? []).map((m) => Math.round(m.t1 * cut.file.frames)));
+
+  await page.mouse.click(box.x + (30 / F) * box.width, box.y + 4, { button: 'right' });
+  await page.locator('#cutAddMenu button', { hasText: 'Follow' }).click();
+  await page.waitForTimeout(300);
+  await page.locator('#cutAddMenu button').first().click();
+  await page.waitForTimeout(1500);
+
+  const before = await t1();
+  const k = await page.evaluate(() => cut.clips.findIndex((c) => c.kind === 'mode'));
+  const h = await page.locator(`#cutTimeline .tlClip[data-clip="${k}"] .h.e`).boundingBox();
+
+  await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(h.x + h.width / 2 - (fps / F) * box.width, h.y + h.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await page.waitForTimeout(1500);
+
+  const after = await t1();
+
+  assert.ok(Math.abs(before[0] - after[0] - fps) <= 1, `trimmed 1 s: ${before} -> ${after}`);
+  await page.evaluate(() => undoEdit());
+  await page.waitForTimeout(1500);
+  assert.deepEqual(await t1(), before, 'undo restores');
+});
+
 // A right-click on a clip that covers the lane (the intro's music) still reaches the lane's add menu, through Add here.
 await check('cutscene_add_here_on_clip', async () => {
   const k = await page.evaluate(() => cut.clips.findIndex((c) => c.lane === 'audio' && c.event?.type === 1));
