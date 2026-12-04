@@ -1761,7 +1761,11 @@ static void apply_cutscene_fog(uint8_t* rdram, recomp_context* ctx)
         fog = rs64env::applyCutsceneFog(fog, *entry);
     }
 
-    fog = rs64env::sampleFogEvents(fog, s_cut_events, (float)rw(rdram, 0x800B0B28u));
+    // The cutscene frame (0x800B0B28) plus the part of the next one its clock (0x800B0B2C, seconds, at the file's fps) has run, so blends move every rendered frame.
+    const float frame = (float)rw(rdram, 0x800B0B28u);
+    const float clock = rs64::mips::rf(rdram, 0x800B0B2Cu) * rs64::mips::rf(rdram, cut + 0x54u);
+
+    fog = rs64env::sampleFogEvents(fog, s_cut_events, frame + std::clamp(clock - frame, 0.0f, 1.0f));
 
     ctx->r4 = fog.rgb[0];
     ctx->r5 = fog.rgb[1];
