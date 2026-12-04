@@ -111,6 +111,30 @@ sudo apt install flatpak flatpak-builder
 
 `tools/release/linux/make-flatpak.sh` adds Flathub for the current user and installs `org.freedesktop.Platform` and `org.freedesktop.Sdk` 26.08 for the target architecture on first use, a few hundred MB each. aarch64 bundles also need `sudo apt install qemu-user-static`: its emulator registrations carry the `F` (fix-binary) flag, without which the arm64 SDK's `/bin/sh` can't start inside Flatpak's sandbox (`bwrap: execvp /bin/sh: No such file or directory`).
 
+## macOS host (native, Intel on macOS 11 Big Sur)
+
+Written for the oldest Mac the game supports: Intel, macOS 11 Big Sur, where Xcode 13.2.1 is the newest Xcode. Not yet run end to end on a Mac.
+
+| Install | Why |
+| --- | --- |
+| Full **Xcode 13.2.1** (not only the Command Line Tools), selected with `sudo xcode-select -s /Applications/Xcode.app` | Its `metal` compiles the Metal shaders; `xcrun -sdk macosx metal --version` must print a version |
+| CMake, Ninja and Python 3.11+ (the python.org universal2 installer) | Big Sur's own Python is too old for `make_elf_from_syms.py` |
+| [MacPorts](https://www.macports.org/install.php), then `sudo port install mips-elf-gcc` | MIPS GCC for the patches ELF and code mods (`mips-elf-gcc` / `mips-elf-ld`); Homebrew no longer supports Big Sur |
+
+Then `bash tools/setup/setup.sh path/to/rom.z64`. On macOS it also applies `tools/release/macos/patches/N64ModernRuntime-xcode13.patch` to `lib/N64ModernRuntime` (skipped when already applied), and builds SDL 2.32.10 into `build-deps/`. Play from `build/Release`.
+
+What is different on macOS. All of it is only compiled for Apple targets, so the cross-build gets it too:
+
+| Change | Where | Why | Turn it off |
+| --- | --- | --- | --- |
+| Standard headers are pre-included in every C++ file | `include/macos/macos_libcxx_prelude.h`, `CMakeLists.txt` | Xcode 13's libc++ includes fewer headers indirectly; RT64 (`std::acos` in `rt64_rigid_body.cpp`) and N64Recomp rely on them | — |
+| `<cuchar>` only where it exists, and `string_view` built from pointer and length instead of an iterator pair, `path::string()` instead of `u8string()` | `N64ModernRuntime-xcode13.patch` | Xcode 13's libc++ has no `<cuchar>`, no iterator-pair `string_view` constructor, and no `char8_t` overloads in toml++'s `parse_file` | — |
+| `jsNum` formats with the shortest exact `%g` instead of floating-point `std::to_chars` | `src/game/mod_content/stock_rules.h` | `std::to_chars(double)` needs macOS 13.3. Over 2 million random non-integers the two gave the same text except one-digit values such as `0.0005`, which stay fixed-point, as JavaScript writes them | — |
+| 30 fixes to plume's Metal backend and one to RT64's raster shader, compiled from build-tree copies | `tools/release/macos/macos-rt64-patches.cmake`, `include/macos/plume_depth_debug.h` | Patch 1 is the crash in the 1.0.1 release on macOS 11 (`-[MTLIGSampler gpuResourceID]: unrecognized selector`, an API from macOS 13). The rest are from the Tetrisphere and Beetle Adventure Racing ports on an Intel Mac with this same `plume_metal.cpp`: lost depth testing, clear-only passes the Intel driver skips, Metal objects released once too often (crashes at quit), descriptor writes after a window resize going into the wrong set | `RT64_NO_DUAL_SOURCE_WORKAROUND=1`, `PLUME_NO_EMPTY_CLEAR_WORKAROUND=1`; the file lists the depth probes |
+| RT64 "idle work" defaults to off on Intel Macs | `src/video/rt64_render_context.cpp` | The Intel driver crashed inside that background dispatch in the other ports | `"idleWorkActive": true` under `advanced` in `roguesq_video.json` |
+
+The libc++ changes were found by compiling every hand-written C++ file in the tree with clang against LLVM 13's libc++ headers (the libc++ Xcode 13 ships), not on a Mac; Objective-C++ and Metal sources were not covered by that check.
+
 ## Browser (Windows host, untested)
 
 Plays with WebGPU graphics and sound in Chrome or Edge; data-only mods ship with it; code mods, co-op and ray tracing are still to come. It reuses `src/game/state_table.inl`, `build/factor5_ucode/*.c` and the host tools from a Windows Release build, and compiles `RecompiledFuncsWeb/` (the co-op relocation recompiled in), which the Windows build makes with `cmake --build build --config Debug --target regen_funcs_web`.

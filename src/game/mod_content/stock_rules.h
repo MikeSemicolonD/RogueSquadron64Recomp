@@ -103,9 +103,23 @@ inline std::string jsNum(double d)
     }
 
     char b[64];
+
+#if defined(__APPLE__)
+
+    // Floating-point std::to_chars needs macOS 13.3. The shortest %g that reads back exactly matches it, except one-digit values like 0.0005 stay fixed as in JavaScript.
+    for (int precision = 1; precision <= 17; ++precision) {
+        std::snprintf(b, sizeof b, "%.*g", precision, d);
+
+        if (std::strtod(b, nullptr) == d) break;
+    }
+
+    return b;
+
+#else
     const auto r = std::to_chars(b, b + sizeof b, d);
 
     return std::string(b, r.ptr);
+#endif
 }
 
 inline double precision6(double d)

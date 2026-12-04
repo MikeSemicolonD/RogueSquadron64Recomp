@@ -1,0 +1,122 @@
+diff --git a/N64Recomp/RSPRecomp/src/rsp_recomp.cpp b/N64Recomp/RSPRecomp/src/rsp_recomp.cpp
+index 3254fe9..23b2173 100644
+--- a/N64Recomp/RSPRecomp/src/rsp_recomp.cpp
++++ b/N64Recomp/RSPRecomp/src/rsp_recomp.cpp
+@@ -706,7 +706,7 @@ bool read_config(const std::filesystem::path& config_path, RSPRecompilerConfig&
+     RSPRecompilerConfig ret{};
+ 
+     try {
+-        const toml::table config_data = toml::parse_file(config_path.u8string());
++        const toml::table config_data = toml::parse_file(config_path.string());
+         std::filesystem::path basedir = std::filesystem::path{ config_path }.parent_path();
+ 
+         std::optional<uint32_t> text_offset = config_data["text_offset"].value<uint32_t>();
+diff --git a/N64Recomp/RecompModTool/main.cpp b/N64Recomp/RecompModTool/main.cpp
+index 4287a6f..f2e0584 100644
+--- a/N64Recomp/RecompModTool/main.cpp
++++ b/N64Recomp/RecompModTool/main.cpp
+@@ -168,8 +168,8 @@ static bool validate_dependency_string(const std::string& val, size_t& name_leng
+         name_length_temp = colon_pos;
+         
+         // Validate the dependency's id and version.
+-        validated_name = N64Recomp::validate_mod_id(std::string_view{val.begin(), val.begin() + colon_pos});
+-        validated_version = validate_version_string(std::string_view{val.begin() + colon_pos + 1, val.end()}, has_label);
++        validated_name = N64Recomp::validate_mod_id(std::string_view{val}.substr(0, colon_pos));
++        validated_version = validate_version_string(std::string_view{val}.substr(colon_pos + 1), has_label);
+     }
+ 
+     if (validated_name && validated_version) {
+diff --git a/N64Recomp/src/config.cpp b/N64Recomp/src/config.cpp
+index f445815..7bd529b 100644
+--- a/N64Recomp/src/config.cpp
++++ b/N64Recomp/src/config.cpp
+@@ -472,7 +472,7 @@ N64Recomp::Config::Config(const char* path) {
+                 if (!file.has_value()) {
+                     throw toml::parse_error("Invalid patch_files entry", el.source());
+                 }
+-                const toml::table file_data = toml::parse_file(concat_if_not_empty(basedir, file.value()).u8string());
++                const toml::table file_data = toml::parse_file(concat_if_not_empty(basedir, file.value()).string());
+                 if (const toml::table* file_patches = file_data["patches"].as_table()) {
+                     std::vector<N64Recomp::InstructionPatch> extra_insns = get_instruction_patches(file_patches);
+                     instruction_patches.insert(instruction_patches.end(), extra_insns.begin(), extra_insns.end());
+@@ -567,7 +567,7 @@ bool N64Recomp::Context::from_symbol_file(const std::filesystem::path& symbol_fi
+     N64Recomp::Context ret{};
+ 
+     try {
+-        const toml::table config_data = toml::parse_file(symbol_file_path.u8string());
++        const toml::table config_data = toml::parse_file(symbol_file_path.string());
+         const toml::node_view config_sections_value = config_data["section"];
+ 
+         if (!config_sections_value.is_array()) {
+@@ -748,7 +748,7 @@ bool N64Recomp::Context::import_reference_context(const N64Recomp::Context& refe
+ // Reads a data symbol file and adds its contents into this context's reference data symbols.
+ bool N64Recomp::Context::read_data_reference_syms(const std::filesystem::path& data_syms_file_path) {
+     try {
+-        const toml::table data_syms_file_data = toml::parse_file(data_syms_file_path.u8string());
++        const toml::table data_syms_file_data = toml::parse_file(data_syms_file_path.string());
+         const toml::node_view data_sections_value = data_syms_file_data["section"];
+ 
+         if (!data_sections_value.is_array()) {
+diff --git a/N64Recomp/src/mod_symbols.cpp b/N64Recomp/src/mod_symbols.cpp
+index 7318a07..61dce20 100644
+--- a/N64Recomp/src/mod_symbols.cpp
++++ b/N64Recomp/src/mod_symbols.cpp
+@@ -298,7 +298,7 @@ bool parse_v1(std::span<const char> data, const std::unordered_map<uint32_t, uin
+             return false;
+         }
+ 
+-        std::string_view mod_id{ string_data + mod_id_start, string_data + mod_id_start + mod_id_size };
++        std::string_view mod_id{ string_data + mod_id_start, mod_id_size };
+         mod_context.add_dependency(std::string{mod_id});
+     }
+ 
+@@ -326,7 +326,7 @@ bool parse_v1(std::span<const char> data, const std::unordered_map<uint32_t, uin
+             return false;
+         }
+ 
+-        std::string_view import_name{ string_data + name_start, string_data + name_start + name_size };
++        std::string_view import_name{ string_data + name_start, name_size };
+ 
+         mod_context.add_import_symbol(std::string{import_name}, dependency_index);
+     }
+@@ -349,7 +349,7 @@ bool parse_v1(std::span<const char> data, const std::unordered_map<uint32_t, uin
+             return false;
+         }
+ 
+-        std::string_view dependency_event_name{ string_data + name_start, string_data + name_start + name_size };
++        std::string_view dependency_event_name{ string_data + name_start, name_size };
+ 
+         size_t dummy_dependency_event_index;
+         mod_context.add_dependency_event(std::string{dependency_event_name}, dependency_index, dummy_dependency_event_index);
+@@ -394,7 +394,7 @@ bool parse_v1(std::span<const char> data, const std::unordered_map<uint32_t, uin
+             return false;
+         }
+ 
+-        std::string_view export_name_view{ string_data + name_start, string_data + name_start + name_size };
++        std::string_view export_name_view{ string_data + name_start, name_size };
+         std::string export_name{export_name_view};
+ 
+         if (!mod_context.functions[func_index].name.empty()) {
+@@ -456,7 +456,7 @@ bool parse_v1(std::span<const char> data, const std::unordered_map<uint32_t, uin
+             return false;
+         }
+ 
+-        std::string_view import_name{ string_data + name_start, string_data + name_start + name_size };
++        std::string_view import_name{ string_data + name_start, name_size };
+ 
+         mod_context.add_event_symbol(std::string{import_name});
+     }
+diff --git a/librecomp/src/recomp.cpp b/librecomp/src/recomp.cpp
+index b5fc89c..d5a6d42 100644
+--- a/librecomp/src/recomp.cpp
++++ b/librecomp/src/recomp.cpp
+@@ -13,7 +13,9 @@
+ #include <array>
+ #include <atomic>
+ #include <cinttypes>
++#if __has_include(<cuchar>)
+ #include <cuchar>
++#endif
+ #include <charconv>
+ 
+ #include "recomp.h"
