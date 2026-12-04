@@ -365,13 +365,19 @@ $('cutAddKind').onchange = async () => {
 };
 
 addEventListener('keydown', async (e) => {
-  if (!DELETE_KEYS.has(e.key) || !cutEditing || cutSelEvent == null || !cut?.file || e.target.closest?.('input,select,textarea'))
+  if (!DELETE_KEYS.has(e.key) || !cutEditing || !cut?.file || e.target.closest?.('input,select,textarea'))
     return;
+
+  if (cutSelAuth)
+    return cutDeleteAuth(cutSelAuth);
 
   const i = cutSelEvent;
 
+  if (i == null)
+    return;
+
   if (cutBakedEvents(cut.file, cutAuth).includes(cut.file.events[i]))
-    return void ($('cutStatus').textContent = 'Set by a camera mode or a shot: change it there');
+    return void ($('cutStatus').textContent = 'Set by a Shoot at or camera mode clip: change that clip');
 
   selectCutEvent(null);
   await editCutFile('Delete ' + (TL_KIND[cut.file.events[i]?.type] ?? 'event'), (f) => cutRemoveEvent(f, i));
@@ -382,9 +388,13 @@ let cutSelSig = null;
 // The selected event's panel: its time and parameters, with pickers where a parameter names something (voice line, song, actor, camera).
 let cutSelEvent = null;
 
+// The picked Shoot at or camera mode clip ({ key, list, j } in the sidecar): Delete removes it.
+let cutSelAuth = null;
+
 function selectCutEvent(i)
 {
   cutSelEvent = i;
+  cutSelAuth = null;
 
   const ev = i != null && cut?.file?.events[i];
 
@@ -448,7 +458,7 @@ function fillCutEvPanel()
 
   if (!cut.seq && cutBakedEvents(cut.file, cutAuth).includes(e))
   {
-    p.innerHTML = `<b>${esc(info?.[2] ?? 'Event type ' + e.type)}</b><label>From <input disabled value="a camera mode or a shot"></label>`;
+    p.innerHTML = `<b>${esc(info?.[2] ?? 'Event type ' + e.type)}</b><label>From <input disabled value="a Shoot at or camera mode clip"></label>`;
 
     return;
   }

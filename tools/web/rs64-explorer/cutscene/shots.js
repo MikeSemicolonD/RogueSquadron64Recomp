@@ -60,7 +60,10 @@ function cutAuthEdit(label, edit, fileEdit = null, fileFirst = false)
   }, (doc) => (doc.tracks = next.tracks));
 }
 
-const cutPutSnap = (snaps, s, half) => [...snaps.filter((x) => Math.abs(x.t - s.t) >= half), s].sort((a, b) => a.t - b.t);
+// A Shoot at or camera mode clip's entry ({ key, list, j } in the sidecar), removed as one undo step.
+const cutDeleteAuth = (a) => cutAuthEdit(a.list === 'shots' ? 'Delete shot' : 'Delete camera mode', (doc) => doc.tracks[a.key][a.list].splice(a.j, 1));
+
+const cutPutSnap =(snaps, s, half) => [...snaps.filter((x) => Math.abs(x.t - s.t) >= half), s].sort((a, b) => a.t - b.t);
 
 // Snapshot from view (V): a camera takes the free view's pose and FOV; a root actor goes 8 x its radius ahead of the view.
 async function snapFromView()

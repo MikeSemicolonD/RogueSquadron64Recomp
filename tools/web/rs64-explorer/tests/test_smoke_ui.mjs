@@ -571,6 +571,84 @@ await check('cutscene_lane_menu', async () => {
   assert.equal(await page.evaluate(() => cut.file.events.filter((e) => e.type === 5).length), before, 'deleted from its menu');
 });
 
+// Shoot at and camera modes are clips: a shot dragged 1 s later takes its fire event along, Delete removes both, undo restores them. A
+// Follow mode is its own bar on the camera lane, deleted from its menu. The intro's models ride on nodes, so two root actors are added.
+await check('cutscene_action_clips', async () => {
+  const [F, fps, model] = await page.evaluate(() => [cut.file.frames, cut.file.fps, cut.file.actors[1].name]);
+  const add = () => page.evaluate((m) => WEBMCP_TOOLS.find((t) => t.name === 'rs64_cutscene_add_actor').run({ model: m }), model);
+  const a = (await add()).actor.index;
+
+  await add();
+  await page.waitForTimeout(1500);
+
+  const lane = (n) => page.locator('#cutTimeline .tlTrack').nth(n).boundingBox();
+  const clipBox = (k) => page.locator(`#cutTimeline .tlClip[data-clip="${k}"]`).boundingBox();
+
+  const pick = async (label) => {
+    await page.locator('#cutAddMenu button', { hasText: label }).first().click();
+    await page.waitForTimeout(500);
+  };
+
+  const state = () => page.evaluate((a) => ({
+    shots: (cutAuth.tracks[`act:${a}`]?.shots ?? []).map((s) => Math.round(s.t * cut.file.frames)),
+    fires: cut.file.events.filter((e) => e.type === 8 && e.p[0] === a).map((e) => e.frame),
+    clip: cut.clips.findIndex((c) => c.kind === 'shoot')
+  }), a);
+
+  // The free row below the actors lists them all: the new actor has no clips, so no row of its own.
+  let box = await lane(2);
+
+  await page.mouse.click(box.x + (60 / F) * box.width, box.y + box.height - 4, { button: 'right' });
+  await page.locator('#cutAddMenu button').nth(await page.evaluate((a) => cut.file.actors.filter((x, i) => x.model && i < a).length, a)).click();
+  await page.waitForTimeout(500);
+  await pick('Shoot at');
+  await page.locator('#cutAddMenu button').first().click();
+  await page.waitForTimeout(1500);
+
+  let s = await state();
+
+  assert.ok(s.clip >= 0, 'the shot shows as a clip');
+
+  const c = await clipBox(s.clip);
+  const [x, y] = [c.x + c.width / 2, c.y + c.height / 2];
+
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + (fps / F) * box.width, y, { steps: 8 });
+  await page.mouse.up();
+  await page.waitForTimeout(1500);
+  s = await state();
+  assert.ok(Math.abs(s.shots[0] - 60 - fps) <= 1 && s.fires.includes(s.shots[0]), `moved 1 s with its fire event: ${JSON.stringify(s)}`);
+
+  const moved = await clipBox(s.clip);
+
+  await page.mouse.click(moved.x + moved.width / 2, moved.y + moved.height / 2);
+  await page.keyboard.press('Delete');
+  await page.waitForTimeout(1500);
+  s = await state();
+  assert.deepEqual([s.shots, s.fires], [[], []], 'Delete removes the shot and its events');
+
+  await page.evaluate(() => undoEdit());
+  await page.waitForTimeout(1500);
+  assert.equal((await state()).shots.length, 1, 'undo restores it');
+
+  box = await lane(0);
+  await page.mouse.click(box.x + (30 / F) * box.width, box.y + 4, { button: 'right' });
+  await pick('Follow');
+  await page.locator('#cutAddMenu button').first().click();
+  await page.waitForTimeout(1500);
+
+  const mode = await page.evaluate(() => cut.clips.findIndex((c) => c.kind === 'mode'));
+
+  assert.ok(mode >= 0, 'the mode shows as a clip');
+
+  const mb = await clipBox(mode);
+
+  await page.mouse.click(mb.x + 4, mb.y + mb.height / 2, { button: 'right' });
+  await pick('Delete');
+  assert.equal(await page.evaluate(() => Object.values(cutAuth.tracks).flatMap((t) => t.modes ?? []).length), 0, 'mode deleted');
+});
+
 await check('effects_tab', () => page.click('#tabEffects'));
 await check('effect_sheet', () => page.evaluate(() => showEffect('data/explo2_IMGS')), 100);
 await check('effect_simulation', () => page.evaluate(() => showEffect('sim:destroy')), 40);
