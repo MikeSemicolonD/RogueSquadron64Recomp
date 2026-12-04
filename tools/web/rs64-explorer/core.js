@@ -195,9 +195,9 @@ const TYPES = {
   point: { color: 0x9ad0ff, label: 'Menu points', icon: 'circle', tip: 'Front-end spots: hangar camera starts and bridge scene points' },
   3: {
     color: 0x4ac0e8,
-    label: 'Unassigned paths',
+    label: 'Unused paths',
     icon: 'cross',
-    tip: 'Flight paths nothing flies yet'
+    tip: 'Flight paths no unit in the level flies, directly or through another path'
   },
   6: { color: 0x9aa3b5, label: 'Other regions', icon: 'zother', tip: 'A region whose purpose isn\'t known yet' },
   zhi: { color: 0x8a7cff, label: 'High-detail regions', icon: 'zhi', tip: 'Evens out small bumps in the ground here when the level loads, which also changes collision' },
@@ -1658,7 +1658,7 @@ function describe(it)
   }
 
   if (it.type === 3)
-    return it.users?.length ? listed('Path followed by', it.users) : (it.pathKind ? `Path with no NPC naming it; grouped with ${TYPES[it.pathKind].label.toLowerCase()} by its name` : 'Path that no NPC names (a level script may switch an NPC onto it)');
+    return it.users?.length ? listed('Path followed by', it.users) : (it.pathKind ? `Path with no NPC naming it; grouped with ${TYPES[it.pathKind].label.toLowerCase()} by its name` : 'No unit in the level flies this path, directly or through another path');
 
   if (it.type === 7)
   {

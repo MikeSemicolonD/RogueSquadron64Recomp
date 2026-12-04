@@ -541,10 +541,40 @@ async function showLevel(dir, keepView = false, skyOverride = null)
   const splines = dat.items.filter((s) => s.type === 3);
   const npcLabel = (n) => (n.sub === 0x27 ? 'Wingmen' : SUBTYPES[n.sub] ?? 'NPC');
 
-  for (const s of splines)
-  {
-    const users = dat.items.filter((n) => n.type === 0 && unitPath(datDv, n) === s.name);
+  // TIE interceptor generators (0x12) name no path: +0xEC holds (3, path index) instead (Search for the Nonnah's Gen_E3 groups 1 and 2).
+  const pathByIndex = (n) => n.sub === 0x12 && datDv.getUint32(n.offset + 8) > 0xF0 && datDv.getUint16(n.offset + 0xEC) === 3 && datDv.getUint16(n.offset + 0xEE);
 
+  const flownBy = new Map(splines.map((s) => [s, dat.items.filter((n) => n.type === 0 && (unitPath(datDv, n) === s.name || pathByIndex(n) === s.index))]));
+
+  // A craft goes on through a path's links, so the pieces it links into are flown by the same units.
+  for (const [s, users] of [...flownBy].filter(([, u]) => u.length))
+  {
+    const seen = new Set([s]);
+    const todo = [s];
+
+    while (todo.length)
+    {
+      const p = todo.pop();
+
+      for (const f of PATH_LINK_FIELDS.slice(0, 7))
+      {
+        for (const name of nameListGet(datDv, p, f))
+        {
+          const next = splines.find((x) => x.name === name);
+
+          if (next && !seen.has(next))
+          {
+            seen.add(next);
+            todo.push(next);
+            flownBy.set(next, [...new Set([...flownBy.get(next), ...users])]);
+          }
+        }
+      }
+    }
+  }
+
+  for (const [s, users] of flownBy)
+  {
     if (!users.length)
       continue;
 

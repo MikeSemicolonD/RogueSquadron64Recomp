@@ -590,6 +590,21 @@ await check('models_tab', () => page.click('#tabModels'));
 await check('levels_tab', () => page.click('#tabLevels'));
 await check('level_after_other_views', () => open('level', 'data/level/lv_0'), 2000);
 
+// A path counts as flown when a unit names it at its kind's path field, a generator points at it by number, or a flown path links into it.
+await check('path_users_catalogue', async () => {
+  const users = async (lv, path) => {
+    await open('level', 'data/level/' + lv);
+    await page.waitForTimeout(2500);
+
+    return page.evaluate((n) => root.getObjectByName('markers').children.map((m) => m.userData.item).find((x) => x?.type === 3 && x.name === n)?.users ?? [], path);
+  };
+
+  assert.ok((await users('lv_0', 'Sand_Crawler_Spline')).includes('Sand_Crawler'), 'the sand crawler flies its path (+0x90)');
+  assert.ok((await users('lv_0', 'WEDGE_Spline_05')).includes('WEDGE'), 'Wedge flies the pieces his first path links into');
+  assert.ok((await users('lv_2', 'Spline_Gen_TIE_Interceptor_02')).includes('Gen_E3_TIE_Interceptor_04'), 'a generator flies the path it points at by number');
+  await open('level', 'data/level/lv_0');
+}, 2000);
+
 // Tiles painted with a texture added from another level draw that texture, not the atlas's first one.
 await check('paint_added_texture_shows', async () => {
   await page.evaluate(() => {

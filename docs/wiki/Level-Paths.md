@@ -13,9 +13,9 @@ The route a unit flies. The legend lists one row per kind of unit (AT-AT, TIE fi
 - Wave skimmers and World Devastators each get their own path, which ends in a stop order. Removing that order crashes the game when they reach the end.
 - A train is placed and deleted as a whole.
 
-## Unassigned paths
+## Unused paths
 
-Paths nothing flies yet. A mission script may switch a unit onto one. The cross marks the start.
+Paths no unit in the level flies, either directly or by a link from another path. Some stock ones may still be picked by spawners the editor does not read yet. The cross marks the start.
 
 ## Path events
 

@@ -1015,8 +1015,8 @@
   }
 
   // The field holding the record offset of an NPC's path (or roam area) name, the record's last string: enemies +0x8C, wingman spawns +0x94
-  // (all 139 stock ones). 0 for items that fly no path.
-  const npcPathField = (it) => (it.type !== 0 ? 0 : (WAVE_FIELDS[it.sub] || UNITS_NEED_PATH.has(it.sub) ? WAVE_LAYOUT.path : (it.sub === 0x27 ? 0x94 : 0)));
+  // (all 139 stock ones), sand crawlers and landspeeders (0x46) +0x90. 0 for items that fly no path.
+  const npcPathField = (it) => (it.type !== 0 ? 0 : (WAVE_FIELDS[it.sub] || UNITS_NEED_PATH.has(it.sub) ? WAVE_LAYOUT.path : ({ 0x27: 0x94, 0x46: 0x90 }[it.sub] ?? 0)));
 
   function npcPathGet(dv, it) {
     const o = it.offset;
