@@ -314,3 +314,35 @@ static std::mutex &plumeArgumentEncoderMutex() {
         }                                                                                             \
     }                                                                                                 \
     endActiveRenderEncoder();
+
+// Optional clear diagnostics: PLUME_DEBUG_CLEARS=1 prints each colour clear plume is asked for (full or by rects, with
+// the colour) and the colour load action and clear colour of each render encoder it starts, for the first 4000 lines.
+static bool plumeClearDebugLine() {
+    static const bool enabled = std::getenv("PLUME_DEBUG_CLEARS") != nullptr;
+    static int budget = 4000;
+    if (!enabled || budget <= 0) {
+        return false;
+    }
+    --budget;
+    return true;
+}
+
+#define PLUME_CLEAR_DEBUG_COLOR()                                                                     \
+    if (plumeClearDebugLine()) {                                                                      \
+        std::fprintf(stderr, "plume_clear color att=%u fb=%ux%u rects=%u first=(%d,%d)-(%d,%d) rgba=%g,%g,%g,%g encoder=%d\n", \
+            attachmentIndex, targetFramebuffer->width, targetFramebuffer->height, clearRectsCount,    \
+            clearRectsCount ? clearRects[0].left : 0, clearRectsCount ? clearRects[0].top : 0,        \
+            clearRectsCount ? clearRects[0].right : 0, clearRectsCount ? clearRects[0].bottom : 0,    \
+            double(colorValue.r), double(colorValue.g), double(colorValue.b), double(colorValue.a),   \
+            int(activeRenderEncoder != nullptr));                                                     \
+    }
+
+#define PLUME_CLEAR_DEBUG_ENCODER()                                                                   \
+    if (plumeClearDebugLine()) {                                                                      \
+        MTL::RenderPassColorAttachmentDescriptor *dbgAtt = renderDescriptor->colorAttachments()->object(0); \
+        MTL::Texture *dbgTex = dbgAtt->texture();                                                     \
+        const MTL::ClearColor dbgCc = dbgAtt->clearColor();                                           \
+        std::fprintf(stderr, "plume_clear encoder color=%dx%d tex=%p load=%d clear=%g,%g,%g,%g\n",     \
+            dbgTex ? int(dbgTex->width()) : 0, dbgTex ? int(dbgTex->height()) : 0, (void *)dbgTex,    \
+            int(dbgAtt->loadAction()), dbgCc.red, dbgCc.green, dbgCc.blue, dbgCc.alpha);              \
+    }

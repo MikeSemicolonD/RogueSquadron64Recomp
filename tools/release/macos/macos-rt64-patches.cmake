@@ -6,6 +6,7 @@
 #   RT64_NO_DUAL_SOURCE_WORKAROUND=1   3D depth workaround off (rt64_raster_shader.cpp)
 #   PLUME_NO_EMPTY_CLEAR_WORKAROUND=1  clear-only-pass workaround off
 #   PLUME_DEBUG_DEPTH=1                print depth diagnostics (include/macos/plume_depth_debug.h)
+#   PLUME_DEBUG_CLEARS=1               print colour clears and each render pass's colour load action
 #   PLUME_FORCE_DEPTH_CLIP, PLUME_DEPTH_ALWAYS, PLUME_DEPTH_CLEAR_HALF, PLUME_BLEND_ONE_ZERO,
 #   PLUME_SKIP_DEPTH_DRAWS, PLUME_FORCE_CLEAR_DSS   experiments, see plume_depth_debug.h
 set(RT64_ROOT "${CMAKE_SOURCE_DIR}/lib/rt64")
@@ -56,7 +57,7 @@ set(PLUME_PATCH_NEW_5
 set(PLUME_PATCH_OLD_6
     "activeRenderEncoder = mtl->renderCommandEncoder(renderDescriptor);")
 set(PLUME_PATCH_NEW_6
-    "PLUME_DEPTH_DEBUG_ENCODER() activeRenderEncoder = mtl->renderCommandEncoder(renderDescriptor);")
+    "PLUME_DEPTH_DEBUG_ENCODER() PLUME_CLEAR_DEBUG_ENCODER() activeRenderEncoder = mtl->renderCommandEncoder(renderDescriptor);")
 set(PLUME_PATCH_OLD_7
     "activeRenderEncoder->setDepthBias(newDepthBias, newSlopeScale, newClamp);")
 set(PLUME_PATCH_NEW_7
@@ -189,7 +190,12 @@ set(PLUME_PATCH_OLD_30
     "        if (!device->useArgumentBuffersTier2) {\n            argumentBuffer.argumentEncoder->setArgumentBuffer(argumentBuffer.mtl, argumentBuffer.offset);\n        }\n\n        bindImmutableSamplers();")
 set(PLUME_PATCH_NEW_30
     "        {\n            std::unique_lock<std::mutex> plumeEncoderLock(plumeArgumentEncoderMutex(), std::defer_lock);\n            if (!device->useArgumentBuffersTier2) {\n                plumeEncoderLock.lock();\n                argumentBuffer.argumentEncoder->setArgumentBuffer(argumentBuffer.mtl, argumentBuffer.offset);\n            }\n\n            bindImmutableSamplers();\n        }")
-foreach(PLUME_PATCH_INDEX 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30)
+# 31. Diagnostics: see PLUME_CLEAR_DEBUG_COLOR in plume_depth_debug.h (PLUME_DEBUG_CLEARS=1).
+set(PLUME_PATCH_OLD_31
+    "        assert((!clearRects || clearRectsCount <= MAX_CLEAR_RECTS) && \"Too many clear rects\");\n\n        // For full framebuffer clears")
+set(PLUME_PATCH_NEW_31
+    "        assert((!clearRects || clearRectsCount <= MAX_CLEAR_RECTS) && \"Too many clear rects\");\n        PLUME_CLEAR_DEBUG_COLOR()\n\n        // For full framebuffer clears")
+foreach(PLUME_PATCH_INDEX 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31)
     string(FIND "${PLUME_METAL_SOURCE}" "${PLUME_PATCH_OLD_${PLUME_PATCH_INDEX}}" PLUME_PATCH_AT)
     if(PLUME_PATCH_AT EQUAL -1)
         message(FATAL_ERROR "plume_metal.cpp no longer matches macOS compatibility patch ${PLUME_PATCH_INDEX}")
