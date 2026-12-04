@@ -490,6 +490,7 @@ function showFlyGuide(e, p)
 addEventListener('keyup', (e) => e.key === 'Shift' && (flyShift = null));
 
 canvas.addEventListener('pointermove', (e) => zoneDrag || placeGhost(e));
+canvas.addEventListener('pointerleave', () => ($('flyHeight').hidden = true));
 
 // The median stock size of each zone kind (type 6 subtype), for a zone placed with a click; a copied zone can be the size of a map.
 let zoneSizes = null;
@@ -1163,7 +1164,7 @@ async function addEnemy(sub, pos, path, rot = null, newPath = UNITS_NEED_PATH.ha
       await editAsset(selected + '/dat', (bytes) => datAddDevastatorGuns(bytes, u8(dv), rec));
 
     if (newPath && !path)
-      await newPathFor(added, rot && THREE.MathUtils.degToRad(rot[1]));
+      await newPathFor(added, THREE.MathUtils.degToRad(added.rot[1]));
     else
       await reselect(0, added.index);
   });

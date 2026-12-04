@@ -338,6 +338,59 @@ await check('place_flyer_path', async () => {
   assert.equal(after.ties.at(-1), other, 'the placed TIE moved onto the path typed into its own box');
 });
 
+// The flying height by the cursor goes when the cursor leaves the view for the path box, instead of staying on top of its list.
+await check('fly_height_leaves_with_cursor', async () => {
+  await page.evaluate(() => {
+    $('editTab').click();
+    setEditMode('objects');
+    $('lightPanel').hidden = true;
+    placing = 'enemy:12';
+    renderAddList();
+  });
+
+  await page.waitForTimeout(500);
+
+  const view = await page.locator('#view').boundingBox();
+  const shown = () => page.evaluate(() => !$('flyHeight').hidden);
+
+  await page.mouse.move(view.x + view.width / 2, view.y + view.height * 0.4);
+  await page.waitForTimeout(100);
+
+  const over = await shown();
+
+  await page.locator('#addPathPick input').hover();
+  await page.waitForTimeout(100);
+
+  const off = await shown();
+
+  await page.evaluate(() => {
+    placing = null;
+    renderAddList();
+    setEditMode(null);
+  });
+
+  assert.ok(over, 'the height shows over the view');
+  assert.ok(!off, 'and goes once the cursor is on the path box');
+});
+
+// A flyer placed with a plain click (no drag to turn it) gets a new path leaving the way the unit faced while placing.
+await check('new_path_follows_unit_facing', async () => {
+  const got = await page.evaluate(async () => {
+    await addEnemy(0x0C, controls.target.toArray(), null, null, true);
+
+    const dv = await rom.read(selected + '/dat');
+    const items = parseDAT(dv).items;
+    const tie = items.filter((x) => x.type === 0 && x.sub === 0x0C).at(-1);
+    const p = items.find((x) => x.type === 3 && x.name === npcPathGet(dv, tie)).points;
+    const yaw = THREE.MathUtils.degToRad(tie.rot[1]);
+    const d = [p[2][0] - p[1][0], p[2][2] - p[1][2]];
+
+    return (d[0] * Math.sin(yaw) + d[1] * Math.cos(yaw)) / Math.hypot(...d);
+  });
+
+  assert.ok(got > 0.99, `the path leaves along the unit's facing (cos ${got})`);
+});
+
 // A path point handle changes colour under the cursor, so it reads as something to drag.
 await check('path_point_hover', async () => {
   const at = await page.evaluate(() => {
