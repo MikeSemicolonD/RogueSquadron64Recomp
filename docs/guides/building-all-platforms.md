@@ -131,6 +131,7 @@ What is different on macOS:
 | `jsNum` formats with the shortest exact `%g` instead of floating-point `std::to_chars` | `src/game/mod_content/stock_rules.h` | `std::to_chars(double)` needs macOS 13.3 |
 | RT64 idle work defaults to off on Intel Macs | `src/video/rt64_render_context.cpp` | The Intel driver crashed inside it. `"idleWorkActive": true` under `advanced` in `roguesq_video.json` turns it back on |
 | The ImGui panels are off: the controls window (invert, stick range, mouse curve, joysticks and HOTAS, rumble detail, lightbar), the mods list, notices, the FPS counter and the shader-compile indicator | `src/main/main.cpp` | RT64's inspector has no Metal ImGui backend. The in-game Controls and MODS pages still work |
+| The exe's `__TEXT` may be made writable, and it is signed ad hoc with the hardened runtime and `tools/release/macos/entitlements.plist` | `tools/release/macos/sign_exe.cmake`, run after linking | Code mods patch game functions in place. The entitlements let the patched pages run and unsigned mod libraries load. A cross-build signs with `rcodesign`, which `build-host-tools.sh` fetches |
 | `poll_input` takes events with `SDL_PeepEvents`, and fullscreen changes are applied from `update_gfx` | `src/input/input_host.cpp`, `src/main/main.cpp` | `poll_input` runs on a game thread, and Cocoa allows the event pump and window changes only on the main thread |
 
 Open on macOS:

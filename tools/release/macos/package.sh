@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Package macOS cross-builds (cross-build.sh) as a zip holding RogueSquadron64Recomp.app, README.txt and LICENSE.txt.
-# Two build dirs (arm64 then x86_64) make a universal app with lipo; each slice keeps the ad-hoc signature its linker wrote.
+# Two build dirs (arm64 then x86_64) make a universal app with lipo; each slice keeps the ad-hoc signature sign_exe.cmake gave it.
 # Not stripped: that would break the signature arm64 macOS needs. The build is not notarized, so players clear the quarantine flag (README).
 # On a Mac it packages the native build from tools/setup/setup.sh instead (one build dir, this Mac's architecture, SDL from build-deps).
 # Usage: tools/release/macos/package.sh <out.zip> <arm64-build-dir> [x86_64-build-dir]
@@ -71,7 +71,7 @@ if [ "$NATIVE" = 1 ]; then
     fi
 
     codesign --force --sign - "$app/MacOS/libSDL2-2.0.0.dylib"
-    codesign --force --sign - "$exe"
+    codesign --force --sign - --options runtime --entitlements "$REPO/tools/release/macos/entitlements.plist" "$exe"
 fi
 
 # The game finds Resources/mods through SDL_GetBasePath and copies them to Application Support on launch.
