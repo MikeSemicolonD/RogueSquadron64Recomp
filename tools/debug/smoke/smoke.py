@@ -934,7 +934,7 @@ def memory_growth(samples):
 
 
 def perf_run(out, level, preset, at, seconds):
-    """One real-speed launch with a repo video preset merged over the pinned profile: held on mission frame `at` to line the runs up, then run `seconds` and RT64's last
+    """One launch with a repo video preset merged over the pinned profile: run at 16x to mission frame `at` to line the runs up, then at real speed for `seconds` and RT64's last
     120 frame times read into perf_level<id>_<preset>/perf.json."""
 
     with open(os.path.join(REPO, "video-presets", preset, "roguesq_video.json"), encoding="utf-8") as f:
@@ -943,7 +943,7 @@ def perf_run(out, level, preset, at, seconds):
     def body(game):
 
         enter(game, os.path.join(out, f"perf_level{level:02d}_{preset}"))
-        game.call("pause_at", {"clock": "mission", "frame": at, "timeout_s": 240}, 255)
+        game.call("pause_at", {"clock": "mission", "frame": at, "timeout_s": 240, "speed": 16}, 255)
         shot(game, game.target_dir, f"mission-{at:06d}", True)
         game.call("resume")
 
