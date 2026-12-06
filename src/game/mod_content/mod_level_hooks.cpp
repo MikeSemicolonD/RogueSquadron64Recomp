@@ -407,15 +407,27 @@ extern "C" void rs64_mod_levels_init() {
 
             if (p == rs64::assets::kFromMap) continue;
 
+            bool built = false;
+
             for (const char* ext : { ".from", ".bps" })
             {
-                if (p.size() > strlen(ext) && p.compare(p.size() - strlen(ext), strlen(ext), ext) == 0) p.resize(p.size() - strlen(ext));
+                if (p.size() > strlen(ext) && p.compare(p.size() - strlen(ext), strlen(ext), ext) == 0)
+                {
+                    p.resize(p.size() - strlen(ext));
+                    built = true;
+                }
             }
+
+            // A patch that did not apply leaves no file, and a level sent to it reads nothing and crashes: it keeps its template's file instead.
+            if (built && !rs64::assets::find(p)) continue;
 
             s_mod_level_files.insert(p);
         }
 
-        for (const auto& [key, src] : rs64::assets::read_from_map(assets)) s_mod_level_files.insert(key);
+        for (const auto& [key, src] : rs64::assets::read_from_map(assets))
+        {
+            if (rs64::assets::find(key)) s_mod_level_files.insert(key);
+        }
     }
 
     rs64_rules_init();
