@@ -604,6 +604,10 @@ Here's a list of MCPs that could be useful for this project:
 
 - **[AdrienMariez](https://github.com/AdrienMariez)**: Field tested RS64 Explorer Web Tool, finding issues, suggesting QOL features and helping to improve the workflow overall.
 
+- **[OmskInfo](https://github.com/OmskInfo)**: For testing and bringing in MacOS Big Sur support with additional graphics fixes.
+
+- **[straightxedge09](https://github.com/straightxedge09)**: For testing on MacOS and reporting issues related to mod loading.
+
 ## Acknowledgements
 
 - **[Dávid Pethes](https://github.com/dpethes/rerogue)**: the rerogue tools and the [satd.sk write-up](https://satd.sk/pages/rs/) documenting the PC build's HOB, HMT, HMP, and MORT formats, which the N64 build shares.

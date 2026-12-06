@@ -391,6 +391,16 @@
             "detail": "Copies docs/wiki to wiki-preview/ (gitignored) with the wiki's page links turned into .md links and the sidebar under each page, then opens Home.md. Press Ctrl+Shift+V to preview; links between pages work there."
         },
         {
+            "label": "Docs: Copy README contributors to the site",
+            "type": "shell",
+            "command": "node tools/web/readme_credits.mjs",
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": [],
+            "detail": "Puts the README's Contributors / Testers list into index.html. The site does this itself when it deploys."
+        },
+        {
             "label": "Debug: Full dump of running game(s)",
             "type": "shell",
             "command": "& .\\tools\\debug\\dump-game.ps1",
