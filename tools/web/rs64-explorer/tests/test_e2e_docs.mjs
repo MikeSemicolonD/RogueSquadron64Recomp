@@ -3,7 +3,7 @@
 // from the page as it opens), installs the export as the page says, plays it in a copy of the Release game and checks what the page
 // promises from the game's log. Logs go to dumps/e2e/. To add one, append to SCENARIOS with the page it follows.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { acceptDialog, arg, exportMod, launchExplorer, repo } from './page.mjs';
@@ -389,6 +389,74 @@ const SCENARIOS = [
 
       return judge(run, won);
     }
+  },
+  {
+    name: 'mod level: a patch that does not apply',
+    doc: 'docs/guides/modding.md#new-levels',
+    run: async () => {
+      // An older export's hmp patch made from another file: the level plays on its template's ground instead of a file that was never built.
+      installFolder('stale-patch', {
+        'mod.json': JSON.stringify({
+          game_id: 'rs64',
+          id: 'stale-patch',
+          display_name: 'Stale patch',
+          version: '1.0.0',
+          authors: ['e2e'],
+          minimum_recomp_version: '0.0.0'
+        }),
+        'levels.json': JSON.stringify({ levels: [{ id: 'stale_patch', title: 'Stale patch', template: 0, folder: 'stale_patch' }] }),
+        'assets/level/stale_patch/hmp.from': 'level/lv_0/hmp',
+        'assets/level/stale_patch/hmp.bps': Buffer.from(RS64.encodeBPS(new Uint8Array(64), new Uint8Array(64).fill(1)))
+      });
+
+      const playing = [/\[levels\] playing stale_patch\b/, /\[nav\] step=\d+ state=mission\b/];
+      const run = await play('mod level stale patch', { args: ['--boot-target', 'level:stale_patch'], until: playing, linger: 15 });
+      const refused = /\[assets\] stale-patch: patch for level\/stale_patch\/hmp does not apply/;
+
+      if (run.stop.startsWith('fault'))
+        return `${run.stop} (${run.log})`;
+
+      if (run.lines.some((l) => l.includes('-> level/stale_patch/hmp')))
+        return `the level was sent to the patch that never applied (${run.log})`;
+
+      const missing = [refused, ...playing].filter((re) => !run.lines.some((l) => re.test(l)));
+
+      return missing.length ? `${missing.join(', ')} not in ${run.log}` : null;
+    }
+  },
+  {
+    name: 'mod level: an older fan mod',
+    doc: 'docs/guides/modding.md#new-levels',
+    run: async () => {
+      // RogueOne1, a player's mod from an older Explorer whose patches partly do not apply, kept locally in tests/projects (not committed).
+      const zip = join(repo, 'tools/web/rs64-explorer/tests/projects/rogueone1.zip');
+
+      if (!existsSync(zip))
+        return { skip: 'no tests/projects/rogueone1.zip' };
+
+      await installMod(readFileSync(zip));
+
+      for (const id of ['new_level', 'new_level_2', 'new_level_2_2'])
+      {
+        const playing = [new RegExp(`\\[levels\\] playing ${id}\\b`), /\[nav\] step=\d+ state=mission\b/];
+        const run = await play(`older fan mod ${id}`, { args: ['--boot-target', `level:${id}`], until: playing, linger: 15 });
+        const failed = run.lines.map((l) => /\[assets\] rogueone1: patch for (\S+) does not apply/.exec(l)?.[1]).filter(Boolean);
+        const sent = run.lines.find((l) => failed.some((p) => l.endsWith(`-> ${p}`)));
+
+        if (run.stop.startsWith('fault'))
+          return `${id}: ${run.stop} (${run.log})`;
+
+        if (sent)
+          return `${id}: ${sent}, a patch that never applied (${run.log})`;
+
+        const missing = playing.filter((re) => !run.lines.some((l) => re.test(l)));
+
+        if (missing.length)
+          return `${id}: ${missing.join(', ')} not in ${run.log}`;
+      }
+
+      return null;
+    }
   }
 ];
 
@@ -403,6 +471,12 @@ for (const s of SCENARIOS.filter((x) => !only.length || only.includes(x.name)))
     why = await s.run();
   } catch (e) {
     why = e.message.split('\n')[0];
+  }
+
+  if (why?.skip)
+  {
+    console.log('skip', s.name, `(${why.skip})`);
+    continue;
   }
 
   failed += why ? 1 : 0;

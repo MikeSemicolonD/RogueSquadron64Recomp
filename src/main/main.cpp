@@ -454,6 +454,10 @@ void update_gfx(ultramodern::gfx_callbacks_t::gfx_data_t)
     // Window messages only dispatch on the thread that owns the window, so events (and RT64's F1-F4 filter) must be pumped here.
     SDL_PumpEvents();
 
+#if defined(__APPLE__)
+    apply_fullscreen_if_requested();
+#endif
+
     // The game thread reads the close request in poll_input; while it is held (an MCP or capture pause) or hung, a close left unread for 1 s exits here.
     static Uint32 s_quit_since = 0;
 
@@ -808,7 +812,10 @@ int main(int argc, char* argv[])
         return a;
     });
 
+    // RT64's inspector has no Metal ImGui backend (ImGui::NewFrame crashed without one), so the ImGui panels are off on macOS until it has one.
+#if !defined(__APPLE__)
     RT64::SetRenderHookImgui(&draw_dev_ui);
+#endif
 
 #ifdef _WIN32
 

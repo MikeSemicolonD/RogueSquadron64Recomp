@@ -14,7 +14,8 @@ export PATH="$OSXCROSS/bin:$PATH"
 HOST_TOOLS="${HOST_TOOLS:-$HOME/mac-host-tools}"
 FILE_TO_C="$HOST_TOOLS/file_to_c/file_to_c"
 SPIRV_CROSS_MSL="$HOST_TOOLS/spirv_cross_msl_src/tools/spirv_cross_msl/build/bin/spirv_cross_msl"
-[ -x "$FILE_TO_C" ] && [ -x "$SPIRV_CROSS_MSL" ] || bash "$REPO/tools/release/macos/build-host-tools.sh" "$HOST_TOOLS"
+[ -x "$FILE_TO_C" ] && [ -x "$SPIRV_CROSS_MSL" ] && [ -x "$HOST_TOOLS/rcodesign/rcodesign" ] || bash "$REPO/tools/release/macos/build-host-tools.sh" "$HOST_TOOLS"
+export PATH="$HOST_TOOLS/rcodesign:$PATH"
 
 # Ubuntu's clang ships no Darwin builtins (___isPlatformVersionAtLeast etc.); link osxcross's build_compiler_rt.sh output directly.
 CLANG_RT="${CLANG_RT:-$HOME/osxcross/build/compiler-rt/compiler-rt/build/lib/darwin/libclang_rt.osx.a}"

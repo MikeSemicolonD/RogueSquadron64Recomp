@@ -24,6 +24,10 @@ lightGizmo.addEventListener('dragging-changed', (e) => (controls.enabled = !e.va
 lightGizmo.addEventListener('mouseUp', () => lightGizmo.object && lightMoved(lightGizmo.object));
 let lightsDoc = { presets: [] };
 let lightSel = null;
+
+// In a level the list opens only for a picked light or from the Markers list, and closes when another level opens.
+let lightsListFor = null;
+
 let lightsHere = [];
 let lightsLevel = null;
 let lightsFx = null;
@@ -38,6 +42,23 @@ let lightsBaseInfo = new Map();
 
 // The presets compiled into the game (src/video/default_lights.json), served with the site; they come before every file in the game folder.
 const BUILTIN_LIGHTS = fetch('../../../src/video/default_lights.json').then((r) => (r.ok ? r.text() : '')).catch(() => '');
+
+// The Markers list's Ray-traced lights box hides the light icons (remembered). They move to a layer the camera does not draw and picking does
+// not test, rather than going invisible, so their light still shades the preview.
+const LIGHT_ICONS_HIDDEN_LAYER = 5;
+let lightIconsHidden = !!stored('rs64.lightIconsHidden', false);
+
+function setLightIconsHidden(hidden)
+{
+  lightIconsHidden = hidden;
+  store('rs64.lightIconsHidden', hidden || null);
+  scene.traverse((o) => o.isSprite && o.userData.light && o.layers.set(hidden ? LIGHT_ICONS_HIDDEN_LAYER : 0));
+}
+
+// A page opened from disk cannot fetch them (browsers refuse file:// requests); the panel says so.
+let builtinLightsMissing = false;
+
+BUILTIN_LIGHTS.then((text) => (builtinLightsMissing = !text && location.protocol === 'file:'));
 const lightsAll = () => [...lightsBase, ...lightsDoc.presets];
 const isGameLight = (p) => lightsBaseInfo.has(p);
 
@@ -380,6 +401,7 @@ function lightPlace(parent, p, l, pos, reach, fromLocal, dir)
 
   icon.material.opacity = on ? 1 : 0.35;
   icon.renderOrder = 10;
+  icon.layers.set(lightIconsHidden ? LIGHT_ICONS_HIDDEN_LAYER : 0);
   icon.position.fromArray(pos);
   icon.userData.light = { preset: p.name, light: l.name, fromLocal };
   icon.userData.preview = on && reach != null ? { light: l, reach, dir } : null;
@@ -994,7 +1016,9 @@ function lightScope(p)
 function lightsPanel()
 {
   const panel = $('lightPanel');
-  const shown = !!root && ((mode === 'models' && !selectedLevel && !selectedEffect) || (mode === 'levels' && selectedLevel && !!lightsLevel && editMode === 'objects') || (mode === 'effects' && selectedEffect && !!lightsFx));
+  const asked = lightsListFor === selected || (!!lightOf(lightSel) && lightsHere.includes(lightPreset(lightSel.preset)));
+  const inLevel = mode === 'levels' && selectedLevel && !!lightsLevel && editMode === 'objects' && asked;
+  const shown = !!root && ((mode === 'models' && !selectedLevel && !selectedEffect) || inLevel || (mode === 'effects' && selectedEffect && !!lightsFx));
 
   panel.hidden = !shown;
   panel.classList.toggle('inLevel', mode !== 'models');
@@ -1017,12 +1041,18 @@ function lightsPanel()
   if (lightsFx?.sheet)
     tools.unshift(iconButton('lightAdd', 'Light this effect: a light on every sprite of this effect while it shows one of its frames, fading with the sprite', lightsAddFx));
 
+  if (mode === 'levels')
+    tools.push(iconButton('close', 'Close the lights list', () => lightsListToggle(false)));
+
   const kids = [elem('div', { className: 'editHead' }, elem('b', { textContent: `Ray-traced lights (${count})` }), elem('span', { className: 'lightTools' }, ...tools))];
   const none = lightsFx ? (lightsFx.sheet ? 'No light preset on this effect\'s sprites.' : 'No light preset on these sprites. Light an effect sheet (Explosions, Particles) and it lights here too.')
     : (lightsLevel ? 'No light preset for this level. Right-click the ground and pick "Add light here".' : 'No light preset matches this model. Right-click a part and pick "Add light here".');
 
   if (!lightsHere.length)
     kids.push(elem('small', { className: 'shotNote', textContent: none }));
+
+  if (builtinLightsMissing)
+    kids.push(elem('small', { className: 'shotNote', textContent: 'The game\'s built-in lights show only when the Explorer is opened from a web address, not as a file on disk.' }));
 
   for (const p of lightsHere)
   {
@@ -1049,6 +1079,17 @@ function lightsPanel()
     kids.push(...lightFields(p, l));
 
   panel.replaceChildren(...kids);
+}
+
+// Closing also lets go of the picked light, which would otherwise keep the list open.
+function lightsListToggle(open = lightsListFor !== selected)
+{
+  lightsListFor = open ? selected : null;
+
+  if (!open && lightSel)
+    lightSelect(null);
+  else
+    lightsPanel();
 }
 
 const coneDeg = (cos) => (cos == null || cos >= 1 ? 0 : Math.round(THREE.MathUtils.radToDeg(Math.acos(Math.min(Math.max(-cos, -1), 1)))));

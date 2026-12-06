@@ -48,12 +48,13 @@ const TL_KIND = {
   13: 'Walk rate',
   15: 'Fireworks / debris',
   16: 'NPC burst',
-  17: 'Fog',
+  17: 'Draw range',
   19: 'Smoothing',
   20: 'NPCs cleared',
   21: 'Effect flag',
   22: 'Render pass',
-  23: 'Fade in'
+  23: 'Fade in',
+  24: 'Fog'
 };
 
 // What each event's four parameters mean (spawnCutsceneEffectsAndCues, processCutsceneActions; see cutEventInfo): [label, tooltip].
@@ -80,6 +81,12 @@ const CUT_PARAM_NAMES = {
   19: [['Flag', 'Key smoothing on (1) or off (0)']],
   21: [['Flag', 'Effect parameter flag']],
   22: [['On', 'Extra render pass on (1) or off (0)']],
+  24: [
+    ['Colour', 'The fog colour it blends to'],
+    ['Far view', 'What the fog does when the player raises the cutscene draw distance'],
+    ['Blend frames', 'How long it takes to blend from the fog before (0 changes at once)'],
+    ['Starts at x1000', 'Where the fog begins, in thousandths of the view distance (0 keeps it)']
+  ],
 };
 
 // Parameters the game reads from their low byte with 0 standing for a default ("type:param" -> it): music and sound volume (full) and
@@ -90,7 +97,12 @@ const CUT_BYTE_PARAMS = { '1:1': 0x7f, '3:1': 0x7f, '3:2': 0x40 };
 const cutVoiceIds = () => [...(audioBank?.voiceMap ?? [])].map((speech, v) => (speech ? v : -1)).filter((v) => v >= 0);
 
 // A new event with none of its kind to copy: a stock cutscene's usual music and sound volume and pan, and the first voice line that has a recording.
-const cutNewParams = (type) => ({ 0: [cutVoiceIds()[0] ?? 0, 0, 0, 0], 1: [0, 0x7d, 0, 0], 3: [0, 0x64, 0x40, 0] })[type] ?? [0, 0, 0, 0];
+const cutNewParams = (type) => ({
+  0: [cutVoiceIds()[0] ?? 0, 0, 0, 0],
+  1: [0, 0x7d, 0, 0],
+  3: [0, 0x64, 0x40, 0],
+  24: [0xff000000, 0xff, 30, 0]
+})[type] ?? [0, 0, 0, 0];
 
 function cutEventInfo(e, data)
 {
@@ -136,6 +148,11 @@ function cutEventInfo(e, data)
     case 10: return ['scene', '#ffffff', 'Ending transition can start'];
     case 12: return ['audio', '#a0703a', 'Stop a voice'];
     case 17: return ['scene', '#9aa3b5', `Draw range / fog ${p[0]} to ${p[1]}`];
+    case 24: return [
+      'scene',
+      '#7fb0c8',
+      `Fog ${p[0] === 0xff000000 ? 'colour kept' : '#' + (p[0] & 0xffffff).toString(16).padStart(6, '0')} over ${p[2]} frames`
+    ];
     case 19: return ['scene', '#5b6bd8', `Key smoothing flag ${p[0]}`];
     case 21: return ['scene', '#5b6bd8', `Effect parameter flag ${p[0]}`];
     case 22: return ['scene', '#5b6bd8', `Extra render pass ${p[0] ? 'on' : 'off'}`];
@@ -239,6 +256,125 @@ const cutAudioLength = (e) => {
   return row ? rowPcm(row).length / row.rate : null;
 };
 
+const CUT_EFFECTS = ['Fire explosion', 'Ion burst', 'Shock rings', 'Debris'];
+
+// A right-click on a lane offers what belongs there at that time (the playhead jumps there first), on a clip what can be done to it plus Add here
+// for the lane's menu (clips can cover a lane). On the Action lane an actor's row offers that actor's actions, empty space asks for the actor first.
+function cutLaneMenu(e, lane, track, actionRows, onClip = true)
+{
+  const f = cut.file;
+  const r = track.getBoundingClientRect();
+  const frame = Math.round(THREE.MathUtils.clamp((e.clientX - r.left) / r.width, 0, 1) * f.frames);
+  const clip = onClip ? cut.clips[e.target.closest('.tlClip')?.dataset.clip] : null;
+  const ev = clip?.event;
+  const actors = f.actors.map((a, i) => i).filter((i) => f.actors[i].model);
+
+  // Camera modes and shots work from root actors only (one riding on a parent moves with it).
+  const roots = actors.filter((i) => f.actors[i].parent < 0);
+  const open = (rows) => toggleAddMenu(elem('span'), rows, [e.clientX, e.clientY]);
+  const pickActor = (list, then) => () => open(list.map((i) => [cutActorTitle(f.actors, i), '', () => then(i)]));
+  const add = (type, set) => () => cutAddEventAt(type, frame, set);
+  const addHere = ['Add here…', '', () => cutLaneMenu(e, lane, track, actionRows, false)];
+
+  e.preventDefault();
+
+  if (cut.seq && lane !== 'camera')
+    return;
+
+  $('cutTime').value = frame / f.frames;
+  $('cutTime').dispatchEvent(new Event('input'));
+
+  if (clip?.auth)
+    return open([['Delete', clip.label, () => cutDeleteAuth(clip.auth)], addHere]);
+
+  if (ev && !cut.seq)
+  {
+    const i = f.events.indexOf(ev);
+
+    if (clip.baked)
+      return open([['Set by a Shoot at or camera mode clip', 'Change that clip', () => {}], addHere]);
+
+    return open([
+      ['Edit…', TL_KIND[ev.type] ?? '', () => selectCutEvent(i)],
+      [
+        'Delete',
+        '',
+        () => {
+          selectCutEvent(i);
+          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }));
+        }
+      ],
+      addHere
+    ]);
+  }
+
+  if (lane === 'audio')
+    return cutAudioMenu(e.clientX, e.clientY, frame);
+
+  if (lane === 'scene')
+    return open([10, 17, 19, 21, 22].map((t) => [TL_KIND[t], '', add(t)]));
+
+  if (lane === 'camera')
+  {
+    const rows = [['New shot here', 'From the free view', cutNewShot]];
+    const k = clip?.startEvent?.p[0] ?? f.cameras.findIndex(Boolean);
+
+    const mode = (m, a) => {
+      setCutTrack({ cam: k });
+      setCutMode(m, a);
+    };
+
+    if (!cut.seq && clip && roots.length)
+      rows.push(...['Follow', 'Aim', 'Ride'].map((m) => [m + '…', 'This shot', pickActor(roots, (a) => mode(m.toLowerCase(), a))]),
+        ['Camera mode off', 'This shot', () => mode('')]);
+
+    return open(rows);
+  }
+
+  const targets = (a) => roots.filter((i) => i !== a);
+
+  const actorRows = (a) => [
+    ...(targets(a).length ? [[
+      'Shoot at…',
+      '',
+      pickActor(targets(a), (target) => cutAuthEdit('Shoot at', (doc) => {
+        const at = cutAuthTrack(doc, { actor: a });
+
+        at.shots = [...(at.shots ?? []), { target, t: frame / f.frames }];
+      }))
+    ]] : []),
+    [
+      'Effect…',
+      '',
+      () => open(CUT_EFFECTS.map((name, kind) => [
+        name,
+        '',
+        add(5, (p) => {
+          p[0] = a;
+          p[2] = kind;
+        })
+      ]))
+    ],
+    ...[6, 7, 8].map((t) => [TL_KIND[t], '', add(t, (p) => (p[0] = a))]),
+    [TL_KIND[11], '', add(11, (p) => (p[0] = ((p[0] & ~0xffff) | a) >>> 0))],
+    ...(f.actors[a].parent < 0 ? [[
+      'Draw route from here',
+      '',
+      () => {
+        setCutTrack({ actor: a });
+        $('cutRoute').click();
+      }
+    ]] : [])
+  ];
+
+  const a = actionRows[Math.floor((e.clientY - r.top - 1) / cutRowH)];
+
+  if (a != null)
+    return open(actorRows(a));
+
+  open([...actors.map((i) => [cutActorTitle(f.actors, i), 'Its actions', () => open(actorRows(i))]), ...[15, 20, 23].map((t) => [TL_KIND[t], '', add(t)])]);
+}
+
 function buildClipLanes(tracks)
 {
   const data = cut.file;
@@ -248,6 +384,34 @@ function buildClipLanes(tracks)
   const rows = {};
 
   cut.clips = clips;
+
+  // Shoot at actions and camera modes live in the authoring sidecar: clips of their own after the file's, moved and deleted there.
+  for (const [key, tr] of cut.seq ? [] : Object.entries(cutAuth.tracks))
+  {
+    const n = +key.split(':')[1];
+    const title = (i) => cutActorTitle(data.actors, i);
+
+    if (key.startsWith('act:') && data.actors[n])
+      (tr.shots ?? []).forEach((s, j) => clips.push({
+        kind: 'shoot',
+        lane: 'action',
+        actor: n,
+        start: Math.round(s.t * F),
+        end: Math.round(s.t * F),
+        auth: { key, list: 'shots', j },
+        label: `Shoot at ${title(s.target)}`
+      }));
+
+    if (key.startsWith('cam:') && data.cameras[n])
+      (tr.modes ?? []).forEach((m, j) => clips.push({
+        kind: 'mode',
+        lane: 'camera',
+        start: Math.round(m.t0 * F),
+        end: Math.round(m.t1 * F),
+        auth: { key, list: 'modes', j },
+        label: `${m.mode[0].toUpperCase() + m.mode.slice(1)} ${title(m.actor)}`
+      }));
+  }
 
   // Events a camera mode or shot added move with it, never by hand (a hand-moved one would be added again by the next bake).
   const baked = cut.seq ? [] : cutBakedEvents(data, cutAuth);
@@ -271,10 +435,14 @@ function buildClipLanes(tracks)
   const keyOf = (c) => (c.lane === 'camera' ? 'cam' : (ref(c) != null ? 'a' + String(ref(c)).padStart(3, '0') : 'k' + c.kind + (c.event?.type ?? '')));
   const evIndex = (c) => (c.event ? data.events.indexOf(c.event) : c.start);
   const rowOf = new Map();
+  const rowKeys = {};
 
   for (const lane of new Set(clips.map((c) => c.lane)))
   {
     let base = 0;
+
+    rowKeys[lane] = [];
+
     const inLane = clips.map((c, i) => i).filter((i) => clips[i].lane === lane);
 
     for (const key of [...new Set(inLane.map((i) => keyOf(clips[i])))].sort())
@@ -295,10 +463,13 @@ function buildClipLanes(tracks)
       }
 
       base += sub.length;
+      rowKeys[lane].push(...sub.map(() => key));
     }
 
     rows[lane] = base;
   }
+
+  cut.actionRows = (rowKeys.action ?? []).map((k) => (k.startsWith('a') ? +k.slice(1) : null));
 
   const picked = (c) => (cutTrack?.actor != null ? ref(c) === cutTrack.actor : cutTrack?.cam != null && c.kind === 'shot' && (c.startEvent?.p[0] ?? data.cameras.findIndex(Boolean)) === cutTrack.cam);
 
@@ -310,14 +481,15 @@ function buildClipLanes(tracks)
 
     el.dataset.clip = i;
 
-    const name = c.kind === 'shot' ? `Cam ${c.startEvent?.p[0] ?? data.cameras.findIndex(Boolean)}` : (c.kind === 'actor' && data.actors[c.actor] ? cutActorTitle(data.actors, c.actor) : '');
+    const name = c.label ?? (c.kind === 'shot' ? `Cam ${c.startEvent?.p[0] ?? data.cameras.findIndex(Boolean)}` : (c.kind === 'actor' && data.actors[c.actor] ? cutActorTitle(data.actors, c.actor) : ''));
+    const span = c.kind === 'shot' || c.kind === 'mode';
 
     // Tall rows (the panel dragged taller) have room for each clip's description.
-    el.textContent = c.end > c.start ? (cutRowH >= 20 && c.kind !== 'shot' && info ? info[2] : name) : '';
-    el.title = c.kind === 'shot' ? `${name}: ${data.realAt(c.start).toFixed(2)} s to ${data.realAt(c.end).toFixed(2)} s` : `${data.realAt(c.start).toFixed(2)} s: ${info?.[2] ?? c.kind}`;
-    el.style.background = c.kind === 'shot' ? (i % 2 ? '#c99a36' : '#e8b84a') : info?.[1] ?? '#9aa3b5';
+    el.textContent = c.end > c.start ? (cutRowH >= 20 && !span && info ? info[2] : name) : '';
+    el.title = span ? `${name}: ${data.realAt(c.start).toFixed(2)} s to ${data.realAt(c.end).toFixed(2)} s` : `${data.realAt(c.start).toFixed(2)} s: ${c.label ?? info?.[2] ?? c.kind}`;
+    el.style.background = c.kind === 'shot' ? (i % 2 ? '#c99a36' : '#e8b84a') : ({ shoot: '#e05a4a', mode: '#6a9fd8' }[c.kind] ?? info?.[1] ?? '#9aa3b5');
 
-    if (!c.lockStart && c.startEvent && c.end > c.start)
+    if (!c.lockStart && (c.startEvent || c.auth) && c.end > c.start)
       el.append(elem('span', { className: 'h s' }));
 
     if (!c.lockEnd && c.end > c.start)
@@ -343,21 +515,12 @@ function buildClipLanes(tracks)
     tracks[c.lane].append(el);
   }
 
+  // The Action lane keeps a free row below its actors: a right-click there reaches actors that have no clips yet.
   for (const [lane, n] of Object.entries(rows))
-    tracks[lane].style.height = `${Math.max(cutRowH, n * cutRowH)}px`;
+    tracks[lane].style.height = `${Math.max(cutRowH, (n + (lane === 'action' && !cut.seq)) * cutRowH)}px`;
 
-  // A right-click on empty space in the Audio lane adds music, a voice line or a sound there (a sequence's audio comes from its scripts).
-  if (!cut.seq)
-    tracks.audio.oncontextmenu = (e) => {
-      if (e.target !== tracks.audio)
-        return;
-
-      e.preventDefault();
-
-      const r = tracks.audio.getBoundingClientRect();
-
-      cutAudioMenu(e.clientX, e.clientY, Math.round(THREE.MathUtils.clamp((e.clientX - r.left) / r.width, 0, 1) * F));
-    };
+  for (const lane of Object.keys(tracks))
+    tracks[lane].oncontextmenu = (e) => cutLaneMenu(e, lane, tracks[lane], cut.actionRows);
 
   // An Audio list row dragged here adds its event at the drop point.
   if (!cut.seq)
@@ -476,13 +639,14 @@ $('cutTimeline').addEventListener('pointerdown', (e) => {
   $('cutTimeline').querySelectorAll('.tlClip.sel').forEach((x) => x.classList.remove('sel'));
   el.classList.add('sel');
   selectCutEvent(clip.event ? cut.file.events.indexOf(clip.event) : null);
+  cutSelAuth = clip.auth ?? null;
 
   // In a sequence only a shot's end drags (its hold time); everything else just selects.
   if (cut.seq && (clip.kind !== 'shot' || part !== 'end'))
     return;
 
   if (clip.baked && part === 'move')
-    return void ($('cutStatus').textContent = 'Set by a camera mode or a shot: change it there');
+    return void ($('cutStatus').textContent = 'Set by a Shoot at or camera mode clip: change that clip');
 
   clipDrag = { el, clip, part, x0: e.clientX, d: 0, perFrame: el.parentElement.getBoundingClientRect().width / cut.file.frames };
   el.setPointerCapture(e.pointerId);
@@ -514,6 +678,7 @@ $('cutTimeline').addEventListener('pointermove', (e) => {
   else
     en = Math.max(c.start + 1, Math.min(F, c.end + g.d));
 
+  [g.s, g.en] = [s, en];
   g.el.style.left = pct(s);
 
   if (en > s)
@@ -551,6 +716,17 @@ $('cutTimeline').addEventListener('pointerup', async (e) => {
   }
 
   const label = 'Timeline: ' + (g.part === 'move' ? 'move' : 'trim') + ' ' + g.clip.kind;
+
+  if (g.clip.auth)
+    return cutAuthEdit(label, (doc) => {
+      const it = doc.tracks[g.clip.auth.key][g.clip.auth.list][g.clip.auth.j];
+
+      if (g.clip.kind === 'shoot')
+        it.t = g.s / cut.file.frames;
+      else
+        [it.t0, it.t1] = [g.s / cut.file.frames, g.en / cut.file.frames];
+    });
+
   const drag = (f) => cutDragClip(f, cutClips(f, cutAudioLength)[+g.el.dataset.clip], g.part, g.d);
 
   // Moving a cut moves the camera modes of the shots on either side, so they re-bake.

@@ -71,7 +71,7 @@
   <div id="viewNav" class="panel needs-rom" hidden><span id="viewGrip" data-icon="grip" title="Drag to move, double-click to put it back"></span><svg id="viewAxes" viewBox="-36 -36 72 72" width="72" height="72" role="group" aria-label="View axes"></svg><button id="viewOrtho" data-icon="camPersp" title="Perspective view: click for orthographic, which flattens the view for precise placement (numpad 5)"></button></div>
   <div id="topLeft">
     <div id="editPanel" class="panel needs-rom" hidden>
-      <div class="editHead"><button id="editTab" data-icon="edit" aria-pressed="false" title="Edit level: switch from viewing to editing terrain, objects and events. Export mod saves the changes"></button><button id="btnLinks" data-modes="objects events" data-icon="events" aria-pressed="false" title="Show the selected object's level events beside this panel"></button><button id="editSpace" data-modes="objects events" title="Global axes"></button><div class="heightBtns" data-modes="terrain"><button id="btnHeightOut" title="Save the terrain as a heightmap image">Export</button><button id="btnHeightIn" title="Load a heightmap image onto the terrain">Import</button></div></div>
+      <div class="editHead"><button id="editTab" data-icon="edit" aria-pressed="false" title="Edit level: switch from viewing to editing terrain, objects and events. Export mod saves the changes"></button><button id="btnLinks" data-modes="objects events" data-icon="links" aria-pressed="false" title="Show the selected object's level events beside this panel"></button><button id="editSpace" data-modes="objects events" title="Global axes"></button><div class="heightBtns" data-modes="terrain"><button id="btnHeightOut" title="Save the terrain as a heightmap image">Export</button><button id="btnHeightIn" title="Load a heightmap image onto the terrain">Import</button></div></div>
       <div id="editBody">
         <div class="modes" role="group" aria-label="Edit mode"><button data-mode="objects" data-icon="objects" title="Objects: select, move, rotate, scale, duplicate and delete placed objects"></button><button data-mode="events" data-icon="events" title="Events: select, move and add paths, zones and triggers"></button><button data-mode="terrain" data-icon="terrain" title="Terrain: sculpt, paint and heightmaps"></button></div>
         <input type="checkbox" id="optSculpt" hidden>
@@ -213,7 +213,7 @@
       <input id="addSearch" type="search" placeholder="Search to add…" title="Pick something to add, then click where it goes (Esc cancels)">
     </div>
     <div id="addList"></div>
-    <div id="addOverlay" hidden><span id="addOverlayText"></span><small>Esc stops</small><button id="addCancel">Stop</button></div>
+    <div id="addOverlay" hidden><span id="addOverlayText"></span><span id="addPathPick"></span><small>Esc stops</small><button id="addCancel">Stop</button></div>
   </div>
   <div id="help" class="panel needs-rom">
     <span>Left / right-drag</span><span>orbit (with momentum)</span>

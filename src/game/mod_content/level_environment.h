@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -17,6 +18,26 @@ enum class FogReach { Auto, Scale, Thin, Stock };
 struct Color {
     bool set = false;
     uint8_t rgb[3] = { 0, 0, 0 };
+};
+
+// A cutscene's fog over its level's, from environment.json "cutscenes" (keys intro, extro, special).
+struct CutsceneFog {
+    Color color;
+    bool hasReach = false;
+    FogReach reach = FogReach::Auto;
+    float start = -1.0f;
+};
+
+// The fog in effect: colour, reach and start as a fraction of the far plane.
+struct FogState {
+    uint8_t rgb[3];
+    FogReach reach;
+    float start;
+};
+
+// Cutscene event 0x18 params: colour 0x00RRGGBB (0xFF000000 keeps), reach (0xFF keeps), blend frames, start x 1000 (0 keeps).
+struct FogEvent {
+    uint32_t frame, color, reach, blend, start;
 };
 
 struct Environment {
@@ -37,6 +58,8 @@ struct Environment {
     // Flight area: how far in from the map's min X, max X, min Z and max Z edges the craft is turned back.
     bool hasBounds = false;
     float bounds[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+
+    std::map<std::string, CutsceneFog> cutscenes;
 };
 
 inline Color parseColor(const nlohmann::json& v, const char* name, std::vector<std::string>& errors)
@@ -68,6 +91,34 @@ inline Color parseColor(const nlohmann::json& v, const char* name, std::vector<s
     return c;
 }
 
+// The start, reach and color fields shared by "fog" and each "cutscenes" entry.
+inline CutsceneFog parseFog(const nlohmann::json& fog, std::vector<std::string>& errors)
+{
+
+    CutsceneFog out;
+
+    if (fog.contains("start") && fog["start"].is_number())
+    {
+        const float start = fog["start"].get<float>();
+
+        if (start > 0.0f && start < 1.0f) out.start = start;
+        else errors.push_back("fog start must be between 0 and 1");
+    }
+
+    out.hasReach = fog.contains("reach") && fog["reach"].is_string();
+
+    const std::string reach = out.hasReach ? fog["reach"].get<std::string>() : "auto";
+
+    if (reach == "scale") out.reach = FogReach::Scale;
+    else if (reach == "thin") out.reach = FogReach::Thin;
+    else if (reach == "stock") out.reach = FogReach::Stock;
+    else if (reach != "auto") errors.push_back("unknown fog reach " + reach);
+
+    if (fog.contains("color")) out.color = parseColor(fog["color"], "fog color", errors);
+
+    return out;
+}
+
 inline Environment parseEnvironment(const std::string& text, std::vector<std::string>& errors)
 {
 
@@ -83,24 +134,26 @@ inline Environment parseEnvironment(const std::string& text, std::vector<std::st
 
     if (doc.contains("fog") && doc["fog"].is_object())
     {
-        const auto& fog = doc["fog"];
+        const CutsceneFog fog = parseFog(doc["fog"], errors);
 
-        if (fog.contains("start") && fog["start"].is_number())
+        env.fogStart = fog.start;
+        env.fogReach = fog.reach;
+        env.fogColor = fog.color;
+    }
+
+    if (doc.contains("cutscenes") && doc["cutscenes"].is_object())
+    {
+        for (const auto& [key, value] : doc["cutscenes"].items())
         {
-            const float start = fog["start"].get<float>();
+            if ((key != "intro" && key != "extro" && key != "special") || !value.is_object())
+            {
+                errors.push_back("unknown cutscene " + key);
 
-            if (start > 0.0f && start < 1.0f) env.fogStart = start;
-            else errors.push_back("fog start must be between 0 and 1");
+                continue;
+            }
+
+            env.cutscenes[key] = parseFog(value, errors);
         }
-
-        const std::string reach = fog.contains("reach") && fog["reach"].is_string() ? fog["reach"].get<std::string>() : "auto";
-
-        if (reach == "scale") env.fogReach = FogReach::Scale;
-        else if (reach == "thin") env.fogReach = FogReach::Thin;
-        else if (reach == "stock") env.fogReach = FogReach::Stock;
-        else if (reach != "auto") errors.push_back("unknown fog reach " + reach);
-
-        if (fog.contains("color")) env.fogColor = parseColor(fog["color"], "fog color", errors);
     }
 
     if (doc.contains("clouds") && doc["clouds"].is_object())
@@ -142,6 +195,45 @@ inline Environment parseEnvironment(const std::string& text, std::vector<std::st
     }
 
     return env;
+}
+
+inline FogState applyCutsceneFog(FogState level, const CutsceneFog& c)
+{
+
+    if (c.color.set) std::memcpy(level.rgb, c.color.rgb, 3);
+    if (c.hasReach) level.reach = c.reach;
+    if (c.start > 0.0f) level.start = c.start;
+
+    return level;
+}
+
+// The fog at a cutscene frame: each event (sorted by frame) blends colour and start from the fog in effect at its frame over its blend frames; reach switches at once.
+inline FogState sampleFogEvents(FogState base, const std::vector<FogEvent>& events, float frame)
+{
+
+    FogState now = base;
+
+    for (size_t i = 0; i < events.size() && (float)events[i].frame <= frame; i++)
+    {
+        const FogEvent& e = events[i];
+        const float until = (i + 1 < events.size()) ? std::min(frame, (float)events[i + 1].frame) : frame;
+        const float t = e.blend ? std::clamp((until - (float)e.frame) / (float)e.blend, 0.0f, 1.0f) : 1.0f;
+
+        if (e.color != 0xFF000000u)
+        {
+            for (int k = 0; k < 3; k++)
+            {
+                const float to = (float)((e.color >> (16 - 8 * k)) & 0xFFu);
+
+                now.rgb[k] = (uint8_t)std::lround(now.rgb[k] + (to - now.rgb[k]) * t);
+            }
+        }
+
+        if (e.reach <= (uint32_t)FogReach::Stock) now.reach = (FogReach)e.reach;
+        if (e.start) now.start += ((float)e.start / 1000.0f - now.start) * t;
+    }
+
+    return now;
 }
 
 // The mission sun's colour as load_level_hmp builds it: the lighting block (offset at +0x20) holds a count, then 0x20-byte light objects;

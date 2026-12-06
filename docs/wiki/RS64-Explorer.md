@@ -12,7 +12,7 @@ Open the [RS64 Explorer](https://mikesemicolond.github.io/RogueSquadron64Recomp/
 
 ![The RS64 Explorer with the X-wing open in the Models tab](images/overview.png)
 
-The help box in the corner lists the controls for what you're doing. The common ones:
+The **?** button in the bottom corner lists the controls for what you're doing. The common ones:
 
 | Do this | To |
 | --- | --- |

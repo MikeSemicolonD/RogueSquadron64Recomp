@@ -28,6 +28,7 @@
 #include "main/cli.h"
 #include "game/game_state.h"
 #include "game/hook_helpers.h"
+#include "game/upstream_compat.h"
 #include "game/nav_sequencer.h"
 #include "game/mod_content/camera_shots.h"
 #include "game/mod_content/mod_levels.h"
@@ -406,15 +407,27 @@ extern "C" void rs64_mod_levels_init() {
 
             if (p == rs64::assets::kFromMap) continue;
 
+            bool built = false;
+
             for (const char* ext : { ".from", ".bps" })
             {
-                if (p.size() > strlen(ext) && p.compare(p.size() - strlen(ext), strlen(ext), ext) == 0) p.resize(p.size() - strlen(ext));
+                if (p.size() > strlen(ext) && p.compare(p.size() - strlen(ext), strlen(ext), ext) == 0)
+                {
+                    p.resize(p.size() - strlen(ext));
+                    built = true;
+                }
             }
+
+            // A patch that did not apply leaves no file, and a level sent to it reads nothing and crashes: it keeps its template's file instead.
+            if (built && !rs64::assets::find(p)) continue;
 
             s_mod_level_files.insert(p);
         }
 
-        for (const auto& [key, src] : rs64::assets::read_from_map(assets)) s_mod_level_files.insert(key);
+        for (const auto& [key, src] : rs64::assets::read_from_map(assets))
+        {
+            if (rs64::assets::find(key)) s_mod_level_files.insert(key);
+        }
     }
 
     rs64_rules_init();
@@ -1633,6 +1646,16 @@ static std::atomic<bool> s_env_clouds{false};
 
 extern "C" void rs64_level_fog_frac(float frac);
 extern "C" void rs64_level_fog_reach(int reach);
+extern "C" int rs64_state_in_cinematic(void);
+extern "C" const char* rs64_state_cutscene_kind(void);
+extern "C" int rs64_crawl_playing(void);
+
+static float s_level_frac = 0.9f;
+static rs64env::FogReach s_level_reach = rs64env::FogReach::Auto;
+
+// The playing cutscene's fog events (type 0x18), read once per cutscene file.
+static uint32_t s_cut_read = 0;
+static std::vector<rs64env::FogEvent> s_cut_events;
 
 // Level load (loadLevelAssets, the game's fog fraction just stored): picks the level's environment and applies its fog.
 extern "C" void rs64_env_level_load(uint8_t* rdram, float game_frac)
@@ -1655,6 +1678,114 @@ extern "C" void rs64_env_level_load(uint8_t* rdram, float game_frac)
     const auto reach = s_env ? s_env->fogReach : (keepFog ? rs64env::FogReach::Thin : rs64env::FogReach::Auto);
 
     rs64_level_fog_reach((int)reach);
+
+    s_level_frac = frac;
+    s_level_reach = reach;
+    s_cut_read = 0;
+    s_cut_events.clear();
+}
+
+// The cutscene file playing (0x800B1904) when a cutscene timeline runs, else 0. The pointer is cinematic overlay data, garbage under the mission overlay.
+static uint32_t playing_cutscene(uint8_t* rdram)
+{
+
+    constexpr int kCinematicOverlay = 2;
+
+    if ((g_active_overlay != kCinematicOverlay) || !rs64_state_in_cinematic() || rs64_crawl_playing())
+    {
+        return 0;
+    }
+
+    const uint32_t cut = rw(rdram, 0x800B1904u);
+
+    return ((cut >= 0x80000000u) && (cut < 0x80800000u)) ? cut : 0;
+}
+
+static void read_cut_fog_events(uint8_t* rdram, uint32_t cut)
+{
+
+    s_cut_read = cut;
+    s_cut_events.clear();
+
+    const uint32_t count = rh(rdram, cut + 0x4Eu);
+
+    for (uint32_t i = 0; i < count; i++)
+    {
+        const uint32_t e = cut + 0x58u + i * 0x18u;
+
+        if (rw(rdram, e) == 0x18u)
+        {
+            s_cut_events.push_back({ rw(rdram, e + 4), rw(rdram, e + 8), rw(rdram, e + 12), rw(rdram, e + 16), rw(rdram, e + 20) });
+        }
+    }
+
+    std::stable_sort(s_cut_events.begin(), s_cut_events.end(), [](const auto& a, const auto& b) { return a.frame < b.frame; });
+
+    if (!s_cut_events.empty())
+    {
+        fprintf(stderr, "[fog] cutscene %s: %zu fog events\n", rs64_state_cutscene_kind(), s_cut_events.size());
+    }
+}
+
+// The level's environment.json entry for the playing cutscene, if any.
+static const rs64env::CutsceneFog* cutscene_entry()
+{
+
+    if (!s_env)
+    {
+        return nullptr;
+    }
+
+    const char* kind = rs64_state_cutscene_kind();
+    const char* key = !std::strncmp(kind, "intro", 5) ? "intro" : (!std::strncmp(kind, "outro", 5) ? "extro" : (!std::strncmp(kind, "special", 7) ? "special" : ""));
+    const auto it = s_env->cutscenes.find(key);
+
+    return (it != s_env->cutscenes.end()) ? &it->second : nullptr;
+}
+
+// Each frame setFog runs: the cutscene's environment.json entry and fog events over the level's fog (colour in a0-a2).
+static void apply_cutscene_fog(uint8_t* rdram, recomp_context* ctx)
+{
+
+    const uint32_t cut = playing_cutscene(rdram);
+
+    if (!cut)
+    {
+        return;
+    }
+
+    if (cut != s_cut_read)
+    {
+        read_cut_fog_events(rdram, cut);
+    }
+
+    const rs64env::CutsceneFog* entry = cutscene_entry();
+
+    if (!entry && s_cut_events.empty())
+    {
+        return;
+    }
+
+    rs64env::FogState fog = { { (uint8_t)ctx->r4, (uint8_t)ctx->r5, (uint8_t)ctx->r6 }, s_level_reach, s_level_frac };
+
+    if (entry)
+    {
+        fog = rs64env::applyCutsceneFog(fog, *entry);
+    }
+
+    // The cutscene frame (0x800B0B28) plus the part of the next one its clock (0x800B0B2C, seconds, at the file's fps) has run, so blends move every rendered frame.
+    const float frame = (float)rw(rdram, 0x800B0B28u);
+    const float clock = rs64::mips::rf(rdram, 0x800B0B2Cu) * rs64::mips::rf(rdram, cut + 0x54u);
+
+    fog = rs64env::sampleFogEvents(fog, s_cut_events, frame + std::clamp(clock - frame, 0.0f, 1.0f));
+
+    ctx->r4 = fog.rgb[0];
+    ctx->r5 = fog.rgb[1];
+    ctx->r6 = fog.rgb[2];
+
+    rs64::mips::wf(rdram, 0x80136FBCu, fog.start);
+    rs64_level_fog_frac(fog.start);
+    rs64_level_fog_reach((int)fog.reach);
 }
 
 extern "C" int rs64_level_has_clouds(void)
@@ -1685,17 +1816,17 @@ extern "C" void rs64_env_flight_bounds(uint8_t* rdram)
 }
 
 // setFog entry: a0-a2 are the fog colour.
-extern "C" void rs64_env_fog_color(recomp_context* ctx)
+extern "C" void rs64_env_fog_color(uint8_t* rdram, recomp_context* ctx)
 {
 
-    if (!s_env || !s_env->fogColor.set)
+    if (s_env && s_env->fogColor.set)
     {
-        return;
+        ctx->r4 = s_env->fogColor.rgb[0];
+        ctx->r5 = s_env->fogColor.rgb[1];
+        ctx->r6 = s_env->fogColor.rgb[2];
     }
 
-    ctx->r4 = s_env->fogColor.rgb[0];
-    ctx->r5 = s_env->fogColor.rgb[1];
-    ctx->r6 = s_env->fogColor.rgb[2];
+    apply_cutscene_fog(rdram, ctx);
 }
 
 // Where the sky object's per-level cases rejoin ($s2 = the object): loads the cloud sheets for a level that asks for them, then tints them.

@@ -1,10 +1,10 @@
 // The RS64 Explorer in a browser for the tests: a static server from the repo root, a browser, and pages with the ROM loaded.
 import { chromium } from 'playwright';
-import { createServer } from 'node:http';
+import { serveRepo } from './serve.mjs';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { join, extname, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const repo = resolve(fileURLToPath(import.meta.url), '../../../../..');
@@ -18,39 +18,11 @@ export const arg = (name, fallback) => {
 // The first build folder holding the ROM, or build/Debug's path when none does.
 export const defaultRom = () => ['build/Debug', 'build/Release'].map((d) => join(repo, d, 'rogue_squadron.z64')).find(existsSync) ?? join(repo, 'build/Debug/rogue_squadron.z64');
 
-// Served from the repo root so the explorer's ../../../src/video/default_lights.json resolves as on the site.
-const types = {
-  '.html': 'text/html',
-  '.js': 'text/javascript',
-  '.mjs': 'text/javascript',
-  '.css': 'text/css',
-  '.json': 'application/json',
-  '.png': 'image/png',
-  '.svg': 'image/svg+xml'
-};
-
 export async function launchExplorer({ browser: channel = 'msedge' } = {})
 {
 
-  const server = createServer(async (req, res) => {
-    const path = join(repo, decodeURIComponent(new URL(req.url, 'http://x').pathname));
-
-    if (!path.startsWith(repo)) {
-      res.writeHead(403).end();
-
-      return;
-    }
-
-    try {
-      const body = await readFile(path);
-
-      res.writeHead(200, { 'content-type': types[extname(path)] ?? 'application/octet-stream' }).end(body);
-    } catch {
-      res.writeHead(404).end();
-    }
-  });
-
-  await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
+  // Served from the repo root so the explorer's ../../../src/video/default_lights.json resolves as on the site.
+  const server = await serveRepo(0);
 
   // The installed Edge runs headless on the GPU; Playwright's bundled headless shell renders WebGPU/WebGL on the CPU, minutes per view.
   const args = ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist'];

@@ -37,7 +37,7 @@ In Objects or Events mode:
 - **W**, **E**, **R** move, rotate, scale; **X** toggles world / local axes, **F** focuses the view on it. The panel has exact values.
 - **Name** renames it; rules, camera shots and paths follow. The player start and names a stock script uses can't change.
 - **Ctrl+D** duplicates, **Delete** removes (refused, with the reason, if the mission needs it).
-- The events button at the top of the panel opens a window beside it listing the selected object's objectives and level events: its rules, when it spawns and what destroying it spawns. It stays open for each object you pick until you press it again.
+- The link button at the top of the panel opens a window beside it listing the selected object's objectives and level events: its rules, when it spawns and what destroying it spawns. It stays open for each object you pick until you press it again.
 
 **Add to level** (the bar along the bottom, which scrolls sideways): pick an item and click where it goes, or drag it in by its grip. Enemies keep placing until **Esc**. A flying enemy hovers at the height the level's own flyers use, shown by the cursor; hold **Shift** and move the mouse up or down to change it. *From another level* items are copied from that mission. A **Camera** is added at your view.
 
@@ -51,7 +51,7 @@ A flag is a switch in the mission: something sets it (an area entered, a unit de
 
 A rule can also bring in a new wave of enemies: the **Spawn** action. It starts with your last kind, count (up to 8) and path, and a **side** makes the wave Rebel or Civilian instead of Imperial; change them or click a path in the view with the pin, then **Create wave**.
 
-The **Level-wide events** list shows every flag the level uses, such as *When flag 2 is set, spawn …*. Click one to give it a name (the name replaces the number everywhere), see what sets it, and spawn more units with it: search, tick the units, or tick **All shown**, then **Spawn**. The spawn pickers in **When destroyed** work the same way.
+The **Level-wide events** list shows every flag the level uses, such as *When flag 2 is set, spawn …*. Click one to give it a name (the name replaces the number everywhere), see what sets it, and spawn more units with it: search, tick the units, or tick **All shown**, then **Spawn**. The spawn pickers in **When destroyed** work the same way. Flags that only the stock mission reads, with no name and nothing spawning, are folded under **Stock mission** as *Flags the stock mission reads*.
 
 Below them, **Stock mission** lists the level's own mission script as rules, read from your ROM: what it does at the start, what it checks every frame, and what it does when each flag or counter is reached. Open a row to see its actions. A flag's window says which stock rules set it and what the mission does when it is set.
 
@@ -97,7 +97,7 @@ Pick actions from **+ Add action**. They run in order:
 
 A rule fires once unless set to repeat. The list beside the object's panel then shows each rule that names it, searchable once it is long; click one to open it in the window beside the list. **Level-wide events** (bottom right, under the level buttons) switches the list to the level-wide events (the mission start, timers, objectives), with **+** to add one and a script button for the whole `rules.txt` as text; a rule whose object was deleted shows there in red, and Export mod warns. Selecting an object switches back.
 
-![The Level events window](images/level-events.png)
+![The Level-wide events list beside the Level events window, open on a flag](images/level-events.png)
 
 ### Example: hold the bridge
 
@@ -116,7 +116,7 @@ A custom level can use a [Destroy units objective](Make-a-Custom-Level#objective
 
 ## Lights
 
-Right-click the ground, **Add light here**; drag the bulb to move it.
+Right-click the ground, **Add light here**, then drag the bulb to move it. In Objects mode, clicking a bulb opens the **Ray-traced lights** list, and so does the list button on the **Ray-traced lights** row of the Markers list.
 
 ## Finish
 

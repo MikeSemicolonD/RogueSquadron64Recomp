@@ -107,6 +107,10 @@ if (MSVC)
     add_link_options(/guard:cf)
 endif()
 
+if (APPLE)
+    add_compile_options("$<$<COMPILE_LANGUAGE:CXX,OBJCXX>:-include${CMAKE_SOURCE_DIR}/include/macos/macos_libcxx_prelude.h>")
+endif()
+
 set(RT64_STATIC TRUE)
 set(RT64_SDL_WINDOW_VULKAN TRUE)
 add_compile_definitions(HLSL_CPU)
@@ -534,6 +538,11 @@ if (MSVC)
     # The src/ overrides redefine RecompiledFuncs/runtime symbols; the first definition wins. Masks accidental duplicates too.
     target_link_options(RogueSquadron64Recomp PRIVATE /FORCE:MULTIPLE)
 elseif (APPLE)
+    # Code mods patch game functions in __TEXT: it must be writable and the signature must allow changed pages.
+    add_custom_command(TARGET RogueSquadron64Recomp POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:RogueSquadron64Recomp> -DENTITLEMENTS=${CMAKE_SOURCE_DIR}/tools/release/macos/entitlements.plist
+            -P ${CMAKE_SOURCE_DIR}/tools/release/macos/sign_exe.cmake
+        VERBATIM)
 else()
     # GNU ld equivalent of /FORCE:MULTIPLE.
     target_link_options(RogueSquadron64Recomp PRIVATE -Wl,--allow-multiple-definition)

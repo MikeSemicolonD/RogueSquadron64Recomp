@@ -1030,7 +1030,7 @@ void rs64_th_loadLevelAssets_800454D0(uint8_t* rdram, recomp_context* ctx) {
 // setViewStateBytesAndFadeScale entry
 void rs64_th_setViewStateBytesAndFadeScale_entry(uint8_t* rdram, recomp_context* ctx) {
 
-    rs64_env_fog_color(ctx);
+    rs64_env_fog_color(rdram, ctx);
 }
 
 // loadPlayerStartPosition 0x800B0060

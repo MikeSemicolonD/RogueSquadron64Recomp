@@ -1402,6 +1402,8 @@ function startCutAudio(T) {
   cut.audioAt = now;
 }
 
+let cutVoiceKey = null;
+
 async function loadCutAudio(path)
 {
   if (!audioBank)
@@ -1422,8 +1424,23 @@ async function loadCutAudio(path)
   loadCutSfx(c);
   syncCutGains();
 
-  // The voice mix is read straight from the file, so a ceremony with no medal (its voice events rewritten to hides) gets none.
-  const voiceRow = c.data.voiceRow ?? (c.data.events.some((e) => e.type === 0) && audioBank.voice.find((r) => r.key === 'c' + name));
+  // The voice mix is built from the file's own voice events (the Audio tab's timing), so an edited or new cutscene sounds as it plays,
+  // and a ceremony with no medal (its voice events rewritten to hides) gets none. One mix per file content is cached.
+  const voices = c.data.events.filter((e) => e.type === 0);
+  const voiceKey = `cutv:${name}:${c.data.length}:${voices.map((e) => `${e.frame}/${e.p[0]}`).join()}`;
+
+  const voiceRow = c.data.voiceRow ?? (voices.length && {
+    key: voiceKey,
+    kind: 'cut',
+    rate: 16000,
+    length: c.data.length,
+    parts: voices.map((e) => ({ row: audioBank.byIndex.get(audioBank.voiceMap[e.p[0]]), at: e.frame / c.data.fps, voiceId: e.p[0] })).filter((p) => p.row)
+  });
+
+  if (cutVoiceKey !== voiceKey)
+    pcmCache.delete(cutVoiceKey);
+
+  cutVoiceKey = voiceKey;
 
   if (voiceRow)
   {
@@ -1749,6 +1766,11 @@ async function showCutscene(path)
     foils: [],
     flipY: data.actors.map((a) => a.model && [0x1A, 0x1B].includes(cutAsset(cutBase(a.name)).index))
   };
+
+  // The level's environment.json fog for this cutscene (intro, extro or special), under its type 24 fog events.
+  cut.fogKind = lv ? path.match(/_(intro|extro|special)$/)?.[1] ?? null : null;
+  cut.fogDir = lv;
+  cut.fogEntry = cut.fogKind ? envParse(await virtualText(ENV_PATH(rulesFolderOf(lv)))).cutscenes?.[cut.fogKind] ?? null : null;
 
   // cinematicLoopBody 0x800A6168: below silver the ceremony stops at frame 0x222, at silver at 0x47F; gold plays it all.
   cut.endFrame = !ceremony || tier === 3 ? data.frames : (tier === 2 ? 0x47F : 0x222);
@@ -2328,6 +2350,16 @@ function applyCutscene(dt)
   // type-10 frame or 10 frames before the end (cinematicInitializer). shortcut: the game ramps a textured overlay's alpha there
   // (initCinematicSceneAssets), drawn here as a fade to black over CUT_FADE seconds.
   const fr = cut.t * data.frames;
+  const ownFog = levelFog && !cut.crawl && (cut.fogEntry || data.events.some((e) => e.type === 24));
+  const lvRgb = levelFog?.color.getHex() ?? 0;
+
+  // A cutscene with its own fog (an environment.json entry or type 24 events) hands updateFog the fog at this frame.
+  cut.fogNow = ownFog ? cutFogAt({
+    rgb: [lvRgb >> 16, (lvRgb >> 8) & 0xff, lvRgb & 0xff],
+    reach: levelFog.reach,
+    start: levelFog.frac
+  }, cut.fogEntry, data.events, fr) : null;
+
   const endAt = Math.min(cut.endFrame - 10, ...data.events.filter((e) => e.type === 10).map((e) => e.frame));
 
   // In-mission sequences have neither: cuts are immediate and the teardown drops straight back to the gameplay view (no letterbox).

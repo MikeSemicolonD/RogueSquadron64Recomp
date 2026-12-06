@@ -89,12 +89,12 @@ $('btnLinks').onclick = () => {
   syncSelPanel();
 };
 
-// The controls list hides to a help button in its corner, remembered for the next visit.
+// The controls list waits behind a help button in its corner until asked for, remembered for the next visit.
 function showHelp(on)
 {
   $('help').hidden = !on;
   $('helpShow').hidden = on;
-  store('rs64.helpHidden', on ? null : true);
+  store('rs64.helpShown', on || null);
 }
 
 for (const b of [$('helpHide'), $('helpShow')])
@@ -102,7 +102,7 @@ for (const b of [$('helpHide'), $('helpShow')])
 
 $('helpHide').onclick = () => showHelp(false);
 $('helpShow').onclick = () => showHelp(true);
-showHelp(!stored('rs64.helpHidden', false));
+showHelp(!!stored('rs64.helpShown', false));
 
 // The side panel's and the brush's sliders get step arrows that move them one notch, the same as dragging. The label names its slider, or a click on its text would press the first arrow.
 for (const input of document.querySelectorAll('#opts input[type=range], #sculptRadius, #sculptStrength, #optFogDist, #optSpread'))
@@ -413,7 +413,8 @@ function editHover(e)
   if (!editMode)
     return false;
 
-  const o = (editMode === 'objects' || editMode === 'events') && !e.buttons && !gizmo.axis && !placing ? editHit(e) : null;
+  const handle = hoverCorner(e);
+  const o = (editMode === 'objects' || editMode === 'events') && !e.buttons && !gizmo.axis && !placing && !handle ? editHit(e) : null;
 
   if (o !== editHovered) {
     editHovered = o;
@@ -421,7 +422,7 @@ function editHover(e)
   }
 
   boxAround(hoverBox, o !== sel?.o && o);
-  canvas.style.cursor = o || placing ? 'pointer' : '';
+  canvas.style.cursor = handle ? 'move' : (o || placing ? 'pointer' : '');
 
   if (editMode !== 'events' || !o)
     $('tip').hidden = true;
@@ -573,7 +574,7 @@ function select(marker)
     sel = {
       o,
       it,
-      fixed: o.userData.path ? `It starts where its path ${it.model} starts. Move the path in Events mode to move it.` : null,
+      fixed: o.userData.path ? `It starts where its path ${o.userData.path.name} starts. Move the path in Events mode to move it.` : null,
       pathNode: it.pathNodes?.[0]
     };
 
@@ -1348,6 +1349,29 @@ function cornerPoint(it, cu, cv)
 // A selected path gets a handle per control point: drag moves it over the ground, Shift+drag changes its height, Ctrl+click adds a
 // point after it, Alt+click deletes it.
 const pathPointMat = new THREE.MeshBasicMaterial({ color: 0x4ac0e8, depthTest: false, transparent: true });
+const handleHoverMat = new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true });
+let hoverHandle = null;
+
+// Lights the path point or zone corner handle under the cursor; true when there is one.
+function hoverCorner(e)
+{
+
+  const h = (corners.length && !e.buttons && pick(e, corners)?.object) || null;
+
+  if (h !== hoverHandle) {
+    if (hoverHandle)
+      hoverHandle.material = hoverHandle.userData.mat;
+
+    hoverHandle = h;
+
+    if (h) {
+      h.userData.mat = h.material;
+      h.material = handleHoverMat;
+    }
+  }
+
+  return !!h;
+}
 
 function showCorners()
 {
@@ -1355,6 +1379,8 @@ function showCorners()
     c.removeFromParent();
 
   corners = [];
+  hoverHandle = null;
+  showRoute();
 
   if (sel && editMode === 'events' && sel.it.type === 3 && sel.it.sub === 3 && sel.it.points?.length >= 4 && !sel.pathNode)
   {
@@ -1399,6 +1425,14 @@ canvas.addEventListener('pointerdown', (e) => {
   if (!h)
     return;
 
+  if (h.object.userData.extend !== undefined)
+  {
+    e.stopImmediatePropagation();
+    e.preventDefault();
+
+    return extendPath(h.object.userData.extend);
+  }
+
   if (h.object.userData.pathPoint !== undefined && (e.ctrlKey || e.altKey))
   {
     e.stopImmediatePropagation();
@@ -1426,7 +1460,7 @@ canvas.addEventListener('pointerdown', (e) => {
 
   if (h.object.userData.pathPoint !== undefined)
   {
-    cornerDrag ={ point: h.object.userData.pathPoint, handle: h.object, vertical: e.shiftKey };
+    cornerDrag ={ point: h.object.userData.pathPoint, handle: h.object, vertical: e.shiftKey, from: sel.it.points[h.object.userData.pathPoint].slice() };
     controls.enabled = false;
     canvas.setPointerCapture(e.pointerId);
     e.stopImmediatePropagation();
@@ -1530,7 +1564,5 @@ canvas.addEventListener('pointerup', (e) => {
   if (c.point === undefined)
     return commitSel(c.it === sel.it ? sel : { o: c.o, it: c.it, base: sel.base });
 
-  const it = sel.it;
-
-  setPathPoints(it, it.points, `Move point ${c.point + 1}`);
+  movePathPoint(sel.it, c.point, c.from, `Move point ${c.point + 1}`);
 }, true);

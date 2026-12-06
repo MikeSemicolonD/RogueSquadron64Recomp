@@ -3714,5 +3714,27 @@ await check('attack order categories read and write', async () => {
   assert.equal(RS64.parseDAT(odv).items.find((x) => x.index === order.index && x.type === 7).pathEvent.target, order.pathEvent.target, 'the named target stays');
 });
 
+await check('cutscene fog blends like the game: entry over the level, then type 24 events from their frame', () => {
+  const grey = { rgb: [128, 128, 128], reach: 'scale', start: 0.9 };
+  const ev = (frame, color, reach, blend, start) => ({ type: 24, frame, p: [color, reach, blend, start] });
+  const red = [ev(10, 0xff0000, 0xff, 20, 0)];
+
+  assert.deepEqual(RS64.cutFogAt(grey, null, [], 0), grey);
+  assert.deepEqual(RS64.cutFogAt(grey, { color: [10, 20, 30], reach: 'thin', start: 0.4 }, [], 0), { rgb: [10, 20, 30], reach: 'thin', start: 0.4 });
+  assert.deepEqual(RS64.cutFogAt(grey, null, red, 5), grey);
+  assert.deepEqual(RS64.cutFogAt(grey, null, red, 20), { rgb: [192, 64, 64], reach: 'scale', start: 0.9 });
+  assert.deepEqual(RS64.cutFogAt(grey, null, red, 35).rgb, [255, 0, 0]);
+  assert.equal(RS64.cutFogAt(grey, null, [ev(10, 0xff000000, 2, 20, 0)], 9.9).reach, 'scale');
+  assert.equal(RS64.cutFogAt(grey, null, [ev(10, 0xff000000, 2, 20, 0)], 10).reach, 'thin');
+  assert.ok(Math.abs(RS64.cutFogAt(grey, null, [ev(0, 0xff000000, 0xff, 10, 300)], 5).start - 0.6) < 1e-6);
+
+  const overlap = [ev(0, 0xff0000, 0xff, 10, 0), ev(5, 0x0000ff, 0xff, 10, 0)];
+
+  assert.deepEqual(RS64.cutFogAt(grey, null, overlap, 5).rgb, [192, 64, 64]);
+  assert.deepEqual(RS64.cutFogAt(grey, null, overlap, 15).rgb, [0, 0, 255]);
+  assert.deepEqual(RS64.cutFogAt(grey, null, [ev(0, 0xff000000, 0xff, 0, 0)], 50), grey);
+  assert.deepEqual(RS64.cutFogAt(grey, null, [{ type: 4, frame: 0, p: [0xff0000, 0, 0, 0] }], 50), grey, 'other events are ignored');
+});
+
 if (failed) { console.log(`${failed} failed`); process.exit(1); }
 console.log('all passed');

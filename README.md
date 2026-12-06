@@ -575,7 +575,7 @@ Once your agent is set up, tasks that would've taken weeks/months/years to do ca
 
 Here's a list of MCPs that could be useful for this project:
 
-- [rs64-mcp](docs/engine/rt64-mcp.md): lets an agent launch the game, pause on an exact frame, and inspect draws, textures, framebuffers, RDRAM and take screenshots. Built into Debug by default. For Release, configure with `-DRS64_MCP=ON` or run the VS Code task "Build: RogueSquadron64Recomp (Release, MCP)"
+- [rs64-mcp](docs/engine/rt64-mcp.md): lets an agent launch the recomp, pause on an exact frame, and inspect draws, textures, framebuffers, RDRAM, take screenshots, and many more. Built into Debug by default. For Release, configure with `-DRS64_MCP=ON` or run the VS Code task "Build: RogueSquadron64Recomp (Release, MCP)"
 - [renderdoc](https://github.com/Linkingooo/renderdoc-mcp): Requires [RenderDoc source code](https://github.com/baldurk/renderdoc) and [Python 3.11](https://www.python.org/downloads/) to compile the `renderdoc.pyd` that this MCP needs; the `.pyd` loads only in the Python version it was built with, so the MCP server must run on that same 3.11
 - [windows-screenshot-mcp-server](https://github.com/MikeSemicolonD/windows-screenshot-mcp-server): Requires [Go 1.25.2](https://go.dev/dl/)
 
@@ -603,6 +603,10 @@ Here's a list of MCPs that could be useful for this project:
 - **[nandologia](https://github.com/nandologia)**: Tested and verified that the recomp works in Batocera, tested the multiplayer co-op component with Batocera and Mint together and provided fixes for segfaults and black screens.
 
 - **[AdrienMariez](https://github.com/AdrienMariez)**: Field tested RS64 Explorer Web Tool, finding issues, suggesting QOL features and helping to improve the workflow overall.
+
+- **[OmskInfo](https://github.com/OmskInfo)**: For testing and bringing in MacOS Big Sur support with additional graphics fixes.
+
+- **[straightxedge09](https://github.com/straightxedge09)**: For testing on MacOS and reporting issues related to mod loading.
 
 ## Acknowledgements
 

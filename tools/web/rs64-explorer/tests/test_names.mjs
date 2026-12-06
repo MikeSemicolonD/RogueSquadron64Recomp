@@ -29,6 +29,33 @@ for (const f of parts)
   list[1].split(',').map((n) => n.trim()).filter(Boolean).forEach((n) => KNOWN.add(n));
 }
 
+// Two top-level declarations of one name load without error when either is a function or var: the later file's silently wins.
+// A page const or let may reuse a library export's name, since it shadows on purpose (audio.js wraps triggerVoiceIds).
+const libNames = new Set(KNOWN);
+const declared = new Map();
+const clashes = [];
+
+for (const f of files.filter((x) => !parts.includes(x)))
+{
+  for (const m of readFileSync(f, 'utf8').matchAll(/^(?:async\s+)?(function\*?|const|let|var|class)\s+([\w$]+)/gm))
+  {
+    const [, kind, name] = m;
+    const rel = f.slice(root.length);
+    const first = declared.get(name);
+
+    if (first)
+      clashes.push(`${name} is declared in both ${first} and ${rel}`);
+    else
+      declared.set(name, rel);
+
+    if (libNames.has(name) && (kind.startsWith('function') || kind === 'var'))
+      clashes.push(`${name} in ${rel} replaces the library's ${name}`);
+  }
+}
+
+for (const c of clashes)
+  console.log('FAIL', c);
+
 const run = spawnSync(process.execPath, [tsc, '--allowJs', '--checkJs', '--noEmit', '--target', 'es2022', '--lib', 'es2023,dom', '--skipLibCheck', ...files], {
   encoding: 'utf8',
   maxBuffer: 64 << 20
@@ -40,5 +67,7 @@ const missing = run.stdout.split('\n').filter((l) => /error TS(2304|2552):/.test
 for (const l of missing)
   console.log('FAIL', l.trim());
 
-console.log(missing.length ? `${missing.length} unknown names` : `all ok (${files.length} files)`);
-process.exit(missing.length ? 1 : 0);
+const bad = missing.length + clashes.length;
+
+console.log(bad ? `${missing.length} unknown names, ${clashes.length} clashes` : `all ok (${files.length} files, ${declared.size} page names, ${libNames.size} library names)`);
+process.exit(bad ? 1 : 0);

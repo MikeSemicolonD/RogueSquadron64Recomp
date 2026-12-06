@@ -334,6 +334,21 @@
             "detail": "Builds rs64_relay, then opens it in its own console window on UDP 27070, run from build/<config> (its rs64_relay.cfg is saved there). Type help in that window for commands; quit or Ctrl+C stops it. Point the game at it with \"relay_server\": \"127.0.0.1\" in roguesq_net.json (docs/guides/relay-server.md)."
         },
         {
+            "label": "RS64 Explorer: open",
+            "type": "shell",
+            "command": "Start-Process 'http://127.0.0.1:8064/tools/web/rs64-explorer/'; node serve.mjs",
+            "options": {
+                "cwd": "${workspaceFolder}/tools/web/rs64-explorer/tests",
+                "shell": {
+                    "executable": "powershell.exe",
+                    "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command"]
+                }
+            },
+            "isBackground": true,
+            "problemMatcher": [],
+            "detail": "Opens the RS64 Explorer from this checkout in your browser, as on GitHub Pages, with the game's built-in lights. Stop the task to close it."
+        },
+        {
             "label": "RS64 Explorer: run tests",
             "type": "shell",
             "command": "if (-not (Test-Path node_modules)) { npm install --no-audit --no-fund }; node run_all.mjs",
@@ -374,6 +389,16 @@
             },
             "problemMatcher": [],
             "detail": "Copies docs/wiki to wiki-preview/ (gitignored) with the wiki's page links turned into .md links and the sidebar under each page, then opens Home.md. Press Ctrl+Shift+V to preview; links between pages work there."
+        },
+        {
+            "label": "Docs: Copy README contributors to the site",
+            "type": "shell",
+            "command": "node tools/web/readme_credits.mjs",
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": [],
+            "detail": "Puts the README's Contributors / Testers list into index.html. The site does this itself when it deploys."
         },
         {
             "label": "Debug: Full dump of running game(s)",

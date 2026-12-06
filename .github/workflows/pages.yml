@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - index.html
+      - README.md
       - favicon.ico
       - screenshots/Capture*.png
       - tools/web/**
@@ -30,6 +31,7 @@ jobs:
         with:
           sparse-checkout: |
             /index.html
+            /README.md
             /favicon.ico
             /screenshots/Capture*.png
             /tools/web/
@@ -51,6 +53,9 @@ jobs:
           npm ci
           node run_all.mjs --no-rom --no-browser
           rm -rf node_modules ../../../../tests
+
+      - name: Contributors from the README
+        run: node tools/web/readme_credits.mjs
 
       - uses: actions/configure-pages@v5
 

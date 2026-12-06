@@ -60,7 +60,10 @@ function cutAuthEdit(label, edit, fileEdit = null, fileFirst = false)
   }, (doc) => (doc.tracks = next.tracks));
 }
 
-const cutPutSnap = (snaps, s, half) => [...snaps.filter((x) => Math.abs(x.t - s.t) >= half), s].sort((a, b) => a.t - b.t);
+// A Shoot at or camera mode clip's entry ({ key, list, j } in the sidecar), removed as one undo step.
+const cutDeleteAuth = (a) => cutAuthEdit(a.list === 'shots' ? 'Delete shot' : 'Delete camera mode', (doc) => doc.tracks[a.key][a.list].splice(a.j, 1));
+
+const cutPutSnap =(snaps, s, half) => [...snaps.filter((x) => Math.abs(x.t - s.t) >= half), s].sort((a, b) => a.t - b.t);
 
 // Snapshot from view (V): a camera takes the free view's pose and FOV; a root actor goes 8 x its radius ahead of the view.
 async function snapFromView()
@@ -217,14 +220,19 @@ async function cutRouteClick(e)
   const kept = d.fresh ? [] : cutSnaps(tr).filter((s) => s.t >= d.t0 - half);
   const last = kept.at(-1) && new THREE.Vector3(...kept.at(-1).p).multiplyScalar(0.25);
 
+  // A view at the route's own height sees its height plane edge-on, so the ground under the cursor places the point, not that plane.
+  const terrain = root.getObjectByName('terrain');
+  const g = terrain?.visible && terrain.userData.tiles ? terrainRay(e, terrain) : null;
+
   pick(e, []);
   root.updateMatrixWorld();
 
   const ray = raycaster.ray.clone().applyMatrix4(new THREE.Matrix4().copy(root.matrixWorld).invert());
   const height = last ? last.y : cutTrackValues(f, tr, d.t0)[1] / 4;
-  const hit = ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -height), new THREE.Vector3());
-  const far = hit ? ray.origin.distanceTo(hit) : (last ? ray.origin.distanceTo(last) : 20);
-  const pts = [...kept.map((s) => s.p), ray.at(Math.min(far, 150), new THREE.Vector3()).multiplyScalar(4).toArray()];
+  const ground = g && root.worldToLocal(terrain.localToWorld(g.clone()));
+  const sky = ray.at(Math.min(last ? ray.origin.distanceTo(last) : 20, 150), new THREE.Vector3());
+  const at = ground ? new THREE.Vector3(ground.x, Math.max(height, ground.y + 1), ground.z) : sky;
+  const pts = [...kept.map((s) => s.p), at.multiplyScalar(4).toArray()];
   const along = pts.map((p, i) => (i ? Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1], p[2] - pts[i - 1][2]) : 0));
 
   for (let i = 1; i < along.length; i++)
@@ -367,11 +375,10 @@ function syncCutModeButtons()
 
 const cutPressedMode = () => $('insMode').querySelector('[aria-pressed="true"]')?.dataset.cmode ?? '';
 
-async function setCutMode(mode)
+async function setCutMode(mode, actor = $('cutModeActor').value)
 {
   const k = cutTrack?.cam;
   const f = cut?.file;
-  const actor = $('cutModeActor').value;
 
   if (k == null || !f)
     return;

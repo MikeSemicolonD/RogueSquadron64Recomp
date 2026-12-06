@@ -1325,12 +1325,85 @@ function showAudio(r)
   }
 
   p.append(btns);
+  p.classList.toggle('withTl', r.kind === 'group' || r.kind === 'cut');
+
+  if (r.kind === 'group' || r.kind === 'cut')
+  {
+    const tl = partTimeline(r);
+
+    tl.style.gridRow = `1 / span ${p.children.length}`;
+    p.append(tl);
+  }
+
   p.hidden = false;
   syncPlayButton();
   renderList();
 
   if (!quiet)
     playRow(r, false);
+}
+
+let partRaf = 0;
+
+// A lane per part of a multi-part line or cutscene, laid out on the clip rowPcm builds (a line's parts are 0.7 s apart); a click plays from that time.
+function partTimeline(r)
+{
+
+  let at = 0;
+
+  const spans = r.kind === 'cut'
+    ? cutSchedule(r).map((q) => ({ q: q.row, at: q.at, len: q.end - q.at }))
+    : r.parts.map((q) => {
+      const s = { q, at, len: rowPcm(q).length / r.rate };
+
+      at += s.len + 0.7;
+
+      return s;
+    });
+
+  const total = rowPcm(r).length / r.rate;
+  const pct = (t) => (100 * t) / total + '%';
+  const tl = elem('div', { id: 'audTimeline' });
+  const head = elem('div', { className: 'tlHead' });
+
+  for (const [i, s] of spans.entries())
+  {
+    const lane = elem('div', { className: 'partLane', title: s.q.text.trim() || `Sample ${s.q.index}` });
+    const seg = elem('div', { className: 'partSeg', textContent: i + 1 });
+
+    Object.assign(seg.style, { left: pct(s.at), width: pct(s.len) });
+    lane.append(seg);
+    tl.append(lane);
+  }
+
+  tl.append(head);
+
+  tl.onclick = (ev) => {
+    const box = tl.getBoundingClientRect();
+    const t = Math.max(0, Math.min(total, ((ev.clientX - box.left) / box.width) * total));
+
+    if (player?.key === r.key && !player.src)
+      player.offset = t;
+    else
+      playRow(r, false, t);
+  };
+
+  cancelAnimationFrame(partRaf);
+
+  const tick = () => {
+
+    head.hidden = player?.key !== r.key;
+
+    if (!head.hidden)
+      head.style.left = pct(Math.min(total, playerTime()));
+
+    if (audioSel === r.key && tl.isConnected)
+      partRaf = requestAnimationFrame(tick);
+  };
+
+  partRaf = requestAnimationFrame(tick);
+
+  return tl;
 }
 
 // Object name -> model id across every HOB, built once per ROM: placed items often name a model that lives outside the level's

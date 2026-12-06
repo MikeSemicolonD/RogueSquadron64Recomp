@@ -41,7 +41,7 @@ const reads = async (list) => {
   const out = [];
 
   for (const r of list)
-    out.push(await read(r));
+    out.push(await (typeof r === 'function' ? r() : read(r)));
 
   return out;
 };
@@ -85,6 +85,30 @@ const differ = (a, b) => {
 
 const LV0 = 'data/level/lv_0';
 const levelRead = [['rs64_level_objects', { limit: 2000 }]];
+
+// Mos Eisley's environment.json, as the project has it.
+const envRead = [() => page.evaluate(async () => envParse(await virtualText(ENV_PATH('lv_0'))))];
+
+// A Scene panel settings button by id (fogMore, skyMore), then one control of the panel it opens set to a value.
+const setLook = (button, selector, value) => page.evaluate(([b, s, v]) => {
+  if ($('lookPanel').hidden)
+    $(b).click();
+
+  return new Promise((done) => setTimeout(done, 500)).then(() => {
+    const el = $('lookBody').querySelector(s);
+
+    if (!el)
+      throw new Error(`no ${s} in the ${$('lookPanel').querySelector('b').textContent} window`);
+
+    if (el.type === 'checkbox')
+      el.checked = v;
+    else
+      el.value = v;
+
+    el.dispatchEvent(new Event('change'));
+  });
+}, [button, selector, value]);
+
 const cutRead = [['rs64_cutscene', {}], ['rs64_cutscene_keys', { actor: 1 }]];
 const menuRead = [['rs64_menu', { menu: 'options' }]];
 
@@ -211,6 +235,55 @@ const CASES = [
     args: async () => (await open('cutscene', 'data/cuts/id0_intro'), { type: 3, frame: 30, params: [8, 75, 65, 0] })
   },
   {
+    name: 'level_fog_colour_from_scene_panel',
+    edit: () => setLook('fogMore', 'input[type=color]', '#102030'),
+    read: envRead,
+    args: async () => open('level', LV0),
+    expect: ([env]) => (env.fog?.color?.join() === '16,32,48' ? null : `environment.json: ${JSON.stringify(env)}`),
+    after: () => page.evaluate(() => $('lookPanel').hidden || $('lookClose').click())
+  },
+  {
+    name: 'level_light_shafts_from_scene_panel',
+    edit: () => setLook('fogMore', 'input[name=hazeAmount]', '0.2'),
+    read: [() => page.evaluate(async () => lightsParse(await virtualText('mod/roguesq_lights.json')).presets)],
+    args: async () => open('level', 'data/level/lv_a'),
+    expect: ([presets]) => {
+      const p = presets.find((q) => q.name === 'haze_taloraan');
+
+      return p && p.level === 10 && p.haze.amount === 0.2 && p.haze.range === 8000 ? null : `presets: ${JSON.stringify(presets)}`;
+    },
+    after: () => page.evaluate(() => $('lookPanel').hidden || $('lookClose').click())
+  },
+  {
+    name: 'level_clouds_from_scene_panel',
+    edit: () => setLook('skyMore', 'input[type=checkbox]', true),
+    read: envRead,
+    args: async () => open('level', LV0),
+    expect: ([env]) => (env.clouds && !Object.keys(env.clouds).length ? null : `environment.json: ${JSON.stringify(env)}`),
+    after: () => page.evaluate(() => $('lookPanel').hidden || $('lookClose').click())
+  },
+  {
+    name: 'cutscene_fog_reach_from_scene_panel',
+    edit: () => setLook('fogMore', 'select', 'stock'),
+    read: envRead,
+    args: async () => open('cutscene', 'data/cuts/id0_intro'),
+    expect: ([env]) => (env.cutscenes?.intro?.reach === 'stock' && !env.fog ? null : `environment.json: ${JSON.stringify(env)}`),
+    after: () => page.evaluate(() => $('lookPanel').hidden || $('lookClose').click())
+  },
+  {
+    name: 'cutscene_add_fog_event',
+    edit: 'rs64_cutscene_add_event',
+    read: cutRead,
+    args: async () => (await open('cutscene', 'data/cuts/id0_intro'), { type: 24, frame: 100, params: [0x0000ff, 0xff, 60, 0] }),
+    expect: ([file]) => {
+      const fog = file.events.filter((e) => e.type === 24);
+
+      return fog.length === 1 && fog[0].kind === 'Fog' && fog[0].frame === 100 && fog[0].params.join() === [0x0000ff, 0xff, 60, 0].join()
+        ? null
+        : `fog event: ${JSON.stringify(fog)}`;
+    }
+  },
+  {
     name: 'cutscene_delete_event',
     edit: 'rs64_cutscene_delete_event',
     read: cutRead,
@@ -310,7 +383,7 @@ async function runCase(c)
     const pre = await snap();
     const preRead = await reads(c.read);
 
-    await t(c.edit, args);
+    await (typeof c.edit === 'function' ? c.edit(args) : t(c.edit, args));
     await page.waitForTimeout(500);
 
     const post = await snap();
@@ -322,6 +395,11 @@ async function runCase(c)
 
     if (errors.length)
       return `page error: ${errors[0]}`;
+
+    const expectWhy = c.expect?.(postRead);
+
+    if (expectWhy)
+      return expectWhy;
 
     await page.evaluate(() => refreshView());
     await page.waitForTimeout(500);

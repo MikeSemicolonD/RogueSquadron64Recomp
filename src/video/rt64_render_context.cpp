@@ -769,6 +769,13 @@ public:
         app->userConfig.refreshRateTarget = 30;
 #endif
 
+#if defined(__APPLE__) && defined(__x86_64__)
+
+        // Intel Mac GPU drivers crashed inside RT64's idle-work dispatch while another RT64 thread created a command buffer (seen in other RT64 ports on macOS 11).
+        app->userConfig.idleWorkActive = false;
+
+#endif
+
         // A Raspberry Pi's GPU can't keep up above the N64's own resolution, RT64's framebuffer write-back costs it about half its frame time,
         // and the whole-map terrain pass runs slower and draws blocky ground there than the game's own terrain.
         if (is_raspberry_pi()) {

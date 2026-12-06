@@ -3,3 +3,4 @@
 
 # Shell scripts run inside Linux containers
 *.sh text eol=lf
+tools/release/macos/docker-mips/* text eol=lf

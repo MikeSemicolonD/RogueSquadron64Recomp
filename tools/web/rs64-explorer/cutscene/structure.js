@@ -360,29 +360,24 @@ $('cutAddKind').onchange = async () => {
 
   $('cutAddKind').value = '';
 
-  if (!cut?.file || Number.isNaN(type))
-    return;
-
-  const frame = Math.round(cut.t * cut.file.frames);
-  const like = cut.file.events.filter((e) => e.type === type).sort((a, b) => Math.abs(a.frame - frame) - Math.abs(b.frame - frame))[0];
-  let at = -1;
-
-  if (await editCutFile('Add ' + (TL_KIND[type] ?? 'event'), (f) => (at = cutAddEvent(f, {
-    type,
-    frame,
-    p: [...(like?.p ?? cutNewParams(type))]
-  }))))
-    selectCutEvent(at);
+  if (cut?.file && !Number.isNaN(type))
+    await cutAddEventAt(type, Math.round(cut.t * cut.file.frames));
 };
 
 addEventListener('keydown', async (e) => {
-  if (!DELETE_KEYS.has(e.key) || !cutEditing || cutSelEvent == null || !cut?.file || e.target.closest?.('input,select,textarea'))
+  if (!DELETE_KEYS.has(e.key) || !cutEditing || !cut?.file || e.target.closest?.('input,select,textarea'))
     return;
+
+  if (cutSelAuth)
+    return cutDeleteAuth(cutSelAuth);
 
   const i = cutSelEvent;
 
+  if (i == null)
+    return;
+
   if (cutBakedEvents(cut.file, cutAuth).includes(cut.file.events[i]))
-    return void ($('cutStatus').textContent = 'Set by a camera mode or a shot: change it there');
+    return void ($('cutStatus').textContent = 'Set by a Shoot at or camera mode clip: change that clip');
 
   selectCutEvent(null);
   await editCutFile('Delete ' + (TL_KIND[cut.file.events[i]?.type] ?? 'event'), (f) => cutRemoveEvent(f, i));
@@ -393,9 +388,13 @@ let cutSelSig = null;
 // The selected event's panel: its time and parameters, with pickers where a parameter names something (voice line, song, actor, camera).
 let cutSelEvent = null;
 
+// The picked Shoot at or camera mode clip ({ key, list, j } in the sidecar): Delete removes it.
+let cutSelAuth = null;
+
 function selectCutEvent(i)
 {
   cutSelEvent = i;
+  cutSelAuth = null;
 
   const ev = i != null && cut?.file?.events[i];
 
@@ -442,6 +441,9 @@ function cutParamPicker(e, k)
   if (k === 0 && e.type === 4)
     return opts(f.cameras.map((c, n) => c && [n, `Camera ${n}`]).filter(Boolean));
 
+  if (k === 1 && e.type === 24)
+    return opts([[0xff, 'Keep'], [0, 'Auto'], ...FOG_REACH.map(([id, text]) => [FOG_REACHES.indexOf(id), text])]);
+
   return null;
 }
 
@@ -459,7 +461,7 @@ function fillCutEvPanel()
 
   if (!cut.seq && cutBakedEvents(cut.file, cutAuth).includes(e))
   {
-    p.innerHTML = `<b>${esc(info?.[2] ?? 'Event type ' + e.type)}</b><label>From <input disabled value="a camera mode or a shot"></label>`;
+    p.innerHTML = `<b>${esc(info?.[2] ?? 'Event type ' + e.type)}</b><label>From <input disabled value="a Shoot at or camera mode clip"></label>`;
 
     return;
   }
@@ -489,6 +491,14 @@ function fillCutEvPanel()
       if (byteDefault)
         return `<label title="${esc(tip)}">${esc(label)} <input type="number" min="1" max="127" data-k="${k}" data-byte="1" value="${(v & 0xff) || byteDefault}"></label>`;
 
+      // A fog event's colour: until one is picked it keeps the fog's (0xFF000000), shown as the level's.
+      if (e.type === 24 && k === 0)
+      {
+        const rgb = v === 0xff000000 && levelFog ? levelFog.color.getHex() : v & 0xffffff;
+
+        return `<label title="${esc(tip)}">${esc(label)} <input type="color" data-k="0" data-rgb="1" value="#${rgb.toString(16).padStart(6, '0')}"></label>`;
+      }
+
       return `<label title="${esc(tip)}">${esc(label)} ${pick ? `<select data-k="${k}">${pick}</select>` : `<input type="number" data-k="${k}" value="${v}">`}</label>`;
     }).join('') + `<button data-icon="delete" title="Delete this event (Delete key)" id="cutEvDel"></button>`;
   setEditIcon($('cutEvDel'), 'delete');
@@ -498,7 +508,7 @@ function fillCutEvPanel()
     inp.onchange = async () => {
       const i = cutSelEvent;
       const k = inp.dataset.k;
-      const v = +inp.value;
+      const v = inp.dataset.rgb ? parseInt(inp.value.slice(1), 16) : +inp.value;
 
       if (Number.isNaN(v))
         return;
@@ -528,19 +538,20 @@ function cutSfxLabel(n)
   return `${n} ${audioBank?.sfx.find((r) => r.index === id)?.label ?? 'sfx ' + hex(id)}`;
 }
 
-// One audio event at a frame, with the other parameters of the nearest event of its kind.
-async function cutAddAudioEvent(type, p0, frame)
+// One event at a frame, with the parameters of the nearest event of its kind (or zeros), then set(p).
+async function cutAddEventAt(type, frame, set = () => {})
 {
   const like = cut.file.events.filter((e) => e.type === type).sort((a, b) => Math.abs(a.frame - frame) - Math.abs(b.frame - frame))[0];
+  const p = [...(like?.p ?? cutNewParams(type))];
   let at = -1;
 
-  if (await editCutFile('Add ' + TL_KIND[type], (f) => (at = cutAddEvent(f, {
-    type,
-    frame,
-    p: [p0, ...(like?.p ?? cutNewParams(type)).slice(1)]
-  }))))
+  set(p);
+
+  if (await editCutFile('Add ' + (TL_KIND[type] ?? 'event'), (f) => (at = cutAddEvent(f, { type, frame, p }))))
     selectCutEvent(at);
 }
+
+const cutAddAudioEvent = (type, p0, frame) => cutAddEventAt(type, frame, (p) => (p[0] = p0));
 
 // The event an Audio list row adds as, [type, p0]: a song cue, a voice line or a cutscene sound; null when cutscenes have no slot for it
 // (a sound outside the 102-entry table, a sample).
@@ -564,10 +575,16 @@ function cutAudioMenu(x, y, frame)
   const list = elem('div', { className: 'cutAudioList' });
   const search = elem('input', { type: 'search', placeholder: 'Search' });
 
+  // Sounds outside the cutscene table still show, greyed (type null), so a search for one says why it can't be added.
+  const table = new Set([...Array(CUT_SFX_COUNT).keys()].map((n) => (romBytes[CUT_SFX + n * 2] << 8) | romBytes[CUT_SFX + n * 2 + 1]));
+
   const choices = {
     music: [...Array(64).keys()].map((n) => [1, n, audioBank?.music.find((r) => r.index === cutSong({ p: [n] }))?.name ?? `cue ${n}`]),
     voice: Array.from(audioBank?.voiceMap ?? [], (_, v) => [0, v, `${v} ${voiceLine(v) ?? ''}`]).filter(([, , l]) => l.trim().includes(' ')),
-    sound: [...Array(CUT_SFX_COUNT).keys()].map((n) => [3, n, cutSfxLabel(n)]),
+    sound: [
+      ...[...Array(CUT_SFX_COUNT).keys()].map((n) => [3, n, cutSfxLabel(n)]),
+      ...(audioBank?.sfx ?? []).filter((r) => !table.has(r.index)).map((r) => [null, r.index, r.label ?? 'sfx ' + hex(r.index)])
+    ],
   };
 
   const tabs = elem('div', { className: 'cutAudioTabs' });
@@ -581,6 +598,9 @@ function cutAudioMenu(x, y, frame)
 
     list.replaceChildren(...choices[cutAudioTab].filter(([, , l]) => !q || l.toLowerCase().includes(q)).map(([type, p0, label]) => {
       const b = elem('button', { textContent: label, title: `Add at ${(frame / cut.file.fps).toFixed(2)} s` });
+
+      if (type == null)
+        return Object.assign(b, { disabled: true, title: 'Cutscenes can only play the 102 cutscene sounds' });
 
       b.onclick = () => {
         close();
