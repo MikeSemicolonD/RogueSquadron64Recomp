@@ -339,6 +339,7 @@ set(RS64_MAIN_SOURCES
     ${CMAKE_SOURCE_DIR}/src/input/input_host.cpp
     ${CMAKE_SOURCE_DIR}/src/input/touch_host.cpp
     ${CMAKE_SOURCE_DIR}/src/main/ui_panels.cpp
+    ${CMAKE_SOURCE_DIR}/lib/rt64/src/contrib/imgui/backends/imgui_impl_sdlrenderer2.cpp
     ${CMAKE_SOURCE_DIR}/src/game/game_state.cpp
     ${CMAKE_SOURCE_DIR}/src/game/nav_sequencer.cpp
     ${CMAKE_SOURCE_DIR}/src/input/input_bindings.cpp
@@ -523,6 +524,7 @@ target_include_directories(RogueSquadron64Recomp PRIVATE
     ${CMAKE_SOURCE_DIR}/lib/N64ModernRuntime/librecomp/include
     ${CMAKE_SOURCE_DIR}/lib/rt64/src
     ${CMAKE_SOURCE_DIR}/lib/rt64/src/contrib
+    ${CMAKE_SOURCE_DIR}/lib/rt64/src/contrib/imgui
     ${CMAKE_SOURCE_DIR}/lib/rt64/src/contrib/hlslpp/include
 )
 
