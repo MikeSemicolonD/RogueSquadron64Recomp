@@ -1365,7 +1365,7 @@
             "description": "D3D11 shader cache",
             "options": [
                 { "label": "Rebuild", "value": "fresh" },
-                { "label": "Reuse the last bundle's", "value": "reuse" }
+                { "label": "Reuse and finish the last one", "value": "reuse" }
             ],
             "default": "fresh"
         },

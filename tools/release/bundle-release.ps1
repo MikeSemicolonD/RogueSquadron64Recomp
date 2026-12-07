@@ -20,8 +20,10 @@ if (-not [IO.Path]::IsPathRooted($OutDir)) { $OutDir = Join-Path $repo $OutDir }
 $out = Join-Path $OutDir $Version
 New-Item -ItemType Directory -Force -Path $out | Out-Null
 $results = @()
-$shaderCache = Join-Path $env:TEMP "rs64-bundle-shader-cache"
-if (($ShaderCache -eq "fresh") -or -not (Test-Path "$shaderCache.done")) { Remove-Item -Recurse -Force $shaderCache, "$shaderCache.done" -ErrorAction SilentlyContinue }
+$shaderCacheDir = Join-Path $env:TEMP "rs64-bundle-shader-cache"
+# Reuse keeps the compiled shaders and still runs the precompile, which skips what is cached and finishes an interrupted cache.
+Remove-Item -Force "$shaderCacheDir.done" -ErrorAction SilentlyContinue
+if ($ShaderCache -eq "fresh") { Remove-Item -Recurse -Force $shaderCacheDir -ErrorAction SilentlyContinue }
 
 function Invoke-Checked([string]$what, [scriptblock]$block) {
     # Windows PowerShell turns native stderr (progress, warnings) into errors under Stop, so only the exit code decides; Out-Host keeps tool output out of callers' return values.
@@ -51,17 +53,17 @@ function Build-Windows([string]$arch, [string]$buildDir, [string]$cmakeArch) {
     Invoke-Checked "stage mods $arch" { cmake -DSRC="$repo/mods" -DDST="$stage/mods" -DPLATFORM=desktop -DBUILT="$repo/$buildDir/built_mods/Release" -P "$repo/tools/mods/stage_mods.cmake" }
     Remove-Item -Recurse -Force "$stage\mods\steam-relay" -ErrorAction SilentlyContinue
     # Shader bytecode doesn't depend on the CPU architecture, so the first Windows build of a run compiles the cache and the other reuses it.
-    if (-not (Test-Path "$shaderCache.done")) {
-        $env:PLUME_D3D11_SHADER_CACHE = $shaderCache
+    if (-not (Test-Path "$shaderCacheDir.done")) {
+        $env:PLUME_D3D11_SHADER_CACHE = $shaderCacheDir
         Invoke-Checked "D3D11 shader cache $arch" { & "$stage\RogueSquadron64Recomp.exe" --precompile-d3d11-shaders "$repo\tools\d3d11\shader_combos.txt" 2>&1 | ForEach-Object {
             if ("$_" -match '^\[d3d11-precompile\] (\d+) / (\d+)$') { Write-Progress -Activity "D3D11 shader cache" -Status "$($Matches[1]) / $($Matches[2])" -PercentComplete (100 * [int]$Matches[1] / [int]$Matches[2]) } else { "$_" }
         } }
         Write-Progress -Activity "D3D11 shader cache" -Completed
         Remove-Item Env:PLUME_D3D11_SHADER_CACHE
-        New-Item -ItemType File "$shaderCache.done" -Force | Out-Null
+        New-Item -ItemType File "$shaderCacheDir.done" -Force | Out-Null
     }
 
-    Copy-Item -Path $shaderCache -Destination "$stage\d3d11_shader_cache" -Recurse
+    Copy-Item -Path $shaderCacheDir -Destination "$stage\d3d11_shader_cache" -Recurse
     Copy-Item ci\release-readme.txt "$stage\README.txt"
     Copy-Item LICENSE "$stage\LICENSE.txt"
     Copy-Item NOTICES.txt "$stage\NOTICES.txt"
