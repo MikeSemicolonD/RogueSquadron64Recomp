@@ -39,7 +39,7 @@ Use `1` to enable and `0` to disable a default-on switch; unset a variable to re
 
 | Env var | Flag | Default | Effect |
 | --- | --- | --- | --- |
-| `ROGUESQ_GFX_API` | `--gfx-api` | auto | `auto`, `vulkan`, `d3d12`, `metal`, `d3d11` or `d3d10` forces the backend (`d3d10` = D3D11 capped at feature level 10). |
+| `ROGUESQ_GFX_API` | `--gfx-api`, `--backend` | auto | `auto`, `vulkan`, `d3d12`, `metal`, `d3d11` or `d3d10` forces the backend (`d3d10` = D3D11 capped at feature level 10). |
 | `ROGUESQ_PRECOMPILE_SHADERS` | `--precompile-shaders` | off | `1` compiles every known shader combination for this GPU with the saved video settings (as `ROGUESQ_UBERSHADER=0` does at startup), keeps them in the pipeline cache (`vulkan_pipeline_cache.bin`), then quits. Needs the ROM. Run once after installing or updating, so a later launch, such as on a Raspberry Pi, has nothing to compile. |
 | `ROGUESQ_HOTKEYS` | `--[no-]hotkeys` | `hotkeys.enabled` in `roguesq_input.json` (on) | Function-key shortcuts; off leaves those keys to the game bindings. F10 / F11 pause and step frames in Debug, with or without an MCP client. |
 | `ROGUESQ_HLE_DEV_MODE` | `--[no-]hle-dev-mode` | on in Debug, off in Release | RT64 ImGui inspector on F1 (F6 = Controls window); wins over `developerMode` in `roguesq_video.json`. |
