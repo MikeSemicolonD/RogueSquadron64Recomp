@@ -9,7 +9,8 @@
       "role": "game",
       "label": "Your Star Wars: Rogue Squadron N64 ROM, USA v1.0 (NRSE): .z64, .n64 or .v64.",
       "formats": [{ "type": "file", "extensions": ["z64", "n64", "v64"] }],
-      "check": { "ids": ["NRSE"] }
+      "check": { "ids": ["NRSE"] },
+      "dumps": [{ "name": "USA v1.0", "crc32": "83c225cc", "size": 16777216 }]
     }
   ],
   "start": {
@@ -80,6 +81,7 @@
   "saves": ["{install}/saves", "{install}/roguesq_*.json"],
   "folders": {
     "saves": [{ "path": "{install}/saves" }],
+    "mods": [{ "path": "{install}/mods" }],
     "logs": [{ "path": "{install}/logs" }]
   },
   "actions": [
