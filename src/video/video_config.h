@@ -63,7 +63,7 @@ bool vr_mode();
 void set_vr_mode(bool on);
 
 // The player's size in VR, one per kind of scene: missions ("vrScale", default 8), the menus' 3D scenes such as the hangar ("vrScaleMenus") and
-// cutscenes and the opening crawl ("vrScaleCutscenes"), default 4 and 2. Bigger makes the world look smaller. Set in the headset with the right thumbstick.
+// cutscenes and the opening crawl ("vrScaleCutscenes"), default 4 and 2. Bigger makes the world look smaller. Set in the headset with the right thumbstick when ROGUESQ_VR_RESIZE is on.
 enum class VrScene { Missions, Menus, Cutscenes };
 
 // The scene kind of a loaded overlay (0 mission, 1 menu, 2 cinematic).
