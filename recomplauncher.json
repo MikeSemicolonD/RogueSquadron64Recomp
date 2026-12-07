@@ -44,36 +44,134 @@
         { "label": "On", "set": { "widescreen": "true" } },
         { "label": "Off (4:3)", "set": { "widescreen": "false" } }
       ],
-      "defaults": { "widescreen": "true" }
+      "defaults": { "widescreen": "false" }
     },
     {
-      "id": "interp", "label": "Smooth motion", "group": "Performance",
-      "help": "Draws frames between the game's own 30 per second.",
+      "id": "resolution", "label": "Resolution", "group": "Display",
+      "choices": [
+        { "label": "Window", "set": { "resolutionScale": "\"auto\"" } },
+        { "label": "N64", "set": { "resolutionScale": "1" } },
+        { "label": "2x", "set": { "resolutionScale": "2" } },
+        { "label": "4x", "set": { "resolutionScale": "4" } }
+      ],
+      "defaults": { "resolutionScale": "\"auto\"" }
+    },
+    {
+      "id": "antialiasing", "label": "Anti-aliasing", "group": "Display",
+      "choices": [
+        { "label": "Off", "set": { "antialiasing": "0" } },
+        { "label": "2x", "set": { "antialiasing": "2" } },
+        { "label": "4x", "set": { "antialiasing": "4" } },
+        { "label": "8x", "set": { "antialiasing": "8" } }
+      ],
+      "defaults": { "antialiasing": "0" }
+    },
+    {
+      "id": "vsync", "label": "V-Sync", "group": "Display",
+      "choices": [
+        { "label": "On", "set": { "vsync": "true" } },
+        { "label": "Off", "set": { "vsync": "false" } }
+      ],
+      "defaults": { "vsync": "false" }
+    },
+    {
+      "id": "draw_distance", "label": "Draw distance", "group": "Display",
+      "slider": { "key": "drawDistance", "min": 1, "max": 8, "step": 0.25, "format": "%.2f" },
+      "defaults": { "drawDistance": "1" }
+    },
+    {
+      "id": "interp", "label": "Frame interpolation", "group": "Performance",
+      "help": "Draws extra frames between the game's own 30 per second, up to the frame rate below.",
       "choices": [
         { "label": "On", "set": { "frameInterpolation": "true" } },
         { "label": "Off", "set": { "frameInterpolation": "false" } }
       ],
-      "defaults": { "frameInterpolation": "true" }
+      "defaults": { "frameInterpolation": "false" }
     },
     {
-      "id": "rt", "label": "Ray-traced lights", "group": "Display",
+      "id": "frame_rate", "label": "Frame rate", "group": "Performance",
+      "when": { "frameInterpolation": "true" },
+      "choices": [
+        { "label": "30", "set": { "targetFramerate": "30" } },
+        { "label": "60", "set": { "targetFramerate": "60" } },
+        { "label": "72", "set": { "targetFramerate": "72" } },
+        { "label": "90", "set": { "targetFramerate": "90" } },
+        { "label": "120", "set": { "targetFramerate": "120" } },
+        { "label": "144", "set": { "targetFramerate": "144" } },
+        { "label": "165", "set": { "targetFramerate": "165" } },
+        { "label": "240", "set": { "targetFramerate": "240" } },
+        { "label": "Monitor", "set": { "targetFramerate": "\"display\"" } }
+      ],
+      "defaults": { "targetFramerate": "60" }
+    },
+    {
+      "id": "rt", "label": "Lights", "group": "Ray tracing",
       "choices": [
         { "label": "On", "set": { "rayTracing/lights": "true" } },
         { "label": "Off", "set": { "rayTracing/lights": "false" } }
       ],
-      "defaults": { "rayTracing/lights": "true" }
+      "defaults": { "rayTracing/lights": "false" }
     },
     {
-      "id": "draw_distance", "label": "Draw distance", "group": "Display",
-      "slider": { "key": "drawDistance", "min": 0.25, "max": 8, "step": 0.25, "format": "%.2f" },
-      "defaults": { "drawDistance": "1" }
+      "id": "rt_shadows", "label": "Shadows", "group": "Ray tracing",
+      "help": "Needs a graphics card with ray tracing.",
+      "choices": [
+        { "label": "On", "set": { "rayTracing/shadows": "true" } },
+        { "label": "Off", "set": { "rayTracing/shadows": "false" } }
+      ],
+      "defaults": { "rayTracing/shadows": "false" }
+    },
+    {
+      "id": "rt_soft_shadows", "label": "Soft shadows", "group": "Ray tracing",
+      "when": { "rayTracing/shadows": "true" },
+      "choices": [
+        { "label": "On", "set": { "rayTracing/softShadows": "true" } },
+        { "label": "Off", "set": { "rayTracing/softShadows": "false" } }
+      ],
+      "defaults": { "rayTracing/softShadows": "false" }
+    },
+    {
+      "id": "rt_fog_shafts", "label": "Light shafts in fog", "group": "Ray tracing",
+      "help": "Needs a graphics card with ray tracing.",
+      "choices": [
+        { "label": "On", "set": { "rayTracing/fogShafts": "true" } },
+        { "label": "Off", "set": { "rayTracing/fogShafts": "false" } }
+      ],
+      "defaults": { "rayTracing/fogShafts": "false" }
+    },
+    {
+      "id": "rt_ao", "label": "Ambient occlusion", "group": "Ray tracing",
+      "help": "Needs a graphics card with ray tracing.",
+      "choices": [
+        { "label": "On", "set": { "rayTracing/ambientOcclusion": "true" } },
+        { "label": "Off", "set": { "rayTracing/ambientOcclusion": "false" } }
+      ],
+      "defaults": { "rayTracing/ambientOcclusion": "false" }
+    },
+    {
+      "id": "rt_gi", "label": "Global illumination", "group": "Ray tracing",
+      "help": "Needs a graphics card with ray tracing.",
+      "choices": [
+        { "label": "On", "set": { "rayTracing/globalIllumination": "true" } },
+        { "label": "Off", "set": { "rayTracing/globalIllumination": "false" } }
+      ],
+      "defaults": { "rayTracing/globalIllumination": "false" }
+    },
+    {
+      "id": "rt_reflections", "label": "Reflections", "group": "Ray tracing",
+      "help": "Needs a graphics card with ray tracing.",
+      "choices": [
+        { "label": "On", "set": { "rayTracing/reflections": "true" } },
+        { "label": "Off", "set": { "rayTracing/reflections": "false" } }
+      ],
+      "defaults": { "rayTracing/reflections": "false" }
     },
     {
       "id": "language", "label": "Language", "group": "Gameplay",
       "choices": [
         { "label": "English", "set": { "language": "\"en\"" } },
         { "label": "Deutsch", "set": { "language": "\"de\"" } },
-        { "label": "Francais", "set": { "language": "\"fr\"" } }
+        { "label": "Français", "set": { "language": "\"fr\"" } }
       ],
       "defaults": { "language": "\"en\"" }
     }
