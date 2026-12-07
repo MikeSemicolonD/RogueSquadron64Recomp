@@ -955,10 +955,7 @@ int main(int argc, char* argv[])
         return a;
     });
 
-    // RT64's inspector has no Metal ImGui backend (ImGui::NewFrame crashed without one), so the ImGui panels are off on macOS until it has one.
-#if !defined(__APPLE__)
     RT64::SetRenderHookImgui(&draw_dev_ui);
-#endif
 
 #ifdef _WIN32
 
