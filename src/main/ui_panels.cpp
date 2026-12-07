@@ -9,7 +9,10 @@
 #include <mutex>
 #include <vector>
 #include "os_compat.h"
+#include "SDL.h"
 #include "imgui/imgui.h"
+#include "imgui/imgui_impl_sdl2_custom.h"
+#include "imgui/backends/imgui_impl_sdlrenderer2.h"
 #include "rhi/rt64_render_hooks.h"
 #include "gui/rt64_file_dialog.h"
 #include "librecomp/mods.hpp"
@@ -811,5 +814,154 @@ void draw_dev_ui()
             SDL_StopTextInput();
         }
     }
+}
+
+// RT64's SDL2 ImGui backend has its controller code removed, so the prompt feeds the buttons it needs itself.
+static ImGuiKey pad_key(Uint8 button)
+{
+
+    switch (button) {
+        case SDL_CONTROLLER_BUTTON_A:          return ImGuiKey_GamepadFaceDown;
+        case SDL_CONTROLLER_BUTTON_B:          return ImGuiKey_GamepadFaceRight;
+        case SDL_CONTROLLER_BUTTON_DPAD_UP:    return ImGuiKey_GamepadDpadUp;
+        case SDL_CONTROLLER_BUTTON_DPAD_DOWN:  return ImGuiKey_GamepadDpadDown;
+        case SDL_CONTROLLER_BUTTON_DPAD_LEFT:  return ImGuiKey_GamepadDpadLeft;
+        case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: return ImGuiKey_GamepadDpadRight;
+        default:                               return ImGuiKey_None;
+    }
+}
+
+int rom_prompt(const RomPrompt& p)
+{
+
+    SDL_Window* window = SDL_CreateWindow(p.title, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 960, 540, SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
+    SDL_Renderer* renderer = window ? SDL_CreateRenderer(window, -1, SDL_RENDERER_PRESENTVSYNC) : nullptr;
+
+    if (!renderer)
+    {
+        fprintf(stderr, "[ROM] prompt window not available: %s\n", SDL_GetError());
+
+        if (window) {
+            SDL_DestroyWindow(window);
+        }
+
+        return -1;
+    }
+
+    ImGuiContext* ctx = ImGui::CreateContext();
+    ImGuiIO& io = ImGui::GetIO();
+
+    io.IniFilename = nullptr;
+    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
+    io.BackendFlags |= ImGuiBackendFlags_HasGamepad;
+
+    ImFontConfig font;
+    font.SizePixels = 24.0f;
+    io.Fonts->AddFontDefault(&font);
+
+    ImGui_ImplSDL2_InitForSDLRenderer(window, renderer);
+    ImGui_ImplSDLRenderer2_Init(renderer);
+
+    std::vector<SDL_GameController*> pads;
+    std::string problem;
+    Uint32 next_scan = 0;
+    int result = -1;
+
+    while (result < 0)
+    {
+        SDL_Event e;
+
+        while (SDL_PollEvent(&e))
+        {
+            ImGui_ImplSDL2_ProcessEvent(&e);
+
+            if (e.type == SDL_QUIT) {
+                result = 0;
+            } else if (e.type == SDL_CONTROLLERDEVICEADDED) {
+                if (SDL_GameController* pad = SDL_GameControllerOpen(e.cdevice.which)) {
+                    pads.push_back(pad);
+                }
+            } else if ((e.type == SDL_CONTROLLERBUTTONDOWN) || (e.type == SDL_CONTROLLERBUTTONUP)) {
+                const ImGuiKey key = pad_key(e.cbutton.button);
+
+                if (key != ImGuiKey_None) {
+                    io.AddKeyEvent(key, e.type == SDL_CONTROLLERBUTTONDOWN);
+                }
+            }
+        }
+
+        if ((result < 0) && SDL_TICKS_PASSED(SDL_GetTicks(), next_scan))
+        {
+            next_scan = SDL_GetTicks() + 1000;
+
+            if (p.rescan()) {
+                result = 1;
+            }
+        }
+
+        ImGui_ImplSDLRenderer2_NewFrame();
+        ImGui_ImplSDL2_NewFrame();
+        ImGui::NewFrame();
+
+        ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
+        ImGui::SetNextWindowSize(io.DisplaySize);
+
+        bool choose = false;
+        const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoMove;
+
+        if (ImGui::Begin("##rom_prompt", nullptr, flags))
+        {
+            ImGui::TextWrapped("%s%s", problem.c_str(), p.text.c_str());
+            ImGui::Spacing();
+            ImGui::TextUnformatted("Put it in this folder as rogue_squadron.z64:");
+            ImGui::TextWrapped("%s", p.folder.c_str());
+            ImGui::Spacing();
+            ImGui::TextWrapped("The game starts as soon as the file is there.");
+            ImGui::Spacing();
+
+            if (p.can_choose) {
+                choose = ImGui::Button("Choose ROM...");
+                ImGui::SetItemDefaultFocus();
+                ImGui::SameLine();
+            }
+
+            if (ImGui::Button("Quit")) {
+                result = 0;
+            }
+
+            if (!p.can_choose) {
+                ImGui::SetItemDefaultFocus();
+            }
+        }
+
+        ImGui::End();
+        ImGui::Render();
+
+        SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+        SDL_RenderClear(renderer);
+        ImGui_ImplSDLRenderer2_RenderDrawData(ImGui::GetDrawData());
+        SDL_RenderPresent(renderer);
+
+        if (choose)
+        {
+            problem = p.choose();
+
+            if (p.rescan()) {
+                result = 1;
+            }
+        }
+    }
+
+    for (SDL_GameController* pad : pads) {
+        SDL_GameControllerClose(pad);
+    }
+
+    ImGui_ImplSDLRenderer2_Shutdown();
+    ImGui_ImplSDL2_Shutdown();
+    ImGui::DestroyContext(ctx);
+    SDL_DestroyRenderer(renderer);
+    SDL_DestroyWindow(window);
+
+    return result;
 }
 }

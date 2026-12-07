@@ -298,8 +298,13 @@ ultramodern::renderer::WindowHandle create_window(ultramodern::gfx_callbacks_t::
 #else
 
     if (!hide_window) {
+        const char* launcher_mode = recomp::dbg::env_str("RECOMPLAUNCHER_MODE");
+
+        // RecompLauncher's Big Picture mode starts full screen for this run only, keeping the saved window mode.
         if (recomp::dbg::env_str("ROGUESQ_FULLSCREEN")) {
             rs64::video::pin_fullscreen(env_on("ROGUESQ_FULLSCREEN"));
+        } else if (launcher_mode && (strcmp(launcher_mode, "bigpicture") == 0)) {
+            rs64::video::pin_fullscreen(true);
         } else if (rs64::video::peek_fullscreen(rs64::video::config_path())) {
             rs64::video::set_fullscreen(true);
         }
@@ -627,6 +632,83 @@ static int rom_dialog(Uint32 flags, const char* title, const std::string& text, 
     return choice;
 }
 
+// Imports the first valid ROM under a common name from the working directory, the game's folder, the folder above it (a package unpacked into its own subfolder) or the AppImage's folder.
+static bool import_rom_from_folders(std::u8string& game_id)
+{
+
+    static const char* rom_names[] = {
+     "rogue_squadron", "rogue squadron",
+     "rogue_squadron_64", "rogue squadron 64",
+     "RogueSquadron", "roguesquadron",
+     "RogueSquadron 64", "roguesquadron 64",
+     "rs", "rs64"
+    };
+
+    static const char* rom_exts[] = { ".z64", ".v64", ".n64" };
+
+    std::vector<std::filesystem::path> rom_dirs{ std::filesystem::current_path() };
+
+    if (char* base = SDL_GetBasePath())
+    {
+        const std::filesystem::path game_dir = std::filesystem::path(base).parent_path();
+
+        SDL_free(base);
+        rom_dirs.push_back(game_dir);
+        rom_dirs.push_back(game_dir.parent_path());
+    }
+
+    if (const char* appimage = recomp::dbg::env_str("APPIMAGE")) {
+        rom_dirs.push_back(std::filesystem::path(appimage).parent_path());
+    }
+
+    std::error_code ec;
+
+    for (const std::filesystem::path& dir : rom_dirs) {
+        for (const char* name : rom_names) {
+            for (const char* ext : rom_exts)
+            {
+                const std::filesystem::path rom = dir / (std::string(name) + ext);
+
+                if (std::filesystem::is_regular_file(rom, ec) && (recomp::select_rom(rom, game_id) == recomp::RomValidationError::Good))
+                {
+                    fprintf(stderr, "[ROM] Imported %s\n", rom.string().c_str());
+
+                    return true;
+                }
+            }
+        }
+    }
+
+    return false;
+}
+
+// Runs the file picker and imports the chosen file. Returns what was wrong with it, or "" if it was fine or the picker was cancelled.
+static std::string choose_rom_file(std::u8string& game_id)
+{
+
+    RT64::FileDialog::initialize();
+    const std::filesystem::path picked = RT64::FileDialog::getOpenFilename({ RT64::FileFilter("N64 ROM", "z64,n64,v64") });
+    RT64::FileDialog::finish();
+
+    if (picked.empty())
+    {
+        return "";
+    }
+
+    const recomp::RomValidationError r = recomp::select_rom(picked, game_id);
+
+    fprintf(stderr, "[ROM] picked %s: validation %d\n", picked.string().c_str(), (int)r);
+
+    if (r == recomp::RomValidationError::Good)
+    {
+        recomp::check_all_stored_roms();
+
+        return "";
+    }
+
+    return rom_problem_text(r);
+}
+
 #ifdef __APPLE__
 
 // A .app starts with / as its working directory, so it runs from Application Support and refreshes its bundled mods there.
@@ -873,10 +955,7 @@ int main(int argc, char* argv[])
         return a;
     });
 
-    // RT64's inspector has no Metal ImGui backend (ImGui::NewFrame crashed without one), so the ImGui panels are off on macOS until it has one.
-#if !defined(__APPLE__)
     RT64::SetRenderHookImgui(&draw_dev_ui);
-#endif
 
 #ifdef _WIN32
 
@@ -930,27 +1009,6 @@ int main(int argc, char* argv[])
     if (!recomp::is_rom_valid(rs_game_id))
     {
 
-        static const char* rom_names[] = {
-         "rogue_squadron", "rogue squadron",
-         "rogue_squadron_64", "rogue squadron 64",
-         "RogueSquadron", "roguesquadron",
-         "RogueSquadron 64", "roguesquadron 64",
-         "rs", "rs64"
-        };
-
-        static const char* rom_exts[] = { ".z64", ".v64", ".n64" };
-
-        // The working directory, the game's own folder, and the folder above it (where a ROM ends up when the package unpacks into its own subfolder).
-        std::vector<std::filesystem::path> rom_dirs{ std::filesystem::current_path() };
-
-        if (char* base = SDL_GetBasePath())
-        {
-            const std::filesystem::path game_dir = std::filesystem::path(base).parent_path();
-            SDL_free(base);
-            rom_dirs.push_back(game_dir);
-            rom_dirs.push_back(game_dir.parent_path());
-        }
-
         bool imported = false;
 
         if (const char* rom_arg = recomp::dbg::env_str("ROGUESQ_ROM"))
@@ -960,19 +1018,8 @@ int main(int argc, char* argv[])
             fprintf(stderr, "[ROM] %s %s\n", imported ? "Imported" : "Rejected", rom_arg);
         }
 
-        for (const std::filesystem::path& dir : rom_dirs) {
-            for (const char* name : rom_names) {
-                for (const char* ext : rom_exts)
-                {
-                    const std::filesystem::path rom = dir / (std::string(name) + ext);
-
-                    if (!imported && (recomp::select_rom(rom, rs_game_id) == recomp::RomValidationError::Good))
-                    {
-                        fprintf(stderr, "[ROM] Imported %s\n", rom.string().c_str());
-                        imported = true;
-                    }
-                }
-            }
+        if (!imported) {
+            import_rom_from_folders(rs_game_id);
         }
     }
 
@@ -1040,11 +1087,39 @@ int main(int argc, char* argv[])
 
     // No ROM found: say where it goes and offer a file picker, instead of starting to a silent black window.
     std::string rom_problem;
+    const std::string rom_needed = std::string(kAppName) + " needs your " + kRomName + " N64 ROM.";
+
+#if !defined(__APPLE__)
+
+    // A window of its own, not a desktop dialog: Steam Deck Game Mode can hide those and leave a black screen. Its file picker may hide too, so Game Mode gets none. macOS keeps the Finder dialogs.
+    if (!recomp::is_rom_valid(rs_game_id))
+    {
+        const char* appimage = recomp::dbg::env_str("APPIMAGE");
+
+        const int prompt = rs64::app::rom_prompt({
+            .title = kAppName,
+            .text = rom_needed,
+            .folder = (appimage ? std::filesystem::path(appimage).parent_path() : std::filesystem::current_path()).string(),
+            .can_choose = !recomp::dbg::env_str("GAMESCOPE_WAYLAND_DISPLAY"),
+            .rescan = [&] {
+                import_rom_from_folders(rs_game_id);
+                recomp::check_all_stored_roms();
+                return recomp::is_rom_valid(rs_game_id);
+            },
+            .choose = [&] { return choose_rom_file(rs_game_id); },
+        });
+
+        if (prompt == 0)
+        {
+            return 0;
+        }
+    }
+
+#endif
 
     while (!recomp::is_rom_valid(rs_game_id))
     {
-        const std::string text = rom_problem + kAppName + " needs your " + kRomName + " N64 ROM.\n\n"
-            "Place it next to the game as rogue_squadron.z64, or choose the file now.";
+        const std::string text = rom_problem + rom_needed + "\n\nPlace it next to the game as rogue_squadron.z64, or choose the file now.";
         const Uint32 flags = rom_problem.empty() ? SDL_MESSAGEBOX_INFORMATION : SDL_MESSAGEBOX_WARNING;
         const int choice = rom_dialog(flags, "ROM needed", text, "Choose ROM...");
 
@@ -1060,25 +1135,7 @@ int main(int argc, char* argv[])
             return 0;
         }
 
-        RT64::FileDialog::initialize();
-        const std::filesystem::path picked = RT64::FileDialog::getOpenFilename({ RT64::FileFilter("N64 ROM", "z64,n64,v64") });
-        RT64::FileDialog::finish();
-        rom_problem.clear();
-
-        if (picked.empty()) {
-            continue;
-        }
-
-        const recomp::RomValidationError r = recomp::select_rom(picked, rs_game_id);
-
-        fprintf(stderr, "[ROM] picked %s: validation %d\n", picked.string().c_str(), (int)r);
-
-        if (r == recomp::RomValidationError::Good) {
-            recomp::check_all_stored_roms();
-            continue;
-        }
-
-        rom_problem = rom_problem_text(r);
+        rom_problem = choose_rom_file(rs_game_id);
     }
 
 #endif
