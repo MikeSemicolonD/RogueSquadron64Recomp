@@ -1,0 +1,16 @@
+[manifest]
+id = "always_gold"
+version = "1.0.0"
+display_name = "Always Gold Medals"
+description = "Every completed mission earns a gold medal, whatever your time, kills, accuracy, friendlies or bonuses. The medals are saved, so they also raise your rank and unlock levels and craft, which stay unlocked after the mod is turned off."
+short_description = "A gold medal for every completed mission."
+authors = ["RogueSquadron64Recomp"]
+game_id = "rs64"
+minimum_recomp_version = "0.0.0"
+enabled_by_default = false
+
+[inputs]
+elf_path = "build/mod.elf"
+mod_filename = "always_gold"
+func_reference_syms_file = "../../syms/rogue_squadron.syms.toml"
+data_reference_syms_files = [ "../../syms/rogue_squadron.datasyms.toml" ]
