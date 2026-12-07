@@ -53,7 +53,7 @@
     { do: 'stopVoices', label: 'Stop voice lines' },
     { do: 'objectiveShow', label: 'Show objective line', params: [{ key: 'objective', picker: 'number' }] },
     { do: 'objectiveHide', label: 'Hide objective line', params: [{ key: 'objective', picker: 'number' }] },
-    { do: 'sound', label: 'Play sound cue', params: [{ key: 'cue', picker: 'number' }] },
+    { do: 'sound', label: 'Play jingle', params: [{ key: 'cue', picker: 'jingle' }] },
     { do: 'damage', label: 'Damage unit', params: [{ key: 'unit', picker: 'unit' }, { key: 'amount', picker: 'number' }] },
     { do: 'send', label: 'Send unit along path', params: [{ key: 'unit', picker: 'unit' }, { key: 'path', picker: 'path' }] },
     { do: 'side', label: 'Switch unit side', params: [{ key: 'unit', picker: 'unit', sideSwitch: true }, { key: 'side', picker: 'unitSide' }] },

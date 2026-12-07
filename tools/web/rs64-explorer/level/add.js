@@ -1198,7 +1198,7 @@ const HELP_TOOL_NAMES = { view: 'select', translate: 'move', rotate: 'rotate', s
 const HELP_WHEN = {
   selected: () => !!sel,
   tools: () => sel && !sel.fixed && editTools(sel).length,
-  axes: () => HELP_WHEN.tools() && !sel.it.pathEvent,
+  axes: () => !!group || (HELP_WHEN.tools() && !sel.it.pathEvent),
   duplicate: () => sel && !sel.fixed && !sel.it.pathEvent,
   remove: () => sel && canDelete(sel.it),
   path: () => sel && sel.it.type === 3 && sel.it.sub === 3 && sel.it.points?.length >= 4 && !sel.pathNode

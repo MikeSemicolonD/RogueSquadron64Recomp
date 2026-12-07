@@ -443,6 +443,106 @@ await check('path_point_hover', async () => {
   assert.ok(!tip, 'no path tooltip covers the handle');
 });
 
+// Multi-select: a double-click on a unit on a path takes its whole route; Global rotation turns a group about its centre (a path's points
+// with it), Local turns each member in place. Every edit is undone.
+await check('group_select_rotate', async () => {
+  const got = await page.evaluate(async () => {
+    $('editTab').click();
+    setEditMode('objects');
+
+    const unit = editObjects().find(([o]) => o.userData.placedItem && o.userData.path)[0];
+    const dv = await rom.read(selected + '/dat');
+    const items = parseDAT(dv).items;
+    const route = [...splineRoute(dv, items, items.find((x) => x.type === 3 && x.index === unit.userData.path.index)).pieces].map((p) => p.index).sort((a, b) => a - b);
+    const shown = route.filter((i) => visibleMarkers().some((m) => m.userData.item?.type === 3 && m.userData.item.index === i));
+
+    select(unit);
+    lastEditClick = [10, 10, performance.now()];
+    editClick({ clientX: 10, clientY: 10, shiftKey: false });
+    await new Promise((r) => setTimeout(r, 300));
+
+    const picked = group?.members.filter((m) => m.it.type === 3).map((m) => m.it.index).sort((a, b) => a - b) ?? [];
+    const hasUnit = !!group?.members.some((m) => m.o === unit);
+    const markers = root.getObjectByName('markers');
+
+    // With the markers filtered out, the route's paths are left out and only the unit stays selected.
+    markers.visible = false;
+    select(unit);
+    lastEditClick = [10, 10, performance.now()];
+    editClick({ clientX: 10, clientY: 10, shiftKey: false });
+    await new Promise((r) => setTimeout(r, 300));
+
+    const filtered = !group && sel?.o === unit;
+
+    markers.visible = true;
+
+    // Two placed objects and the unit's first path, turned 90 degrees about Y.
+    const pair = editObjects().filter(([o, x]) => o.userData.placedItem && !o.userData.path && x.rot).slice(0, 2).map(([o]) => o);
+    const path = editObjects().find(([, x]) => x.type === 3 && x.index === shown[0] && !x.pathEvent)[0];
+
+    const turn = async (space) => {
+      setEditSpace(space);
+      setTool('rotate');
+      gizmo.mode = 'rotate';
+      editProxy.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
+      groupChange();
+      await commitGroup();
+    };
+
+    selectGroup([...pair, path]);
+
+    const pivot = group.pivot.clone();
+    const before = group.members.map((m) => ({ pos: m.it.pos.slice(), rot: m.it.rot?.slice(), points: m.it.points?.map((p) => p.slice()) }));
+    const steps = history.at;
+
+    await turn('world');
+
+    const now = parseDAT(await rom.read(selected + '/dat')).items;
+    const find = (m) => now.find((x) => x.type === m.it.type && x.index === m.it.index && !x.pathEvent);
+
+    const globalOk = group.members.map((m, i) => {
+      const was = new THREE.Vector3(...before[i].pos).sub(pivot);
+      const is = new THREE.Vector3(...find(m).pos).sub(pivot);
+      const want = was.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
+
+      return is.distanceTo(want) < 0.01;
+    });
+
+    const p0 = find(group.members[2]).points;
+    const legKept = Math.abs(new THREE.Vector3(...p0[1]).distanceTo(new THREE.Vector3(...p0[2])) - new THREE.Vector3(...before[2].points[1]).distanceTo(new THREE.Vector3(...before[2].points[2]))) < 0.01;
+
+    // Local: the two objects keep their positions and turn.
+    selectGroup(group.members.slice(0, 2).map((m) => m.o));
+
+    const mid = group.members.map((m) => ({ pos: m.it.pos.slice(), rot: m.it.rot.slice() }));
+
+    await turn('local');
+
+    const after = parseDAT(await rom.read(selected + '/dat')).items;
+
+    const localOk = group.members.map((m, i) => {
+      const x = after.find((y) => y.type === m.it.type && y.index === m.it.index);
+
+      return x.pos.every((v, a) => Math.abs(v - mid[i].pos[a]) < 0.01) && x.rot.some((v, a) => Math.abs(v - mid[i].rot[a]) > 1);
+    });
+
+    while (history.at > steps)
+      await undoEdit();
+
+    setEditSpace('world');
+    setEditMode(null);
+
+    return { route: shown, picked, hasUnit, filtered, globalOk, legKept, localOk };
+  });
+
+  assert.deepEqual(got.picked, got.route, 'the double-click selects every shown path of the route');
+  assert.ok(got.hasUnit, 'and the unit itself');
+  assert.ok(got.filtered, 'paths the marker filter hides are left out');
+  assert.deepEqual(got.globalOk, [true, true, true], 'Global turns each member about the group centre');
+  assert.ok(got.legKept, 'a path keeps its shape as it turns');
+  assert.deepEqual(got.localOk, [true, true], 'Local turns each object in place');
+});
+
 // Route editor helpers: select a flight path in Events mode and wait for its route, a handle's screen point, a path's points.
 const chooseRoute = async (name) => {
   await page.evaluate((name) => {
@@ -989,7 +1089,8 @@ await check('paint_added_texture_shows', async () => {
     const n = 4 / (1 << +$('optTerrainLod').value) + 1;
     const base = ((Math.floor(cell / g.w) + TERRAIN_PAD) * (g.w + 2 * TERRAIN_PAD) + (cell % g.w) + TERRAIN_PAD) * n * n;
     const uv = terrain.geometry.attributes.uv.array;
-    const slot = Math.floor((uv[base * 2] * img.width) / 64) + 16 * Math.floor((uv[base * 2 + 1] * img.height) / 64);
+    const cols = img.width / 64;
+    const slot = Math.floor((uv[base * 2] * img.width) / 64) + cols * Math.floor((uv[base * 2 + 1] * img.height) / 64);
 
     const mean = (px, at) => [0, 1, 2].map((c) => {
       let s = 0;
@@ -1001,8 +1102,8 @@ await check('paint_added_texture_shows', async () => {
       return s / 4096;
     });
 
-    const ox = (slot % 16) * 64;
-    const oy = Math.floor(slot / 16) * 64;
+    const ox = (slot % cols) * 64;
+    const oy = Math.floor(slot / cols) * 64;
     const drawn = mean(img.data, (x, y) => ((oy + y) * img.width + ox + x) * 4);
     const want = mean(decodeTerrainTex(sculpt.bank, sculpt.texIds[sculpt.tex]), (x, y) => (y * 64 + x) * 4);
 
@@ -1023,7 +1124,101 @@ await check('sky_picker', async () => {
   await page.click('#skyPick');
   await page.waitForFunction(() => !$('skyMenu').hidden, null, { timeout: 5000 });
   await page.waitForFunction(() => $('skyMenu').querySelectorAll('img').length === $('skyMenu').querySelectorAll('button').length, null, { timeout: 60000 });
+
+  // A sky drawn with lit materials and no lights comes out almost all black; only the starfield sky should.
+  const dark = await page.evaluate(async () => {
+    let n = 0;
+
+    for (const img of $('skyMenu').querySelectorAll('img'))
+    {
+      await img.decode();
+
+      const c = Object.assign(document.createElement('canvas'), { width: img.naturalWidth, height: img.naturalHeight });
+      const g = c.getContext('2d');
+
+      g.drawImage(img, 0, 0);
+
+      const d = g.getImageData(0, 0, c.width, c.height).data;
+      let black = 0;
+
+      for (let i = 0; i < d.length; i += 4)
+        black += d[i] + d[i + 1] + d[i + 2] < 30 ? 1 : 0;
+
+      n += black > (d.length / 4) * 0.8 ? 1 : 0;
+    }
+
+    return n;
+  });
+
+  assert.ok(dark <= 1, `${dark} sky thumbnails are almost all black`);
   await page.click('#skyPick');
+});
+
+// Rule pickers name sounds as the Audio tab does: a voice line by the Audio tab's number, a sound cue by the jingle it plays.
+await check('rule_audio_names', async () => {
+  const got = await page.evaluate(async () => {
+    const s = document.createElement('select');
+
+    await fillVoiceSelect(s);
+
+    const voiceMap = parseVoiceTable(romBytes, await rom.read('data/voice_TXT')).voiceMap;
+    const bad = [...s.querySelectorAll('optgroup:last-child option')].filter((o) => !o.text.startsWith(voiceMap[+o.value] + ' '));
+
+    return { voices: bad.length, jingles: jingleChoices().map(([, label]) => label) };
+  });
+
+  assert.equal(got.voices, 0, `${got.voices} voice lines are numbered unlike the Audio tab`);
+  assert.ok(got.jingles.length === 8 && got.jingles.every((l) => /jing/.test(l)), `sound cues name their jingles: ${got.jingles}`);
+});
+
+// Many Soft painted cells keep the terrain atlas within WebGPU's 8192 texture side (built on the CPU only, never drawn).
+await check('soft_paint_atlas_size', async () => {
+  const size = await page.evaluate(async () => {
+    const t = root.getObjectByName('terrain').userData.tiles;
+    const { map, paintCell } = buildTerrain(t.hmp, t.texIds, await rom.read('data/level/tex'), null, 3000);
+    const filled = [...Array(3000).keys()].every((c) => paintCell(c, new Uint8Array(64 * 64 * 4)));
+
+    return { w: map.image.width, h: map.image.height, filled };
+  });
+
+  assert.ok(size.w <= 8192 && size.h <= 8192 && size.filled, `atlas ${size.w}x${size.h}, every spare slot usable: ${size.filled}`);
+});
+
+// The export dialog's description, version and authors go into each mod's mod.json.
+await check('export_mod_details', async () => {
+  await page.click('#btnMod');
+  await page.waitForSelector('#exportDialog[open] .exportMeta');
+
+  const rows = page.locator('#exportDialog .exportMeta');
+
+  for (let i = 0; i < (await rows.count()); i++)
+  {
+    const [desc, ver, by] = await rows.nth(i).locator('input').all();
+
+    await desc.fill('Test description');
+    await desc.dispatchEvent('change');
+    await ver.fill('2.3.4');
+    await ver.dispatchEvent('change');
+    await by.fill('Ann, Bob');
+    await by.dispatchEvent('change');
+  }
+
+  const download = page.waitForEvent('download');
+
+  await page.click('#exportDialog button:text-is("Export")');
+
+  const zip = await readFile(await (await download).path());
+
+  const manifests = await page.evaluate((b64) => {
+    const files = zipRead(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)));
+
+    return [...files].filter(([n]) => n.endsWith('/mod.json')).map(([, d]) => JSON.parse(new TextDecoder().decode(d)));
+  }, zip.toString('base64'));
+
+  assert.ok(manifests.length, 'the zip holds a mod.json');
+
+  for (const m of manifests)
+    assert.deepEqual([m.description, m.version, m.authors], ['Test description', '2.3.4', ['Ann', 'Bob']]);
 });
 
 // The Markers list's Ray-traced lights box hides the light icons while their light keeps shading the preview.

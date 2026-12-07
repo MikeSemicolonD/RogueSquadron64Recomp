@@ -535,7 +535,7 @@ async function rulePicker(p, value, set, ctx)
   const sel = (opts, cls) => {
     const s = selectOf([['', 'Pick…'], ...opts], value ?? '', { className: cls ?? '' }, '(missing)');
 
-    s.onchange = () => set(s.value === '' ? undefined : (/^(voice|song|enemyKind|objective|number|flag)$/.test(p.picker) ? +s.value : s.value));
+    s.onchange = () => set(s.value === '' ? undefined : (/^(voice|song|jingle|enemyKind|objective|number|flag)$/.test(p.picker) ? +s.value : s.value));
 
     return s;
   };
@@ -560,6 +560,9 @@ async function rulePicker(p, value, set, ctx)
 
   if (p.picker === 'song')
     return sel(songChoices());
+
+  if (p.picker === 'jingle')
+    return sel(jingleChoices());
 
   if (p.picker === 'enemyKind')
     return sel(ENEMY_GROUPS.flatMap(([, subs]) => subs.filter((s) => WAVE_FIELDS[s]).map((s) => [s, SUBTYPES[s]])));
@@ -631,6 +634,19 @@ function namedByKind(items, f)
 
 // The in-mission cue table's songs as [song id, name], one each.
 const songChoices = () => [...new Map(parseMusicCues(romBytes).cues.map((c) => [c.song, c.name])).entries()];
+
+// A sound cue (triggerSoundCueByType) plays one of 8 short songs: initSoundCueRequest reads cue n's song id at 0x8010B304 + 2n and ignores n >= 8.
+const jingleChoices = () => {
+
+  const names = new Map(parseSongTable(romBytes).map((s) => [s.id, s.name]));
+  const at = 0x8010B304 - 0x800A5130 + 0xA5D30;
+
+  return [...Array(8).keys()].map((n) => {
+    const song = (romBytes[at + n * 2] << 8) | romBytes[at + n * 2 + 1];
+
+    return [n, `${n}: ${names.get(song) ?? `song ${song}`}`];
+  });
+};
 
 // What the mods in the game folder offer: rule actions and custom whens (mods/<id>/rules_ext.json), and menu keys and conditions (menuExtParse over
 // mods/<id>/roguesq_menu.json and mod.json); ask = pick the folder if none is granted.

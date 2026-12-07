@@ -13,6 +13,9 @@ const pathStart = (path) => path.points[1] ?? path.points[0];
 // The path a unit flies: its path pointer where its kind has one (a placed or renamed unit can keep another string after its name), else the name after its own.
 const unitPath = (dv, n) => (npcPathField(n) && npcPathGet(dv, n)) || n.model;
 
+// 64x64 slots in an 8192x8192 atlas, WebGPU's default largest texture.
+const TERRAIN_ATLAS_SLOTS = (8192 / 64) ** 2;
+
 // paint: the level's painted textures (paintPath), for _TEX fields with PAINT_MARK. spare: extra atlas slots that paintCell(cell, rgba) fills to show a cell image
 // during a Soft paint stroke; it returns false once they run out.
 function buildTerrain(hmp, texIds, bank, paint = null, spare = 0)
@@ -46,9 +49,11 @@ function buildTerrain(hmp, texIds, bank, paint = null, spare = 0)
     if (texIds[t.tex] !== undefined && !slots.has(texIds[t.tex]))
       slots.set(texIds[t.tex], slots.size);
 
-  const cols = 16;
+  // Square-ish, so many Soft painted cells stay within WebGPU's default 8192 texture side (16 columns reached it at 2048 slots).
+  const total = slots.size + Math.min(spare, Math.max(0, TERRAIN_ATLAS_SLOTS - slots.size));
+  const cols = Math.max(16, Math.ceil(Math.sqrt(total)));
   const AW = cols * 64;
-  const AH = Math.max(1, Math.ceil((slots.size + spare) / cols)) * 64;
+  const AH = Math.max(1, Math.ceil(total / cols)) * 64;
   const atlas = new Uint8Array(AW * AH * 4).fill(255);
 
   const putSlot = (slot, px) => {
@@ -189,7 +194,7 @@ function buildTerrain(hmp, texIds, bank, paint = null, spare = 0)
     let slot = cellSlot.get(cell);
 
     if (slot === undefined) {
-      if (cellSlot.size >= spare)
+      if (slots.size + cellSlot.size >= total)
         return false;
 
       slot = slots.size + cellSlot.size;
@@ -303,6 +308,28 @@ function applyFog()
   const far = fogFar() * +$('optFogDist').value;
 
   scene.fog = new THREE.Fog(levelFog.color, far * levelFog.frac, far);
+}
+
+// The game draws the sky unlit, from inside, behind everything and never fogged.
+function skyMaterials(sky)
+{
+  sky.traverse((o) => {
+    if (!o.isMesh)
+      return;
+
+    o.material = o.userData.infos.map((i) => new THREE.MeshBasicMaterial({
+      map: i.map,
+      vertexColors: true,
+      side: THREE.DoubleSide,
+      depthTest: false,
+      depthWrite: false,
+      fog: false
+    }));
+
+    delete o.userData.infos;
+    o.userData.shared = true;
+    o.renderOrder = -1;
+  });
 }
 
 async function showLevel(dir, keepView = false, skyOverride = null)
@@ -963,25 +990,7 @@ async function showLevel(dir, keepView = false, skyOverride = null)
         scene.background = skyColor;
     }
 
-    // The game never fogs the sky.
-    sky.traverse((o) => {
-      if (!o.isMesh)
-        return;
-
-      o.material = o.userData.infos.map((i) => new THREE.MeshBasicMaterial({
-        map: i.map,
-        vertexColors: true,
-        side: THREE.DoubleSide,
-        depthTest: false,
-        depthWrite: false,
-        fog: false
-      }));
-
-      delete o.userData.infos;
-      o.userData.shared = true;
-      o.renderOrder = -1;
-    });
-
+    skyMaterials(sky);
     world.add(sky);
   }
 

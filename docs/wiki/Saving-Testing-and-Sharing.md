@@ -24,6 +24,8 @@ The first time, a command is copied instead: paste it in a terminal in the game'
 
 **Export mod** saves a `.zip`. Unzip it into the game's `mods` folder and check it's on in the **Mods** window (**F6**).
 
+Before it saves, give the mod a name, a description, a version and its authors. The in-game MODS page shows them, and the project remembers them for the next export.
+
 If you changed several kinds of thing (levels, models, audio, menus, fonts), it asks how to split them: one mod per kind, your own groups, or one mod. Changes that need each other, such as a level and the custom ship in it, always stay together. The project remembers your groups.
 
 ## Sharing your mod

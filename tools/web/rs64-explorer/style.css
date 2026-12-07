@@ -649,6 +649,9 @@ main:has(#selHud:not(:empty)) #legend { max-height: calc(100% - var(--scene-h, 2
 #exportDialog .exportRow { border-top: 1px solid var(--line); padding: 8px 0; display: grid; gap: 4px; }
 #exportDialog .exportHead { display: flex; gap: 8px; align-items: center; }
 #exportDialog .exportHead input:not([type]) { flex: 1; }
+#exportDialog .exportMeta { display: grid; grid-template-columns: 1fr auto; gap: 4px; padding-left: 24px; }
+#exportDialog .exportMeta > :first-child { grid-column: 1 / -1; }
+#exportDialog .exportMeta input:invalid { border-color: var(--bad-line); }
 #exportDialog .exportKeys > div { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 2px 0; }
 #exportDialog .exportKeys span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #exportDialog .exportFoot { display: flex; gap: 8px; align-items: center; border-top: 1px solid var(--line); padding-top: 10px; }
@@ -723,7 +726,8 @@ main:has(#selHud:not(:empty)) #legend { max-height: calc(100% - var(--scene-h, 2
 #btnBack { display: flex; align-items: center; justify-content: center; gap: 6px; }
 
 /* "Copy from another level": a search box over the stock paths. */
-.pathCopy { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
+.pathCopy { display: flex; flex-direction: column; gap: 4px; flex: 1 1 100%; min-width: 0; }
+.shotRow .pathCopy select { flex: none; }
 
 /* The flying height by the cursor while a flyer is placed. */
 .flyHeight { position: fixed; pointer-events: none; z-index: 20; padding: 2px 6px; border-radius: 4px; font-size: 12px; background: var(--panel); color: var(--text); border: 1px solid var(--line); }

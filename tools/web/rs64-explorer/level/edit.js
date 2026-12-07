@@ -11,6 +11,9 @@ let editMode = null;
 let lastEditMode = 'objects';
 let editTool = 'translate';
 let sel = null;
+
+// Several items selected at once (Shift+click, or a double-click on a unit or path for its whole route); sel is null meanwhile.
+let group = null;
 let placing = null;
 let placeBusy = false;
 let keepPlacing = false;
@@ -172,20 +175,31 @@ function setEditSpace(space)
   b.textContent = space === 'world' ? 'Global' : 'Local';
   b.setAttribute('aria-label', b.title);
 
-  if (sel)
+  if (sel || group)
     attachGizmo();
 }
 
 setEditSpace('world');
 $('editSpace').onclick = () => setEditSpace(editSpace === 'world' ? 'local' : 'world');
 gizmo.addEventListener('dragging-changed', (e) => (controls.enabled = !e.value));
-gizmo.addEventListener('objectChange', () => sel && proxyToItem());
+gizmo.addEventListener('objectChange', () => (group ? groupChange() : sel && proxyToItem()));
 
 // A press on the gizmo that moves nothing is not an edit.
-const editState = () => sel && JSON.stringify([sel.it.pos, sel.it.rot, sel.it.scale, sel.it.size, sel.pathAt]);
+const editState = () => (group ? JSON.stringify([
+  editProxy.position,
+  editProxy.quaternion,
+  editProxy.scale
+].map((v) => v.toArray())) : sel && JSON.stringify([
+  sel.it.pos,
+  sel.it.rot,
+  sel.it.scale,
+  sel.it.size,
+  sel.pathAt
+]));
+
 let dragStart = null;
 gizmo.addEventListener('mouseDown', () => (dragStart = editState()));
-gizmo.addEventListener('mouseUp', () => sel && editState() !== dragStart && commitSel());
+gizmo.addEventListener('mouseUp', () => editState() !== dragStart && (group ? commitGroup() : sel && commitSel()));
 canvas.addEventListener('pointerdown', (e) => e.button === 2 && (rmbHeld = true));
 addEventListener('pointerup', (e) => e.button === 2 && (rmbHeld = false));
 
@@ -310,7 +324,12 @@ function editPickList(e)
     row.onmouseenter = row.onfocus = () => boxAround(hoverBox, o !== sel?.o && o);
     row.onmouseleave = row.onblur = () => boxAround(hoverBox, null);
     row.onclick = () => choose(o);
-    row.onkeydown = (k) => k.key === 'Enter' && choose(o);
+
+    row.onkeydown = (k) => {
+      if (k.key === 'Enter')
+        choose(o);
+    };
+
     list.append(row);
   }
 
@@ -497,6 +516,22 @@ function setTool(t) {
 
 function attachGizmo()
 {
+  if (group)
+  {
+    for (const b of $('editBody').querySelectorAll('[data-tool]'))
+      b.disabled = false;
+
+    if (editTool === 'view' || placing || rulePathPick)
+      return void gizmo.detach();
+
+    gizmo.setMode(editTool);
+    gizmo.setSpace(editSpace);
+    gizmo.showX = gizmo.showY = gizmo.showZ = true;
+    gizmo.attach(editProxy);
+
+    return showCorners();
+  }
+
   const tools = sel && !sel.fixed ? editTools(sel) : [];
 
   for (const b of $('editBody').querySelectorAll('[data-tool]'))
@@ -562,6 +597,8 @@ function select(marker)
   $('info').hidden = true;
   editHovered = null;
   sel = null;
+  group = null;
+  groupOutlines(null);
   gizmo.detach();
   editProxy.removeFromParent();
 
@@ -595,6 +632,228 @@ function select(marker)
   attachGizmo();
   boxAround(selBox, sel?.o);
   boxAround(hoverBox, null);
+}
+
+// One outline per group member.
+const groupBoxes = [];
+
+function groupOutlines(objs)
+{
+  for (const b of groupBoxes.splice(0))
+  {
+    b.removeFromParent();
+    b.geometry.dispose();
+  }
+
+  for (const o of objs ?? [])
+  {
+    const b = new THREE.BoxHelper(o, 0xe8b84a);
+
+    scene.add(b);
+    groupBoxes.push(b);
+  }
+}
+
+// Where a member turns about in Local mode, and counts toward the group's centre: a path's mean point, a zone's footprint centre, a unit on a path its start.
+function memberCentre(o, it)
+{
+  if (it.points)
+    return it.points.reduce((s, p) => s.add(new THREE.Vector3(...p)), new THREE.Vector3()).divideScalar(it.points.length);
+
+  if (it.type === 6)
+    return new THREE.Vector3(...it.pos).add(zoneHalf(it));
+
+  return new THREE.Vector3(...(o.userData.path ? pathStart(o.userData.path) : it.pos));
+}
+
+// Selects objs as a group (one or none is a plain selection). Units on a path and path events ride their path, and music zones move with their
+// partner, so those stay put in a group.
+function selectGroup(objs)
+{
+  const list = [...new Set(objs.filter(Boolean).map(musicOuter))];
+
+  if (list.length < 2)
+    return select(list[0] ?? null);
+
+  select(null);
+
+  const members = list.map((o) => {
+    const it = editItemOf(o);
+
+    return {
+      o,
+      it,
+      skip: !!o.userData.path || !!it.pathNodes || !!musicPartner(it) || isMusicZone(it),
+      base: {
+        pos: it.pos.slice(),
+        rot: it.rot?.slice(),
+        scale: it.scale?.slice(),
+        size: it.size?.slice(),
+        points: it.points?.map((p) => p.slice()),
+        q: new THREE.Quaternion().setFromRotationMatrix(it.rot ? placementRotation(it.rot) : new THREE.Matrix4()),
+        mq: o.quaternion.clone(),
+        ms: o.scale.clone(),
+        c: memberCentre(o, it)
+      }
+    };
+  });
+
+  const pivot = members.reduce((s, m) => s.add(m.base.c), new THREE.Vector3()).divideScalar(members.length);
+
+  group = { members, pivot };
+  root.add(editProxy);
+  editProxy.position.copy(pivot);
+  editProxy.quaternion.identity();
+  editProxy.scale.set(1, 1, 1);
+  groupOutlines(list);
+  syncSelPanel();
+  attachGizmo();
+}
+
+// Shift+click: adds the item to the selection, or takes it out.
+function toggleInGroup(hit)
+{
+  const o = musicOuter(hit);
+  const now = group ? group.members.map((m) => m.o) : (sel ? [sel.o] : []);
+
+  selectGroup(now.includes(o) ? now.filter((x) => x !== o) : [...now, o]);
+}
+
+// A unit on a path, or a path: it and every path of its route.
+async function selectRoute(o)
+{
+  const it = editItemOf(o);
+  const path = o.userData.path ?? it;
+  const dv = await rom.read(selected + '/dat');
+  const items = parseDAT(dv).items;
+  const start = items.find((x) => x.type === 3 && x.index === path.index);
+
+  if (!start)
+    return;
+
+  const pieces = new Set([...splineRoute(dv, items, start).pieces].map((p) => p.index));
+
+  // Only the pieces the marker filter shows.
+  selectGroup([o, ...visibleMarkers().filter((m) => m.userData.item?.type === 3 && pieces.has(m.userData.item.index) && !m.userData.item.pathEvent)]);
+}
+
+// The gizmo's change applied to every member from where it was: Global moves, turns and scales them about the group's centre, Local each
+// about its own (a path about its mean point), turning in its own frame.
+function groupChange()
+{
+  const p = editProxy;
+  const local = editSpace === 'local';
+  const mode = gizmo.mode;
+  const dp = p.position.clone().sub(group.pivot);
+  const k = p.scale.toArray();
+
+  for (const m of group.members.filter((x) => !x.skip))
+  {
+    const { o, it, base } = m;
+    const about = local ? base.c : group.pivot;
+    const turns = mode === 'rotate' && editTools(m).includes('rotate');
+    const scales = mode === 'scale' && editTools(m).includes('scale');
+
+    const move = (v) => {
+      const w = new THREE.Vector3(...v).sub(about);
+
+      if (mode === 'rotate')
+        w.applyQuaternion(local ? _eq.copy(base.q).multiply(p.quaternion).multiply(base.q.clone().invert()) : p.quaternion);
+
+      if (mode === 'scale')
+        w.multiply(p.scale);
+
+      return w.add(about).add(dp).toArray();
+    };
+
+    const q = local ? base.q.clone().multiply(p.quaternion) : p.quaternion.clone().multiply(base.q);
+
+    if (it.rot && turns)
+    {
+      const e = new THREE.Euler().setFromQuaternion(q, 'ZYX');
+
+      it.rot = [e.x, e.y, e.z].map((r) => THREE.MathUtils.radToDeg(r));
+    }
+
+    if (base.scale && scales && k.some((v) => v !== 1))
+      it.scale = (base.scale[0] ? base.scale : [0.25, 0.25, 0.25]).map((v, a) => v * k[a]);
+
+    if (base.size && scales)
+      it.size = base.size.map((v, a) => v * k[a]);
+
+    if (base.points)
+      it.points = base.points.map(move);
+
+    if (it.type === 6)
+    {
+      const c = new THREE.Vector3(...move(base.c.toArray())).sub(zoneHalf(it));
+
+      it.pos = [c.x, base.pos[1], c.z];
+    }
+    else
+      it.pos = move(base.pos);
+
+    redrawRoam(o, it);
+
+    if (o.userData.compose)
+      o.userData.compose();
+    else if (it.type === 6)
+      drapeZone(o, it);
+    else
+    {
+      o.position.set(...it.pos);
+
+      // A path's drawn line turns and scales with it; a marker with a facing turns only when it may.
+      if (base.points && mode === 'rotate')
+        o.quaternion.copy(local ? _eq.copy(base.q).multiply(p.quaternion).multiply(base.q.clone().invert()) : p.quaternion).multiply(base.mq);
+      else if (it.rot && turns)
+        o.quaternion.copy(q).multiply(base.q.clone().invert()).multiply(base.mq);
+
+      if (base.points && mode === 'scale')
+        o.scale.copy(base.ms).multiply(p.scale);
+    }
+
+    if (it.type === 3)
+      root.traverse((h) => h.userData.path === it && h.userData.compose());
+  }
+
+  for (const b of groupBoxes)
+    b.update();
+
+  hud();
+}
+
+// Writes every moved member to the DAT in one step (positions first: a path's points are stored relative to its position), then reselects the group.
+async function commitGroup()
+{
+  const moved = group.members.filter((m) => !m.skip);
+  const keys = group.members.map((m) => [m.it.type, m.it.index, !!m.o.userData.placedItem]);
+
+  await editAsset(selected + '/dat', (bytes) => {
+    const dv = dvOf(bytes);
+
+    for (const { it } of moved)
+    {
+      const put = (off, v) => v.forEach((x, a) => dv.setFloat32(it.offset + off + a * 4, x));
+
+      put(0x10, it.pos);
+
+      if (it.rot)
+        put(0x1C, it.rot);
+
+      if (it.type === 0 && it.scale[0])
+        put(0x28, it.scale);
+
+      if (it.size)
+        put(0x28, it.size);
+    }
+
+    return moved.filter((m) => m.it.points).reduce((b, { it }) => splineSetPoints(b, it, it.points), bytes);
+  }, `Move ${moved.length} items`);
+
+  select(null);
+  await reloadLevel(selected);
+  selectGroup(keys.map(([type, index, placed]) => editObjects().findLast(([o, x]) => x.type === type && x.index === index && !x.pathEvent && !!o.userData.placedItem === placed)?.[0]));
 }
 
 // A zone's gizmo sits at its footprint centre (pos + R * size / 2 over X/Z), so moving, rotating and scaling all pivot there.
@@ -967,6 +1226,24 @@ function syncSelPanel()
 {
   syncHelp();
 
+  if (group)
+  {
+    const still = group.members.filter((m) => m.skip).length;
+
+    $('selInfo').textContent = `${group.members.length} selected`;
+
+    $('selFields').replaceChildren(...(still ? [elem('small', {
+      className: 'dim',
+      textContent: `${still} of them move with their path or partner, not on their own.`
+    })] : []));
+
+    $('linksPanel').hidden = true;
+    $('btnDup').disabled = $('btnDel').disabled = true;
+    hud();
+
+    return;
+  }
+
   const it = sel?.it;
 
   $('selInfo').textContent = !sel
@@ -1206,6 +1483,27 @@ function editClick(e)
     return true;
   }
 
+  if (e.shiftKey)
+  {
+    const o = editHit(e);
+
+    if (o)
+      toggleInGroup(o);
+
+    return true;
+  }
+
+  // A second click on a unit on a path, or on a path, soon after the first selects its whole route.
+  const quick = again && performance.now() - lastEditClick[2] < DOUBLE_CLICK_MS;
+
+  if (quick && (sel.o.userData.path || (sel.it.type === 3 && sel.it.points)))
+  {
+    lastEditClick = null;
+    selectRoute(sel.o);
+
+    return true;
+  }
+
   // Clicking the same spot again steps to the next thing under it, in either edit mode, switching to that mode.
   const all = again ? editHitsAll(e) : [];
   const at = all.findIndex((h) => h.o === sel?.o);
@@ -1214,7 +1512,7 @@ function editClick(e)
   const next = (at >= 0 && all.length > 1 ? all[(at + 1) % all.length] : null) ?? (editHit(e) ? null : editHitsAll(e)[0]);
   const hit = next?.o ?? editHit(e);
 
-  lastEditClick = [e.clientX, e.clientY];
+  lastEditClick = [e.clientX, e.clientY, performance.now()];
 
   // Clicking off an object also closes its event window (another object's click closes it in syncSelPanel).
   if (!hit && rulesPanelFocus?.it)
@@ -1230,6 +1528,7 @@ function editClick(e)
 }
 
 let lastEditClick = null;
+const DOUBLE_CLICK_MS = 400;
 
 const EDIT_MODES = ['objects', 'events', 'terrain'];
 

@@ -948,6 +948,7 @@ async function drawSkyThumb(id)
   const mesh = buildObject(m.hob.objects[0], m, id, { tris: 0, verts: 0, parts: 0 });
   const stage = new THREE.Scene();
 
+  skyMaterials(mesh);
   stage.add(mesh);
   mesh.updateWorldMatrix(true, true);
 

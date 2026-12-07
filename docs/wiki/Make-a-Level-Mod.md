@@ -34,6 +34,7 @@ A level holds 8191 different ground tiles; a bar shows use once a level passes 8
 In Objects or Events mode:
 
 - **Click** to select; **right-click** picks from everything under the cursor.
+- **Shift+click** adds an item to the selection or takes it out. **Double-click** a unit on a path, or a path, to select its whole route (only the paths the marker filter shows). A selection moves, rotates and scales as one: **Global** about its centre, **Local** each item in place, a path about its own middle.
 - **W**, **E**, **R** move, rotate, scale; **X** toggles world / local axes, **F** focuses the view on it. The panel has exact values.
 - **Name** renames it; rules, camera shots and paths follow. The player start and names a stock script uses can't change.
 - **Ctrl+D** duplicates, **Delete** removes (refused, with the reason, if the mission needs it).

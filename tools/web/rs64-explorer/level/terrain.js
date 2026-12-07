@@ -1166,7 +1166,13 @@ function previewCells(cells)
     return;
 
   if (root.getObjectByName('terrain').userData.paintCell)
-    sculpt.spare = Math.max(SOFT_PAINT_SPARE, (sculpt.spare ?? 0) * 2, sculpt.cells.size * 2);
+  {
+    // The atlas is at the largest texture the GPU takes: the stroke still paints, it shows once the level is reopened.
+    if ((sculpt.spare ?? 0) >= TERRAIN_ATLAS_SLOTS)
+      return;
+
+    sculpt.spare = Math.min(TERRAIN_ATLAS_SLOTS, Math.max(SOFT_PAINT_SPARE, (sculpt.spare ?? 0) * 2, sculpt.cells.size * 2));
+  }
 
   rebuildTerrain();
   show([...sculpt.cells.keys()]);

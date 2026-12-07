@@ -1112,7 +1112,7 @@ function npcPathSelect(it, dv, none, noneLabel)
     const from = selectOf(cat.map((c, k) => [
       k,
       `${level(c)}: ${c.name} (${c.kinds})`
-    ]), null, { size: 8, title: 'A stock flight path to copy into this level' });
+    ]), null, { size: 12, title: 'A stock flight path to copy into this level' });
 
     // Typing narrows the list; Esc puts the path picker back.
     search.oninput = () => {
@@ -1122,7 +1122,11 @@ function npcPathSelect(it, dv, none, noneLabel)
         o.hidden = !!q && !o.text.toLowerCase().includes(q);
     };
 
-    search.onkeydown = (e) => e.key === 'Escape' && syncSelPanel();
+    search.onkeydown = (e) => {
+      if (e.key === 'Escape')
+        syncSelPanel();
+    };
+
     from.onchange = () => copyPathFor(it, cat[+from.value]);
     box.replaceWith(elem('div', { className: 'pathCopy' }, search, from));
     search.focus();
