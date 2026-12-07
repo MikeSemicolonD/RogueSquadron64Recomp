@@ -149,7 +149,7 @@ Actions are for the game's default **Luke** controller setting. The other contro
 | Steer | <kbd>↑</kbd>,<kbd>↓</kbd>,<kbd>←</kbd>,<kbd>→</kbd> (<kbd>A</kbd>/<kbd>D</kbd> turns) | Mouse X/Y | Analog stick | Left stick | Stick X/Y | LS |
 | Fire blasters | <kbd>Space</kbd> | <kbd>LMB</kbd> | B | A (South) | Button 1 (trigger) | A |
 | Fire secondary | <kbd>Alt</kbd> | <kbd>RMB</kbd> | C-Left | B (East) | Button 2 | B |
-| Fire mode | <kbd>X</kbd> | — | C-Down | Y (North) | Button 6 | R1 (Click down) |
+| Fire mode | <kbd>X</kbd> | — | C-Down | Y (North) | Button 6 | R1 |
 | Thrust | <kbd>W</kbd> | — | A | Right trigger | Button 3 | R2 |
 | Brake | <kbd>S</kbd> | — | Z | Left trigger | Button 4 | L2 |
 | Speed (positional) | — | — | — | — | Throttle lever | — |
@@ -158,7 +158,7 @@ Actions are for the game's default **Luke** controller setting. The other contro
 | Cockpit | <kbd>C</kbd> | — | D-Pad Up | D-Pad Up | — | — |
 | Standard | <kbd>V</kbd> | — | D-Pad Down | D-Pad Down | — | — |
 | Close view | <kbd>B</kbd> | — | D-Pad Right | D-Pad Right | — | — |
-| Switch view | <kbd>N</kbd> | — | L | Back | Button 8 | L1 (Click down) |
+| Switch view | <kbd>N</kbd> | — | L | Back | Button 8 | L1 |
 | Look around | <kbd>Q</kbd> | — | C-Up | Left shoulder | Hat | — |
 | Drop camera | <kbd>Z</kbd> | — | D-Pad Left | D-Pad Left | — | — |
 | Confirm (Menu) | <kbd>Enter</kbd> / <kbd>Space</kbd> | — | A | A | Button 3 | A |
