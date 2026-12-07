@@ -39,7 +39,7 @@ On Windows, `run` also writes the shader combinations every launch drew to `shad
 
 | Section | What it captures | Fails when |
 | --- | --- | --- |
-| `levels` | Each level's mission frames | Over 0.05% of pixels change, or the player, camera, wingmen or NPCs move |
+| `levels` | Each level's mission frames | Over 2.5% of pixels change, or the player or camera moves over 1 unit (enemies and wingmen drift from run to run, so only the picture checks them) |
 | `changes` | Each setting changed mid-mission, against an unchanged run | As `levels`; a `sim` setting is only compared with its own baseline |
 | `menus` | Each menu path | Over 0.05% of pixels change, or the game state differs |
 | `pause` | Every pause-page setting through each value | As `menus` |

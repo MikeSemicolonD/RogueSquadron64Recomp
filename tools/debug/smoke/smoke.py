@@ -13,6 +13,7 @@ import argparse
 import concurrent.futures
 import fnmatch
 import json
+import math
 import os
 import re
 import shutil
@@ -1080,19 +1081,37 @@ def image_diff_uncached(a, b, diff_path):
 
 
 # Per target kind: the most pixels (percent) that may change by more than PIXEL_DELTA (None = not compared), and the sidecar fields that must match.
-# Missions and pause pages (fixed step, ingame clock) and menus (ROGUESQ_MENU_FIXED, nav clock) match exactly. Cutscenes match except animated water and
-# ground textures and subtitles, which follow the voice stream (measured up to 15%), so their limit only catches a wrong camera, scene or model.
+# Menus (ROGUESQ_MENU_FIXED, nav clock) match exactly. In missions and their pause pages enemies and wingmen drift from run to run (the AT-ST bonus level's probe
+# droids wander at random) and RT shading shifts edges, measured up to 2.24%, so wingmen and npcs are not compared and the picture catches what is visible.
+# Cutscenes match except animated water and ground textures and subtitles, which follow the voice stream (measured up to 15%), so their limit only catches a
+# wrong camera, scene or model.
 RULES = {
     "boot": (0.05, ["state"]),
-    "level": (0.05, ["state", "player", "camera", "wingmen", "npcs"]),
-    "changes": (0.05, ["state", "player", "camera", "wingmen", "npcs"]),
+    "level": (2.5, ["state", "player", "camera"]),
+    "changes": (2.5, ["state", "player", "camera"]),
     "cutscene": (20, ["state"]),
     "menu": (0.05, ["state"]),
     "pause": (0.05, ["state"]),
     # Real-speed runs: the picture follows the wall clock, only perf.json is compared (PERF_SLOWER).
     "perf": (None, ["state"]),
 }
-STAT_FIELDS = ["player", "camera", "wingmen", "npcs"]
+STAT_FIELDS = ["player", "camera"]
+# Game units the player or camera may sit from the other run's spot (measured up to 0.09).
+POS_TOL = 1.0
+
+
+def stat_same(k, a, b):
+    """Whether sidecar field k matches, with player and camera positions within POS_TOL."""
+
+    a, b = a.get(k), b.get(k)
+
+    if k == "camera" and a and b:
+        return math.dist(a, b) <= POS_TOL
+
+    if k == "player" and a and b and a.get("pos") and b.get("pos"):
+        return {**a, "pos": None} == {**b, "pos": None} and math.dist(a["pos"], b["pos"]) <= POS_TOL
+
+    return a == b
 # A preset whose average frame time grew by more than this fraction fails.
 PERF_SLOWER = 0.15
 
@@ -1130,7 +1149,7 @@ def visual_leaks(run_dir, visual):
 
             a = load_json(control)
             b = load_json(os.path.join(root, name))
-            moved = [k for k in STAT_FIELDS if a.get(k) != b.get(k)]
+            moved = [k for k in STAT_FIELDS if not stat_same(k, a, b)]
 
             if moved:
                 problems[os.path.relpath(os.path.join(root, name[:-5] + ".png"), run_dir)] = f"{spec} moved the game ({', '.join(moved)})"
@@ -1187,7 +1206,7 @@ def compare_rows(baseline, tag, platform):
 
                 ja = load_json(os.path.join(base, rel[:-4] + ".json"))
                 jb = load_json(other[:-4] + ".json")
-                problems += [f"{k} differs" for k in fields if ja.get(k) != jb.get(k)]
+                problems += [f"{k} differs" for k in fields if not stat_same(k, ja, jb)]
 
             if rel in leaks:
                 problems.append(leaks[rel])
