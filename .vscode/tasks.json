@@ -202,7 +202,7 @@
         {
             "label": "Package: Release bundle (all platforms)",
             "type": "shell",
-            "command": "& .\\tools\\release\\bundle-release.ps1 -OutDir '${input:releaseOutDir}' -Only '${input:releaseTargets}' -WslDistro '${input:wslDistro}'",
+            "command": "& .\\tools\\release\\bundle-release.ps1 -OutDir '${input:releaseOutDir}' -Only '${input:releaseTargets}' -WslDistro '${input:wslDistro}' -ShaderCache '${input:releaseShaderCache}'",
             "options": {
                 "cwd": "${workspaceFolder}",
                 "shell": {
@@ -1358,6 +1358,16 @@
             "type": "promptString",
             "description": "Targets, comma-separated: windows-x64, windows-x86, linux-x64, linux-arm64, linux-armhf, linux-i386, macos, android, modtool, relay",
             "default": "windows-x64,windows-x86,linux-x64,linux-arm64,linux-armhf,linux-i386,macos,android,modtool,relay"
+        },
+        {
+            "id": "releaseShaderCache",
+            "type": "pickString",
+            "description": "D3D11 shader cache",
+            "options": [
+                { "label": "Rebuild", "value": "fresh" },
+                { "label": "Reuse the last bundle's", "value": "reuse" }
+            ],
+            "default": "fresh"
         },
         {
             "id": "modtoolTargets",
