@@ -157,11 +157,15 @@ int main() {
         const auto lv = parseModLevels("m", R"({ "levels": [
             { "id": "a", "title": "A", "template": 0, "folder": "a", "craft": ["xwing", "awing", "falcon"] },
             { "id": "b", "title": "B", "template": 0, "folder": "b" },
-            { "id": "c", "title": "C", "template": 0, "folder": "c", "craft": ["xwing", "starship"] } ] })", errors);
-        CHECK(lv.size() == 3 && errors.size() == 1);
+            { "id": "c", "title": "C", "template": 0, "folder": "c", "craft": ["xwing", "starship"] },
+            { "id": "d", "title": "D", "template": 0, "folder": "d", "craft": ["starship", "falcon", "xwing"] } ] })", errors);
+        CHECK(lv.size() == 4 && errors.size() == 2);
         CHECK(lv[0].craftMask == ((1 << 0) | (1 << 2) | (1 << 5)));
         CHECK(lv[1].craftMask == kTemplateCraft);
         CHECK(lv[2].craftMask == 1);
+
+        // The hangar starts on the first known craft listed, not the lowest bit.
+        CHECK(lv[0].firstCraft == 0 && lv[1].firstCraft == -1 && lv[3].firstCraft == 5);
         CHECK(craftMaskOf({ "ywing", "vwing", "speeder", "tie", "t16", "naboo" }) == ((1 << 1) | (1 << 3) | (1 << 4) | (1 << 6) | (1 << 7) | (1 << 8)));
     }
     // medal_store_keeps_the_best_per_mod_level: a separate record per mod + level id, kept when a mod is disabled

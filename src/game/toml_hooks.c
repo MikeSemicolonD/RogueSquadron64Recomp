@@ -1033,6 +1033,24 @@ void rs64_th_setViewStateBytesAndFadeScale_entry(uint8_t* rdram, recomp_context*
     rs64_env_fog_color(rdram, ctx);
 }
 
+// loadLevelAssets 0x800454F8
+void rs64_th_loadLevelAssets_800454F8(uint8_t* rdram, recomp_context* ctx) {
+
+    rs64_env_clear_color(ctx);
+}
+
+// slotEffectHandlerDispatch 0x800A72B0
+void rs64_th_slotEffectHandlerDispatch_800A72B0(uint8_t* rdram, recomp_context* ctx) {
+
+    rs64_env_clear_color(ctx);
+}
+
+// runInMissionFrame 0x800FAD6C
+void rs64_th_runInMissionFrame_800FAD6C(uint8_t* rdram, recomp_context* ctx) {
+
+    rs64_env_clear_color(ctx);
+}
+
 // loadPlayerStartPosition 0x800B0060
 void rs64_th_loadPlayerStartPosition_800B0060(uint8_t* rdram, recomp_context* ctx) {
 
@@ -2192,6 +2210,14 @@ int rs64_th_getAvailablePlayerCraftFlagsIgnoreUnlocks_entry(uint8_t* rdram, reco
     ctx->r2 = m;
 
     return 1;
+}
+
+// hangarInitialize's call: a1 = the craft the hangar starts on, s1 = level.
+void rs64_th_runHangarMenuFromOverlay_800C68A4(uint8_t* rdram, recomp_context* ctx) {
+
+    int c = rs64_mod_levels_first_craft((uint32_t)ctx->r17);
+
+    if (c >= 0) ctx->r5 = c;
 }
 
 // Mod level debrief and progress (see rogue_squadron.toml).

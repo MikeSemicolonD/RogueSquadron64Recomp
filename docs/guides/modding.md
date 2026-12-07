@@ -112,7 +112,7 @@ A `levels.json` at the mod root lists them:
 - `title` and `description` show in capitals; characters the menu fonts lack are left out (letters, digits and `! ( ) _ - / \ , . : '` show).
 - `voice`: a stock voice line played as the SELECT LEVEL briefing (none if left out). A recording of your own goes in `assets/level/<folder>/brief` and plays instead: a MORT stream (the game's 8 kHz GSM 06.10 voice codec). The explorer's *Import recording…* makes it from a .wav or .mp3.
 - `assets/level/<folder>/preview` and `previewalpha`: the SELECT LEVEL hologram and its outline mask, 320 x 200 and 160 x 100 JPEGs laid out like the stock `backdrop/levelN` files. Make them with the explorer, since the game's decoder fails on other JPEGs. Left out, the level shows its template's picture.
-- `craft`: approved craft, any of `xwing`, `ywing`, `awing`, `vwing`, `speeder`, `falcon`, `tie`, `t16`, `naboo` (the template's if left out).
+- `craft`: approved craft, any of `xwing`, `ywing`, `awing`, `vwing`, `speeder`, `falcon`, `tie`, `t16`, `naboo` (the template's if left out). The hangar starts on the first one listed.
 - `crawl`: the opening crawl played before the level, by name (one of the mod's [opening crawls](#opening-crawls)). Left out, the template's plays (if it has one); `false` plays none; a name no enabled mod has plays the template's and logs one line. An object with `chapter`, `title`, `body` and `planet` 0-3 (the older form) still plays as written.
 - `music`: the starting song, a song id from the in-mission music cue table (the template's if left out). Music regions placed in the level change it as the player flies into them; the explorer picks both by song name.
 - `medals`: a medal needs all of time (minutes) at most and kills, accuracy (%) and friendlies saved at least; all three tiers or none (the template's). The bonus threshold (secret pickups) is always the template's. Medals earned on mod levels show on SELECT GAME as a second set of counts (blue digits) beside the game's, per save slot.
@@ -254,7 +254,7 @@ A rule is a `when` line, one action a line, then `end`; `#` starts a comment and
 | `flag <1-128> [value]` / `counter <1-128> [add]` | set an objective flag (default 1) / add to an objective counter (default 1) |
 | `counter <1-128> = <value>` | set an objective counter |
 | `show objective <1-4>` / `hide objective <1-4>` | show or hide that objective's line on the pause screen |
-| `sound <cue>` / `damage <unit> <amount>` | play a stock sound cue / take that much health off a unit |
+| `sound <cue>` / `damage <unit> <amount>` | play stock jingle 0-7 / take that much health off a unit |
 | `send <unit> to <path>` | send a unit, such as a wingman, along a path |
 | `side <unit> rebel`, `imperial` or `civilian` | switch the side a unit fights on (probe droids, radar dishes, power generators, buildings and the World Devastator keep theirs), also for one not loaded yet |
 | `timer <0-7> <seconds>` | set a mission timer, which counts up from there |

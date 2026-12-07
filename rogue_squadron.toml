@@ -913,6 +913,23 @@ text = '{ rs64_th_loadLevelAssets_800454D0(rdram, ctx); }'
 func = "setViewStateBytesAndFadeScale"
 text = '{ rs64_th_setViewStateBytesAndFadeScale_entry(rdram, ctx); }'
 
+# The clear colour (setFrameLevelStateBytes, a0-a2) at the three calls that pass the level's fog bytes: the environment.json fog colour replaces it too,
+# so the clear that shows below the sky past the fog matches the fog.
+[[patches.hook]]
+func = "loadLevelAssets"
+before_vram = 0x800454F8
+text = '{ rs64_th_loadLevelAssets_800454F8(rdram, ctx); }'
+
+[[patches.hook]]
+func = "slotEffectHandlerDispatch"
+before_vram = 0x800A72B0
+text = '{ rs64_th_slotEffectHandlerDispatch_800A72B0(rdram, ctx); }'
+
+[[patches.hook]]
+func = "runInMissionFrame"
+before_vram = 0x800FAD6C
+text = '{ rs64_th_runInMissionFrame_800FAD6C(rdram, ctx); }'
+
 # After the sky object's per-level jump table: a level's environment.json can add Taloraan's cloud sheets.
 [[patches.hook]]
 func = "cinematicSplineWalkerNpcHandler"
@@ -2025,6 +2042,12 @@ text = '{ if (rs64_th_getAvailablePlayerCraftFlagsConsiderUnlocks_entry(rdram, c
 [[patches.hook]]
 func = "getAvailablePlayerCraftFlagsIgnoreUnlocks"
 text = '{ if (rs64_th_getAvailablePlayerCraftFlagsIgnoreUnlocks_entry(rdram, ctx)) return; }'
+
+# Mod levels: the hangar starts on the level's first listed craft, not its template's dDefaultCraftForLevel entry (a1 = craft, s1 = level).
+[[patches.hook]]
+func = "runHangarMenuFromOverlay"
+before_vram = 0x800C68A4
+text = '{ rs64_th_runHangarMenuFromOverlay_800C68A4(rdram, ctx); }'
 
 # Mod levels: an entry's briefing voice (v0 = voice id before mallocVoiceLineStruct; 0xFFFF = none).
 [[patches.hook]]

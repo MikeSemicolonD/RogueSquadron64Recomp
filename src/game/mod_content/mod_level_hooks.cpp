@@ -555,26 +555,42 @@ extern "C" void rs64_mod_levels_preview(uint8_t* rdram, recomp_context* ctx, int
     ctx->r6 = (gpr)menu_level(l);
 }
 
-// Available craft for level: a mod level's approved craft mask (a SELECT LEVEL mod entry, or the template id while one plays), else -1
-// with a mod entry's index turned into its template's.
-extern "C" int rs64_mod_levels_craft(uint32_t* level) {
+// The mod level a craft query's level means (a SELECT LEVEL mod entry, or the template id while one plays), with a mod entry's index
+// turned into its template's; null for a stock level.
+static const rs64levels::ModLevel* craft_level(uint32_t* level)
+{
 
-    const rs64levels::ModLevel* l = nullptr;
     const int i = (int)*level - s_level_entries.base;
 
     if (s_level_select_open && i >= 0 && i < s_level_entries.count)
     {
-        l = &s_mod_levels[i];
-        *level = (uint32_t)menu_level(*l);
-    } else if (s_current_mod_level >= 0 && (int)*level == menu_level(s_mod_levels[s_current_mod_level]))
-    {
-        l = &s_mod_levels[s_current_mod_level];
+        *level = (uint32_t)menu_level(s_mod_levels[i]);
+
+        return &s_mod_levels[i];
     }
+
+    if (s_current_mod_level >= 0 && (int)*level == menu_level(s_mod_levels[s_current_mod_level])) return &s_mod_levels[s_current_mod_level];
+
+    return nullptr;
+}
+
+// Available craft for level: a mod level's approved craft mask, else -1.
+extern "C" int rs64_mod_levels_craft(uint32_t* level) {
+
+    const rs64levels::ModLevel* l = craft_level(level);
 
     // A walker level offers no craft: the player is the AT-ST.
     if (l && l->tmpl == rs64levels::kAtStLevel) return 0;
 
     return l ? l->craftMask : -1;
+}
+
+// The craft the hangar starts on for level: the first craft a mod level lists, else -1 (the template's default).
+extern "C" int rs64_mod_levels_first_craft(uint32_t level) {
+
+    const rs64levels::ModLevel* l = craft_level(&level);
+
+    return l && l->tmpl != rs64levels::kAtStLevel ? l->firstCraft : -1;
 }
 
 // A mod level's own briefing recording (a MORT stream at assets/level/<folder>/brief) plays through its template's briefing voice id:
@@ -1827,6 +1843,18 @@ extern "C" void rs64_env_fog_color(uint8_t* rdram, recomp_context* ctx)
     }
 
     apply_cutscene_fog(rdram, ctx);
+}
+
+// setFrameLevelStateBytes calls that pass the level's fog bytes: a0-a2 are the clear colour.
+extern "C" void rs64_env_clear_color(recomp_context* ctx)
+{
+
+    if (s_env && s_env->fogColor.set)
+    {
+        ctx->r4 = s_env->fogColor.rgb[0];
+        ctx->r5 = s_env->fogColor.rgb[1];
+        ctx->r6 = s_env->fogColor.rgb[2];
+    }
 }
 
 // Where the sky object's per-level cases rejoin ($s2 = the object): loads the cloud sheets for a level that asks for them, then tints them.
