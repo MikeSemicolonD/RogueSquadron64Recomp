@@ -9,6 +9,7 @@
 #include <thread>
 #include <mutex>
 #include <vector>
+#include <map>
 #include <filesystem>
 #include <fstream>
 #include "main/renderdoc_capture.h"
@@ -216,6 +217,99 @@ extern "C" int rs64_rt64_inspector_open(void)
 
     // The inspector object always exists to host the Controls window, so only the F1 visibility counts.
     return (app->userConfig.developerMode && app->inspectorVisible) ? 1 : 0;
+}
+
+static const auto g_process_start = std::chrono::steady_clock::now();
+
+// Present time and frame count per level for the exit summary.
+struct RunStats
+{
+    std::mutex mtx;
+    std::map<uint32_t, std::pair<double, size_t>> levels;
+};
+
+static RunStats& run_stats()
+{
+
+    static RunStats* s = new RunStats();
+
+    return *s;
+}
+
+extern "C" void rs64_log_run_summary(void)
+{
+
+    RunStats& s = run_stats();
+    std::lock_guard<std::mutex> lk(s.mtx);
+    const double run_s = std::chrono::duration<double>(std::chrono::steady_clock::now() - g_process_start).count();
+    std::string line;
+
+    for (const auto& [level, t] : s.levels) {
+        char buf[64];
+
+        snprintf(buf, sizeof(buf), ", level %u %.1f fps", level, t.first > 0.0 ? t.second * 1000.0 / t.first : 0.0);
+        line += buf;
+    }
+
+    fprintf(stderr, "[perf] exit after %.0f s%s\n", run_s, line.c_str());
+    fflush(stderr);
+}
+
+// In a mission, every 30 s: average fps, 99th percentile and worst frame time from RT64's present intervals.
+static void log_mission_frame_times(RT64::Application* app)
+{
+
+    using clock = std::chrono::steady_clock;
+    static clock::time_point s_window0 = clock::now();
+    static std::vector<float> s_ms;
+    static std::vector<float> s_taken;
+
+    if (!app->presentQueue) return;
+
+    const char* st = rs64_state_current_id();
+    const bool in_mission = std::strncmp(st, "mission", 7) == 0 && !rs64_state_in_cinematic();
+
+    app->presentQueue->takeFrameTimes(s_taken);
+    RunStats& stats = run_stats();
+
+    if (in_mission) {
+        s_ms.insert(s_ms.end(), s_taken.begin(), s_taken.end());
+    }
+
+    const bool due = clock::now() - s_window0 >= std::chrono::seconds(30);
+
+    if (s_ms.empty() || (in_mission && !due))
+    {
+        s_window0 = in_mission ? s_window0 : clock::now();
+
+        return;
+    }
+
+    double total = 0.0;
+
+    for (float ms : s_ms) {
+        total += ms;
+    }
+
+    const uint32_t level = rs64_state_level();
+    const size_t frames = s_ms.size();
+    const size_t p99_at = std::min(frames - 1, frames * 99 / 100);
+
+    std::nth_element(s_ms.begin(), s_ms.begin() + p99_at, s_ms.end());
+    const float p99 = s_ms[p99_at];
+    const float worst = *std::max_element(s_ms.begin(), s_ms.end());
+
+    if (in_mission) {
+        fprintf(stderr, "[perf] level %u: %.1f fps, p99 %.1f ms, worst %.1f ms over %zu frames\n", level, frames * 1000.0 / total, p99, worst, frames);
+    }
+
+    std::lock_guard<std::mutex> lk(stats.mtx);
+    auto& t = stats.levels[level];
+
+    t.first += total;
+    t.second += frames;
+    s_ms.clear();
+    s_window0 = clock::now();
 }
 
 extern "C" double rs64_rt64_present_ms(void)
@@ -796,6 +890,9 @@ public:
         }
 
         if (!lr.loaded || lr.migrated) {
+            std::error_code ec;
+            const bool first_run = !lr.loaded && !std::filesystem::exists(cfgPath, ec);
+
             if (!lr.loaded)
             {
                 rs64::settings::keep_bad_file(cfgPath);
@@ -803,7 +900,7 @@ public:
 
             if (rs64::settings::write_file(cfgPath, rs64::video::to_friendly(app->userConfig).dump(2) + "\n")) {
                 fprintf(stderr, "[RT64] wrote %s %s\n", cfgPath.c_str(),
-                        lr.migrated ? "(migrated)" : "(default)");
+                        lr.migrated ? "(migrated)" : first_run ? "(first run, defaults)" : "(default)");
             }
         }
 
@@ -831,6 +928,21 @@ public:
             for (const char* key : { "widescreen", "drawDistance" }) {
                 if (replay_playlist_ && saved.contains(key)) video_cfg_pins_[key] = { live[key], saved[key] };
             }
+
+            std::string line;
+            const json flat = live.flatten();
+
+            for (auto it = flat.begin(); it != flat.end(); ++it) {
+                const std::string& key = it.key();
+
+                if (key.find("/lightLimits") != std::string::npos || key.rfind("/vr", 0) == 0 || key.rfind("/advanced", 0) == 0 || key == "/schema") continue;
+                char num[32];
+
+                snprintf(num, sizeof(num), "%g", it.value().is_number_float() ? it.value().get<double>() : 0.0);
+                line += " " + key.substr(1) + "=" + (it.value().is_number_float() ? std::string(num) : it.value().dump());
+            }
+
+            fprintf(stderr, "[RT64] video settings:%s\n", line.c_str());
         } catch (...) {}
 
         // PresentEarly (default on): the cinematic stays on one VI fb address, so RT64's
@@ -1611,6 +1723,7 @@ private:
         // Every present: the nav sequencer needs fresh state to catch fast menu screens.
         rs64_state_poll((const uint8_t*)app->core.RDRAM);
         rs64::discord::poll((const uint8_t*)app->core.RDRAM);
+        log_mission_frame_times(app.get());
 
         diag().log_gamestate();
 

@@ -944,7 +944,7 @@ extern "C" void rs64_mod_levels_debrief_end(uint8_t* rdram)
 
     if (s_earned_medal > 0 && mod_medals().record(medal_key(current_profile(rdram), l), s_earned_medal))
     {
-        rs64::settings::write_file(kModMedalsFile, mod_medals().save());
+        rs64::settings::write_file(kModMedalsFile, mod_medals().save(), false);
     }
 }
 

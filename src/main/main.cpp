@@ -90,8 +90,15 @@ using namespace rs64::app;
 #include <crtdbg.h>
 #include "SDL.h"
 #include "SDL_syswm.h"
+#include <intrin.h>
 #else
 #include "SDL2/SDL.h"
+#include <sys/utsname.h>
+
+#if defined(__x86_64__)
+#include <cpuid.h>
+#endif
+
 // SDL_syswm.h is only needed for the Win32 HWND path in create_window(); on
 // Linux it pulls X11 <Xlib.h>, whose None/Bool/Status macros collide with C++
 // enum members (e.g. ultramodern::input::Pak::None), so it is not included here.
@@ -470,7 +477,7 @@ void update_gfx(ultramodern::gfx_callbacks_t::gfx_data_t)
     else if (SDL_GetTicks() - s_quit_since > 1000)
     {
         fprintf(stderr, "[main] close requested while the game thread is held: exiting\n");
-        fflush(stderr);
+        rs64_log_run_summary();
         release_pad_effects();
         rs64::host::run_quit_handlers();
 
@@ -657,10 +664,63 @@ static void enter_app_bundle_data_dir()
     const auto options = std::filesystem::copy_options::recursive | std::filesystem::copy_options::overwrite_existing;
     std::filesystem::copy(std::filesystem::path(resources) / "mods", data / "mods", options, ec);
 
-    fprintf(stderr, "[main] app bundle: data in %s%s\n", data.string().c_str(), ec ? " (bundled mods not copied)" : "");
+    fprintf(stderr, "[main] app bundle: data in Application Support%s\n", ec ? " (bundled mods not copied)" : "");
 }
 
 #endif
+
+// OS build, CPU and RAM for bug reports, with nothing that names the user or their folders.
+static void log_system_info()
+{
+
+    std::string os = SDL_GetPlatform();
+
+#if defined(_WIN32)
+
+    using RtlGetVersionFn = LONG(WINAPI*)(OSVERSIONINFOW*);
+    const auto rtl_get_version = reinterpret_cast<RtlGetVersionFn>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "RtlGetVersion"));
+    OSVERSIONINFOW v{ sizeof(v) };
+
+    if (rtl_get_version && rtl_get_version(&v) == 0) {
+        os += " " + std::to_string(v.dwMajorVersion) + "." + std::to_string(v.dwMinorVersion) + "." + std::to_string(v.dwBuildNumber);
+    }
+
+#elif !defined(__EMSCRIPTEN__)
+
+    utsname u{};
+
+    if (uname(&u) == 0) {
+        os += std::string(" ") + u.release + " " + u.machine;
+    }
+
+#endif
+
+    std::string cpu = "unknown CPU";
+
+#if defined(__x86_64__) || defined(_M_X64)
+
+    unsigned regs[12]{};
+
+    for (unsigned i = 0; i < 3; ++i)
+    {
+        int r[4]{};
+
+#if defined(_MSC_VER)
+        __cpuid(r, static_cast<int>(0x80000002u + i));
+#else
+        __cpuid(0x80000002u + i, r[0], r[1], r[2], r[3]);
+#endif
+
+        memcpy(&regs[i * 4], r, sizeof(r));
+    }
+
+    cpu.assign(reinterpret_cast<const char*>(regs), strnlen(reinterpret_cast<const char*>(regs), sizeof(regs)));
+    cpu.erase(0, cpu.find_first_not_of(' '));
+
+#endif
+
+    fprintf(stderr, "[main] system: %s, %s (%d threads), %d MB RAM\n", os.c_str(), cpu.c_str(), SDL_GetCPUCount(), SDL_GetSystemRAM());
+}
 
 int main(int argc, char* argv[])
 {
@@ -707,6 +767,7 @@ int main(int argc, char* argv[])
     }
 
     fprintf(stderr, "[main] Rogue Squadron 64 Recompiled %s\n", RS64_VERSION_STRING);
+    log_system_info();
 
     if (const char* comboList = recomp::dbg::env_str("ROGUESQ_PRECOMPILE_D3D11"))
     {
@@ -1071,6 +1132,8 @@ int main(int argc, char* argv[])
         },
         .message_queue_control = {},
     });
+
+    rs64_log_run_summary();
 
     return EXIT_SUCCESS;
 }

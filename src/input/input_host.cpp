@@ -72,6 +72,12 @@ static void publish_refresh_rates()
         if (SDL_GetDisplayMode(disp, i, &m) == 0 && m.refresh_rate > 0) hz.push_back(m.refresh_rate);
     }
 
+    SDL_DisplayMode cur{};
+
+    if (disp >= 0 && SDL_GetCurrentDisplayMode(disp, &cur) == 0) {
+        fprintf(stderr, "[display] display %d: %dx%d at %d Hz\n", disp, cur.w, cur.h, cur.refresh_rate);
+    }
+
     rs64::video::set_refresh_rates(std::move(hz));
 }
 
@@ -1298,7 +1304,7 @@ void poll_input()
             break;
         case SDL_QUIT:
             fprintf(stderr, "[main] SDL_QUIT received, exiting\n");
-            fflush(stderr);
+            rs64_log_run_summary();
             release_pad_effects();
             rs64::host::run_quit_handlers();
 
