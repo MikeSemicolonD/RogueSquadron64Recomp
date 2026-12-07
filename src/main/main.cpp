@@ -298,8 +298,13 @@ ultramodern::renderer::WindowHandle create_window(ultramodern::gfx_callbacks_t::
 #else
 
     if (!hide_window) {
+        const char* launcher_mode = recomp::dbg::env_str("RECOMPLAUNCHER_MODE");
+
+        // RecompLauncher's Big Picture mode starts full screen for this run only, keeping the saved window mode.
         if (recomp::dbg::env_str("ROGUESQ_FULLSCREEN")) {
             rs64::video::pin_fullscreen(env_on("ROGUESQ_FULLSCREEN"));
+        } else if (launcher_mode && (strcmp(launcher_mode, "bigpicture") == 0)) {
+            rs64::video::pin_fullscreen(true);
         } else if (rs64::video::peek_fullscreen(rs64::video::config_path())) {
             rs64::video::set_fullscreen(true);
         }
