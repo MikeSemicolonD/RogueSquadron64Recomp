@@ -1677,8 +1677,11 @@ static std::vector<rs64env::FogEvent> s_cut_events;
 extern "C" void rs64_env_level_load(uint8_t* rdram, float game_frac)
 {
 
-    const char* mod = rs64_mod_levels_current_folder();
-    const auto it = s_env_by_folder.find(rs64rules::rulesFolder(mod ? mod : "", (int)rw(rdram, 0x80130B70u)));
+    // A mod level's environment applies only while its template loads, not the intro or another level a boot-target run passes through.
+    const int level = (int)rw(rdram, 0x80130B70u);
+    const bool own = (s_current_mod_level >= 0) && (s_mod_levels[s_current_mod_level].tmpl == level);
+    const char* mod = own ? rs64_mod_levels_current_folder() : nullptr;
+    const auto it = s_env_by_folder.find(rs64rules::rulesFolder(mod ? mod : "", level));
 
     s_env = (it != s_env_by_folder.end()) ? &it->second : nullptr;
     s_env_clouds = s_env && s_env->clouds;
@@ -1843,6 +1846,24 @@ extern "C" void rs64_env_fog_color(uint8_t* rdram, recomp_context* ctx)
     }
 
     apply_cutscene_fog(rdram, ctx);
+}
+
+// A sky horizon segment's four vertex colours (RGBA at +0x14..+0x20): the level's fog bytes and the level table's fog colour; the alpha stays.
+extern "C" void rs64_env_horizon_color(uint8_t* rdram, uint32_t segment)
+{
+
+    if (!s_env || !s_env->fogColor.set)
+    {
+        return;
+    }
+
+    for (uint32_t at : { segment + 0x14u, segment + 0x18u, segment + 0x1Cu, segment + 0x20u })
+    {
+        for (uint32_t k = 0; k < 3; k++)
+        {
+            wb(rdram, at + k, s_env->fogColor.rgb[k]);
+        }
+    }
 }
 
 // setFrameLevelStateBytes calls that pass the level's fog bytes: a0-a2 are the clear colour.

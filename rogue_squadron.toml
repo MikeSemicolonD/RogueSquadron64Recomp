@@ -930,6 +930,13 @@ func = "runInMissionFrame"
 before_vram = 0x800FAD6C
 text = '{ rs64_th_runInMissionFrame_800FAD6C(rdram, ctx); }'
 
+# The sky's horizon strip is coloured with the level's stock fog ($s1 = the segment record, +0x14..+0x20): the environment.json fog colour
+# replaces it too, or the stock fog shows as a line along the bottom of the sky.
+[[patches.hook]]
+func = "loadSkyHorizonHob"
+before_vram = 0x8005B184
+text = '{ rs64_th_loadSkyHorizonHob_8005B184(rdram, ctx); }'
+
 # After the sky object's per-level jump table: a level's environment.json can add Taloraan's cloud sheets.
 [[patches.hook]]
 func = "cinematicSplineWalkerNpcHandler"

@@ -404,6 +404,8 @@ void rs64_env_clear_color(recomp_context* ctx);
 void rs64_th_loadLevelAssets_800454F8(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_slotEffectHandlerDispatch_800A72B0(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_runInMissionFrame_800FAD6C(uint8_t* rdram, recomp_context* ctx);
+void rs64_env_horizon_color(uint8_t* rdram, uint32_t segment);
+void rs64_th_loadSkyHorizonHob_8005B184(uint8_t* rdram, recomp_context* ctx);
 void rs64_env_flight_bounds(uint8_t* rdram);
 void rs64_th_loadPlayerStartPosition_800B0060(uint8_t* rdram, recomp_context* ctx);
 void rs64_env_clouds_load(uint8_t* rdram, recomp_context* ctx);

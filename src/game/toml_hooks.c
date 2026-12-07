@@ -1051,6 +1051,12 @@ void rs64_th_runInMissionFrame_800FAD6C(uint8_t* rdram, recomp_context* ctx) {
     rs64_env_clear_color(ctx);
 }
 
+// loadSkyHorizonHob 0x8005B184
+void rs64_th_loadSkyHorizonHob_8005B184(uint8_t* rdram, recomp_context* ctx) {
+
+    rs64_env_horizon_color(rdram, (uint32_t)ctx->r17);
+}
+
 // loadPlayerStartPosition 0x800B0060
 void rs64_th_loadPlayerStartPosition_800B0060(uint8_t* rdram, recomp_context* ctx) {
 
