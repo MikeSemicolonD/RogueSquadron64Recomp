@@ -484,6 +484,27 @@
             "detail": "Deletes dumps/smoke (smoke test screenshots and stats)."
         },
         {
+            "label": "Test: Clear logs and dumps",
+            "type": "shell",
+            "command": "if (Test-Path dumps) { Get-ChildItem dumps -Force | Where-Object { $_.Name -notin 'recordings', 'smoke' } | Remove-Item -Recurse -Force }; if (Test-Path dumps/smoke) { Get-ChildItem dumps/smoke -Force | Where-Object { $_.Name -notlike 'baseline*' } | Remove-Item -Recurse -Force }; if (Test-Path logs) { Get-ChildItem logs -Force | Remove-Item -Recurse -Force }",
+            "linux": {
+                "command": "find dumps -mindepth 1 -maxdepth 1 ! -name recordings ! -name smoke -exec rm -rf {} + 2>/dev/null; find dumps/smoke -mindepth 1 -maxdepth 1 ! -name 'baseline*' -exec rm -rf {} + 2>/dev/null; find logs -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>/dev/null; true",
+                "options": {
+                    "cwd": "${workspaceFolder}",
+                    "shell": { "executable": "bash", "args": ["-c"] }
+                }
+            },
+            "options": {
+                "cwd": "${workspaceFolder}",
+                "shell": {
+                    "executable": "powershell.exe",
+                    "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command"]
+                }
+            },
+            "problemMatcher": [],
+            "detail": "Deletes logs/ and dumps/, keeping your recordings in dumps/recordings and the smoke test baselines."
+        },
+        {
             "label": "Record: Input recording (pick level / craft)",
             "type": "shell",
             "command": "& .\\tools\\debug\\recordings\\record.ps1 -Level ${input:rsRecLevel} -Craft '${input:rsCraft}' -Name '${input:rsRecName}' -Config ${input:rsRecConfig}",
