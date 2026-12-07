@@ -1,11 +1,12 @@
 # Builds every release package locally into <OutDir>/<version>/ (default build/packages): Windows x64 and x86 zips, Linux x64, arm64, armhf and i386 tarballs plus AppImages and Flatpaks (WSL), the universal macOS .app zip (WSL), the Android APK, and RecompModTool and the relay server for Windows x64 and Linux x64, then a SHA256SUMS.txt over the folder.
-# Usage: .\tools\release\bundle-release.ps1 [-Version v1.2] [-OutDir %USERPROFILE%\Desktop\rs64-release] [-Only windows-x64,windows-x86,linux-x64,linux-arm64,linux-armhf,linux-i386,macos,android,modtool,relay] [-WslDistro Ubuntu-24.04]
+# Usage: .\tools\release\bundle-release.ps1 [-Version v1.2] [-OutDir %USERPROFILE%\Desktop\rs64-release] [-Only windows-x64,windows-x86,linux-x64,linux-arm64,linux-armhf,linux-i386,macos,android,modtool,relay] [-WslDistro Ubuntu-24.04] [-ShaderCache fresh|reuse]
 # Windows zips are staged fresh (exe, DLLs, mods from mods/platforms.json), so ROMs, saves and stale mods in build*/dist never ship.
 param(
     [string]$Version = "",
     [string]$OutDir = "",
     [string[]]$Only = @("windows-x64", "windows-x86", "linux-x64", "linux-arm64", "linux-armhf", "linux-i386", "macos", "android", "modtool", "relay"),
-    [string]$WslDistro = "Ubuntu-24.04"
+    [string]$WslDistro = "Ubuntu-24.04",
+    [ValidateSet("fresh", "reuse")][string]$ShaderCache = "fresh"
 )
 $ErrorActionPreference = "Stop"
 $repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
@@ -19,8 +20,10 @@ if (-not [IO.Path]::IsPathRooted($OutDir)) { $OutDir = Join-Path $repo $OutDir }
 $out = Join-Path $OutDir $Version
 New-Item -ItemType Directory -Force -Path $out | Out-Null
 $results = @()
-$shaderCache = Join-Path $env:TEMP "rs64-bundle-shader-cache"
-if (Test-Path $shaderCache) { Remove-Item -Recurse -Force $shaderCache }
+$shaderCacheDir = Join-Path $env:TEMP "rs64-bundle-shader-cache"
+# Reuse keeps the compiled shaders and still runs the precompile, which skips what is cached and finishes an interrupted cache.
+Remove-Item -Force "$shaderCacheDir.done" -ErrorAction SilentlyContinue
+if ($ShaderCache -eq "fresh") { Remove-Item -Recurse -Force $shaderCacheDir -ErrorAction SilentlyContinue }
 
 function Invoke-Checked([string]$what, [scriptblock]$block) {
     # Windows PowerShell turns native stderr (progress, warnings) into errors under Stop, so only the exit code decides; Out-Host keeps tool output out of callers' return values.
@@ -50,16 +53,17 @@ function Build-Windows([string]$arch, [string]$buildDir, [string]$cmakeArch) {
     Invoke-Checked "stage mods $arch" { cmake -DSRC="$repo/mods" -DDST="$stage/mods" -DPLATFORM=desktop -DBUILT="$repo/$buildDir/built_mods/Release" -P "$repo/tools/mods/stage_mods.cmake" }
     Remove-Item -Recurse -Force "$stage\mods\steam-relay" -ErrorAction SilentlyContinue
     # Shader bytecode doesn't depend on the CPU architecture, so the first Windows build of a run compiles the cache and the other reuses it.
-    if (-not (Test-Path "$shaderCache\rt64_combos.txt")) {
-        $env:PLUME_D3D11_SHADER_CACHE = $shaderCache
+    if (-not (Test-Path "$shaderCacheDir.done")) {
+        $env:PLUME_D3D11_SHADER_CACHE = $shaderCacheDir
         Invoke-Checked "D3D11 shader cache $arch" { & "$stage\RogueSquadron64Recomp.exe" --precompile-d3d11-shaders "$repo\tools\d3d11\shader_combos.txt" 2>&1 | ForEach-Object {
             if ("$_" -match '^\[d3d11-precompile\] (\d+) / (\d+)$') { Write-Progress -Activity "D3D11 shader cache" -Status "$($Matches[1]) / $($Matches[2])" -PercentComplete (100 * [int]$Matches[1] / [int]$Matches[2]) } else { "$_" }
         } }
         Write-Progress -Activity "D3D11 shader cache" -Completed
         Remove-Item Env:PLUME_D3D11_SHADER_CACHE
+        New-Item -ItemType File "$shaderCacheDir.done" -Force | Out-Null
     }
 
-    Copy-Item -Path $shaderCache -Destination "$stage\d3d11_shader_cache" -Recurse
+    Copy-Item -Path $shaderCacheDir -Destination "$stage\d3d11_shader_cache" -Recurse
     Copy-Item ci\release-readme.txt "$stage\README.txt"
     Copy-Item LICENSE "$stage\LICENSE.txt"
     Copy-Item NOTICES.txt "$stage\NOTICES.txt"

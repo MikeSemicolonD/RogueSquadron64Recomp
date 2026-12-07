@@ -76,9 +76,59 @@ inline bool parse_file(std::istream& in, const std::string& path, nlohmann::json
     return true;
 }
 
-// Writes text to path through a temp file and a rename: a crash mid-save leaves the old file whole.
-inline bool write_file(const std::string& path, const std::string& text)
+// Logs each setting that differs between the saved file and text, by file name only so no folder names reach the log.
+inline void log_changes(const std::string& path, const std::string& text)
 {
+
+    std::ifstream in(path, std::ios::binary);
+
+    if (!in.is_open())
+    {
+        return;
+    }
+
+    const nlohmann::json before = nlohmann::json::parse(in, nullptr, false);
+    const nlohmann::json after = nlohmann::json::parse(text, nullptr, false);
+
+    if (before.is_discarded() || after.is_discarded())
+    {
+        return;
+    }
+
+    const std::string name = std::filesystem::path(path).filename().string();
+    const nlohmann::json ops = nlohmann::json::diff(before, after);
+    constexpr size_t kMaxLines = 24;
+
+    auto shown = [](const nlohmann::json& v) {
+
+        std::string s = v.dump();
+
+        if (s.size() > 60) s = s.substr(0, 57) + "...";
+        return s;
+    };
+
+    for (size_t i = 0; i < ops.size() && i < kMaxLines; ++i)
+    {
+        const std::string at = ops[i].value("path", "");
+        const nlohmann::json::json_pointer ptr(at);
+        const std::string old_v = before.contains(ptr) ? shown(before.at(ptr)) : "(none)";
+        const std::string new_v = ops[i].contains("value") ? shown(ops[i]["value"]) : "(removed)";
+
+        fprintf(stderr, "[settings] %s: %s: %s -> %s\n", name.c_str(), at.empty() ? "(all)" : at.c_str() + 1, old_v.c_str(), new_v.c_str());
+    }
+
+    if (ops.size() > kMaxLines) {
+        fprintf(stderr, "[settings] %s: %zu more changes\n", name.c_str(), ops.size() - kMaxLines);
+    }
+}
+
+// Writes text to path through a temp file and a rename: a crash mid-save leaves the old file whole. changes logs what differs from the old file.
+inline bool write_file(const std::string& path, const std::string& text, bool changes = true)
+{
+
+    if (changes) {
+        log_changes(path, text);
+    }
 
     const std::string tmp = path + ".tmp";
     std::ofstream out(tmp, std::ios::trunc | std::ios::binary);
