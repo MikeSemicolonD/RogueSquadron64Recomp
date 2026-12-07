@@ -1238,7 +1238,8 @@ function syncSelPanel()
     })] : []));
 
     $('linksPanel').hidden = true;
-    $('btnDup').disabled = $('btnDel').disabled = true;
+    $('btnDup').disabled = !group.members.some(canDuplicate);
+    $('btnDel').disabled = !group.members.some(canDeleteMember);
     hud();
 
     return;
@@ -1423,8 +1424,108 @@ function duplicateSel()
   addItem(it, [it.pos[0] + 4, it.pos[1], it.pos[2]]);
 }
 
-$('btnDup').onclick = () => sel && !sel.fixed && !sel.it.pathEvent && duplicateSel();
-$('btnDel').onclick = () => sel && canDelete(sel.it) && deleteItem(sel.it);
+const canDuplicate = (m) => !m.it.pathEvent;
+const canDeleteMember = (m) => canDelete(m.it) && !m.it.pathEvent;
+
+// A record's body (past its header, which a rebuild rewrites) finds its item again after an edit renumbers or moves the rest.
+const recordKey = (dv, it) => it.type + ':' + u8(dv).subarray(it.offset + 0x10, it.offset + dv.getUint32(it.offset + 8)).join();
+
+// Runs fn on each kept member of the group in turn, then done, as one undo step, finding each again since every edit reloads the level.
+async function eachGroupItem(keep, label, fn, done = async () => {})
+{
+  const dir = selected;
+  const kept = group.members.filter(keep).map((m) => [m.it.type, m.it.index]);
+
+  // A field edit can resize a record without reloading the level, so the scene's offsets are made current first.
+  select(null);
+  await reloadLevel(dir);
+
+  const dv = await rom.read(dir + '/dat');
+  const scene = editObjects().map(([, x]) => x).filter((x) => !x.pathEvent && x.offset != null);
+  const keys = kept.map(([t, i]) => scene.find((x) => x.type === t && x.index === i)).filter(Boolean).map((it) => recordKey(dv, it));
+
+  await historyGroup(`${label} ${keys.length} items`, async () => {
+    for (const key of keys)
+    {
+      const now = await rom.read(dir + '/dat');
+      const it = editObjects().map(([, x]) => x).find((x) => !x.pathEvent && x.offset != null && recordKey(now, x) === key);
+
+      if (it)
+        await fn(it);
+    }
+
+    await done();
+  });
+}
+
+// Units go before paths, so a path the group's own units fly is free to go.
+function deleteGroup()
+{
+  group.members.sort((a, b) => (a.it.type === 3) - (b.it.type === 3));
+
+  return eachGroupItem(canDeleteMember, 'Delete', deleteItem);
+}
+
+// Points a copy's path, and a copied path's continuations, at the copies of the group's paths.
+function relinkCopy(bytes, type, index, renamed)
+{
+  const find = () => parseDAT(dvOf(bytes)).items.find((x) => x.type === type && x.index === index);
+  const path = npcPathField(find()) ? npcPathGet(dvOf(bytes), find()) : '';
+
+  if (renamed.has(path))
+    bytes = npcSetPath(bytes, find(), renamed.get(path));
+
+  if (type !== 3)
+    return bytes;
+
+  for (const f of PATH_LINK_FIELDS)
+  {
+    const names = nameListGet(dvOf(bytes), find(), f);
+
+    if (names.some((n) => renamed.has(n)))
+      bytes = nameListSet(bytes, find(), f, names.map((n) => renamed.get(n) ?? n));
+  }
+
+  return bytes;
+}
+
+// Copies each member 4 units along X and selects the copies. Copied paths get names of their own, and a copied unit flies, and a copied
+// path continues into, the copies of the group's paths, so fighters and their routes copy as a set.
+async function duplicateGroup()
+{
+  const dir = selected;
+  const copies = [];
+  const renamed = new Map();
+
+  await eachGroupItem(canDuplicate, 'Duplicate', async (it) => {
+    await addItem(it.musicRegion ?? it, [it.pos[0] + 4, it.pos[1], it.pos[2]]);
+
+    const newest = (b) => parseDAT(dvOf(b)).items.filter((x) => x.type === it.type).reduce((a, x) => (a && a.index >= x.index ? a : x), null);
+    const bytes = u8(await rom.read(dir + '/dat'));
+    const copy = newest(bytes);
+
+    copies.push([copy.type, copy.index]);
+
+    if (it.type !== 3 || !it.name)
+      return;
+
+    const name = copy.name === it.name ? uniqueName(bytes, it.name) : copy.name;
+
+    renamed.set(it.name, name);
+
+    if (name !== copy.name)
+      await editAsset(dir + '/dat', (b) => datNameItem(b, newest(b), name));
+  }, async () => {
+    if (renamed.size)
+      await editAsset(dir + '/dat', (b) => copies.reduce((out, [type, index]) => relinkCopy(out, type, index, renamed), b));
+  });
+
+  await reloadLevel(dir);
+  selectGroup(editObjects().filter(([, x]) => !x.pathEvent && copies.some(([t, i]) => t === x.type && i === x.index)).map(([o]) => o));
+}
+
+$('btnDup').onclick = () => (group ? duplicateGroup() : sel && !sel.fixed && !sel.it.pathEvent && duplicateSel());
+$('btnDel').onclick = () => (group ? deleteGroup() : sel && canDelete(sel.it) && deleteItem(sel.it));
 
 // Left clicks in Objects / Events mode select (or place) instead of opening the info card.
 function editClick(e)
@@ -1536,7 +1637,7 @@ const EDIT_MODES = ['objects', 'events', 'terrain'];
 function focusSelected()
 {
   const tr = cutEditing && cut?.file ? cutTrack : null;
-  const o = tr ? (tr.actor != null ? cut.nodes[tr.actor] : tr.holder ?? editProxy) : ((editMode === 'objects' || editMode === 'events') && sel?.o);
+  const o = tr ? (tr.actor != null ? cut.nodes[tr.actor] : tr.holder ?? editProxy) : (editMode === 'objects' || editMode === 'events') && (group?.members.map((m) => m.o) ?? sel?.o);
 
   if (!o)
     return false;
@@ -1544,18 +1645,23 @@ function focusSelected()
   if (tr && $('cutCam').checked)
     cutFreeView();
 
-  frameObject(o);
+  frameObject(...[o].flat());
 
   return true;
 }
 
-// Moves the camera to fit o from the current viewing angle.
-function frameObject(o)
+// Moves the camera to fit objs from the current viewing angle.
+function frameObject(...objs)
 {
-  o.updateWorldMatrix(true, true);
+  const box = new THREE.Box3();
 
-  const box = new THREE.Box3().setFromObject(o);
-  const sphere = box.isEmpty() ? new THREE.Sphere(o.getWorldPosition(new THREE.Vector3()), 0.5) : box.getBoundingSphere(new THREE.Sphere());
+  for (const o of objs)
+  {
+    o.updateWorldMatrix(true, true);
+    box.expandByObject(o);
+  }
+
+  const sphere = box.isEmpty() ? new THREE.Sphere(objs[0].getWorldPosition(new THREE.Vector3()), 0.5) : box.getBoundingSphere(new THREE.Sphere());
   const away = camera.position.clone().sub(controls.target).normalize();
   const reach = Math.max(sphere.radius, 0.3) / Math.sin(THREE.MathUtils.degToRad(camera.fov) / 2);
 
@@ -1597,12 +1703,18 @@ function editKey(e)
     setTool(TOOL_KEYS[e.code]);
   else if (e.code === 'KeyX' && !e.ctrlKey && !e.metaKey)
     setEditSpace(editSpace === 'world' ? 'local' : 'world');
+  else if (DELETE_KEYS.has(e.key) && group)
+    deleteGroup();
   else if (DELETE_KEYS.has(e.key) && sel && canDelete(sel.it))
     deleteItem(sel.it);
-  else if (e.code === 'KeyD' && (e.ctrlKey || e.metaKey) && sel && !sel.fixed && !sel.it.pathEvent)
+  else if (e.code === 'KeyD' && (e.ctrlKey || e.metaKey) && (group || (sel && !sel.fixed && !sel.it.pathEvent)))
   {
     e.preventDefault();
-    duplicateSel();
+
+    if (group)
+      duplicateGroup();
+    else
+      duplicateSel();
   }
   else if (e.code === 'Escape') {
     if (rulePathPick)

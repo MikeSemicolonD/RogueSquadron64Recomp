@@ -6,7 +6,11 @@ import { acceptDialog, arg, launchExplorer } from './page.mjs';
 
 const romPath = process.argv[2];
 
-assert.ok(romPath && !romPath.startsWith('--'), 'usage: test_smoke_ui.mjs <rom.z64> [--browser <channel>]');
+assert.ok(romPath && !romPath.startsWith('--'), 'usage: test_smoke_ui.mjs <rom.z64> [--browser <channel>] [--only <check,...>]');
+
+// --only runs just the named checks, plus the ones that open a level, model or cutscene, which later checks build on.
+const only = arg('--only', '')?.split(',').filter(Boolean);
+const OPENS = new Set(['level', 'model', 'cutscene', 'second_level']);
 
 const explorer = await launchExplorer({ browser: arg('--browser', 'msedge') });
 const { browser } = explorer;
@@ -64,6 +68,10 @@ const open = (kind, id) => page.evaluate(([kind, id]) => WEBMCP_TOOLS.find((t) =
 
 // Runs a step, waits for the view to settle, then fails on any error it raised or, with a floor, on a view drawn with fewer colours.
 const check = async (name, step, floor = 0) => {
+
+  if (only?.length && !only.includes(name) && !OPENS.has(name))
+    return;
+
   errors.length = 0;
 
   let why = null;
@@ -541,6 +549,79 @@ await check('group_select_rotate', async () => {
   assert.deepEqual(got.globalOk, [true, true, true], 'Global turns each member about the group centre');
   assert.ok(got.legKept, 'a path keeps its shape as it turns');
   assert.deepEqual(got.localOk, [true, true], 'Local turns each object in place');
+});
+
+// A group frames as a whole, and duplicates and deletes as one undo step each.
+await check('group_duplicate_delete', async () => {
+  const got = await page.evaluate(async () => {
+    $('editTab').click();
+    setEditMode('objects');
+
+    const count = async () => parseDAT(await rom.read(selected + '/dat')).items.length;
+    const start = await count();
+    const dv = await rom.read(selected + '/dat');
+
+    // Two objects the mission's script doesn't name and with no path of their own, so deleting them asks nothing and takes nothing with them.
+    // Records are read from the DAT by type and index, as an earlier field edit may leave the scene's offsets behind.
+    const items = parseDAT(dv).items;
+    const rec = (x) => items.find((y) => y.type === x.type && y.index === x.index && !y.pathEvent);
+    const free = (o, x) => o.userData.placedItem && !o.userData.path && !(x.name && nameUses(romBytes.subarray(0, BLOB_START), x.name, 0, 0)) && !(x.type === 0 && npcPathGet(dv, rec(x)));
+    const two = editObjects().filter(([o, x]) => free(o, x)).slice(0, 2).map(([, x]) => [x.type, x.index]);
+    const pick = () => two.map(([t, i]) => editObjects().find(([o, x]) => o.userData.placedItem && x.type === t && x.index === i)[0]);
+
+    selectGroup(pick());
+
+    const box = group.members.reduce((b, m) => b.expandByObject(m.o), new THREE.Box3());
+    const framed = focusSelected() && controls.target.distanceTo(box.getCenter(new THREE.Vector3())) < 0.01;
+    const steps = history.at;
+
+    await duplicateGroup();
+
+    const duplicated = (await count()) - start;
+    const dupSteps = history.at - steps;
+    const copiesSelected = group?.members.length === 2 && group.members.every((m) => !pick().includes(m.o));
+
+    await undoEdit();
+
+    const dupUndone = (await count()) === start;
+
+    // A unit and its path copy as a pair: the copied unit flies the copied path, which has a name of its own.
+    const unit = editObjects().find(([o]) => o.userData.placedItem && o.userData.path);
+    const path = editObjects().find(([, x]) => x.type === 3 && x.index === unit[0].userData.path.index && !x.pathEvent);
+
+    selectGroup([unit[0], path[0]]);
+    await duplicateGroup();
+
+    const after = parseDAT(await rom.read(selected + '/dat')).items;
+    const copyUnit = group.members.find((m) => m.it.type === 0)?.it;
+    const copyPath = group.members.find((m) => m.it.type === 3)?.it;
+    const flown = copyUnit && npcPathGet(await rom.read(selected + '/dat'), after.find((x) => x.type === 0 && x.index === copyUnit.index));
+    const pairOk = !!copyPath && copyPath.name !== path[1].name && flown === copyPath.name;
+
+    await undoEdit();
+
+    const pairUndone = (await count()) === start;
+
+    selectGroup(pick());
+    await deleteGroup();
+
+    const deleted = start - (await count());
+    const delSteps = history.at - steps;
+
+    await undoEdit();
+
+    const delUndone = (await count()) === start;
+
+    setEditMode(null);
+
+    return { framed, duplicated, dupSteps, dupUndone, copiesSelected, pairOk, pairUndone, deleted, delSteps, delUndone };
+  });
+
+  assert.ok(got.framed, 'F frames the group');
+  assert.deepEqual([got.duplicated, got.dupSteps, got.dupUndone], [2, 1, true], 'Ctrl+D copies each member in one undo step');
+  assert.ok(got.copiesSelected, 'and selects the copies');
+  assert.ok(got.pairOk && got.pairUndone, 'a copied unit flies the copy of its path');
+  assert.deepEqual([got.deleted, got.delSteps, got.delUndone], [2, 1, true], 'Delete removes each member in one undo step');
 });
 
 // Route editor helpers: select a flight path in Events mode and wait for its route, a handle's screen point, a path's points.

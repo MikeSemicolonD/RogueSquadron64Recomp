@@ -2075,7 +2075,7 @@
     UNIT_RECORD_FROM, datAddEnemy, waveSet, npcPathField, npcPathGet, npcSetPath, datRemoveIndexed, PATH_EVENT_VALUES, pathEventGet, pathEventSet,
     pathEventBlank, splineAddEvent, datRemovePathEvent, datRemovePath, TRAIN_UNITS, trainLinks, trainOf, datRemoveUnit, datAddTrain, datRemoveItem,
     datShift, DAT_TYPES, parseDAT, parseMusicCues, arrowWrite, arrowSources, datNameItem, orderSetTarget, unitSwitchesSide, unitSideGet, unitSideSet,
-    orderCategoryGet, orderCategorySet, recordSetName, nameListGet, triggerSetActivators, PATH_LINK_FIELDS, splineLoops, splineLoopBlocked,
+    orderCategoryGet, orderCategorySet, recordSetName, nameListGet, nameListSet, triggerSetActivators, PATH_LINK_FIELDS, splineLoops, splineLoopBlocked,
     splineSetLoop, splineRoute, splineExtend, datRenameItem, musicGaps, musicRegionBox, musicMargin, musicAddTrigger, musicZoneEdit, musicConditionSources, musicZoneSet
   });
 };

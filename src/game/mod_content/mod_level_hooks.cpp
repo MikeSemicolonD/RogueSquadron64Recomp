@@ -1672,6 +1672,7 @@ static rs64env::FogReach s_level_reach = rs64env::FogReach::Auto;
 // The playing cutscene's fog events (type 0x18), read once per cutscene file.
 static uint32_t s_cut_read = 0;
 static std::vector<rs64env::FogEvent> s_cut_events;
+static bool s_cut_fog_live = false;
 
 // Level load (loadLevelAssets, the game's fog fraction just stored): picks the level's environment and applies its fog.
 extern "C" void rs64_env_level_load(uint8_t* rdram, float game_frac)
@@ -1702,6 +1703,7 @@ extern "C" void rs64_env_level_load(uint8_t* rdram, float game_frac)
     s_level_reach = reach;
     s_cut_read = 0;
     s_cut_events.clear();
+    s_cut_fog_live = false;
 }
 
 // The cutscene file playing (0x800B1904) when a cutscene timeline runs, else 0. The pointer is cinematic overlay data, garbage under the mission overlay.
@@ -1768,8 +1770,18 @@ static void apply_cutscene_fog(uint8_t* rdram, recomp_context* ctx)
 
     const uint32_t cut = playing_cutscene(rdram);
 
+    // A cutscene's fog start and reach end with it, so the mission after it has the level's.
     if (!cut)
     {
+
+        if (s_cut_fog_live)
+        {
+            rs64::mips::wf(rdram, 0x80136FBCu, s_level_frac);
+            rs64_level_fog_frac(s_level_frac);
+            rs64_level_fog_reach((int)s_level_reach);
+            s_cut_fog_live = false;
+        }
+
         return;
     }
 
@@ -1805,6 +1817,7 @@ static void apply_cutscene_fog(uint8_t* rdram, recomp_context* ctx)
     rs64::mips::wf(rdram, 0x80136FBCu, fog.start);
     rs64_level_fog_frac(fog.start);
     rs64_level_fog_reach((int)fog.reach);
+    s_cut_fog_live = true;
 }
 
 extern "C" int rs64_level_has_clouds(void)
