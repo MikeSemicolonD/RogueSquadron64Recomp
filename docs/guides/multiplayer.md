@@ -54,7 +54,6 @@ Base code sees multiplayer only through hooks, actions and flags.
 | `ghost_mode` | `publish_modes` (`ghost_lobby.cpp`) | `lockstep.cpp` (mission init: record only, no hashes) | Online co-op session active (`ROGUESQ_MP` or a menu-started session) |
 | `coop_imposter` | `publish_modes` | the `imposter` hash part's gate (`add_hash_part`), `mp_register.cpp` (pad2 replay) | Player 2 is the imposter (`ROGUESQ_COOP_LOCAL` or ghost mode) |
 | `mp_lobby_state` | `ghost_lobby.cpp` (on lobby state changes) | `nav_sequencer.cpp` | The `Lobby` handshake state |
-| `text_entry` | `ghost_lobby.cpp` (per menu tick) | `input_host.cpp` `update_keyboard_shift` (Android) | The address editor is being typed in |
 | `menu_page_shown` | `rs64_menu_pass` (`menu_config.cpp`) | `mp_register.cpp` `menu_pad` | A mod menu page is up |
 | `hangar_launch` | `skip_filter` (`ghost_lobby.cpp`) | `nav_sequencer.cpp` | The hangar is launching a mission after both players picked |
 | `craft_picked` | `rs64_lobby_craft_select_tick` (`ghost_lobby.cpp`) | `nav_sequencer.cpp` | This player picked a craft in a lobby session; the scripted driver stops pressing so the hangar can launch |

@@ -16,7 +16,7 @@ constexpr uint32_t kGodMode = 0x00800000u;
 // Display, input, language and platform mods, and gameplay-neutral ones; co-op blocks through its session, not its mod.
 constexpr const char* kAllowedMods[] = {
     "display-settings", "controls-menu", "gyro-toggle", "quit-prompt", "touch-layout", "discord-status", "lang-ja", "exhaust-color",
-    "larger_object_pool", "atst_crosshair", "long_tow_cable", "multiplayer_native", "steam-relay", "retroachievements",
+    "larger_object_pool", "atst_crosshair", "long_tow_cable", "multiplayer_native", "steam-relay", "retroachievements", "extra-menu",
 };
 
 std::mutex s_mtx;

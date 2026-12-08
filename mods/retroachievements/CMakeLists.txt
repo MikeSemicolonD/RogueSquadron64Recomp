@@ -49,7 +49,8 @@ endif()
 
 # Android packs it into the APK's native-library directory, which only takes lib*.so (as multiplayer-native).
 if (ANDROID)
-    set_target_properties(retroachievements PROPERTIES PREFIX "lib")
+    # Each ABI links into its own build dir: the shared mod folder would hand one ABI's library to the other's APK.
+    set_target_properties(retroachievements PROPERTIES PREFIX "lib" LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>")
     target_link_libraries(retroachievements PRIVATE log)
 endif()
 

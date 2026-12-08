@@ -1218,7 +1218,7 @@ extern "C" uint32_t rs64_lobby_hosting(void) {
     return (s.started && s.lobby.hosting()) ? 1u : 0u;
 }
 
-// Off the page the editor is closed, typing included: rs64_lobby_input then hides the keyboard and clears text_entry (the Android picture shift).
+// Off the page the editor is closed, typing included: rs64_lobby_input then hides the keyboard (which also ends the Android picture shift).
 extern "C" void rs64_lobby_edit_off(void) {
     cancel_editors();
 }
@@ -2003,8 +2003,6 @@ static void edit_input(uint8_t* rdram, Editor& editor)
             fprintf(stderr, "[lobby] keyboard hidden: %s\n", editor.label().c_str());
         }
     }
-
-    rs64::mp::set_flag("text_entry", editor.typing ? 1 : 0);
 
     if (!editor.editing)
     {

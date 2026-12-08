@@ -15,6 +15,7 @@
 #include <cstring>
 #include <functional>
 #include <mutex>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -62,6 +63,9 @@ uint8_t* g_rdram = nullptr;
 
 // ROGUESQ_RA_SHOW_BLOCKED: a trigger that does not count still shows its banner (it still submits nothing).
 bool g_show_blocked = false;
+
+// Spectator mode still marks a trigger unlocked for the session; these were never sent, so the list keeps them locked.
+std::set<uint32_t> g_uncounted;
 
 // rc_client callbacks run on the game thread: the HTTP worker posts them here and the frame hook drains them.
 std::mutex g_post_mtx;
@@ -298,6 +302,7 @@ void RC_CCONV on_event(const rc_client_event_t* e, rc_client_t* client)
 
         if (spectating) {
             logf("[ra] trigger \"%s\" not counted (see the [ach] blocked line)", e->achievement->title);
+            g_uncounted.insert(e->achievement->id);
 
             if (g_show_blocked) show_unlock(e->achievement);
 
@@ -427,18 +432,24 @@ void refresh_rows()
 
     if (!list) return;
 
+    std::vector<const rc_client_achievement_t*> all;
+
     for (uint32_t b = 0; b < list->num_buckets; ++b)
     {
         const rc_client_achievement_bucket_t& bucket = list->buckets[b];
 
         for (uint32_t i = 0; i < bucket.num_achievements; ++i)
         {
-            const rc_client_achievement_t* a = bucket.achievements[i];
-
-            if (a->id >= kWarningId) continue;
-
-            g_rows.push_back(Row{ a->title, a->description, a->points, a->unlocked != 0 });
+            if (bucket.achievements[i]->id < kWarningId) all.push_back(bucket.achievements[i]);
         }
+    }
+
+    // The buckets split the set by unlock state; rc_client keeps the core set in one array in set order, so address order is the set's order.
+    std::sort(all.begin(), all.end());
+
+    for (const rc_client_achievement_t* a : all)
+    {
+        g_rows.push_back(Row{ a->title, a->description, a->points, a->unlocked != 0 && !g_uncounted.count(a->id) });
     }
 
     rc_client_destroy_achievement_list(list);
@@ -543,8 +554,6 @@ int menu_pad(uint32_t, uint8_t* rdram, void*, void*)
         g_text_on = false;
         g_swallow = kSwallowFrames;
     }
-
-    g_api->set_flag("text_entry", g_typing ? 1 : 0);
 
     if (g_swallow > 0)
     {
@@ -689,7 +698,7 @@ void register_pages()
 
                 if (a->id >= kWarningId) continue;
 
-                j["achievements"].push_back({ { "id", a->id }, { "title", a->title }, { "description", a->description }, { "points", a->points }, { "unlocked", a->unlocked != 0 } });
+                j["achievements"].push_back({ { "id", a->id }, { "title", a->title }, { "description", a->description }, { "points", a->points }, { "unlocked", a->unlocked != 0 && !g_uncounted.count(a->id) } });
             }
         }
 

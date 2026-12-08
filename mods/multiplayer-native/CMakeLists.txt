@@ -42,7 +42,8 @@ set_target_properties(multiplayer_native PROPERTIES
     PDB_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>")
 # Android packs it into the APK's native-library directory, which only takes lib*.so; librecomp falls back to that name there (mods.cpp).
 if (ANDROID)
-    set_target_properties(multiplayer_native PROPERTIES PREFIX "lib")
+    # Each ABI links into its own build dir: the shared mod folder would hand one ABI's library to the other's APK.
+    set_target_properties(multiplayer_native PROPERTIES PREFIX "lib" LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>")
 endif()
 target_include_directories(multiplayer_native PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src

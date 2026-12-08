@@ -79,7 +79,7 @@ Page entries also take:
 | `scale` | Text scale (default 1). |
 | `row` | Entries with the same row name share one line, left to right in JSON order. Place them with `x` and put `gap_after` on the last one. Up/down moves by line; left/right moves within the row. |
 | `label_src` | Name of a live text source; the label follows it every frame (see [Live labels](#live-labels)). |
-| `left_action`, `right_action` | On an `action`: actions fired by left / right while the entry is selected (A still fires `action`), for a pager line such as the multiplayer list's `< REFRESH >`. |
+| `left_action`, `right_action` | On an `action`: actions fired by left / right while the entry is selected (A still fires `action`), for a pager line such as the multiplayer list's `< REFRESH >`. While the line starts with `<`, a tap or click on its left half fires `left_action`. |
 | `note` | On a `label`: draw it as small white text instead of a line, so it does not use one of the page's 12 entries. One a page, its `requires` checked every frame; `y` places it (default under the title). Caps, digits and `:;.,?!-'&()/%` only. |
 
 The button that opens a page can set `title_y`, the page title's y offset.

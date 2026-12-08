@@ -2532,7 +2532,20 @@ extern "C" void rs64_menu_confirm_main(uint8_t* rdram)
         s_confirm_prompt = b.confirm;
         s_confirm_fn = b.action_fn;
     } else {
-        if (b.action_fn) call_export(rdram, b.action_fn); else if (!b.key.empty()) fire_action(b.key);
+
+        // Touch sends only A: a tap on the left half of a pager row showing its '<' (a left_action) goes back.
+        const bool fresh = SDL_GetTicks() - s_click_ms.load() < 1000;
+        const bool pager = !b.left_action.empty() && e < MAX_ENTRIES && s_slot[e].live_text.rfind('<', 0) == 0;
+        const bool left_tap = pager && fresh && s_click_key.load() == e && s_click_frac.load() < 0.5f;
+
+        if (left_tap) {
+            s_click_key.store(-1);
+            fire_action(b.left_action);
+        } else if (b.action_fn) {
+            call_export(rdram, b.action_fn);
+        } else if (!b.key.empty()) {
+            fire_action(b.key);
+        }
 
         if (!b.pilot_page.empty()) {
             s_pilot_page = b.pilot_page;

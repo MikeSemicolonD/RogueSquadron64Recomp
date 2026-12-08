@@ -981,7 +981,8 @@ static void update_keyboard_shift() {
     float shift = 0.0f;
     uint8_t* r = touch_rdram();
 
-    if (r && rs64::host::flag("text_entry")) {
+    // Any typing field raises the keyboard through SDL text input, so no mod has to report it.
+    if (r && SDL_IsTextInputActive()) {
         const float ime = rs64::android::ime_fraction();
         float w, h;
         window_size(&w, &h);

@@ -1,5 +1,5 @@
 {
-  "//": "ACHIEVEMENTS on the main menu opens the set's list: a status note (the selected achievement's description, or the unlocked count), ACCOUNT, five achievements a page (a padlock on the locked ones) and a < PAGE > row (left/right turn the page). ACCOUNT signs in: A on USERNAME or PASSWORD types it (Enter or A to finish), SIGN IN sends them and the password is never kept.",
+  "//": "ACHIEVEMENTS on the main menu opens the set's list: a status note (the selected achievement's description, or the unlocked count), ACCOUNT, five achievements a page (a padlock on the locked ones) and a < PAGE > row (A, right or a tap on its right half turns the page; left or a tap on its left half goes back). ACCOUNT signs in: A on USERNAME or PASSWORD types it (Enter or A to finish), SIGN IN sends them and the password is never kept.",
   "buttons": [
     { "id": "ra_open", "menu": "main_menu", "type": "submenu", "page": "ra_list", "label": "ACHIEVEMENTS", "title": "ACHIEVEMENTS", "action": "ra_list_open", "after": "options", "x": -107, "title_y": -24 },
 
@@ -10,7 +10,7 @@
     { "id": "ra_row_2", "menu": "ra_list", "type": "action", "action": "ra_pick_2", "label": " ", "label_src": "ra_row_2", "scale": 0.8 },
     { "id": "ra_row_3", "menu": "ra_list", "type": "action", "action": "ra_pick_3", "label": " ", "label_src": "ra_row_3", "scale": 0.8 },
     { "id": "ra_row_4", "menu": "ra_list", "type": "action", "action": "ra_pick_4", "label": " ", "label_src": "ra_row_4", "scale": 0.8 },
-    { "id": "ra_page", "menu": "ra_list", "type": "action", "action": "none", "left_action": "ra_prev", "right_action": "ra_next", "label": "< 1 >", "label_src": "ra_page" },
+    { "id": "ra_page", "menu": "ra_list", "type": "action", "action": "ra_next", "left_action": "ra_prev", "right_action": "ra_next", "label": "< 1 >", "label_src": "ra_page" },
 
     { "id": "ra_acct_status", "menu": "ra_account", "type": "label", "note": true, "y": -150, "label": " ", "label_src": "ra_acct_status" },
     { "id": "ra_user", "menu": "ra_account", "type": "action", "action": "ra_user_edit", "label": "USERNAME", "label_src": "ra_user_label" },
