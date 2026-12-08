@@ -84,11 +84,20 @@ int main() {
     CHECK(!t.tick);
 
     // keeps_up
-    CHECK(keeps_up(k60, 60));
-    CHECK(keeps_up(1.0f / 45.0f, 60));
-    CHECK(!keeps_up(k30, 60));
-    CHECK(!keeps_up(0.05f, 60));
-    CHECK(keeps_up(k30, 30));
+    CHECK(keeps_up(k60, 60, true));
+    CHECK(keeps_up(k60, 60, false));
+    CHECK(keeps_up(1.0f / 45.0f, 60, true));
+    CHECK(!keeps_up(k30, 60, true));
+    CHECK(!keeps_up(0.05f, 60, true));
+    CHECK(keeps_up(k30, 30, true));
+
+    // keeps_up_hysteresis: a host averaging ~40 fps against 60 stays in whichever mode it was in
+    CHECK(keeps_up(1.0f / 40.0f, 60, true));
+    CHECK(!keeps_up(1.0f / 40.0f, 60, false));
+    CHECK(keeps_up(1.0f / 36.0f, 60, true));
+    CHECK(!keeps_up(1.0f / 33.0f, 60, true));
+    CHECK(!keeps_up(1.0f / 46.0f, 60, false));
+    CHECK(keeps_up(1.0f / 50.0f, 60, false));
 
     // drag_half_step
     CHECK(std::fabs(drag(0.9f, 0.5f) * drag(0.9f, 0.5f) - 0.9f) < 1e-6f);

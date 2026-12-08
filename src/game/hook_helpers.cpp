@@ -1412,12 +1412,14 @@ extern "C" float rs64_rate_frame(uint8_t* rdram, float dt)
     // A smoothed interval plus the time it still owes keeps steps even and game time on real time.
     static float s_smooth = 0.0f;
     static float s_debt = 0.0f;
+    static bool s_keeping_up = true;
 
     if (sub > 1 && real > 0.0f && real <= 0.1f && !rs64_fixed_step())
     {
         s_smooth = s_smooth > 0.0f ? s_smooth + (real - s_smooth) * 0.1f : real;
+        s_keeping_up = rs64::rate::keeps_up(s_smooth, hz, s_keeping_up);
 
-        if (!rs64::rate::keeps_up(s_smooth, hz))
+        if (!s_keeping_up)
         {
             s_debt = 0.0f;
         }
@@ -1432,6 +1434,7 @@ extern "C" float rs64_rate_frame(uint8_t* rdram, float dt)
     {
         s_smooth = 0.0f;
         s_debt = 0.0f;
+        s_keeping_up = true;
     }
 
     dt = rs64_ls_rate_dt(dt);
