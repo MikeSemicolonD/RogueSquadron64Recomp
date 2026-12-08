@@ -456,6 +456,7 @@ class Game:
         self.sock = None
         self.port = 0
         self.session_dir = None
+        self.capture_dir = None
         self.log_path = None
         self.next_id = 1
         self.pending = {}
@@ -616,7 +617,8 @@ class Game:
         game_env.setdefault("ROGUESQ_LOG_KILLS", "1")
         if platform == "windows" and os.path.isfile(RENDERDOC_DLL):
             game_env["ROGUESQ_RENDERDOC"] = RENDERDOC_DLL
-            game_env["ROGUESQ_RENDERDOC_OUT"] = os.path.join(REPO, "dumps", "RenderDoc", "mcp-" + os.path.basename(self.session_dir), "cap")
+            self.capture_dir = os.path.join(REPO, "dumps", "RenderDoc", "mcp-" + os.path.basename(self.session_dir))
+            game_env["ROGUESQ_RENDERDOC_OUT"] = os.path.join(self.capture_dir, "cap")
             # Vulkan loads RenderDoc as a layer from its manifest; the installed one is a second copy the capture trigger never reaches.
             if os.path.isfile(os.path.join(os.path.dirname(RENDERDOC_DLL), "renderdoc.json")):
                 game_env["VK_IMPLICIT_LAYER_PATH"] = os.path.dirname(RENDERDOC_DLL)
@@ -1177,6 +1179,13 @@ class Game:
                 self.proc.wait(10)
             except subprocess.TimeoutExpired:
                 pass
+        # RenderDoc makes the capture folder at startup, so a run that took no capture leaves it empty.
+        if self.capture_dir:
+            try:
+                os.rmdir(self.capture_dir)
+            except OSError:
+                pass
+            self.capture_dir = None
         return self.status()
 
 
