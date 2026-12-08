@@ -151,7 +151,8 @@ static void test_api_table() {
     const rs64_host_api* a = api();
     CHECK(a->version == RS64_HOST_API_VERSION && a->size == sizeof(rs64_host_api));
     CHECK(a->add_hook == add_hook && a->add_text_source == add_text_source);
-    CHECK(a->version == 12 && RS64_HOST_API_VERSION == 12);
+    CHECK(a->version == 13 && RS64_HOST_API_VERSION == 13);
+    CHECK(a->banner(nullptr, nullptr, 3) == -1 && a->banner("x", nullptr, 0) == -1 && a->banner("x", nullptr, 3) == 0);
     CHECK(a->add_rule_condition == add_rule_condition);
     CHECK(a->terrain_get_cell == terrain_get_cell && a->terrain_set_cell == terrain_set_cell);
     CHECK(a->add_rule_action == add_rule_action && a->fire_rule_event == fire_rule_event);
@@ -191,7 +192,7 @@ static void test_seal_reentrancy_safe() {
 static void test_mod_init_version_gate() {
     CHECK(init_version() == RS64_HOST_API_VERSION);
     CHECK(accept_mod_init(0, 0) && accept_mod_init(0, RS64_HOST_API_VERSION));
-    CHECK(accept_mod_init(0, 1) && accept_mod_init(0, 2) && accept_mod_init(0, 3) && accept_mod_init(0, 4) && accept_mod_init(0, 5) && accept_mod_init(0, 6) && accept_mod_init(0, 7) && accept_mod_init(0, 8) && accept_mod_init(0, 9) && accept_mod_init(0, 10) && accept_mod_init(0, 11) && accept_mod_init(0, 12) && !accept_mod_init(0, 13));
+    CHECK(accept_mod_init(0, 1) && accept_mod_init(0, 2) && accept_mod_init(0, 3) && accept_mod_init(0, 4) && accept_mod_init(0, 5) && accept_mod_init(0, 6) && accept_mod_init(0, 7) && accept_mod_init(0, 8) && accept_mod_init(0, 9) && accept_mod_init(0, 10) && accept_mod_init(0, 11) && accept_mod_init(0, 12) && accept_mod_init(0, 13) && !accept_mod_init(0, 14));
     CHECK(!accept_mod_init(0, RS64_HOST_API_VERSION + 1) && !accept_mod_init(0, 0xFFFFFFFFu));
     CHECK(!accept_mod_init(1, 1) && !accept_mod_init(0xFFFFFFFFu, 0));
 }

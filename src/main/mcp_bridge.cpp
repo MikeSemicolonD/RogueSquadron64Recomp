@@ -12,6 +12,7 @@
 
 #include <SDL.h>
 
+#include "game/achievements_block.h"
 #include "input/input_host.h"
 #include "main/mcp_framing.h"
 #include "hle/rt64_rs64_mcp.h"
@@ -382,6 +383,8 @@ static json rdram_write(const json& p)
     {
         *rdram_byte(addr + i) = (uint8_t)std::stoul(hex.substr(i * 2, 2), nullptr, 16);
     }
+
+    rs64::ach::mark_session("memory write");
 
     return { { "written", size } };
 }

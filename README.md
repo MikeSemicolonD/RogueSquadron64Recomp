@@ -128,6 +128,8 @@ A static recompilation of **Star Wars: Rogue Squadron** (USA v1.0) for the N64 b
   - **Larger Object Pool:** doubles the number of ships, lasers, and explosions the game can track at once, so busy missions stop resetting pooled objects.
   - **Long Tow Cable:** the snowspeeder's tow cable is long enough to wrap an AT-AT several times.
   - **Quit Prompt:** a prompt in the main menu asking if you want to quit.
+  - **RetroAchievements:** earn the game's [RetroAchievements](https://retroachievements.org) set in softcore, with an ACHIEVEMENTS page on the main menu to sign in and see the list. Cheat, level and ship mods stop achievements counting while they are on ([which mods count](docs/guides/modding.md#mods-and-achievements)).
+    - **Recomp Achievements** are separate and built into the game, no mod needed: started from [RecompLauncher](https://recompstore.com), the game sends the same achievements and its speedrun times to the launcher, which shows and keeps them.
   - **Invincibility:** your craft takes no damage. (Off by default)
   - **Always Gold Medals:** every completed mission earns a gold medal. (Off by default)
   - **Any Craft, Any Mission:** fly any ship on any level. (Off by default)

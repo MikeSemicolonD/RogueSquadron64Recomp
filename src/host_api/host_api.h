@@ -101,6 +101,7 @@ struct Services {
     int (*light_set)(const char*, const char*) = nullptr;
     int (*spawn_unit)(uint8_t*, void*, const char*, const char*, const float*) = nullptr;
     void (*camera_view)(float, float, float, float, float) = nullptr;
+    int (*banner)(const char*, const char*, float) = nullptr;
 };
 void bind_services(const Services& s);
 const rs64_host_api* api();

@@ -154,9 +154,9 @@ android {
         }
         externalNativeBuild {
             cmake {
-                // Multiplayer ships as the multiplayer-native mod, as on desktop: libmultiplayer_native.so is packed with the game's libraries.
+                // Multiplayer and RetroAchievements ship as native mods, as on desktop: their lib*.so files are packed with the game's libraries.
                 arguments('-DANDROID_STL=c++_shared', "-DRT64_HOST_FILE_TO_C=${hostFileToC}", "-DN64RECOMP_EXE=${hostN64Recomp}", "-DRECOMP_MOD_TOOL=${hostRecompModTool}", *mipsDirArgs, *mcpArgs, *ccacheArgs)
-                targets(*(['RogueSquadron64Recomp', 'SDL2', 'multiplayer_native'] + (discordAar.exists() ? ['discord_bridge'] : [])))
+                targets(*(['RogueSquadron64Recomp', 'SDL2', 'multiplayer_native', 'retroachievements'] + (discordAar.exists() ? ['discord_bridge'] : [])))
             }
         }
     }

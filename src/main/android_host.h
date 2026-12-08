@@ -25,4 +25,8 @@ namespace rs64::android {
     void start_vsync_source();
     // ADPF: reports one display list's CPU time to a hint session on the render threads (Gfx, RT64 Workload/Present). API 33+; ROGUESQ_ANDROID_PERF_HINT=0 disables.
     void perf_report_work(int64_t work_ns);
+    // Publishes the game's JavaVM as the host service "android.jvm", for native mods that call Java (the retroachievements mod's HTTP). Before the mods load.
+    void register_jvm_service();
+    // A string extra of the intent that started the game (RecompLauncher passes RL_SESSION this way), "" if none.
+    std::string launch_extra(const char* name);
 }

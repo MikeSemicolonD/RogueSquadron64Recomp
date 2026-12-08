@@ -19,3 +19,6 @@
 [submodule "lib/OpenXR-SDK"]
 	path = lib/OpenXR-SDK
 	url = https://github.com/KhronosGroup/OpenXR-SDK
+[submodule "lib/rcheevos"]
+	path = lib/rcheevos
+	url = https://github.com/RetroAchievements/rcheevos

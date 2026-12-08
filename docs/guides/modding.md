@@ -51,6 +51,12 @@ The in-game MODS list opens a page per mod with its name, `version`, `authors` a
 
 [mods/platforms.json](../../mods/platforms.json) lists which mods in this repo ship with each build. The `desktop` list is copied next to the exe (and into `dist/` for Release) by `tools/mods/stage_mods.cmake`. The `android` list is packed into the APK. The `web` list is packed into the browser build and holds data-only mods, since the browser can't load code mods yet. A mod not listed there ships nowhere. For a code mod, list the built `.nrm` (for example `long_tow_cable.nrm`), not its source folder. Your own mod folders in a build's `mods/` folder are never overwritten.
 
+### Mods and achievements
+
+The `retroachievements` mod runs the game's [RetroAchievements](https://retroachievements.org) set in softcore. It works on Windows, Linux, macOS and Android, but not in the browser. On Linux and macOS it uses the system's libcurl, and without libcurl achievements stay offline. Players sign in under MAIN MENU > ACHIEVEMENTS > ACCOUNT. The password is sent once and never saved. The login token is kept in `mod_data/retroachievements/login.json` in the game's config folder, next to the badges the mod downloads. Treat that file like a password and don't share it.
+
+Achievements count in a mission only when every enabled mod is on the allowed list in `src/game/achievements_block.cpp` or holds nothing but light presets (`roguesq_lights.json`, plus `mod.json`, `thumb.png`, `CREDITS.txt` or `LICENSE.txt`). Any other mod stops them counting while it is on, and so do mod levels, co-op, the IGIVEUP and TOUGHGUY passcodes, god mode, recording replays, boot targets and debug cheats. The log line `[ach] blocked: <reason>` names the cause.
+
 ## Asset mods
 
 An asset mod replaces game files. Put the uncompressed file in the mod folder at `assets/<manifest path>`, where the manifest path is the path the RS64 Explorer shows without the leading `data/`:

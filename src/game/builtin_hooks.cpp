@@ -1,7 +1,19 @@
+#include "game/achievements_block.h"
+#include "game/launcher_events.h"
 #include "host_api/host_api.h"
+#include "main/recomp_launcher.h"
 #include "recomp.h"
+#include "util/debug_logs.h"
+
+#include <cstdio>
+#include <cstring>
+#include <librecomp/mods.hpp>
+#include <string>
 
 extern "C" {
+int rs64_mod_levels_playing();
+int rs64_mod_levels_debriefing();
+int rs64_game_paused(void);
 void rs64_menu_pass(uint8_t*, recomp_context*);
 void rs64_menu_pilot_chosen(uint8_t*, recomp_context*);
 void rs64_menu_frame(uint8_t*, recomp_context*);
@@ -74,10 +86,123 @@ int speech_idle(uint32_t, uint8_t* rdram, void* c, void*)
 
     return RS64_HOOK_CONTINUE;
 }
+
+// achievements_blocked: set from the mission start's state, god mode each frame, and the session marks.
+rs64::ach::BlockInput s_ach_input;
+std::string s_ach_reason;
+
+void ach_publish()
+{
+
+    std::string reason = rs64::ach::session_reason();
+
+    if (reason.empty()) reason = rs64::ach::block_reason(s_ach_input);
+
+    if (reason == s_ach_reason) return;
+
+    s_ach_reason = reason;
+    rs64::host::set_flag("achievements_blocked", !reason.empty());
+
+    if (!reason.empty()) rs64::launcher::casual(reason);
+
+    fprintf(stderr, "[ach] %s%s\n", reason.empty() ? "counting" : "blocked: ", reason.c_str());
+}
+
+uint8_t* s_ach_rdram = nullptr;
+bool s_chicken_sent = false;
+
+// The state a mission start is judged on: passcodes, settings, mod level, co-op and the enabled mods that stop achievements counting.
+rs64::ach::BlockInput ach_gather(uint8_t* rdram)
+{
+
+    // The multiplayer mod's mp_lobby_state: 3 = connected (LobbyState in net_core.h).
+    constexpr int kLobbyConnected = 3;
+
+    rs64::ach::BlockInput in;
+
+    in.passcodes0 = *(uint32_t*)(rdram + 0x130B58);
+    in.settings_flags = *(uint32_t*)(rdram + 0x130B4C);
+    in.mod_level = rs64_mod_levels_playing() != 0;
+    in.coop = rs64::host::flag("mp_lobby_state") == kLobbyConnected || rs64::host::flag("ghost_mode") != 0;
+
+    for (const auto& d : recomp::mods::get_all_mod_details("rs64"))
+    {
+        if (recomp::mods::is_mod_enabled(d.mod_id) && !rs64::ach::mod_counts(d.mod_id, recomp::mods::get_mod_filename(d.mod_id))) in.enabled_mods.push_back(d.mod_id);
+    }
+
+    return in;
+}
+
+int ach_mission_init(uint32_t, uint8_t* rdram, void*, void*)
+{
+
+    s_ach_input = ach_gather(rdram);
+    ach_publish();
+    s_chicken_sent = false;
+
+    return RS64_HOOK_CONTINUE;
+}
+
+// Invincibility sets god mode inside initMission, after the mission-start hook.
+int ach_mission_frame(uint32_t, uint8_t* rdram, void*, void*)
+{
+
+    s_ach_input.settings_flags = *(uint32_t*)(rdram + 0x130B4C);
+    ach_publish();
+
+    // CHICKEN (level 20): the mission kill count (missionStats 0x80130B78 +0xC, u16) reaching 10, once a mission.
+    const uint32_t level = *(uint32_t*)(rdram + 0x130B70);
+    const int kills = *(uint16_t*)(rdram + (0x130B84u ^ 2));
+
+    if (!s_chicken_sent && level == (uint32_t)rs64::rl::kChickenLevel && kills >= rs64::rl::kChickenKills)
+    {
+        s_chicken_sent = true;
+        rs64::launcher::event(rs64::rl::kChickenEvent, false);
+    }
+
+    return RS64_HOOK_CONTINUE;
+}
+
+// Menus too, so a session mark (an MCP write) shows before the next mission.
+int ach_menu_frame(uint32_t, uint8_t*, void*, void*)
+{
+
+    ach_publish();
+
+    return RS64_HOOK_CONTINUE;
+}
+
+// game_paused: the in-mission pause menu is up, and launcher_quiet: RecompLauncher shows its own toasts (mods dispatch after the built-ins, so both are current for their frame hooks).
+int paused_flag(uint32_t, uint8_t* rdram, void*, void*)
+{
+
+    s_ach_rdram = rdram;
+    rs64::host::set_flag("game_paused", rs64_game_paused());
+    rs64::launcher::frame_tick();
+    rs64::host::set_flag("launcher_quiet", rs64::launcher::quiet());
+
+    return RS64_HOOK_CONTINUE;
+}
+
+// A pilot chosen is a save loaded, for RecompLauncher's burst check.
+int pilot_save_loaded(uint32_t, uint8_t*, void*, void*)
+{
+
+    rs64::launcher::save_loaded();
+
+    return RS64_HOOK_CONTINUE;
+}
+
+const char* ach_reason_text(void*)
+{
+    return s_ach_reason.c_str();
+}
 }
 
 extern "C" void rs64_register_builtin_hooks()
 {
+
+    rs64::launcher::start();
 
     using rs64::host::add_hook;
     add_hook(RS64_HOOK_MENU_INPUT, forward, (void*)rs64_menu_pass);
@@ -95,10 +220,82 @@ extern "C" void rs64_register_builtin_hooks()
     add_hook(RS64_HOOK_ATST_TICK, atst_flag, nullptr);
     add_hook(RS64_HOOK_MISSION_INIT, atst_flag, nullptr);
     add_hook(RS64_HOOK_MISSION_END, atst_flag, nullptr);
+
+    if (recomp::dbg::env_str("ROGUESQ_LS_REPLAY")) rs64::ach::mark_session("replay");
+    if (recomp::dbg::env_str("ROGUESQ_BOOT_TARGET")) rs64::ach::mark_session("boot target");
+    if (recomp::dbg::env_str("ROGUESQ_CHEATS")) rs64::ach::mark_session("debug cheats");
+
+    add_hook(RS64_HOOK_MISSION_INIT, ach_mission_init, nullptr);
+    add_hook(RS64_HOOK_MISSION_FRAME_DT, ach_mission_frame, nullptr);
+    add_hook(RS64_HOOK_MENU_FRAME, ach_menu_frame, nullptr);
+    add_hook(RS64_HOOK_FRAME, paused_flag, nullptr);
+    add_hook(RS64_HOOK_MENU_PILOT_CHOSEN, pilot_save_loaded, nullptr);
+    rs64::host::add_text_source("achievements_block_reason", ach_reason_text, nullptr);
+    ach_publish();
 }
 
 // After the mods, so the frame hash sees what their frame-pads handlers wrote.
 extern "C" void rs64_register_builtin_late_hooks()
 {
     rs64::host::add_hook(RS64_HOOK_MISSION_FRAME_PADS, forward, (void*)rs64_ls_frame_hash);
+}
+
+// Why a mission started now would not count ("" = it would), for the MCP achievements tool on any screen.
+std::string rs64_ach_reason_now()
+{
+
+    std::string reason = rs64::ach::session_reason();
+
+    if (reason.empty() && s_ach_rdram) reason = rs64::ach::block_reason(ach_gather(s_ach_rdram));
+
+    return reason;
+}
+
+namespace {
+uint32_t s_debrief_level = 0xFFFFFFFFu;
+}
+
+// postLevelStatScreen entry: the debrief's level (a1).
+extern "C" void rs64_rl_debrief_level(uint32_t level)
+{
+    s_debrief_level = level;
+}
+
+// The medal block ran (a finished mission): completion, gold, craft and time events, and the speedrun board. Mod levels send nothing.
+extern "C" void rs64_rl_medal(uint8_t* rdram, int medal)
+{
+
+    if (rs64_mod_levels_debriefing())
+    {
+        return;
+    }
+
+    const int level = (int)s_debrief_level;
+    const uint32_t seconds = *(uint32_t*)(rdram + 0x130B78);
+    const int craft = rdram[0x130B41 ^ 3];
+    float clock = 0.0f;
+
+    std::memcpy(&clock, rdram + 0x130BA4, sizeof(clock));
+
+    for (const rs64::rl::Event& e : rs64::rl::mission_events(level, medal, seconds, craft))
+    {
+        rs64::launcher::event(e.name, e.earlier);
+    }
+
+    if (const auto b = rs64::rl::mission_board(level, clock)) rs64::launcher::board(b->id, b->value);
+}
+
+// The rank from the medals (v0), against the save's rank before this debrief (0x80130B11).
+extern "C" void rs64_rl_rank(uint8_t* rdram, int rank_after)
+{
+
+    if (rs64_mod_levels_debriefing())
+    {
+        return;
+    }
+
+    for (const rs64::rl::Event& e : rs64::rl::rank_events(rdram[0x130B11 ^ 3], rank_after))
+    {
+        rs64::launcher::event(e.name, e.earlier);
+    }
 }

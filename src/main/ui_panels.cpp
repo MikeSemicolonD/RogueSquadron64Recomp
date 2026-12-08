@@ -19,6 +19,7 @@
 #include "input/input_host.h"
 #include "input/rumble.h"
 #include "input/touch_config.h"
+#include "game/banner.h"
 #include "game/game_state.h"
 #include "util/debug_logs.h"
 #include "host_api/host_api.h"
@@ -788,7 +789,7 @@ bool imgui_wants_keyboard()
     return s_imgui_keyboard.load();
 }
 
-// The single ImGui render hook draws the touch overlay, both dev panels, the shader compile indicator and the notices.
+// The single ImGui render hook draws the touch overlay, both dev panels, the shader compile indicator, the notices and the mod banners.
 void draw_dev_ui()
 {
 
@@ -797,6 +798,7 @@ void draw_dev_ui()
     draw_mods_ui();
     draw_shader_compile_indicator();
     draw_notices();
+    rs64::banner::draw();
     draw_fps_counter();
 
     s_imgui_keyboard.store(ImGui::GetIO().WantCaptureKeyboard);

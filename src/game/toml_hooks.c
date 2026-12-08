@@ -2238,13 +2238,17 @@ void rs64_th_postLevelStatScreen_800C092C(uint8_t* rdram, recomp_context* ctx) {
 void rs64_th_postLevelStatScreen_800C09C4(uint8_t* rdram, recomp_context* ctx)
 {
 
+    rs64_rl_debrief_level((uint32_t)ctx->r5);
     if (rs64_mod_levels_debriefing()) ctx->r2 = MEM_BU((int32_t)0x80130B11, 0);
 }
 void rs64_th_postLevelStatScreen_800C0A78(uint8_t* rdram, recomp_context* ctx) {
 
+    rs64_rl_medal(rdram, (int)(uint8_t)ctx->r2);
     rs64_mod_levels_title(rdram, ctx);
 }
 void rs64_th_postLevelStatScreen_800C0A9C(uint8_t* rdram, recomp_context* ctx) {
+
+    rs64_rl_rank(rdram, (int)(uint8_t)ctx->r2);
 
     rs64_mod_levels_title(rdram, ctx);
 }

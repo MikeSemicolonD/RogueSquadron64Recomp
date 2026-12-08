@@ -4,6 +4,12 @@
 #include "librecomp/addresses.hpp"
 #include "librecomp/mods.hpp"
 #include "librecomp/overlays.hpp"
+#include "game/banner.h"
+
+#if defined(__ANDROID__)
+#include "main/android_host.h"
+#endif
+
 #include "game/game_state.h"
 #include "game/mod_content/terrain_edit.h"
 #include "lockstep/lockstep_core.h"
@@ -331,12 +337,18 @@ void init_once(uint8_t* rdram) {
     s.light_set = svc_light_set;
     s.spawn_unit = rs64_rules_spawn;
     s.camera_view = rs64_set_mod_camera_view;
+    s.banner = rs64::banner::show;
     s_rdram = rdram;
     rs64::host::bind_services(s);
     rs64_register_builtin_hooks();
     rs64::host::add_hook(RS64_HOOK_MENU_PILOT_CHOSEN, pilot_chosen, nullptr);
     rs64_camera_shots_register_service();
     rs64_ships_register_service(rdram);
+
+#if defined(__ANDROID__)
+    rs64::android::register_jvm_service();
+#endif
+
     init_mods(rdram);
 
 #ifdef __EMSCRIPTEN__

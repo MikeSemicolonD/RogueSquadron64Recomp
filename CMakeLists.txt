@@ -375,6 +375,10 @@ set(RS64_MAIN_SOURCES
     ${CMAKE_SOURCE_DIR}/src/host_api/host_api.cpp
     ${CMAKE_SOURCE_DIR}/src/host_api/host_api_game.cpp
     ${CMAKE_SOURCE_DIR}/src/game/builtin_hooks.cpp
+    ${CMAKE_SOURCE_DIR}/src/game/achievements_block.cpp
+    ${CMAKE_SOURCE_DIR}/src/game/banner.cpp
+    ${CMAKE_SOURCE_DIR}/src/game/launcher_events.cpp
+    ${CMAKE_SOURCE_DIR}/src/main/recomp_launcher.cpp
     ${FACTOR5_BOOT_C}
     ${MUSYX_AUDIO_C}
     $<$<PLATFORM_ID:Windows>:${CMAKE_SOURCE_DIR}/src/main/app.rc>
@@ -679,6 +683,11 @@ if (NOT ANDROID AND NOT EMSCRIPTEN AND EXISTS "${STEAMWORKS_SDK_DIR}/public/stea
     add_dependencies(RogueSquadron64Recomp steam_relay)
 elseif (NOT ANDROID AND NOT EMSCRIPTEN)
     message(STATUS "steam-relay mod not built: no Steamworks SDK at ${STEAMWORKS_SDK_DIR}")
+endif()
+# The retroachievements mod (every platform but the browser, which can't load native mods).
+if (NOT EMSCRIPTEN)
+    add_subdirectory(${CMAKE_SOURCE_DIR}/mods/retroachievements ${CMAKE_BINARY_DIR}/retroachievements EXCLUDE_FROM_ALL)
+    add_dependencies(RogueSquadron64Recomp retroachievements)
 endif()
 
 # Stage the desktop mods listed in mods/platforms.json next to the exe. The user's own mod folders there are left alone.

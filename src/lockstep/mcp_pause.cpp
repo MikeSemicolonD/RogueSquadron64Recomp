@@ -1,5 +1,6 @@
 #include "lockstep/mcp_pause.h"
 #include "lockstep/lockstep_core.h"
+#include "game/achievements_block.h"
 #include "game/game_state.h"
 #include "game/mod_content/asset_overrides.h"
 #include "game/menus/menu_config_internal.h"
@@ -11,11 +12,13 @@
 #include "hle/rt64_rs64_mcp.h"
 #include "util/debug_logs.h"
 #include "util/rdram_words.h"
+#include "librecomp/mods.hpp"
 #include "ultramodern/ultramodern.hpp"
 #include "input/input_host.h"
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <atomic>
 #include <cmath>
 #include <map>
@@ -954,6 +957,94 @@ extern "C" void rs64_mcp_vr_head(float* yaw, float* pitch, float* pos)
 
 std::string rs64_mod_levels_medals(std::vector<uint8_t>* records);
 
+std::string rs64_ach_reason_now();
+
+// RetroAchievements state from the retroachievements mod: counts and why a mission would not count, plus the achievements that match state (unlocked, locked, all) and query (title or description text).
+static nlohmann::json mcp_achievements(const nlohmann::json& p)
+{
+
+    const char* src = rs64::host::text_source("ra_mcp");
+
+    if (!src || !*src) return { { "error", "the retroachievements mod is not enabled" } };
+
+    nlohmann::json ra = nlohmann::json::parse(src, nullptr, false);
+
+    if (ra.is_discarded()) return { { "error", "the mod sent unreadable data" } };
+
+    const std::string state = p.value("state", "unlocked");
+    std::string query = p.value("query", "");
+    const bool detail = p.value("detail", false);
+    const char* published = rs64::host::text_source("achievements_block_reason");
+    const std::string reason = published && *published ? std::string(published) : rs64_ach_reason_now();
+    int unlocked = 0;
+    int points = 0;
+    int total_points = 0;
+
+    const auto lower = [](std::string s) {
+
+        std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return (char)std::tolower(c); });
+
+        return s;
+    };
+
+    query = lower(query);
+
+    nlohmann::json list = nlohmann::json::array();
+
+    for (const auto& a : ra["achievements"])
+    {
+        const bool on = a["unlocked"].get<bool>();
+        const int pts = a["points"].get<int>();
+
+        total_points += pts;
+
+        if (on) {
+            ++unlocked;
+            points += pts;
+        }
+
+        if ((state == "unlocked" && !on) || (state == "locked" && on)) continue;
+        if (!query.empty() && lower(a["title"].get<std::string>() + " " + a["description"].get<std::string>()).find(query) == std::string::npos) continue;
+
+        nlohmann::json row = { { "id", a["id"] }, { "title", a["title"] }, { "points", pts }, { "unlocked", on } };
+
+        if (detail) row["description"] = a["description"];
+
+        list.push_back(row);
+    }
+
+    return { { "user", ra["user"] }, { "loaded", ra["loaded"] }, { "counting", !ra["spectating"].get<bool>() }, { "blocked_by", reason },
+             { "unlocked", unlocked }, { "total", ra["achievements"].size() }, { "points", points }, { "total_points", total_points }, { "achievements", list } };
+}
+
+// Every installed mod and its state. set {"<id>": true/false} switches mods as the MODS page does, saved to mods.json.
+static nlohmann::json mcp_mods(const nlohmann::json& p)
+{
+
+    nlohmann::json changed = nlohmann::json::object();
+
+    if (p.contains("set"))
+    {
+        for (const auto& [id, on] : p["set"].items())
+        {
+            recomp::mods::enable_mod(id, on.get<bool>());
+            changed[id] = recomp::mods::is_mod_enabled(id);
+
+            fprintf(stderr, "[mods] %s %s (mcp)\n", id.c_str(), on.get<bool>() ? "on" : "off");
+        }
+    }
+
+    nlohmann::json list = nlohmann::json::array();
+
+    for (const auto& d : recomp::mods::get_all_mod_details("rs64"))
+    {
+        list.push_back({ { "id", d.mod_id }, { "name", d.display_name }, { "enabled", recomp::mods::is_mod_enabled(d.mod_id) },
+                         { "runtime_toggleable", d.runtime_toggleable }, { "achievements_ok", rs64::ach::mod_counts(d.mod_id, recomp::mods::get_mod_filename(d.mod_id)) } });
+    }
+
+    return { { "mods", list }, { "changed", changed } };
+}
+
 // The level's medal thresholds (medal_info: per level bronze, silver, gold records of f32 minutes, then u16 kills, accuracy, friendlies, bonus) and the
 // mission's stats against them as compareStatstoMedalInfo judges them (missionStats 0x80130B78: +0 seconds, +4 shots, +8 hits, +0xC u16 kills, +0xE friendlies, +0xF bonus).
 static nlohmann::json mcp_medals(const nlohmann::json&)
@@ -1065,4 +1156,6 @@ extern "C" void rs64_mcp_register_pause_methods()
     rs64_mcp_register("focus", mcp_focus);
     rs64_mcp_register("vr_head", mcp_vr_head);
     rs64_mcp_register("medals", mcp_medals);
+    rs64_mcp_register("mods", mcp_mods);
+    rs64_mcp_register("achievements", mcp_achievements);
 }

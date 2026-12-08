@@ -487,3 +487,54 @@ namespace rs64::android {
         }
     }
 }
+
+void rs64::android::register_jvm_service()
+{
+
+    static JavaVM* s_vm = nullptr;
+    JNIEnv* env = static_cast<JNIEnv*>(SDL_AndroidGetJNIEnv());
+
+    if (!env || env->GetJavaVM(&s_vm) != JNI_OK || !s_vm)
+    {
+        return;
+    }
+
+    rs64::host::add_service("android.jvm", s_vm);
+}
+
+std::string rs64::android::launch_extra(const char* name)
+{
+
+    JNIEnv* env = static_cast<JNIEnv*>(SDL_AndroidGetJNIEnv());
+    jobject activity = static_cast<jobject>(SDL_AndroidGetActivity());
+
+    if (!env || !activity)
+    {
+        return {};
+    }
+
+    std::string out;
+    jobject intent = env->CallObjectMethod(activity, env->GetMethodID(env->GetObjectClass(activity), "getIntent", "()Landroid/content/Intent;"));
+
+    if (intent) {
+        jstring key = env->NewStringUTF(name);
+        jstring value = static_cast<jstring>(env->CallObjectMethod(intent, env->GetMethodID(env->GetObjectClass(intent), "getStringExtra", "(Ljava/lang/String;)Ljava/lang/String;"), key));
+
+        if (value) {
+            const char* s = env->GetStringUTFChars(value, nullptr);
+
+            out = s ? s : "";
+            env->ReleaseStringUTFChars(value, s);
+            env->DeleteLocalRef(value);
+        }
+
+        env->DeleteLocalRef(key);
+        env->DeleteLocalRef(intent);
+    }
+
+    if (env->ExceptionCheck()) env->ExceptionClear();
+
+    env->DeleteLocalRef(activity);
+
+    return out;
+}
