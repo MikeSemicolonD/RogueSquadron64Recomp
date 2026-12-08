@@ -201,6 +201,16 @@ const ApiKey* api_key(std::string_view name)
 
     for (const ApiKey& k : kApiKeys)
     {
+
+#ifndef _WIN32
+
+        // RecompLauncher offers the D3D choices on every system, so off Windows they start as auto instead of failing.
+        if (k.api == UC::GraphicsAPI::D3D12 || k.api == UC::GraphicsAPI::D3D11) {
+            continue;
+        }
+
+#endif
+
         if (name == k.name) return &k;
     }
 

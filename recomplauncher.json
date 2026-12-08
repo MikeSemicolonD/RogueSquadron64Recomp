@@ -75,6 +75,17 @@
       "defaults": { "vsync": "false" }
     },
     {
+      "id": "graphics_api", "label": "Renderer", "group": "Display", "advanced": true,
+      "help": "D3D12 and D3D11 are Windows only. Try another if the game doesn't start or looks wrong.",
+      "choices": [
+        { "label": "Auto", "set": { "graphicsAPI": "\"auto\"" } },
+        { "label": "Vulkan", "set": { "graphicsAPI": "\"vulkan\"" } },
+        { "label": "D3D12", "set": { "graphicsAPI": "\"d3d12\"" } },
+        { "label": "D3D11", "set": { "graphicsAPI": "\"d3d11\"" } }
+      ],
+      "defaults": { "graphicsAPI": "\"auto\"" }
+    },
+    {
       "id": "draw_distance", "label": "Draw distance", "group": "Display",
       "slider": { "key": "drawDistance", "min": 1, "max": 8, "step": 0.25, "format": "%.2f" },
       "defaults": { "drawDistance": "1" }
