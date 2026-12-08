@@ -3,6 +3,7 @@
 # already in DST are left alone; staged .nrm files are cleared first so a renamed or dropped code mod can't linger (two copies of one mod
 # conflict and block game start).
 # BUILT=<dir>: a listed mod found there (a native mod the game's CMake built) is staged from it instead of SRC.
+# CLEAN=ON: DST holds only what ships, so anything in it the list does not name is removed first.
 if (NOT DST)
     return()
 endif()
@@ -18,6 +19,25 @@ file(MAKE_DIRECTORY "${DST}")
 file(GLOB staged_nrm "${DST}/*.nrm")
 if (staged_nrm)
     file(REMOVE ${staged_nrm})
+endif()
+if (CLEAN)
+    set(listed "")
+    if (count GREATER 0)
+        math(EXPR last "${count} - 1")
+        foreach(i RANGE ${last})
+            string(JSON name GET "${manifest}" "${PLATFORM}" ${i})
+            list(APPEND listed "${name}")
+        endforeach()
+    endif()
+    file(GLOB staged RELATIVE "${DST}" "${DST}/*")
+    foreach(entry ${staged})
+        list(FIND listed "${entry}" at)
+
+        if (at EQUAL -1)
+            message(STATUS "stage_mods: removing ${entry}, not listed for ${PLATFORM}")
+            file(REMOVE_RECURSE "${DST}/${entry}")
+        endif()
+    endforeach()
 endif()
 if (count EQUAL 0)
     return()
