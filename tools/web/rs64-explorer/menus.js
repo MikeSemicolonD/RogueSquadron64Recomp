@@ -9,8 +9,8 @@ let menuGroup = '';
 const MENU_TYPES = ['action', 'toggle', 'cycle', 'slider', 'submenu', 'label'];
 
 const MENU_KEYS = {
-  action: ['quit', 'reset_controls', 'open_mods_folder', 'touch_layout', 'none'],
-  toggle: ['fullscreen', 'gyro', 'widescreen', 'frame_interpolation', 'cutscene_draw_distance', 'framebuffer_writeback', 'rt_lights', 'rt_shadows', 'rt_soft_shadows', 'rt_fog_shafts', 'rumble'],
+  action: ['quit', 'reset_controls', 'reset_flight', 'open_mods_folder', 'touch_layout', 'none'],
+  toggle: ['fullscreen', 'gyro', 'widescreen', 'frame_interpolation', 'cutscene_draw_distance', 'framebuffer_writeback', 'rt_lights', 'rt_shadows', 'rt_soft_shadows', 'rt_fog_shafts', 'rumble', 'invert_x', 'invert_y', 'auto_roll', 'auto_level', 'free_camera', 'crosshairs'],
   cycle: ['draw_distance', 'resolution', 'antialiasing', 'target_fps', 'texture_filter', 'upscale_filter'],
   slider: ['draw_distance', 'mouse_sensitivity', 'mouse_smoothing', 'deadzone'],
 };

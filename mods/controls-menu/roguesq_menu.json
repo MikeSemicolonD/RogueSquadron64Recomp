@@ -1,6 +1,30 @@
 {
-  "//": "CONTROLS page, shared by the front end (in place of OPTIONS > CONTROLLER SETTINGS) and the pause Game Settings: input sliders and the rumble toggle bind built-in keys saved in roguesq_input.json; BINDINGS opens the rebind list on CONTROLLER SETTINGS (front end only). See docs/guides/adding-menus-and-buttons.md.",
+  "//": "FLIGHT SETTINGS page on Game Settings (front end and pause): the game's own flight options, hidden from Game Settings and shown here, plus INVERT X / Y; turning this mod off brings the game's rows back. CONTROLS page, shared by the front end (in place of OPTIONS > CONTROLLER SETTINGS) and the pause Game Settings: input sliders and the rumble toggle bind built-in keys saved in roguesq_input.json; BINDINGS opens the rebind list on CONTROLLER SETTINGS (front end only). See docs/guides/adding-menus-and-buttons.md.",
+  "hide": {
+    "game_settings": ["auto_roll", "auto_level", "free_camera", "crosshairs", "restore_defaults"],
+    "pause_game_settings": ["auto_roll", "auto_level", "free_camera", "crosshairs"]
+  },
   "buttons": [
+    { "id": "flt_open", "menu": "game_settings", "type": "submenu", "page": "flight", "index": 0,
+      "label": { "en": "FLIGHT SETTINGS", "de": "FLUG-EINSTELLUNGEN", "fr": "REGLAGES VOL" }, "title": { "en": "FLIGHT SETTINGS", "de": "FLUG-EINSTELLUNGEN", "fr": "REGLAGES VOL" } },
+    { "id": "flt_pause_open", "menu": "pause_game_settings", "type": "submenu", "page": "flight", "index": 0,
+      "label": { "en": "FLIGHT SETTINGS", "de": "FLUG-EINSTELLUNGEN", "fr": "REGLAGES VOL" } },
+
+    { "id": "flt_auto_roll", "menu": "flight", "type": "toggle", "toggle": "auto_roll",
+      "label_on": { "en": "AUTO ROLL: ON", "de": "AUTO ROLLEN: AN", "fr": "PILOTE AUTO: OUI" }, "label_off": { "en": "AUTO ROLL: OFF", "de": "AUTO ROLLEN: AUS", "fr": "PILOTE AUTO: NON" } },
+    { "id": "flt_auto_level", "menu": "flight", "type": "toggle", "toggle": "auto_level",
+      "label_on": { "en": "AUTO LEVEL: ON", "de": "AUTO LEVEL: AN", "fr": "NIVEAU AUTO: OUI" }, "label_off": { "en": "AUTO LEVEL: OFF", "de": "AUTO LEVEL: AUS", "fr": "NIVEAU AUTO: NON" } },
+    { "id": "flt_free_camera", "menu": "flight", "type": "toggle", "toggle": "free_camera",
+      "label_on": { "en": "FREE CAMERA: ON", "de": "FREIE KAMERA: AN", "fr": "CAMERA LIBRE: OUI" }, "label_off": { "en": "FREE CAMERA: OFF", "de": "FREIE KAMERA: AUS", "fr": "CAMERA LIBRE: NON" } },
+    { "id": "flt_crosshairs", "menu": "flight", "type": "toggle", "toggle": "crosshairs",
+      "label_on": { "en": "CROSSHAIRS: ON", "de": "FADENKREUZ: AN", "fr": "MIRE: OUI" }, "label_off": { "en": "CROSSHAIRS: OFF", "de": "FADENKREUZ: AUS", "fr": "MIRE: NON" } },
+    { "id": "flt_invert_x", "menu": "flight", "type": "toggle", "toggle": "invert_x",
+      "label_on": { "en": "INVERT X: ON", "de": "X UMKEHREN: AN", "fr": "INVERSER X: OUI" }, "label_off": { "en": "INVERT X: OFF", "de": "X UMKEHREN: AUS", "fr": "INVERSER X: NON" } },
+    { "id": "flt_invert_y", "menu": "flight", "type": "toggle", "toggle": "invert_y",
+      "label_on": { "en": "INVERT Y: ON", "de": "Y UMKEHREN: AN", "fr": "INVERSER Y: OUI" }, "label_off": { "en": "INVERT Y: OFF", "de": "Y UMKEHREN: AUS", "fr": "INVERSER Y: NON" } },
+    { "id": "flt_reset", "menu": "flight", "type": "action", "action": "reset_flight", "gap_after": 24,
+      "label": { "en": "RESET TO DEFAULTS", "de": "STANDARDWERTE", "fr": "PAR DEFAUT" } },
+
     { "id": "ctl_open", "menu": "options", "type": "submenu", "page": "controls", "replace": "controller_settings",
       "label": { "en": "CONTROLLER SETTINGS", "de": "STEUERUNG", "fr": "COMMANDES" },
       "title": { "en": "CONTROLS", "de": "STEUERUNG", "fr": "COMMANDES" } },

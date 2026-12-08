@@ -1459,6 +1459,21 @@ static void pad_gyro_steer(float* x, float* y)
     }
 }
 
+// FLIGHT SETTINGS' INVERT X / Y while flying; the AT-ST walks on the stick, so it is left alone.
+static void flight_invert(float* x, float* y)
+{
+
+    if (touch_context() != rs64::touch::Context::Flight || rs64::host::flag("atst_active"))
+    {
+        return;
+    }
+
+    std::lock_guard<std::mutex> lk(g_bindings_mtx);
+
+    if (g_bindings.flight_invert_x) *x = -*x;
+    if (g_bindings.flight_invert_y) *y = -*y;
+}
+
 static bool get_n64_input_live(int controller_num, uint16_t* buttons, float* x, float* y)
 {
 
@@ -1695,6 +1710,7 @@ static bool get_n64_input_live(int controller_num, uint16_t* buttons, float* x, 
             *buttons = tp.buttons | boot_start_pulse();
             *x = tp.x;
             *y = tp.y;
+            flight_invert(x, y);
 
             return true;
         }
@@ -1735,6 +1751,7 @@ static bool get_n64_input_live(int controller_num, uint16_t* buttons, float* x, 
     btn |= boot_start_pulse();
     rs64::touch::merge(poll_touch(), &btn, x, y);
     pad_gyro_steer(x, y);
+    flight_invert(x, y);
     *buttons = btn;
 
     return true;

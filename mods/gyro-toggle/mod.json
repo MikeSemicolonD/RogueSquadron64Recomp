@@ -2,7 +2,7 @@
   "game_id": "rs64",
   "id": "gyro-toggle",
   "display_name": "Gyro Steering Toggle",
-  "description": "Adds a GYRO STEERING on/off toggle (phone tilt, or a gyro gamepad such as the Steam Deck) to Game Settings (front-end) and the in-mission pause Game Settings submenu.",
+  "description": "Adds a GYRO STEERING on/off toggle (phone tilt, or a gyro gamepad such as the Steam Deck) to FLIGHT SETTINGS, or to Game Settings when the Controls Menu mod is off.",
   "version": "1.0.0",
   "authors": ["RogueSquadron64Recomp"],
   "minimum_recomp_version": "0.0.0",

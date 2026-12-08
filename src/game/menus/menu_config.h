@@ -1,5 +1,13 @@
 #pragma once
 #include <cstdint>
+#include <string>
+
+namespace rs64::menucfg {
+
+// English menu text as it shows in the current language, from mods' menu_text.json keyed by the English text (unchanged when there is none).
+std::string translate_live(const std::string& s);
+
+}
 
 // Host entry points for the custom front-end menu entries, called from the
 // [[patches.hook]] blocks in rogue_squadron.toml. Behavior is configured by

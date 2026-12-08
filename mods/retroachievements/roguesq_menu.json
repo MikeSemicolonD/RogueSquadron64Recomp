@@ -1,10 +1,10 @@
 {
   "//": "ACHIEVEMENTS on the main menu opens the set's list: a status note (the selected achievement's description, or the unlocked count), ACCOUNT, five achievements a page (a padlock on the locked ones) and a < PAGE > row (A, right or a tap on its right half turns the page; left or a tap on its left half goes back). ACCOUNT signs in: A on USERNAME or PASSWORD types it (Enter or A to finish), SIGN IN sends them and the password is never kept.",
   "buttons": [
-    { "id": "ra_open", "menu": "main_menu", "type": "submenu", "page": "ra_list", "label": "ACHIEVEMENTS", "title": "ACHIEVEMENTS", "action": "ra_list_open", "after": "options", "x": -107, "title_y": -24 },
+    { "id": "ra_open", "menu": "main_menu", "type": "submenu", "page": "ra_list", "label": { "key": "ACHIEVEMENTS", "en": "ACHIEVEMENTS" }, "title": { "key": "ACHIEVEMENTS", "en": "ACHIEVEMENTS" }, "action": "ra_list_open", "after": "options", "x": -107, "title_y": -24 },
 
     { "id": "ra_status", "menu": "ra_list", "type": "label", "note": true, "y": -150, "label": " ", "label_src": "ra_status" },
-    { "id": "ra_account", "menu": "ra_list", "type": "submenu", "page": "ra_account", "label": "ACCOUNT", "title": "ACCOUNT", "leave_action": "ra_account_leave", "title_y": -24 },
+    { "id": "ra_account", "menu": "ra_list", "type": "submenu", "page": "ra_account", "label": { "key": "ACCOUNT", "en": "ACCOUNT" }, "title": { "key": "ACCOUNT", "en": "ACCOUNT" }, "leave_action": "ra_account_leave", "title_y": -24 },
     { "id": "ra_row_0", "menu": "ra_list", "type": "action", "action": "ra_pick_0", "label": " ", "label_src": "ra_row_0", "scale": 0.8 },
     { "id": "ra_row_1", "menu": "ra_list", "type": "action", "action": "ra_pick_1", "label": " ", "label_src": "ra_row_1", "scale": 0.8 },
     { "id": "ra_row_2", "menu": "ra_list", "type": "action", "action": "ra_pick_2", "label": " ", "label_src": "ra_row_2", "scale": 0.8 },

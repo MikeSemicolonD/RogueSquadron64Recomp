@@ -52,6 +52,9 @@
 namespace rs64::menucfg {
 
 constexpr const char* kLanguagesPage = "languages";
+
+// A main-menu entry's YES/NO prompt opens as a page, as OPTIONS does; rebuilding the main menu itself replays its logo intro.
+constexpr const char* kConfirmPage = "confirm";
 constexpr int STR_CAP = 63;
 
 // The LANGUAGE page's pick: menuControllerInput frees the text, stores the entry's param to gGameSettings+6 and reloads front_TXT (0x800B57F8).
@@ -79,9 +82,18 @@ const char* back_text()
     return kBack[std::clamp(s_text_language.load(std::memory_order_relaxed), 0, kTextLanguageCount - 1)];
 }
 
+const char* yes_no_text(bool yes)
+{
+
+    static const char* const kYes[] = { "YES", "JA", "OUI", "YES", "YES" };
+    static const char* const kNo[] = { "NO", "NEIN", "NON", "NO", "NO" };
+    const int lang = std::clamp(s_text_language.load(std::memory_order_relaxed), 0, kTextLanguageCount - 1);
+
+    return yes ? kYes[lang] : kNo[lang];
+}
+
 // Non-selectable line: the menu navigation skips it.
 constexpr uint8_t SUBTYPE_LABEL   = 13;
-constexpr int16_t YESNO_X = -0x40;
 
 bool env_disabled(const char* name) {
 
@@ -158,6 +170,51 @@ std::string text_field(const nlohmann::json& e, const char* key, int lang)
         if (k != "key" && t.is_string()) return to_latin1(t.get<std::string>());
 
     return {};
+}
+
+// A live row's English text in the shown language, from mods' menu_text.json keyed by that text: the whole line, else its longest prefix ending in a space
+// ("PASSWORD ") followed by the rest translated the same way. Text with no entry (names, addresses, typed text) stays as it is.
+std::string translate_text(const std::string& s, const std::string& code, bool& hit)
+{
+
+    if (const std::string* t = rs64::lang::menu_text_for(s_menu_text, code, s))
+    {
+        hit = true;
+
+        return *t;
+    }
+
+    for (size_t i = s.size(); i-- > 1;)
+    {
+        if (s[i] != ' ') continue;
+
+        if (const std::string* t = rs64::lang::menu_text_for(s_menu_text, code, s.substr(0, i + 1)))
+        {
+            hit = true;
+
+            return *t + translate_text(s.substr(i + 1), code, hit);
+        }
+    }
+
+    return s;
+}
+
+std::string translate_live(const std::string& s)
+{
+
+    const rs64::lang::Language* mod = rs64::lang::active();
+    const std::string code = mod ? mod->code : kTextLanguages[std::clamp(s_text_language.load(std::memory_order_relaxed), 0, kTextLanguageCount - 1)];
+
+    if (code == "en" || s.empty()) return s;
+
+    // A waiting line's animated dots stay after the translated text.
+    const size_t dots = s.find_last_not_of('.') + 1;
+    bool hit = false;
+    const std::string t = translate_text(s.substr(0, dots), code, hit) + s.substr(dots);
+
+    if (!hit) return s;
+
+    return mod ? rs64::lang::encode_text(t) : to_latin1(t);
 }
 
 std::string mods_text(const char* key, const char* en, const char* de, const char* fr)
@@ -403,12 +460,15 @@ MenuConfig default_config(int lang) {
     // No quitting to desktop on Android (the system handles app exit) or in the browser (the tab does).
 #if !defined(__ANDROID__) && !defined(__EMSCRIPTEN__)
 
+    static const char* const kQuitLabel[] = { "QUIT", "BEENDEN", "QUITTER", "QUIT", "QUIT" };
+    static const char* const kQuitDesktopLabel[] = { "QUIT TO DESKTOP", "ZUM DESKTOP", "QUITTER LE JEU", "QUIT TO DESKTOP", "QUIT TO DESKTOP" };
+
     Button quit;
     quit.id = "quit";
     quit.menu = "main_menu";
     quit.type = BType::Action;
     quit.behavior = "quit";
-    quit.label = "QUIT";
+    quit.label = kQuitLabel[lang < kTextLanguageCount ? lang : 0];
     quit.x = -170;
     m.buttons.push_back(std::move(quit));
 
@@ -417,7 +477,7 @@ MenuConfig default_config(int lang) {
     pause_quit.menu = "pause";
     pause_quit.type = BType::Action;
     pause_quit.behavior = "quit";
-    pause_quit.label = "QUIT TO DESKTOP";
+    pause_quit.label = kQuitDesktopLabel[lang < kTextLanguageCount ? lang : 0];
     m.buttons.push_back(std::move(pause_quit));
 
 #endif
@@ -550,6 +610,9 @@ const MenuConfig& config()
 struct ToggleImpl { std::function<bool()> get; std::function<void()> toggle; };
 struct SliderImpl { std::function<int()> get; std::function<void(int)> set; };
 
+ToggleImpl flight_flag(uint32_t bit, bool set_is_off);
+void reset_flight();
+
 static void open_mods_folder()
 {
 
@@ -572,6 +635,7 @@ std::unordered_map<std::string, std::function<void()>>& actions() {
     static std::unordered_map<std::string, std::function<void()>> r = {
         { "quit", [] { rs64_menu_request_quit(); } },
         { "reset_controls", [] { reset_controls(); } },
+        { "reset_flight", [] { reset_flight(); } },
         { "open_mods_folder", [] { open_mods_folder(); } },
         { "touch_layout", [] { rs64_touch_layout_request(); } },
         { "none", [] {} },
@@ -585,7 +649,7 @@ std::string source_text(const std::string& key) {
 
     const char* s = rs64::host::text_source(key.c_str());
 
-    return s ? std::string(s) : std::string{};
+    return s ? translate_live(s) : std::string{};
 }
 
 bool hires_get();
@@ -635,6 +699,14 @@ std::unordered_map<std::string, ToggleImpl>& toggles() {
         { "gyro", { [] { return rs64::touch::gyro_enabled(); },
                     [] { rs64::touch::set_gyro_enabled(!rs64::touch::gyro_enabled()); } } },
         { "high_resolution", { [] { return hires_get(); }, [] { hires_flip(); } } },
+        { "auto_level", flight_flag(0x01, false) },
+        { "auto_roll", flight_flag(0x02, false) },
+        { "free_camera", flight_flag(0x20, true) },
+        { "crosshairs", flight_flag(0x80, false) },
+        { "invert_x", { [] { return input_get([](const rs64::input::Bindings& b) { return b.flight_invert_x ? 1 : 0; }) != 0; },
+                        [] { input_set([](rs64::input::Bindings& b) { b.flight_invert_x = !b.flight_invert_x; }); } } },
+        { "invert_y", { [] { return input_get([](const rs64::input::Bindings& b) { return b.flight_invert_y ? 1 : 0; }) != 0; },
+                        [] { input_set([](rs64::input::Bindings& b) { b.flight_invert_y = !b.flight_invert_y; }); } } },
         { "widescreen", display_toggle(rs64::video::Display::Widescreen) },
         { "frame_interpolation", display_toggle(rs64::video::Display::FrameInterpolation) },
         { "cutscene_draw_distance", { [] { return rs64::video::keep_cutscene_draw_distance(); },
@@ -1021,7 +1093,7 @@ BehaviorFns resolve_behavior(const std::string& mod_id, BType type, const std::s
 constexpr uint32_t HIRES_BYTE = 0x130B53;
 uint8_t* s_rdram = nullptr;
 int s_hires_pending = -1;
-bool s_hires_save = false;
+bool s_settings_save = false;
 
 // Set while the in-mission pause menu is open (rs64_pause_install); 0x8010CA20 is mission-overlay memory and holds other data in the front end.
 bool s_in_pause = false;
@@ -1047,8 +1119,41 @@ void hires_flip()
         s_hires_pending = on ? 1 : 0;
     } else {
         wr_b(s_rdram, HIRES_BYTE, (uint8_t)((rd_b(s_rdram, HIRES_BYTE) & ~1u) | (on ? 1u : 0u)));
-        s_hires_save = true;
+        s_settings_save = true;
     }
+}
+
+// The game's own flight options are bits of the pilot's settings word gGameSettings+0xC, read live in a mission and saved on the next front-end pass as the native toggles are.
+constexpr uint32_t FLIGHT_FLAGS = 0x130B4C;
+constexpr uint32_t kFlightDefaults = 0x83;
+
+void set_flight_flags(uint32_t mask, uint32_t bits)
+{
+
+    if (!s_rdram) return;
+
+    wr_w(s_rdram, FLIGHT_FLAGS, (int32_t)(((uint32_t)rd_w(s_rdram, FLIGHT_FLAGS) & ~mask) | (bits & mask)));
+    s_settings_save = true;
+}
+
+// FREE CAMERA's bit is set when it is off.
+ToggleImpl flight_flag(uint32_t bit, bool set_is_off)
+{
+
+    auto on = [bit, set_is_off] { return s_rdram && (((uint32_t)rd_w(s_rdram, FLIGHT_FLAGS) & bit) != 0) != set_is_off; };
+
+    return { on, [bit] {
+                if (s_rdram) set_flight_flags(bit, ~(uint32_t)rd_w(s_rdram, FLIGHT_FLAGS));
+            } };
+}
+
+// FLIGHT SETTINGS' reset: the game's defaults for its four options (as RESTORE DEFAULT SETTINGS sets them), inversion and gyro off.
+void reset_flight()
+{
+
+    set_flight_flags(0xA3, kFlightDefaults);
+    input_set([](rs64::input::Bindings& b) { b.flight_invert_x = b.flight_invert_y = false; });
+    rs64::touch::set_gyro_enabled(false);
 }
 
 uint32_t alloc_str(uint8_t* rdram, const std::string& s)
@@ -1201,6 +1306,7 @@ const std::vector<std::string>& page_names()
         v.push_back(kModPage);
         v.push_back(kModSettingsPage);
         v.push_back(kModTextPage);
+        v.push_back(kConfirmPage);
 
         return v;
     }();
@@ -1274,10 +1380,11 @@ bool inplace_slot(const std::string& alias, int& param, unsigned& off_tid, unsig
     return false;
 }
 
-// A confirm prompt: Pending from the entry's press, on the menu it was pressed on; shown once that menu is rebuilt as YES / NO.
+// A confirm prompt: Pending from the entry's press, shown as YES / NO once s_confirm_menu (the menu it was pressed on, or the confirm page) is built; NO and B lead to s_confirm_return.
 enum class ConfirmState { None, Pending };
 ConfirmState s_confirm_state = ConfirmState::None;
 uint8_t s_confirm_menu = 0;
+uint8_t s_confirm_return = 0;
 bool s_confirm_shown = false;
 std::string s_confirm_action, s_confirm_prompt;
 recomp_func_t* s_confirm_fn = nullptr;
@@ -1489,6 +1596,17 @@ bool condition_holds(uint8_t* rdram, const std::string& c, bool pause)
 #else
     if (c == "windows") return false;
 #endif
+
+    // A mod's enabled state takes effect at launch, so it is read once.
+    if (c.rfind("mod:", 0) == 0)
+    {
+        static std::unordered_map<std::string, bool> s_enabled;
+        const auto it = s_enabled.find(c);
+
+        if (it != s_enabled.end()) return it->second;
+
+        return s_enabled[c] = recomp::mods::is_mod_enabled(c.substr(4));
+    }
 
     if (c == "front_end") return !pause;
     if (c == "ray_query") return rs64::video::ray_query_supported();
@@ -1757,6 +1875,10 @@ void rebuild_frontend_menu(uint8_t* rdram, uint8_t menu_id)
             bool selfsub = (b.type == BType::Slider) || !b.confirm.empty() || b.type == BType::Toggle;
             sub = selfsub ? SUBTYPE_SUBMENU : SUBTYPE_HOST;
             param = selfsub ? (int32_t)menu_id : 0;
+
+            if (!b.confirm.empty() && menu_id == MENU_MAIN) {
+                param = page_id(kConfirmPage);
+            }
 
             if (b.type == BType::Action && b.confirm.empty() && b.transition == "account")
             {
@@ -2343,8 +2465,11 @@ using namespace rs64::menucfg;
 
 extern "C" void rs64_menu_config_init(void) { (void)config(); }
 
-extern "C" void rs64_menu_text_language(int lang) {
+extern "C" void rs64_menu_text_language(int lang)
+{
+
     s_text_language.store(lang, std::memory_order_relaxed);
+    rs64::host::set_flag("text_language", lang);
 }
 
 // Returns the entry count when the built menu is a mod page (the build hook passes it to the game's active-mask loop), else -1.
@@ -2366,19 +2491,18 @@ extern "C" int rs64_menu_install_main(uint8_t* rdram)
     if (s_confirm_state == ConfirmState::Pending && menu == s_confirm_menu && !s_confirm_shown)
     {
         const bool page = page_name(menu) != nullptr;
-        const int16_t x = menu == MENU_MAIN ? YESNO_X : 0;
         const int32_t sc = 0x3F800000;
 
         wr_w(rdram, GCMD_OFF + 0x00, (int32_t)alloc_str(rdram, s_confirm_prompt));
-        Slot yes{ (int32_t)alloc_str(rdram, "YES"), SUBTYPE_SUBMENU, menu, x, 0, page ? sc : rd_w(rdram, GCMD_OFF + 0x54) };
-        Slot no { (int32_t)alloc_str(rdram, "NO"),  SUBTYPE_SUBMENU, menu, x, 0, page ? sc : rd_w(rdram, GCMD_OFF + 0x54 + 4) };
+        Slot yes{ (int32_t)alloc_str(rdram, yes_no_text(true)), SUBTYPE_SUBMENU, s_confirm_return, 0, 0, page ? sc : rd_w(rdram, GCMD_OFF + 0x54) };
+        Slot no { (int32_t)alloc_str(rdram, yes_no_text(false)), SUBTYPE_SUBMENU, s_confirm_return, 0, 0, page ? sc : rd_w(rdram, GCMD_OFF + 0x54 + 4) };
         write_slot(rdram, 0, yes);
         write_slot(rdram, 1, no);
         s_slot[1].sound = kSfxBack;
         wr_b(rdram, GCMD_OFF + 0x95, 2);
 
         // B on a page's prompt returns to the page, as NO does.
-        if (page) wr_b(rdram, GCMD_OFF + 0x05, menu);
+        if (page) wr_b(rdram, GCMD_OFF + 0x05, s_confirm_return);
 
         s_confirm_shown = true;
         s_page_rows = false;
@@ -2526,7 +2650,8 @@ extern "C" void rs64_menu_confirm_main(uint8_t* rdram)
                                                                            b.bar_width, b.bar_filled, b.bar_empty));
     } else if (!b.confirm.empty()) {
         s_confirm_state = ConfirmState::Pending;
-        s_confirm_menu = rd_b(rdram, GCMD_OFF + 0x04);
+        s_confirm_return = rd_b(rdram, GCMD_OFF + 0x04);
+        s_confirm_menu = s_confirm_return == MENU_MAIN ? page_id(kConfirmPage) : s_confirm_return;
         s_confirm_shown = false;
         s_confirm_action = b.key;
         s_confirm_prompt = b.confirm;
@@ -2701,7 +2826,7 @@ extern "C" void rs64_menu_hires_apply(uint8_t* rdram)
 
     wr_b(rdram, HIRES_BYTE, (uint8_t)((rd_b(rdram, HIRES_BYTE) & ~1u) | (unsigned)s_hires_pending));
     s_hires_pending = -1;
-    s_hires_save = true;
+    s_settings_save = true;
 }
 
 // Each front-end loop pass, after the pad poll: the page's own input, then a pilot-first page whose exit condition holds leaves the way a chosen pilot does
@@ -2734,9 +2859,9 @@ extern "C" void rs64_menu_pass(uint8_t* rdram, recomp_context* ctx)
 
     s_rdram = rdram;
 
-    // A HIGH RESOLUTION change is saved like the native toggle saves it (serializeSettingsToSaveAndPersist).
-    if (s_hires_save) {
-        s_hires_save = false;
+    // A HIGH RESOLUTION or flight option change is saved like the native toggles save it (serializeSettingsToSaveAndPersist).
+    if (s_settings_save) {
+        s_settings_save = false;
         rs64::mips::mips_call(rdram, ctx, 0x8006E1BCu, {});
     }
 

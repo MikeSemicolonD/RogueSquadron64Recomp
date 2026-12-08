@@ -237,9 +237,18 @@ void start()
     rc_client_begin_login_with_token(g_client, s.user.c_str(), s.token.c_str(), logged_in, nullptr);
 }
 
+// A word of a composed row in the menu's language (host flag text_language: 0 English, 1 German, 2 French); fixed lines translate through menu_text.json.
+const char* word(const char* en, const char* de, const char* fr)
+{
+
+    const int lang = g_api ? g_api->get_flag("text_language") : 0;
+
+    return lang == 1 ? de : lang == 2 ? fr : en;
+}
+
 std::string points_text(uint32_t points)
 {
-    return std::to_string(points) + (points == 1 ? " POINT" : " POINTS");
+    return std::to_string(points) + (points == 1 ? word(" POINT", " PUNKT", " POINT") : word(" POINTS", " PUNKTE", " POINTS"));
 }
 
 // The unlock banner, with the achievement's badge downloaded once into the mod's folder.
@@ -480,7 +489,7 @@ const char* list_status(void*)
     {
         const Row& r = g_rows[(size_t)g_picked];
 
-        return text(b, upper(r.description) + "  (" + points_text(r.points) + ")" + (r.unlocked ? "  UNLOCKED" : ""));
+        return text(b, upper(r.description) + "  (" + points_text(r.points) + ")" + (r.unlocked ? word("  UNLOCKED", "  FREIGESCHALTET", "  DEBLOQUE") : ""));
     }
 
     int unlocked = 0;
@@ -490,7 +499,7 @@ const char* list_status(void*)
         if (r.unlocked) ++unlocked;
     }
 
-    return text(b, std::to_string(unlocked) + " OF " + std::to_string(g_rows.size()) + " UNLOCKED");
+    return text(b, std::to_string(unlocked) + word(" OF ", " VON ", " SUR ") + std::to_string(g_rows.size()) + word(" UNLOCKED", " FREIGESCHALTET", " DEBLOQUES"));
 }
 
 const char* row_text(int i)
@@ -512,7 +521,7 @@ const char* page_text(void*)
 
     static std::string b;
 
-    return text(b, "< " + std::to_string(g_page + 1) + " OF " + std::to_string(page_count()) + " >");
+    return text(b, "< " + std::to_string(g_page + 1) + word(" OF ", " VON ", " SUR ") + std::to_string(page_count()) + " >");
 }
 
 // The menu font has no asterisk, so a password shows as dots (the host makes the '.' glyph).

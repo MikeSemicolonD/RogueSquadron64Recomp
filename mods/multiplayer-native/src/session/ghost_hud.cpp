@@ -172,6 +172,29 @@ struct HudState {
     double left_at = -1.0;
 };
 
+// The wingmate line in the menu's language (host flag text_language: 0 English, 1 German, 2 French).
+static std::string hud_text(const std::string& en)
+{
+
+    struct Row { const char* en; const char* de; const char* fr; };
+
+    static const Row kRows[] = {
+        { "SPECTATING", "ZUSCHAUEN", "SPECTATEUR" },
+        { "WINGMATE LEFT", "FLUGPARTNER WEG", "AILIER PARTI" },
+        { "WINGMATE DOWN", "FLUGPARTNER ABGESCHOSSEN", "AILIER ABATTU" },
+        { "WINGMATE OUT", "FLUGPARTNER RAUS", "AILIER ELIMINE" },
+    };
+
+    const int lang = rs64::mp::flag("text_language");
+
+    for (const Row& r : kRows)
+    {
+        if (en == r.en) return lang == 1 ? r.de : lang == 2 ? r.fr : r.en;
+    }
+
+    return en;
+}
+
 static HudState& hud_state()
 {
     static HudState st;
@@ -207,7 +230,7 @@ extern "C" void rs64_ghost_hud_draw(uint8_t* rdram, recomp_context* ctx)
     const bool left_recent = s.peer_left && now_s() - left_at < 5.0;
 
     // A player who left is no longer down: their last state (down, out) must not come back once WINGMATE LEFT times out.
-    const std::string msg = rs64::ls::hud_message(s.out, left_recent, s.remote_down && s.remote_in && !s.peer_left, rb(rdram, kLives));
+    const std::string msg = hud_text(rs64::ls::hud_message(s.out, left_recent, s.remote_down && s.remote_in && !s.peer_left, rb(rdram, kLives)));
     const uint32_t font = rs64::mips::rh(rdram, 0x80B39014u);
 
     if (msg != shown) {

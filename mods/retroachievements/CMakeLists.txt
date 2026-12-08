@@ -67,7 +67,7 @@ if (APPLE)
 endif()
 
 add_custom_command(TARGET retroachievements POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_CURRENT_SOURCE_DIR}/mod.json ${CMAKE_CURRENT_SOURCE_DIR}/roguesq_menu.json ${CMAKE_CURRENT_SOURCE_DIR}/LICENSE.txt ${CMAKE_CURRENT_SOURCE_DIR}/CREDITS.txt ${RA_OUT})
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_CURRENT_SOURCE_DIR}/mod.json ${CMAKE_CURRENT_SOURCE_DIR}/roguesq_menu.json ${CMAKE_CURRENT_SOURCE_DIR}/menu_text.json ${CMAKE_CURRENT_SOURCE_DIR}/LICENSE.txt ${CMAKE_CURRENT_SOURCE_DIR}/CREDITS.txt ${RA_OUT})
 
 # Built without the exe relinking: refresh the staged copy and, for Release on Windows, the dist copy too.
 if (NOT ANDROID)

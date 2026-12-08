@@ -2,6 +2,6 @@
   "//": "Android and web only (bundled into the APK and the browser build). TOUCH LAYOUT in the pause-menu slot QUIT TO DESKTOP uses on desktop; action='touch_layout' opens the touch control layout editor. Front-end menus use the corner gear instead. See docs/guides/adding-menus-and-buttons.md.",
   "buttons": [
     { "id": "touch_layout_pause", "menu": "pause", "type": "action", "action": "touch_layout",
-      "label": "TOUCH LAYOUT" }
+      "label": { "en": "TOUCH LAYOUT", "de": "TOUCH-LAYOUT", "fr": "DISPOSITION TACTILE" } }
   ]
 }
