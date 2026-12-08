@@ -624,6 +624,41 @@ await check('group_duplicate_delete', async () => {
   assert.deepEqual([got.deleted, got.delSteps, got.delUndone], [2, 1, true], 'Delete removes each member in one undo step');
 });
 
+// Ctrl+D while the scene still rebuilds after an edit that grew a unit's record (which moves the paths after it) copies the path itself, not bytes at its old offset.
+await check('duplicate_after_record_moves', async () => {
+  const got = await page.evaluate(async () => {
+    const dat = selected + '/dat';
+    const dv = await rom.read(dat);
+    const a = parseDAT(dv).items.find((x) => x.type === 0 && npcPathGet(dv, x));
+    const body = (d, x) => u8(d).slice(x.offset + 0x28, x.offset + d.getUint32(x.offset + 8)).join();
+
+    await editAsset(dat, (bytes) => npcSetPath(bytes, a, npcPathGet(dv, a) + '_a_longer_path_name_x'), 'grow');
+
+    const grown = parseDAT(await rom.read(dat)).items;
+    const [, b] = editObjects().find(([, x]) => x.type === 3 && !x.pathEvent && grown.find((y) => y.type === 3 && y.index === x.index)?.offset !== x.offset) ?? [];
+
+    if (!b)
+      return { moved: false };
+
+    const want = body(dv, b);
+
+    await addItem(b, [b.pos[0] + 4, b.pos[1], b.pos[2]]);
+
+    const now = await rom.read(dat);
+    const copy = parseDAT(now).items.filter((x) => x.type === 3).at(-1);
+    const same = body(now, copy) === want;
+
+    await undoEdit();
+    await undoEdit();
+
+    return { moved: true, same, restored: u8(await rom.read(dat)).join() === u8(dv).join() };
+  });
+
+  assert.ok(got.moved, 'the edit moved a path\'s record');
+  assert.ok(got.same, 'the copy has the path\'s own record');
+  assert.ok(got.restored, 'undone');
+});
+
 // Route editor helpers: select a flight path in Events mode and wait for its route, a handle's screen point, a path's points.
 const chooseRoute = async (name) => {
   await page.evaluate((name) => {

@@ -1223,9 +1223,9 @@ function syncHelp()
 // src is an item of this level, or { it, dv } from another level's DAT (copied inert). zone: { size, rot } written over a zone's footprint (+0x28) and rotation (+0x1C) when it was dragged out.
 async function addItem(src, pos, zone, rot = null)
 {
-  const it = src.it ?? src;
   const dir = selected;
   const dv = src.dv ?? (await rom.read(dir + '/dat'));
+  const it = src.dv ? src.it : recordNow(dv, src.it ?? src);
   let rec = new Uint8Array(dv.buffer, dv.byteOffset + it.offset, dv.getUint32(it.offset + 8)).slice();
 
   if (src.dv)
