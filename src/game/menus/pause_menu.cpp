@@ -336,12 +336,17 @@ void build_pause_page(uint8_t* rdram, const std::string& page, uint8_t id)
     w.reserve = 2;
     w.reserve_lines = 1;
 
-    for (const Button* b : pause_lines(rdram, page)) add_pause_button(w, *b, id);
+    const std::vector<const Button*> lines = pause_lines(rdram, page);
+
+    for (const Button* b : lines) add_pause_button(w, *b, id);
 
     w.reserve = 0;
     w.reserve_lines = -1;
 
-    w.add(0x1000, 0x0001, 0, std::string{});
+    // The last line's gap_after widens the spacer before BACK, at about 14 front-end gap units to a spacer unit.
+    const int back_gap = lines.empty() ? 0 : lines.back()->gap_after / 14;
+
+    w.add(0x1000, (uint16_t)(1 + back_gap), 0, std::string{});
     w.add(0x4021, PAUSE_BACK_TID, parent, std::string{});
     w.end();
 }

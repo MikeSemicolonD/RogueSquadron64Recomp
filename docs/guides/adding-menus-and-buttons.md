@@ -75,7 +75,7 @@ Page entries also take:
 
 | Field | Meaning |
 | --- | --- |
-| `gap_after` | Extra pixels below the line. |
+| `gap_after` | Extra pixels below the line. On a pause-menu page the last line's gap moves BACK down. |
 | `scale` | Text scale (default 1). |
 | `row` | Entries with the same row name share one line, left to right in JSON order. Place them with `x` and put `gap_after` on the last one. Up/down moves by line; left/right moves within the row. |
 | `label_src` | Name of a live text source; the label follows it every frame (see [Live labels](#live-labels)). |

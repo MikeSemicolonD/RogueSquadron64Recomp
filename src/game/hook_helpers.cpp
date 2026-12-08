@@ -99,11 +99,12 @@ static bool game_owns_view_setting()
     return (s_env >= 0) ? (s_env != 0) : rs64::video::keep_cutscene_draw_distance();
 }
 
-// Skip Intro: not under a boot target, whose cutscene: target plays through the boot intro call.
+// Skip Intro: not under a cutscene: boot target, which plays through the boot intro call.
 extern "C" int rs64_skip_intro(void)
 {
 
-    static const bool s_target = env_str("ROGUESQ_BOOT_TARGET") != nullptr;
+    static const char* s_env = env_str("ROGUESQ_BOOT_TARGET");
+    static const bool s_target = s_env && std::strncmp(s_env, "cutscene:", 9) == 0;
 
     return !s_target && rs64::video::skip_intro();
 }
