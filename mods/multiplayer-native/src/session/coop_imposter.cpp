@@ -47,6 +47,15 @@ Imposter& imp() {
     static Imposter s;
     return s;
 }
+
+// Test (ROGUESQ_MP_TEST_HOST_SOLO): the host's world has no puppet and runs no range tests around the other player, so it keeps to its solo recording.
+bool host_solo()
+{
+
+    static const bool s_on = recomp::dbg::env_on("ROGUESQ_MP_TEST_HOST_SOLO");
+
+    return s_on && !rs64_ghost_is_client();
+}
 }
 
 // ROGUESQ_COOP_LOCAL=1 (or ROGUESQ_MP): player 2 flies an allied NPC craft (the imposter) from port 1; off = the original single player.
@@ -74,6 +83,14 @@ extern "C" void rs64_imposter_frame(uint8_t* rdram, recomp_context* ctx)
 
     if (!rs64_coop_imposter() || s.spawned)
     {
+        return;
+    }
+
+    if (host_solo())
+    {
+        s.spawned = true;
+
+        fprintf(stderr, "[coop] imposter skipped (host solo test)\n");
         return;
     }
 
@@ -200,11 +217,7 @@ extern "C" void rs64_imposter_frame(uint8_t* rdram, recomp_context* ctx)
 
     if (ship) rs64_ghost_ships()->set_puppet(rs64_ghost_puppet_ship());
 
-    // Test (ROGUESQ_MP_TEST_HOST_SOLO): the spawn and its first tick leave the game's RNG as it was, so the host's world keeps to its solo recording.
-    static const bool s_keep_rng = recomp::dbg::env_on("ROGUESQ_MP_TEST_HOST_SOLO");
-    const uint32_t rng = rw(rdram, 0x80003470u);
-
-    const uint32_t slot =rs64::mp::call(rdram, ctx, 0x8003FFECu, {walker ? kNpcAtStUpdate : 0x800D93C0u, kImposterRec, 2u, walker ? 0x55u : 0x5Au}).v0 & 0xFFFFu;
+    const uint32_t slot = rs64::mp::call(rdram, ctx, 0x8003FFECu, {walker ? kNpcAtStUpdate : 0x800D93C0u, kImposterRec, 2u, walker ? 0x55u : 0x5Au}).v0 & 0xFFFFu;
 
     if (ship) rs64_ghost_ships()->set_puppet(nullptr);
     const uint32_t table = rw(rdram, 0x80130BB0u);
@@ -253,10 +266,6 @@ extern "C" void rs64_imposter_frame(uint8_t* rdram, recomp_context* ctx)
     // Like setupNpcUpdateFunctions: one tick right after the spawn (with its dt constant) enters the wingman into its tick chains.
     ww(rdram, kImposterRec + 0xF8, rw(rdram, 0x8003BED4u));
     rs64::mp::call(rdram, ctx, 0x8003E8DCu, {slot, 3u, kImposterRec + 0xF8});
-
-    if (s_keep_rng) {
-        ww(rdram, 0x80003470u, rng);
-    }
 
     s.spawned = true;
     s.ctx = npc;
@@ -620,7 +629,7 @@ constexpr uint32_t kRemoteRangeRef = 0x80B40160u;
 static uint32_t range_ref(uint8_t* rdram)
 {
 
-    if (rdram[(0x80130B39u - 0x80000000u) ^ 3] != 0 || (rw(rdram, 0x8010CA1Cu) & 8u) != 0)
+    if (host_solo() || rdram[(0x80130B39u - 0x80000000u) ^ 3] != 0 || (rw(rdram, 0x8010CA1Cu) & 8u) != 0)
     {
         return 0;
     }

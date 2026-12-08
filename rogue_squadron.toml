@@ -2912,6 +2912,30 @@ func = "updatePlayerAtStBehavior"
 before_vram = 0x800D1AE0
 text = '{ rs64_th_updatePlayerAtStBehavior_800D1AE0(rdram, ctx); }'
 
+# Skip Intro: the boot pass skips the intro call (gMissionState+0x21, cleared again at 0x8003E114).
+[[patches.hook]]
+func = "mainGameLoop"
+before_vram = 0x8003E0DC
+text = '{ rs64_th_mainGameLoop_8003E0DC(rdram, ctx); }'
+
+# Skip Any Cutscene: START skips a cutscene the pilot has not seen.
+[[patches.hook]]
+func = "cinematicLoopBody"
+before_vram = 0x800A615C
+text = '{ rs64_th_cinematicLoopBody_800A615C(rdram, ctx); }'
+
+# Skip Any Cutscene: A/START end an opening crawl the pilot has not seen.
+[[patches.hook]]
+func = "runModelViewerLoop"
+before_vram = 0x800CA4BC
+text = '{ rs64_th_runModelViewerLoop_800CA4BC(rdram, ctx); }'
+
+# Skip Any Cutscene: START ends an in-mission camera sequence (the shot's hold runs out each frame).
+[[patches.hook]]
+func = "updateEffectObjectOrientationQuat"
+before_vram = 0x8004E1C0
+text = '{ rs64_th_updateEffectObjectOrientationQuat_8004E1C0(rdram, ctx); }'
+
 # BOOT_TARGET=cutscene:<level>[,<kind>]: the boot intro call cinematicLoopBody(0x13, 2, 0) plays that cutscene instead.
 [[patches.hook]]
 func = "mainGameLoop"

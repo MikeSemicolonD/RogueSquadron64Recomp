@@ -1,6 +1,6 @@
 # Two-instance ghost co-op run on localhost: the host flies $HostPad, the client $ClientPad.
 # Usage: .\tools\debug\lockstep\run-mp.ps1 -Tag mp-a [-HostPad <rec>] [-ClientPad <rec>] [-Latency 0] [-Loss 0] [-Jitter 0] [-Speed 4] [-Timeout 900] [-TestEnd f:r] [-TestFail f] [-TestPause f] [-TestLives n] [-TestVersion n] [-TestQuit f] [-TestUnlock n] [-TestUpgrade f:hex] [-TestPickup f] [-TestTriggerSolo] [-Lobby [-Level n]] [-ClientLive] [-ClientPage] [-HostPage] [-Sound] [-HostPassword 123456] [-ClientPassword 123456] [-Split] [-ClientRecord <rec>] [-KeepOpen] [-NavBudget n] [-Relay port [-RelayArgs flags]] [-ClientInput seq [-ClientInputDelay ms]] [-HostContinue n] [-ClientContinue n] [-HostSkipCrawl] [-HostBrowse n] [-HostDie f,f] [-ClientDie f,f] [-ClientEnd f:r] [-FriendlyFire] [-ClientSteps op@f[:arg],...] [-HostInvincible] [-ClientInvincible] [-EndHang 60] [-HostLeaveMenus]
-# Both windows come up windowed with ray tracing off; a boot stall (log silent 15 s before the lobby) is dumped (dump-game.ps1) into the run folder and stops the pair.
+# Both windows come up windowed with ray tracing off; a boot stall (log silent 15 s before the lobby, 120 s during renderer setup) is dumped (dump-game.ps1) into the run folder and stops the pair.
 # A mission end that reaches no front-end screen within -EndHang s is dumped and the run exits 2.
 # Each instance gets its own working dir (ROM, configs and saves live in the working dir), so the pair never shares a save.
 param(
@@ -290,13 +290,15 @@ try {
     while ((Get-Date) -lt $deadline -and -not $stalled) {
         Start-Sleep 5
         # A boot stall (log silent 15 s before the instance reached the lobby; the crawl and lobby waits are quiet too): full dump of that instance, then stop.
+        # Renderer setup gets 120 s: the first launch after a rebuild compiles the driver's shader cache silently for about 30 s.
         foreach ($role in "host", "client") {
             $log = Join-Path $out "$role\run.log"
             $len = if (Test-Path $log) { (Get-Item $log).Length } else { 0 }
             $logStill[$role] = if ($len -ne $logLen[$role]) { 0 } else { $logStill[$role] + 5 }
             $logLen[$role] = $len
             $booting = $len -gt 0 -and -not (Select-String -Path $log -Pattern "\[lobby\]|\[ghost\]|lobby: page reached" -Quiet)
-            if ($logStill[$role] -ge 15 -and $booting -and -not $procs[$role].HasExited) {
+            $limit = if ($booting -and -not (Select-String -Path $log -Pattern "\[RT64\] post-setup" -Quiet)) { 120 } else { 15 }
+            if ($logStill[$role] -ge $limit -and $booting -and -not $procs[$role].HasExited) {
                 "$role stalled (log silent $($logStill[$role]) s); dumping pid $($procs[$role].Id)"
                 & (Join-Path $root "tools\debug\dump-game.ps1") -Id $procs[$role].Id -OutDir (Join-Path $out "$role")
                 $stalled = $true

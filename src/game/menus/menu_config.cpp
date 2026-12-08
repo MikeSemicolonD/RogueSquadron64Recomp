@@ -639,6 +639,10 @@ std::unordered_map<std::string, ToggleImpl>& toggles() {
         { "frame_interpolation", display_toggle(rs64::video::Display::FrameInterpolation) },
         { "cutscene_draw_distance", { [] { return rs64::video::keep_cutscene_draw_distance(); },
                                       [] { rs64::video::set_keep_cutscene_draw_distance(!rs64::video::keep_cutscene_draw_distance()); } } },
+        { "skip_intro", { [] { return rs64::video::skip_intro(); },
+                          [] { rs64::video::set_skip_intro(!rs64::video::skip_intro()); } } },
+        { "skip_any_cutscene", { [] { return rs64::video::skip_any_cutscene(); },
+                                 [] { rs64::video::set_skip_any_cutscene(!rs64::video::skip_any_cutscene()); } } },
         // The game's own terrain (caps the draw distance at 1.3X); takes effect at the next frame.
         { "legacy_terrain", { [] { return rs64::video::legacy_terrain(); },
                               [] { rs64::video::set_legacy_terrain(!rs64::video::legacy_terrain()); } } },
@@ -1798,10 +1802,11 @@ void rebuild_frontend_menu(uint8_t* rdram, uint8_t menu_id)
     std::stable_sort(items.begin(), items.end(),
                      [](const Item& a, const Item& b){ return a.order < b.order; });
 
-    // trim to MAX_ENTRIES: drop spacers first, then trailing
+    // The game centres a list on its slot count, so past 9 slots BACK leaves the screen: spacers go first, then entries past MAX_ENTRIES.
+    constexpr int kOnScreenSlots = 9;
     auto count_kept = [&]{ return (int)items.size(); };
 
-    for (auto vi = items.begin(); vi != items.end() && count_kept() > MAX_ENTRIES; )
+    for (auto vi = items.begin(); vi != items.end() && count_kept() > kOnScreenSlots; )
     {
         if (!vi->is_spacer)
         {

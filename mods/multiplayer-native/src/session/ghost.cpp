@@ -2171,8 +2171,12 @@ extern "C" void rs64_ghost_frame(uint8_t* rdram, recomp_context* ctx)
     // through STATE instead, so port 2 stays unplugged.
     const bool walker = rb(rdram, 0x80130B40u) == rs64::ls::kAtStLevel;
 
+    // Test (ROGUESQ_MP_TEST_HOST_SOLO): the host has no puppet to drive, so port 2 stays unplugged as in solo play.
+    static const bool s_host_solo = recomp::dbg::env_on("ROGUESQ_MP_TEST_HOST_SOLO");
+    const bool unplugged = walker || (s_host_solo && s.player == 0);
+
     for (int i = 0; i < 6; ++i) {
-        wb(rdram, 0x80130B8Eu + i, walker ? 0 : port1[i]);
+        wb(rdram, 0x80130B8Eu + i, unplugged ? 0 : port1[i]);
     }
 
     if (s.trace) {

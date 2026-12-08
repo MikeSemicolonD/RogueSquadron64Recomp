@@ -473,6 +473,9 @@ static void skip_filter(uint16_t* buttons)
 
     s.crawl_skips_seen = crawl_skips;
 
+    // The client skips only on the host's skips, so it takes them for scenes its own pilot has not seen.
+    rs64::mp::set_flag("skip_any_cutscene", s.started && s.lobby.ready() && s.player != 0 ? 1 : 0);
+
     if (!s.started || !s.lobby.ready()) {
         rs64::mp::set_flag("hangar_launch", 0);
         return;
@@ -508,7 +511,10 @@ static void skip_filter(uint16_t* buttons)
     const bool took = s.rdram && rw(s.rdram, kHangarTook) != 0;
     const bool launching = !timeline && !crawl && s.in_hangar && s.craft.released() && took;
     rs64::mp::set_flag("hangar_launch", launching ? 1 : 0);
-    const int scene = timeline ? 2 : crawl ? 3 : launching ? 1 : 0;
+
+    // A mission camera sequence (base flag "mission_camera"), skipped on A or START after its first second.
+    const bool camera = !timeline && rs64::mp::flag("mission_camera") != 0;
+    const int scene = timeline ? 2 : crawl ? 3 : camera ? 4 : launching ? 1 : 0;
 
     // A skip seen this poll ended the scene of the last poll (a skipped launch can give way to the crawl at once).
     const uint16_t prev_tag = s.skip_tag;
@@ -519,7 +525,7 @@ static void skip_filter(uint16_t* buttons)
             s.skip_tag = (uint16_t)((s.skip_tag & 0xFF00u) | ((s.skip_tag + 1u) & 0xFFu));
         }
 
-        static const char* const kSceneNames[] = {"none", "launch", "cutscene", "crawl"};
+        static const char* const kSceneNames[] = {"none", "launch", "cutscene", "crawl", "camera"};
 
         fprintf(stderr, "[ghost] scene %04X %s at %.2f s\n", s.skip_tag, kSceneNames[scene], now_s());
         s.skip_scene = scene;
@@ -527,8 +533,8 @@ static void skip_filter(uint16_t* buttons)
 
     const bool cine = scene != 0;
 
-    // Mission hooks do not run during cutscenes, so the link is drained here.
-    if (cine) {
+    // Mission hooks do not run during cutscenes, so the link is drained here (they do in a camera sequence).
+    if (cine && scene != 4) {
         drain();
     }
 

@@ -66,6 +66,8 @@ void aspect_get(const json& a, const char* key, double& out)
 
 std::atomic<float> g_draw_distance{1.0f};
 std::atomic<bool> g_keep_cutscene{true};
+std::atomic<bool> g_skip_intro{false};
+std::atomic<bool> g_skip_any_cutscene{false};
 std::atomic<bool> g_vr_mode{false};
 constexpr float kVrScaleMin = 0.25f;
 constexpr float kVrScaleMax = 16.0f;
@@ -469,6 +471,22 @@ void set_keep_cutscene_draw_distance(bool on) {
     g_keep_cutscene.store(on, std::memory_order_relaxed);
 }
 
+bool skip_intro() {
+    return g_skip_intro.load(std::memory_order_relaxed);
+}
+
+void set_skip_intro(bool on) {
+    g_skip_intro.store(on, std::memory_order_relaxed);
+}
+
+bool skip_any_cutscene() {
+    return g_skip_any_cutscene.load(std::memory_order_relaxed);
+}
+
+void set_skip_any_cutscene(bool on) {
+    g_skip_any_cutscene.store(on, std::memory_order_relaxed);
+}
+
 bool vr_mode() {
     return g_vr_mode.load(std::memory_order_relaxed);
 }
@@ -816,6 +834,8 @@ static void scalar_fields(F&& f)
     f("drawDistance", draw_distance, set_draw_distance);
     f("hudPlacement", hud_placement, set_hud_placement);
     f("keepCutsceneDrawDistance", keep_cutscene_draw_distance, set_keep_cutscene_draw_distance);
+    f("skipIntro", skip_intro, set_skip_intro);
+    f("skipAnyCutscene", skip_any_cutscene, set_skip_any_cutscene);
     f("vrMode", vr_mode, set_vr_mode);
 
     for (int s = 0; s < 3; s++)

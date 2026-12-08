@@ -99,6 +99,83 @@ static bool game_owns_view_setting()
     return (s_env >= 0) ? (s_env != 0) : rs64::video::keep_cutscene_draw_distance();
 }
 
+// Skip Intro: not under a boot target, whose cutscene: target plays through the boot intro call.
+extern "C" int rs64_skip_intro(void)
+{
+
+    static const bool s_target = env_str("ROGUESQ_BOOT_TARGET") != nullptr;
+
+    return !s_target && rs64::video::skip_intro();
+}
+
+// The co-op client sets the flag "skip_any_cutscene" so it can follow the host's skip of a scene it has not seen.
+extern "C" int rs64_skip_any_cutscene(void) {
+    return rs64::video::skip_any_cutscene() || rs64::host::flag("skip_any_cutscene") != 0;
+}
+
+// Skip Any Cutscene in a mission camera sequence: an A or START press ends the sequence. Flag "mission_camera" is set while one runs and its skip is counted with the cutscene skips, so the co-op host's skip reaches the client as the cutscene ones do.
+static bool s_mission_camera_skipping = false;
+static bool s_mission_camera_ticked = false;
+static bool s_mission_camera_skip_held = true;
+static bool s_mission_camera_running = false;
+static float s_mission_camera_seconds = 0.0f;
+
+// Once a mission frame, where the pads are read: a frame with no camera tick since the last ends the sequence.
+extern "C" void rs64_mission_camera_skip_frame(uint16_t held_buttons)
+{
+
+    // A or START, as the game's own cutscene skip takes.
+    const bool held = (held_buttons & 0x9000) != 0;
+    const bool pressed = held && !s_mission_camera_skip_held;
+
+    s_mission_camera_skip_held = held;
+
+    if (!s_mission_camera_ticked)
+    {
+        if (s_mission_camera_running)
+        {
+            rs64::host::set_flag("mission_camera", 0);
+        }
+
+        s_mission_camera_skipping = false;
+        s_mission_camera_running = false;
+        return;
+    }
+
+    s_mission_camera_ticked = false;
+
+    if (!s_mission_camera_running)
+    {
+        s_mission_camera_running = true;
+        s_mission_camera_seconds = 0.0f;
+        rs64::host::set_flag("mission_camera", 1);
+
+        fprintf(stderr, "[cutscene] mission camera sequence started (recording frame %u)\n", rs64_ls_mission_frame());
+    }
+
+    s_mission_camera_seconds += rs64_rate_scale() / 30.0f;
+
+    // Presses in the first second are a player still flying (A boosts) as the sequence cut in, not a skip.
+    constexpr float kSkipDelaySeconds = 1.0f;
+
+    if (pressed && s_mission_camera_seconds >= kSkipDelaySeconds && !s_mission_camera_skipping && rs64_skip_any_cutscene())
+    {
+        s_mission_camera_skipping = true;
+        rs64_state_count_cutscene_skip();
+
+        fprintf(stderr, "[cutscene] mission camera sequence skipped (recording frame %u)\n", rs64_ls_mission_frame());
+    }
+}
+
+// A camera item counts its hold down only while it drives the view, so a tick marks a running sequence.
+extern "C" int rs64_mission_camera_tick(void)
+{
+
+    s_mission_camera_ticked = true;
+
+    return s_mission_camera_skipping ? 1 : 0;
+}
+
 static float s_level_fog_frac = 0.9f;
 
 extern "C" void rs64_level_fog_frac(float frac) {

@@ -4,6 +4,7 @@
     "display-settings",
     "controls-menu",
     "gyro-toggle",
+    "extra-menu",
     "quit-prompt",
     "multiplayer-native",
     "steam-relay",
@@ -20,6 +21,7 @@
   "android": [
     "touch-layout",
     "gyro-toggle",
+    "extra-menu",
     "display-settings",
     "controls-menu",
     "multiplayer-native",
@@ -35,6 +37,7 @@
   "web": [
     "touch-layout",
     "gyro-toggle",
+    "extra-menu",
     "display-settings",
     "controls-menu",
     "multiplayer-native",

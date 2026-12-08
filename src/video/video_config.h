@@ -58,6 +58,14 @@ int target_fps(int display_hz);
 bool keep_cutscene_draw_distance();
 void set_keep_cutscene_draw_distance(bool on);
 
+// Boot straight to the main menu past the logos, intro and title ("skipIntro", default off).
+bool skip_intro();
+void set_skip_intro(bool on);
+
+// START skips any cutscene and opening crawl, seen or not ("skipAnyCutscene", default off).
+bool skip_any_cutscene();
+void set_skip_any_cutscene(bool on);
+
 // Start in a VR headset ("vrMode", default off; ROGUESQ_VR / --vr force it on). Read once at launch: VR picks the GPU before RT64 starts.
 bool vr_mode();
 void set_vr_mode(bool on);
