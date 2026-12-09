@@ -348,6 +348,7 @@ set(RS64_MAIN_SOURCES
     ${CMAKE_SOURCE_DIR}/src/input/touch_menu.cpp
     ${CMAKE_SOURCE_DIR}/src/input/touch_config.cpp
     ${CMAKE_SOURCE_DIR}/src/video/video_config.cpp
+    ${CMAKE_SOURCE_DIR}/src/video/hdr_display.cpp
     ${CMAKE_SOURCE_DIR}/src/game/menus/menu_config.cpp
     ${CMAKE_SOURCE_DIR}/src/game/menus/controls_menu.cpp
     ${CMAKE_SOURCE_DIR}/src/game/menus/mods_menu.cpp

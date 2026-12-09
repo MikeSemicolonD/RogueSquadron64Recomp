@@ -35,6 +35,7 @@
 
 #include "video/rt64_render_context.h"
 #include "video/video_config.h"
+#include "video/hdr_display.h"
 #include "main/crash.h"
 #include "main/ui_panels.h"
 #ifdef __ANDROID__
@@ -1124,6 +1125,7 @@ void poll_input()
         {
         case SDL_WINDOWEVENT:
             if (e.window.event == SDL_WINDOWEVENT_DISPLAY_CHANGED) publish_refresh_rates();
+            if (e.window.event == SDL_WINDOWEVENT_DISPLAY_CHANGED || e.window.event == SDL_WINDOWEVENT_MOVED) rs64::video::mark_hdr_display_dirty();
             break;
         case SDL_FINGERDOWN:
         case SDL_FINGERMOTION:

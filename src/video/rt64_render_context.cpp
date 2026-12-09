@@ -21,6 +21,7 @@ extern SDL_Window* g_sdl_window;
 #endif
 #include "common/rt64_user_configuration.h"
 #include "video/video_config.h"
+#include "video/hdr_display.h"
 
 #ifndef HLSL_CPU
 #define HLSL_CPU
@@ -1168,6 +1169,10 @@ public:
 
         rs64_sound_settings_sync(demo_ram);
         maybe_persist_video_cfg();
+
+#if defined(_WIN32)
+        rs64::video::refresh_hdr_display(window_handle_.window, 120);
+#endif
 
         const auto pres0 = std::chrono::high_resolution_clock::now();
         app->updateScreen();
