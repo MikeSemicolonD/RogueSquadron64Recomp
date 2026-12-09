@@ -18,7 +18,10 @@ BEGIN
     BEGIN
         BLOCK "040904B0"
         BEGIN
+            VALUE "CompanyName", "Rogue Squadron 64 Recompiled contributors"
             VALUE "FileDescription", "Rogue Squadron 64 Recompiled"
+            VALUE "InternalName", "RogueSquadron64Recomp"
+            VALUE "LegalCopyright", "GPL-3.0 license"
             VALUE "ProductName", "Rogue Squadron 64 Recompiled"
             VALUE "FileVersion", RS64_VERSION_STRING
             VALUE "ProductVersion", RS64_VERSION_STRING
