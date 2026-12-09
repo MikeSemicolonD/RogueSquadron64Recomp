@@ -121,6 +121,11 @@ void rs64_th_runMenuModelViewerScreen_800C29F8(uint8_t* rdram, recomp_context* c
     }
 
     rs64_attrib_wait_vi_yield(rdram, ctx);
+
+    // Skip Any Cutscene: A, B or START during the fade-in or hold ($s2 0/1) starts the fade-out (2).
+    if ((uint32_t)ctx->r18 < 2 && rs64_skip_any_cutscene() && (MEM_W(0, 0x8013A960) & 0xD000) != 0) {
+        ctx->r18 = 2;
+    }
 }
 
 // tickFormatMessageWorker 0x800B380C

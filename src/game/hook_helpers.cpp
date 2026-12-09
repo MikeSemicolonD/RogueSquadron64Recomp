@@ -114,7 +114,7 @@ extern "C" int rs64_skip_any_cutscene(void) {
     return rs64::video::skip_any_cutscene() || rs64::host::flag("skip_any_cutscene") != 0;
 }
 
-// Skip Any Cutscene in a mission camera sequence: an A or START press ends the sequence. Flag "mission_camera" is set while one runs and its skip is counted with the cutscene skips, so the co-op host's skip reaches the client as the cutscene ones do.
+// Skip Any Cutscene in a mission camera sequence: an A, B or START press ends the sequence. Flag "mission_camera" is set while one runs and its skip is counted with the cutscene skips, so the co-op host's skip reaches the client as the cutscene ones do.
 static bool s_mission_camera_skipping = false;
 static bool s_mission_camera_ticked = false;
 static bool s_mission_camera_skip_held = true;
@@ -125,8 +125,8 @@ static float s_mission_camera_seconds = 0.0f;
 extern "C" void rs64_mission_camera_skip_frame(uint16_t held_buttons)
 {
 
-    // A or START, as the game's own cutscene skip takes.
-    const bool held = (held_buttons & 0x9000) != 0;
+    // A, B (fire) or START, as the cutscene skip takes.
+    const bool held = (held_buttons & 0xD000) != 0;
     const bool pressed = held && !s_mission_camera_skip_held;
 
     s_mission_camera_skip_held = held;

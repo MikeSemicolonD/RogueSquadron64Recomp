@@ -2,7 +2,7 @@
   "game_id": "rs64",
   "id": "extra-menu",
   "display_name": "Extra Menu",
-  "description": "Adds an EXTRA page to Game Settings (front end and pause). Its CUTSCENES page has SKIP INTRO (boot straight to the main menu, past the logos, intro and title) and SKIP ANY CUTSCENE (START skips cutscenes and opening crawls not seen yet, and A or START hands back control during an in-mission camera sequence). Saved in roguesq_video.json.",
+  "description": "Adds an EXTRA page to Game Settings (front end and pause). It has SKIP INTRO (boot straight to the main menu, past the logos, intro and title) and SKIP ANY CUTSCENE (START or fire skips the startup credits screen, and cutscenes and opening crawls not seen yet, and A, fire or START hands back control during an in-mission camera sequence). Saved in roguesq_video.json.",
   "version": "1.0.0",
   "authors": ["RogueSquadron64Recomp"],
   "minimum_recomp_version": "0.0.0",

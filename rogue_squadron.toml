@@ -406,7 +406,7 @@ func = "dpInterruptHandlerThread"
 vram = 0x8001C3C4
 value = 0x00000000
 
-# Attribution pacing (0x800C29F8). Default: yield through the N64 scheduler until
+# Attribution pacing (0x800C29F8), and Skip Any Cutscene fading it out on A, B or START. Default: yield through the N64 scheduler until
 # the next VI, so the producer emits the full glyph set (fixes the white/partial-draw
 # race + gives ~2s duration) without holding the run slot (a host sleep here
 # deadlocked the frame-buffer arbiter).
@@ -2930,7 +2930,18 @@ func = "runModelViewerLoop"
 before_vram = 0x800CA4BC
 text = '{ rs64_th_runModelViewerLoop_800CA4BC(rdram, ctx); }'
 
-# Skip Any Cutscene: START ends an in-mission camera sequence (the shot's hold runs out each frame).
+# B (fire) skips a cutscene and the opening crawl too: andi $v0, $v0, 0x9000 (A|START) becomes 0xD000.
+[[patches.instruction]]
+func = "cinematicLoopBody"
+vram = 0x800A6208
+value = 0x3042D000
+
+[[patches.instruction]]
+func = "runModelViewerLoop"
+vram = 0x800CA4D4
+value = 0x3042D000
+
+# Skip Any Cutscene: A, B or START ends an in-mission camera sequence (the shot's hold runs out each frame).
 [[patches.hook]]
 func = "updateEffectObjectOrientationQuat"
 before_vram = 0x8004E1C0

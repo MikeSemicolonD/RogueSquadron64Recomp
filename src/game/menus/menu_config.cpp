@@ -1976,8 +1976,8 @@ void rebuild_frontend_menu(uint8_t* rdram, uint8_t menu_id)
     // write back
     for (int i = 0; i < MAX_ENTRIES; ++i) s_slot[i] = {};
 
-    // The main menu's list grows down from under the logo and fits three entries: each one past that lifts it a line (36) so the last stays on screen.
-    const int lift = (menu_id == MENU_MAIN && (int)items.size() > 3) ? 36 * ((int)std::min<size_t>(items.size(), MAX_ENTRIES) - 3) : 0;
+    // The main menu's list grows down from under the logo and fits three entries: each one past that lifts it a line (36), less 38 so the last sits just above the bottom edge.
+    const int lift = (menu_id == MENU_MAIN && (int)items.size() > 3) ? std::max(0, 36 * ((int)std::min<size_t>(items.size(), MAX_ENTRIES) - 3) - 38) : 0;
     int j = 0;
 
     for (auto& it : items) {

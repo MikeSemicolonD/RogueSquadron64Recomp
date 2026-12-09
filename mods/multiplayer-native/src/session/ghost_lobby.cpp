@@ -558,9 +558,9 @@ static void skip_filter(uint16_t* buttons)
         return;
     }
 
-    // The client's own A/START cannot skip a scene; its START comes only from the host's skip.
+    // The client's own A/B/START cannot skip a scene; its START comes only from the host's skip.
     if (cine) {
-        *buttons &= (uint16_t)~0x9000u;
+        *buttons &= (uint16_t)~0xD000u;
     }
 
     // The skip took once the game counted it (a timeline or the crawl; until then START keeps pulsing, since a press early in the crawl is ignored), or after one pulse for the launch, which counts nothing.
