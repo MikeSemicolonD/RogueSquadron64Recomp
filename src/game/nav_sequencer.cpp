@@ -1655,8 +1655,8 @@ extern "C" void rs64_nav_tick(uint8_t* rdram, int overlay)
     const auto now = std::chrono::steady_clock::now();
 
     // Time the game spends on its own is not a stuck step: the boot before the first menu (longer than either budget on the Android emulator), any cutscene,
-    // which plays on wall time at any speed (the hangar's take-off runs 12 s after its load), and a level's opening crawl.
-    if ((s_step == 0 && (is(st, "unknown") || is(st, "attribution") || is(st, "cinematic"))) || rs64_state_in_cinematic() || rs64::host::flag("crawl")) s_watchdog = 0;
+    // which plays on wall time at any speed (the hangar's take-off runs 12 s after its load), a level's opening crawl, and a demo target's idle wait (about 68 s).
+    if ((s_step == 0 && (is(st, "unknown") || is(st, "attribution") || is(st, "cinematic"))) || rs64_state_in_cinematic() || rs64::host::flag("crawl") || g_target.kind == NAV_DEMO) s_watchdog = 0;
 
     if (s_watchdog == 0) s_step_since = now;
 
