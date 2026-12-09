@@ -74,6 +74,17 @@ void set_discord_status(bool on);
 float master_volume();
 void set_master_volume(float percent);
 
+// The game's SOUND SETTINGS: "musicVolume", "soundFxVolume", "speechVolume" (channels 0-2, percent), "subtitles", "stereo". The game takes them when its save loads and
+// changes on its own page are saved back. sound_settings_saved() is false until the file or the game's save has given them, and only then are they written.
+float game_volume(int channel);
+void set_game_volume(int channel, float percent);
+bool subtitles();
+void set_subtitles(bool on);
+bool stereo();
+void set_stereo(bool on);
+bool sound_settings_saved();
+void set_sound_settings_saved(bool on);
+
 // Start in a VR headset ("vrMode", default off; ROGUESQ_VR / --vr force it on). Read once at launch: VR picks the GPU before RT64 starts.
 bool vr_mode();
 void set_vr_mode(bool on);

@@ -355,6 +355,12 @@ func = "loadDatFile"
 before_vram = 0x800472E8
 text = '{ rs64_th_loadDatFile_800472E8(rdram, ctx); }'
 
+# The save's sound settings are loaded: roguesq_video.json's replace them.
+[[patches.hook]]
+func = "applyAccountUnlocksToSettings"
+before_vram = 0x8006E198
+text = '{ rs64_th_applyAccountUnlocksToSettings_8006E198(rdram, ctx); }'
+
 # Per-frame loop counter (blocks on the VI retrace queue each iter, so its rate
 # = the real frame rate). Logs first 4 + every 64th iter.
 [[patches.hook]]

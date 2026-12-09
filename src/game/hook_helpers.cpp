@@ -1631,3 +1631,71 @@ extern "C" void rs64_scene_skipped(const char* flag)
 {
     rs64::host::set_flag(flag, rs64::host::flag(flag) + 1);
 }
+
+// ---- Sound settings ----
+
+// The SOUND SETTINGS in gGameSettings: volumes 0-127 at 0x80130B60 (music, sound FX, speech), and in the settings word 0x80130B50 subtitles off (0x10) and mono (0x80).
+constexpr uint32_t kGameVolumes = 0x80130B60u;
+constexpr uint32_t kSettingsWord = 0x80130B50u;
+constexpr uint32_t kSubtitlesOff = 0x10u;
+constexpr uint32_t kMono = 0x80u;
+
+static std::atomic<bool> s_sound_loaded{false};
+static std::atomic<uint32_t> s_sound_seen{0};
+
+static uint32_t sound_snapshot(const uint8_t* rdram)
+{
+
+    const uint32_t vol = (uint32_t)rb(rdram, kGameVolumes) << 24 | (uint32_t)rb(rdram, kGameVolumes + 1) << 16 | (uint32_t)rb(rdram, kGameVolumes + 2) << 8;
+
+    return vol | (rw(rdram, kSettingsWord) & (kSubtitlesOff | kMono));
+}
+
+// applyAccountUnlocksToSettings's exit, once at boot: the save's sound settings are in place. roguesq_video.json's replace them, or take them when it has none yet.
+extern "C" void rs64_sound_settings_loaded(uint8_t* rdram)
+{
+
+    using namespace rs64::video;
+
+    if (sound_settings_saved())
+    {
+        for (int c = 0; c < 3; c++) {
+            wb(rdram, kGameVolumes + c, (uint8_t)std::lround(game_volume(c) * 127.0f / 100.0f));
+        }
+
+        uint32_t word = rw(rdram, kSettingsWord) & ~(kSubtitlesOff | kMono);
+
+        if (!subtitles()) word |= kSubtitlesOff;
+        if (!stereo()) word |= kMono;
+
+        ww(rdram, kSettingsWord, word);
+    }
+
+    s_sound_seen = sound_snapshot(rdram);
+    s_sound_loaded = true;
+}
+
+// Each present outside attract demos (which swap in their own settings): a change on the game's page goes to roguesq_video.json.
+extern "C" void rs64_sound_settings_sync(const uint8_t* rdram)
+{
+
+    using namespace rs64::video;
+
+    if (!rdram || !s_sound_loaded || rs64::ls::demo_active(rdram)) return;
+
+    const uint32_t now = sound_snapshot(rdram);
+
+    if (now == s_sound_seen.exchange(now) && sound_settings_saved()) return;
+
+    for (int c = 0; c < 3; c++) {
+        set_game_volume(c, std::min(100.0f, std::round(rb(rdram, kGameVolumes + c) * 100.0f / 127.0f)));
+    }
+
+    // ROGUESQ_SUBTITLES forces the game's bit on for the run only, so it never reaches the saved setting.
+    static const bool s_forced_subtitles = env_on("ROGUESQ_SUBTITLES");
+
+    if (!s_forced_subtitles) set_subtitles((now & kSubtitlesOff) == 0);
+
+    set_stereo((now & kMono) == 0);
+    set_sound_settings_saved(true);
+}

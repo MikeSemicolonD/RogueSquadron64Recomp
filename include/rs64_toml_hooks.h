@@ -589,6 +589,8 @@ void rs64_rules_mission_end(void);
 void rs64_hook_event(uint32_t hook, uint8_t* rdram, recomp_context* ctx, uint32_t a0, uint32_t a1, uint32_t a2);
 void rs64_host_frame(uint8_t* rdram, recomp_context* ctx, uint32_t fb);
 void rs64_load_level_packages(uint8_t*, recomp_context*);
+void rs64_sound_settings_loaded(uint8_t*);
+void rs64_th_applyAccountUnlocksToSettings_8006E198(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_loadDatFile_800472E8(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_load_level_hmp_entry(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_loadLevelTextureCache_800483A8(uint8_t* rdram, recomp_context* ctx);

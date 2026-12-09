@@ -70,12 +70,17 @@ std::atomic<bool> g_skip_intro{false};
 std::atomic<bool> g_skip_any_cutscene{false};
 std::atomic<bool> g_discord_status{true};
 std::atomic<float> g_master_volume{100.0f};
+std::atomic<float> g_game_volume[3] = { 100.0f, 100.0f, 100.0f };
+std::atomic<bool> g_subtitles{false};
+std::atomic<bool> g_stereo{true};
+std::atomic<bool> g_sound_saved{false};
 std::atomic<bool> g_vr_mode{false};
 constexpr float kVrScaleMin = 0.25f;
 constexpr float kVrScaleMax = 16.0f;
 // The size that felt right in an X-wing cockpit on a Quest 2.
 std::atomic<float> g_vr_scale[3]{ 8.0f, 4.0f, 2.0f };
 constexpr const char* kVrScaleKeys[3] = { "vrScale", "vrScaleMenus", "vrScaleCutscenes" };
+constexpr const char* kGameVolumeKeys[3] = { "musicVolume", "soundFxVolume", "speechVolume" };
 
 std::atomic<bool> g_legacy_terrain{false};
 
@@ -513,6 +518,38 @@ void set_master_volume(float percent) {
     g_master_volume.store(std::clamp(percent, 0.0f, 100.0f), std::memory_order_relaxed);
 }
 
+float game_volume(int channel) {
+    return g_game_volume[std::clamp(channel, 0, 2)].load(std::memory_order_relaxed);
+}
+
+void set_game_volume(int channel, float percent) {
+    g_game_volume[std::clamp(channel, 0, 2)].store(std::clamp(percent, 0.0f, 100.0f), std::memory_order_relaxed);
+}
+
+bool subtitles() {
+    return g_subtitles.load(std::memory_order_relaxed);
+}
+
+void set_subtitles(bool on) {
+    g_subtitles.store(on, std::memory_order_relaxed);
+}
+
+bool stereo() {
+    return g_stereo.load(std::memory_order_relaxed);
+}
+
+void set_stereo(bool on) {
+    g_stereo.store(on, std::memory_order_relaxed);
+}
+
+bool sound_settings_saved() {
+    return g_sound_saved.load(std::memory_order_relaxed);
+}
+
+void set_sound_settings_saved(bool on) {
+    g_sound_saved.store(on, std::memory_order_relaxed);
+}
+
 bool vr_mode() {
     return g_vr_mode.load(std::memory_order_relaxed);
 }
@@ -866,6 +903,14 @@ static void scalar_fields(F&& f)
     f("skipAnyCutscene", skip_any_cutscene, set_skip_any_cutscene);
     f("discordStatus", discord_status, set_discord_status);
     f("masterVolume", master_volume, set_master_volume);
+
+    for (int c = 0; c < 3; c++)
+    {
+        f(kGameVolumeKeys[c], [c] { return game_volume(c); }, [c](float v) { set_game_volume(c, v); });
+    }
+
+    f("subtitles", subtitles, set_subtitles);
+    f("stereo", stereo, set_stereo);
     f("vrMode", vr_mode, set_vr_mode);
 
     for (int s = 0; s < 3; s++)
@@ -889,6 +934,8 @@ void apply_friendly(UC& uc, const json& j)
     scalar_fields([&](const char* key, auto getter, auto setter) {
         if (auto v = rs64::settings::get<decltype(getter())>(j, key)) setter(*v);
     });
+
+    set_sound_settings_saved(has(kGameVolumeKeys[0]) || has(kGameVolumeKeys[1]) || has(kGameVolumeKeys[2]) || has("subtitles") || has("stereo"));
 
     using rs64::settings::get;
 
@@ -1026,6 +1073,16 @@ json to_friendly(const UC& uc)
             j[key] = v;
         }
     });
+
+    if (!sound_settings_saved())
+    {
+        for (const char* key : kGameVolumeKeys) {
+            j.erase(key);
+        }
+
+        j.erase("subtitles");
+        j.erase("stereo");
+    }
 
     std::unique_lock lock(g_language_mutex);
 

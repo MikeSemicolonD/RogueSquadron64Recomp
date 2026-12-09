@@ -1166,6 +1166,7 @@ public:
         if (menu_cfg.msaa) app->updateMultisampling();
         if (menu_cfg.changed) app->updateUserConfig(menu_cfg.discard_fbs);
 
+        rs64_sound_settings_sync(demo_ram);
         maybe_persist_video_cfg();
 
         const auto pres0 = std::chrono::high_resolution_clock::now();

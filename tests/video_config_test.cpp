@@ -299,6 +299,38 @@ static void test_master_volume_default_clamp_and_roundtrip() {
 }
 
 
+static void test_sound_settings_written_only_once_given() {
+
+    UC uc;
+
+    uc.validate();
+    rs64::video::apply_friendly(uc, json::object());
+
+    CHECK(!rs64::video::sound_settings_saved());
+    CHECK(!rs64::video::to_friendly(uc).contains("musicVolume"));
+    CHECK(!rs64::video::to_friendly(uc).contains("stereo"));
+
+    rs64::video::apply_friendly(uc, json{ {"speechVolume", 30}, {"stereo", false} });
+
+    const json j = rs64::video::to_friendly(uc);
+
+    CHECK(rs64::video::sound_settings_saved());
+    CHECK(rs64::video::game_volume(2) == 30.0f);
+    CHECK(j.value("speechVolume", 0.0f) == 30.0f);
+    CHECK(j.value("musicVolume", 0.0f) == 100.0f);
+    CHECK(j.value("stereo", true) == false);
+    CHECK(j.value("subtitles", true) == false);
+
+    rs64::video::set_game_volume(0, -5.0f);
+
+    CHECK(rs64::video::game_volume(0) == 0.0f);
+
+    rs64::video::set_game_volume(0, 100.0f);
+    rs64::video::set_game_volume(2, 100.0f);
+    rs64::video::set_stereo(true);
+    rs64::video::apply_friendly(uc, json::object());
+}
+
 static void test_legacy_terrain_default_and_roundtrip() {
     rs64::video::set_legacy_terrain(false);
     UC uc; uc.validate();
@@ -708,6 +740,7 @@ int main() {
     test_keep_cutscene_default_and_roundtrip();
     test_discord_status_default_and_roundtrip();
     test_master_volume_default_clamp_and_roundtrip();
+    test_sound_settings_written_only_once_given();
     test_keep_cutscene_absent_key_not_migrated();
     test_legacy_terrain_default_and_roundtrip();
     test_terrain_tessellation_default_clamp_and_roundtrip();

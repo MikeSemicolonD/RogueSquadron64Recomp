@@ -297,6 +297,37 @@
       "defaults": { "flight_invert_y": "false" }
     },
     {
+      "id": "music_volume", "label": "Music volume", "group": "Sound settings",
+      "slider": { "key": "musicVolume", "min": 0, "max": 100, "step": 5, "format": "%.0f" },
+      "defaults": { "musicVolume": "100" }
+    },
+    {
+      "id": "sound_fx_volume", "label": "Sound FX volume", "group": "Sound settings",
+      "slider": { "key": "soundFxVolume", "min": 0, "max": 100, "step": 5, "format": "%.0f" },
+      "defaults": { "soundFxVolume": "100" }
+    },
+    {
+      "id": "speech_volume", "label": "Speech volume", "group": "Sound settings",
+      "slider": { "key": "speechVolume", "min": 0, "max": 100, "step": 5, "format": "%.0f" },
+      "defaults": { "speechVolume": "100" }
+    },
+    {
+      "id": "subtitles", "label": "Subtitles", "group": "Sound settings",
+      "choices": [
+        { "label": "On", "set": { "subtitles": "true" } },
+        { "label": "Off", "set": { "subtitles": "false" } }
+      ],
+      "defaults": { "subtitles": "false" }
+    },
+    {
+      "id": "stereo", "label": "Stereo", "group": "Sound settings",
+      "choices": [
+        { "label": "On", "set": { "stereo": "true" } },
+        { "label": "Off", "set": { "stereo": "false" } }
+      ],
+      "defaults": { "stereo": "true" }
+    },
+    {
       "id": "master_volume", "label": "Master volume", "group": "Sound settings",
       "help": "Scales everything after the game's own music and effects sliders.",
       "slider": { "key": "masterVolume", "min": 0, "max": 100, "step": 5, "format": "%.0f" },
