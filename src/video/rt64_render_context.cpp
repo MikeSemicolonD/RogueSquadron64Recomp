@@ -989,6 +989,7 @@ public:
 
 #if defined(RS64_OPENXR)
         scrgb = scrgb && !vr;
+        hdr_blocked_ = vr;
 #endif
 
         rs64lights::hdrConfig().requestScrgb.store(scrgb);
@@ -1256,6 +1257,7 @@ private:
     uint32_t game_vi_origin_ = 0;     // VI origin/width as the game set them, before apply_vi_overrides
     uint32_t game_vi_width_ = 0;
     std::string video_cfg_path_;      // roguesq_video.json next to the exe ("" = disabled)
+    bool hdr_blocked_ = false;
     std::string video_cfg_snapshot_;  // last-persisted userConfig json; F1-menu edits rewrite the file
 
     struct VideoCfgPin {
@@ -1346,12 +1348,24 @@ private:
         fprintf(stderr, "[ls] replay display: widescreen=%u draw=%.2f (from the recording)\n", h.widescreen, h.draw_pct / 100.0);
     }
 
-    // Resolves the HDR settings' 0 (follow the monitor) to nits for the encode pass, which on an SDR swap chain runs only for the debug views' preview.
-    static void push_hdr_config()
+    // Asks for scRGB while HDR output is on and the monitor has HDR on (the present thread rebuilds the swap chain on a change), and resolves the settings' 0 (follow the monitor) to nits for the encode pass.
+    void push_hdr_config()
     {
 
         rs64lights::HdrConfig& hdr = rs64lights::hdrConfig();
         const rs64::video::HdrDisplay display = rs64::video::hdr_display();
+
+#if defined(_WIN32)
+
+        if (display.known)
+        {
+            hdr.requestScrgb.store(rs64::video::hdr_output() && display.hdr_on && !hdr_blocked_);
+        }
+
+#else
+        hdr.requestScrgb.store(rs64::video::hdr_output() && !hdr_blocked_);
+#endif
+
         const float set_white = rs64::video::hdr_paper_white();
         const float set_peak = rs64::video::hdr_peak();
         const float monitor_white = display.known ? display.sdr_white_nits : 200.0f;

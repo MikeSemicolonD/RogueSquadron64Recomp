@@ -59,8 +59,6 @@
       "label_on":  { "en": "REFLECTIONS: ON",  "de": "REFLEXIONEN: AN",  "fr": "REFLETS: OUI" },
       "label_off": { "en": "REFLECTIONS: OFF", "de": "REFLEXIONEN: AUS", "fr": "REFLETS: NON" } },
 
-    { "id": "hdr_restart_note", "menu": "hdr", "type": "label", "note": true, "requires": "restart_required",
-      "label": { "en": "RESTART REQUIRED", "de": "NEUSTART ERFORDERLICH", "fr": "REDEMARRAGE REQUIS" } },
     { "id": "hdr_output", "menu": "hdr", "type": "toggle", "toggle": "hdr_output",
       "label_on":  { "en": "HDR: ON",  "de": "HDR: AN",  "fr": "HDR: OUI" },
       "label_off": { "en": "HDR: OFF", "de": "HDR: AUS", "fr": "HDR: NON" } },

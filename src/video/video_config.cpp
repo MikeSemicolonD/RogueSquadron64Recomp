@@ -159,7 +159,6 @@ struct RestartSettings
     UC::GraphicsAPI api{};
     bool d3d10 = false;
     bool vr = false;
-    bool hdr = false;
 };
 
 std::optional<RestartSettings> g_started;
@@ -775,7 +774,7 @@ bool frame_interpolation_on()
 
 RestartSettings restart_snapshot(const UC& uc)
 {
-    return { uc.graphicsAPI, d3d10(), vr_mode(), hdr_output() };
+    return { uc.graphicsAPI, d3d10(), vr_mode() };
 }
 
 bool restart_required()
@@ -785,7 +784,7 @@ bool restart_required()
 
     const RestartSettings now = restart_snapshot(g_desired);
 
-    return g_started && (now.api != g_started->api || now.d3d10 != g_started->d3d10 || now.vr != g_started->vr || now.hdr != g_started->hdr);
+    return g_started && (now.api != g_started->api || now.d3d10 != g_started->d3d10 || now.vr != g_started->vr);
 }
 
 ApplyResult apply_pending(UC& uc, bool demo)
