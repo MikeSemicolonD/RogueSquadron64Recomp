@@ -1161,13 +1161,11 @@ ToggleImpl flight_flag(uint32_t bit, bool set_is_off)
             } };
 }
 
-// FLIGHT SETTINGS' reset: the game's defaults for its four options (as RESTORE DEFAULT SETTINGS sets them), inversion and gyro off.
+// FLIGHT SETTINGS' reset: the game's defaults for its four options, as RESTORE DEFAULT SETTINGS sets them.
 void reset_flight()
 {
 
     set_flight_flags(0xA3, kFlightDefaults);
-    input_set([](rs64::input::Bindings& b) { b.flight_invert_x = b.flight_invert_y = false; });
-    rs64::touch::set_gyro_enabled(false);
 }
 
 uint32_t alloc_str(uint8_t* rdram, const std::string& s)

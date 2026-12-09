@@ -364,9 +364,13 @@ void rs64::menucfg::reset_controls()
         b.mouse_smoothing = d.mouse_smoothing;
         b.pad_deadzone = d.pad_deadzone;
         b.rumble.enabled = d.rumble.enabled;
+        b.flight_invert_x = d.flight_invert_x;
+        b.flight_invert_y = d.flight_invert_y;
 
         for (auto& j : b.joy_devices) j.deadzone = rs64::input::JoyDevice{}.deadzone;
     });
+
+    rs64::touch::set_gyro_enabled(false);
 
     s_pause_seeded = false;
 
