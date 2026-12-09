@@ -94,6 +94,7 @@ namespace rs64::app {
     rs64::touch::AccountScreen touch_account_screen();
     bool touch_menu_hits_allowed();
     rs64::touch::TapAction touch_menu_tap(float x, float y);
+    uint64_t touch_menu_page();
     bool mouse_menu_context(rs64::touch::Context ctx);
     void window_size(float* w, float* h);
 

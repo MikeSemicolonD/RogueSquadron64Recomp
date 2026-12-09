@@ -377,6 +377,38 @@ static bool touch_slider_event(rs64::touch::FingerEvent ev, int64_t finger, floa
     return true;
 }
 
+// The menu page on screen, for dropping a tap whose page went away before the game read it: the context, then the pause submenu or the front-end menu.
+uint64_t touch_menu_page()
+{
+
+    const rs64::touch::Context ctx = touch_context();
+    const uint64_t base = ((uint64_t)ctx + 1) << 56;
+    uint8_t* r = touch_rdram();
+
+    if (!r)
+    {
+        return base;
+    }
+
+    if (ctx == rs64::touch::Context::PauseMenu)
+    {
+        return base | (uint16_t)rs64::touch::pause_submenu(r);
+    }
+
+    float w, h;
+    window_size(&w, &h);
+    rs64::touch::MenuSnapshot snap{};
+    std::vector<rs64::touch::Box> boxes;
+    const uint64_t screen = (uint64_t)touch_account_screen() << 48;
+
+    if (!rs64::touch::read_menu(r, &snap, &boxes, w, h))
+    {
+        return base | screen;
+    }
+
+    return base | screen | ((uint64_t)snap.menu_ptr << 8) | snap.menu_id;
+}
+
 // Menu/carousel tap handling (called by the engine with g_touch_mtx held): per-screen targets, then menu entry hit-test.
 rs64::touch::TapAction touch_menu_tap(float x, float y)
 {
@@ -492,7 +524,7 @@ rs64::touch::TapAction touch_menu_tap(float x, float y)
 }
 
 // Pause volume bars: a touch on a bar highlights its row and sets the value from the finger's x while it drags.
-// The pause slider steps by a frame-time-scaled amount, so write one short and inject one frame of right (lands within 1).
+// A pause slider moves only through the game's edit, so hand the store hook the target and inject one frame of right.
 struct TouchPauseSlider {
     int64_t finger = -1;
     int channel = -1;
@@ -570,7 +602,7 @@ static bool touch_pause_slider_event(rs64::touch::FingerEvent ev, int64_t finger
     if (target != s.last_value)
     {
         s.last_value = target;
-        rs64::touch::write_volume(r, s.channel, (uint8_t)(target > 0 ? target - 1 : 0));
+        rs64_pause_slider_set(s.channel, target);
         g_touch.inject(0, 1.0f, 0.0f, 1);
     }
 
@@ -592,7 +624,8 @@ void menu_wheel_x(int steps)
     std::lock_guard<std::mutex> lk(g_touch_mtx);
     float w, h;
     window_size(&w, &h);
-    int channel = -1, top = 128;
+    int channel = -1;
+    int pause_channel = -1;
 
     if (sound_bar_editing()) {
         rs64::touch::MenuSnapshot snap{};
@@ -610,15 +643,20 @@ void menu_wheel_x(int steps)
 
         if (k >= 0 && rs64::touch::read_pause_lines(r, w, h, &lines)) {
             for (const rs64::touch::PauseLine& l : lines) {
-                if (l.bar && l.channel >= 0 && l.selectable == k) channel = l.channel;
+                if (l.bar && l.channel >= 0 && l.selectable == k) pause_channel = l.channel;
             }
         }
+    }
 
-        top = 127;
+    if (pause_channel >= 0) {
+        rs64_pause_slider_step(pause_channel, steps * 13);
+        g_touch.inject(0, 1.0f, 0.0f, 1);
+
+        return;
     }
 
     if (channel >= 0) {
-        const int target = std::clamp((int)rs64::touch::read_volume(r, channel) + steps * ((top + 9) / 10), 0, top);
+        const int target = std::clamp((int)rs64::touch::read_volume(r, channel) + steps * 13, 0, 128);
 
         // As touch_slider_event: one step short of the target plus one frame toward it, so the game applies the mixer.
         rs64::touch::write_volume(r, channel, (uint8_t)(target > 0 ? target - 1 : 1));

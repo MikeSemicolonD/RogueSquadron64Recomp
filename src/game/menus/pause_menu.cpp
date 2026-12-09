@@ -99,6 +99,9 @@ int s_pause_speech = -1;
 int s_slider_loaded = -1;
 std::unordered_map<uint16_t, float> s_slider_pos;
 
+// A mouse or touch target from the input thread: bit 31 set, bit 30 relative, nextMenu in bits 8-23, the value (or signed step) in bits 0-7.
+std::atomic<uint32_t> s_slider_target{ 0 };
+
 const PauseSlider* pause_slider(uint16_t key, uint16_t base) {
     return key >= base && key - base < (int)s_pause_sliders.size() ? &s_pause_sliders[key - base] : nullptr;
 }
@@ -687,7 +690,15 @@ extern "C" void rs64_pause_slider_store(uint8_t* rdram, recomp_context* ctx)
     const uint16_t next = (uint16_t)rd_h(rdram, (uint32_t)ctx->r18 - 0x80000000u + 4);
     const PauseSlider* ps = pause_slider(next, PAUSE_SLIDER_MARK);
     const auto kept = s_slider_pos.find(next);
-    const float pos = rs64::menu::slider_carry(kept != s_slider_pos.end() ? kept->second : -1.0f, s_slider_loaded, ctx->f20.fl, (float)PAUSE_SLIDER_TOP);
+    const uint32_t target = s_slider_target.exchange(0);
+    float pos = rs64::menu::slider_carry(kept != s_slider_pos.end() ? kept->second : -1.0f, s_slider_loaded, ctx->f20.fl, (float)PAUSE_SLIDER_TOP);
+
+    if ((target & 0x80000000u) && ((target >> 8) & 0xFFFFu) == next)
+    {
+        const int v = (target & 0x40000000u) ? s_slider_loaded + (int8_t)(target & 0xFFu) : (int)(target & 0xFFu);
+
+        pos = (float)std::clamp(v, 0, PAUSE_SLIDER_TOP);
+    }
 
     s_slider_pos[next] = pos;
     s_slider_loaded = -1;
@@ -703,6 +714,16 @@ extern "C" void rs64_pause_slider_store(uint8_t* rdram, recomp_context* ctx)
     wr_b(rdram, SPEECH_BYTE, (uint8_t)s_pause_speech);
     s_pause_speech = -1;
     slider_apply(rdram, ps->key, ps->set_fn, value_from_byte(byte, ps->smin, ps->smax, PAUSE_SLIDER_TOP));
+}
+
+extern "C" void rs64_pause_slider_set(int next, int value)
+{
+    s_slider_target.store(0x80000000u | ((uint32_t)(next & 0xFFFF) << 8) | (uint32_t)std::clamp(value, 0, PAUSE_SLIDER_TOP));
+}
+
+extern "C" void rs64_pause_slider_step(int next, int delta)
+{
+    s_slider_target.store(0xC0000000u | ((uint32_t)(next & 0xFFFF) << 8) | (uint8_t)(int8_t)std::clamp(delta, -127, 127));
 }
 
 // Pause slider draw, runPauseMenuStateMachine ($s4 = the row's textId field): a mod bar row shows its own byte (0x800C3418, $s2),

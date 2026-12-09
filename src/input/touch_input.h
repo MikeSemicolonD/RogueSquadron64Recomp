@@ -65,6 +65,8 @@ namespace rs64::touch {
     using MenuTapFn = std::function<TapAction(float x, float y)>;
     // Pause menu: highlights the line under a finger and returns its row (-1 = none).
     using MenuHoverFn = std::function<int(float x, float y)>;
+    // The menu page on screen now, as any value that changes with the page (0 = none).
+    using MenuPageFn = std::function<uint64_t()>;
 
     class Engine {
     public:
@@ -87,6 +89,9 @@ namespace rs64::touch {
 
         // With a hover handler, pause-menu fingers highlight lines directly; release on the starting line selects it.
         void set_menu_hover(MenuHoverFn fn);
+
+        // A tap's presses are dropped if the page changes before the game reads them.
+        void set_menu_page(MenuPageFn fn);
 
         // Queues a host-driven press lasting `polls` game polls, after any pending presses.
         void inject(uint16_t buttons, float x, float y, int polls, int gap = 1);
@@ -126,7 +131,7 @@ namespace rs64::touch {
         std::vector<ButtonDef> tools() const;
         void set_scale(uint16_t mask, float scale);
         bool placement(uint16_t mask, std::string* id, Placement* p) const;
-        struct Pulse { uint16_t buttons; float x, y; int polls; int delay; bool started = false; };
+        struct Pulse { uint16_t buttons; float x, y; int polls; int delay; bool started = false; uint64_t page = 0; };
 
         std::vector<ButtonDef> layout(Context ctx) const;
         bool hit_button(Context ctx, float x, float y, uint16_t* mask, bool all) const;
@@ -153,6 +158,11 @@ namespace rs64::touch {
         float pitch_rate_ = 0.0f;
         MenuTapFn menu_tap_;
         MenuHoverFn menu_hover_;
+        MenuPageFn menu_page_;
+
+        // The page a tap was made on, while tap() queues its presses.
+        uint64_t tap_page_ = 0;
+
         bool editing_ = false;
         bool layout_saved_ = false;
         uint16_t selected_ = 0;

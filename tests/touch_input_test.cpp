@@ -556,6 +556,24 @@ static void test_pause_drag_scrubs_and_tap_confirms() {
     CHECK((e.poll(Context::PauseMenu, 641).buttons & A) != 0);
 }
 
+// A tap's press waits for the game to read the pad; if the page changed by then (a slow page load), it is dropped, not pressed on the new page.
+static void test_tap_dropped_when_page_changes() {
+    Engine e = make_engine(Context::ListMenu);
+    uint64_t page = 1;
+    e.set_menu_page([&] { return page; });
+    e.set_menu_tap([&](float, float) { return TapAction::Confirm; });
+    e.tap(Context::ListMenu, 0.50f, 0.50f);
+    CHECK((e.poll(Context::ListMenu, 41).buttons & A) != 0);
+    for (int i = 0; i < 10; ++i) {
+        e.poll(Context::ListMenu, 42 + i);
+    }
+    e.tap(Context::ListMenu, 0.50f, 0.50f);
+    page = 2;
+    for (int i = 0; i < 20; ++i) {
+        CHECK((e.poll(Context::ListMenu, 541 + i).buttons & A) == 0);
+    }
+}
+
 static void test_pause_touch_highlights_directly() {
     Engine e = make_engine(Context::PauseMenu);
     std::vector<int> hovered;
@@ -1404,6 +1422,7 @@ int main() {
     test_list_vertical_drag_steps();
     test_list_vertical_drag_inert();
     test_pause_drag_scrubs_and_tap_confirms();
+    test_tap_dropped_when_page_changes();
     test_pause_touch_highlights_directly();
     test_list_tap_calls_menu_and_pulses_a();
     test_carousel_tap_offers_menu_then_a();

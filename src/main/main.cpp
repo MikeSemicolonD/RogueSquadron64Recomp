@@ -968,6 +968,8 @@ int main(int argc, char* argv[])
         return a;
     });
 
+    g_touch.set_menu_page(&touch_menu_page);
+
     RT64::SetRenderHookImgui(&draw_dev_ui);
 
 #ifdef _WIN32
