@@ -703,6 +703,12 @@ def cutscene_chain(out, cheats, viewer_path, frames, speed):
     env = {"ROGUESQ_BOOT_TARGET": f"menu:{viewer_path}", "ROGUESQ_CHEATS": cheats, "ROGUESQ_CINE_FASTFWD": "0"}
     session(out, env, body, speed)
 
+    # The viewer folder only holds what a failure before the first cutscene leaves.
+    viewer = os.path.join(out, "cutscene_viewer")
+
+    if os.path.isdir(viewer) and not os.listdir(viewer):
+        os.rmdir(viewer)
+
 
 def run(args):
 
