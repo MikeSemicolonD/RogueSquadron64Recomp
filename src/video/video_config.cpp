@@ -74,6 +74,11 @@ std::atomic<float> g_game_volume[3] = { 100.0f, 100.0f, 100.0f };
 std::atomic<bool> g_subtitles{false};
 std::atomic<bool> g_stereo{true};
 std::atomic<bool> g_sound_saved{false};
+std::atomic<bool> g_hdr_output{false};
+std::atomic<int> g_hdr_output_pin{-1};
+std::atomic<float> g_hdr_paper_white{0.0f};
+std::atomic<float> g_hdr_peak{0.0f};
+std::atomic<float> g_hdr_boost{0.0f};
 std::atomic<bool> g_vr_mode{false};
 constexpr float kVrScaleMin = 0.25f;
 constexpr float kVrScaleMax = 16.0f;
@@ -154,6 +159,7 @@ struct RestartSettings
     UC::GraphicsAPI api{};
     bool d3d10 = false;
     bool vr = false;
+    bool hdr = false;
 };
 
 std::optional<RestartSettings> g_started;
@@ -550,6 +556,49 @@ void set_sound_settings_saved(bool on) {
     g_sound_saved.store(on, std::memory_order_relaxed);
 }
 
+bool hdr_output()
+{
+
+    const int pin = g_hdr_output_pin.load(std::memory_order_relaxed);
+
+    return pin >= 0 ? pin != 0 : g_hdr_output.load(std::memory_order_relaxed);
+}
+
+void set_hdr_output(bool on) {
+
+    g_hdr_output_pin.store(-1, std::memory_order_relaxed);
+    g_hdr_output.store(on, std::memory_order_relaxed);
+}
+
+// 0 stays 0 (automatic); anything else is held to the range.
+static float auto_or_clamp(float v, float lo, float hi) {
+    return v == 0.0f ? 0.0f : std::clamp(v, lo, hi);
+}
+
+float hdr_paper_white() {
+    return g_hdr_paper_white.load(std::memory_order_relaxed);
+}
+
+void set_hdr_paper_white(float nits) {
+    g_hdr_paper_white.store(auto_or_clamp(nits, 80.0f, 400.0f), std::memory_order_relaxed);
+}
+
+float hdr_peak() {
+    return g_hdr_peak.load(std::memory_order_relaxed);
+}
+
+void set_hdr_peak(float nits) {
+    g_hdr_peak.store(auto_or_clamp(nits, 400.0f, 4000.0f), std::memory_order_relaxed);
+}
+
+float hdr_boost() {
+    return g_hdr_boost.load(std::memory_order_relaxed);
+}
+
+void set_hdr_boost(float percent) {
+    g_hdr_boost.store(std::clamp(percent, 0.0f, 100.0f), std::memory_order_relaxed);
+}
+
 bool vr_mode() {
     return g_vr_mode.load(std::memory_order_relaxed);
 }
@@ -726,7 +775,7 @@ bool frame_interpolation_on()
 
 RestartSettings restart_snapshot(const UC& uc)
 {
-    return { uc.graphicsAPI, d3d10(), vr_mode() };
+    return { uc.graphicsAPI, d3d10(), vr_mode(), hdr_output() };
 }
 
 bool restart_required()
@@ -736,7 +785,7 @@ bool restart_required()
 
     const RestartSettings now = restart_snapshot(g_desired);
 
-    return g_started && (now.api != g_started->api || now.d3d10 != g_started->d3d10 || now.vr != g_started->vr);
+    return g_started && (now.api != g_started->api || now.d3d10 != g_started->d3d10 || now.vr != g_started->vr || now.hdr != g_started->hdr);
 }
 
 ApplyResult apply_pending(UC& uc, bool demo)
@@ -911,6 +960,12 @@ static void scalar_fields(F&& f)
 
     f("subtitles", subtitles, set_subtitles);
     f("stereo", stereo, set_stereo);
+
+    // The setting itself, not hdr_output(), which follows the ROGUESQ_HDR_OUTPUT pin.
+    f("hdrOutput", [] { return g_hdr_output.load(std::memory_order_relaxed); }, [](bool on) { g_hdr_output.store(on, std::memory_order_relaxed); });
+    f("hdrPaperWhite", hdr_paper_white, set_hdr_paper_white);
+    f("hdrPeak", hdr_peak, set_hdr_peak);
+    f("hdrBoost", hdr_boost, set_hdr_boost);
     f("vrMode", vr_mode, set_vr_mode);
 
     for (int s = 0; s < 3; s++)
@@ -1302,6 +1357,10 @@ void apply_env_overrides(UC& uc)
 
     if (env_str("ROGUESQ_VSYNC")) {
         uc.vsync = env_on("ROGUESQ_VSYNC");
+    }
+
+    if (env_str("ROGUESQ_HDR_OUTPUT")) {
+        g_hdr_output_pin.store(env_on("ROGUESQ_HDR_OUTPUT") ? 1 : 0, std::memory_order_relaxed);
     }
 
     if (env_str("ROGUESQ_TRIPLE_BUFFERING")) {

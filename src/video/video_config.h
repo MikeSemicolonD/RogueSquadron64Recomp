@@ -85,6 +85,17 @@ void set_stereo(bool on);
 bool sound_settings_saved();
 void set_sound_settings_saved(bool on);
 
+// HDR output ("hdrOutput", read at launch; ROGUESQ_HDR_OUTPUT pins it for the run without saving). Paper white 80-400 nits and peak 400-4000 nits, 0 = automatic
+// (Windows' SDR brightness, the monitor's peak); boost 0-100 percent.
+bool hdr_output();
+void set_hdr_output(bool on);
+float hdr_paper_white();
+void set_hdr_paper_white(float nits);
+float hdr_peak();
+void set_hdr_peak(float nits);
+float hdr_boost();
+void set_hdr_boost(float percent);
+
 // Start in a VR headset ("vrMode", default off; ROGUESQ_VR / --vr force it on). Read once at launch: VR picks the GPU before RT64 starts.
 bool vr_mode();
 void set_vr_mode(bool on);
