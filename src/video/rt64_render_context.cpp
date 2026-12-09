@@ -108,6 +108,7 @@ extern "C" volatile long long g_rs64_snap_us;
 static std::atomic<RT64::Application*> g_rt64_app{nullptr};
 
 static constexpr const char* kLightsFile = "roguesq_lights.json";
+static constexpr uint32_t kTaloraanLevel = 10;
 
 // Modification times and sizes of every roguesq_lights.json the reader below can see (next to the exe and in mod folders), as one string.
 static std::string light_files_stamp()
@@ -1157,8 +1158,9 @@ public:
         diag().log_vi_state();
 
         // Menu display settings: MSAA recreates the render targets first, as the F1 inspector does.
-        // A demo's cutscene stays at the game's own rate: tweening its cloud sheets stuttered (Taloraan's intro).
-        const bool demo_play = rs64::ls::demo_active((const uint8_t*)app->core.RDRAM) && !rs64_state_in_cinematic();
+        // A demo's cutscene stays at the game's own rate (it runs real frames at the mission rate), and so does the Taloraan demo, whose cloud floor and sheets step under tweening.
+        const uint8_t* demo_ram = (const uint8_t*)app->core.RDRAM;
+        const bool demo_play = rs64::ls::demo_active(demo_ram) && !rs64_state_in_cinematic() && rs64::mips::rw(demo_ram, 0x80130B70u) != kTaloraanLevel;
         const rs64::video::ApplyResult menu_cfg = rs64::video::apply_pending(app->userConfig, demo_play);
 
         if (menu_cfg.msaa) app->updateMultisampling();

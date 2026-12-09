@@ -220,6 +220,11 @@ extern "C" int rs64_terrain_tessellation(void)
     return rs64::video::terrain_tessellation();
 }
 
+extern "C" int rs64_demo_interpolating(void)
+{
+    return rs64::video::demo_interpolating() ? 1 : 0;
+}
+
 // The map pass drops land past the fog end, where the game draws no terrain and its sky sits below the map's horizon.
 extern "C" int rs64_terrain_fog_clip(void) {
     return 1;
@@ -1402,7 +1407,9 @@ extern "C" float rs64_rate_frame(uint8_t* rdram, float dt)
     // A lockstep session runs at its recording's rate.
     const int ls_hz = rs64_ls_hz();
     const int hz = ls_hz > 0 ? ls_hz : rs64_logic_hz();
-    const bool on = hz > 30 && !rs64::ls::demo_active(rdram) && rs64::host::flag("ghost_mode") == 0;
+    // A demo's recorded input holds its gameplay at 30 fps; its opening cutscene reads none, so it runs at the mission rate.
+    const bool demo_play = rs64::ls::demo_active(rdram) && !rs64_state_in_cinematic();
+    const bool on = hz > 30 && !demo_play && rs64::host::flag("ghost_mode") == 0;
     const int sub = on ? s_sub : 1;
     const auto now = std::chrono::steady_clock::now();
     const float real = std::chrono::duration<float>(now - s_last).count();
