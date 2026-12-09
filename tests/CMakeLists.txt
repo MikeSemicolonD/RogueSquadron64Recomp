@@ -196,6 +196,14 @@ add_executable(rs64_lights_test EXCLUDE_FROM_ALL
 )
 set_target_properties(rs64_lights_test PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
 
+# Standalone unit test for the HDR output curve shared with RS64HdrEncodePS.
+add_executable(hdr_curve_test EXCLUDE_FROM_ALL
+    ${RS64_ROOT}/tests/hdr_curve_test.cpp
+)
+set_target_properties(hdr_curve_test PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
+target_compile_definitions(hdr_curve_test PRIVATE HLSL_CPU)
+target_include_directories(hdr_curve_test PRIVATE ${RS64_ROOT}/lib/rt64/src ${RS64_ROOT}/lib/rt64/src/contrib/hlslpp/include)
+
 # Standalone unit test for the VR eye view and projection math.
 add_executable(rs64_vr_test EXCLUDE_FROM_ALL
     ${RS64_ROOT}/tests/rs64_vr_test.cpp
@@ -255,7 +263,7 @@ add_executable(style_check EXCLUDE_FROM_ALL
 )
 set_target_properties(style_check PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
 
-set(RS64_BASE_TESTS play_link_test lockstep_core_test nav_target_test host_api_test achievements_block_test banner_test launcher_events_test recomp_launcher_test cable_alias_test camera_shots_test mod_levels_test mod_ships_test level_rules_test level_environment_test crosshair_match_test hud_placement_test game_rate_test rs64_lights_test webgpu_as_test rs64_vr_test menu_layout_test mods_page_test lang_test terrain_edit_test terrain_paint_test mcp_framing_test spirv_web_passes_test recomp_fp_convert_test audio_ring_test static_native_libs_test)
+set(RS64_BASE_TESTS play_link_test lockstep_core_test nav_target_test host_api_test achievements_block_test banner_test launcher_events_test recomp_launcher_test cable_alias_test camera_shots_test mod_levels_test mod_ships_test level_rules_test level_environment_test crosshair_match_test hud_placement_test game_rate_test rs64_lights_test hdr_curve_test webgpu_as_test rs64_vr_test menu_layout_test mods_page_test lang_test terrain_edit_test terrain_paint_test mcp_framing_test spirv_web_passes_test recomp_fp_convert_test audio_ring_test static_native_libs_test)
 set(RS64_TESTS ${RS64_BASE_TESTS} ra_core_test mp_core_test net_core_test net_link_test relay_core_test relay_client_test)
 
 if (MSVC)
