@@ -93,6 +93,36 @@
       "defaults": { "tripleBuffering": "true" }
     },
     {
+      "id": "hdr_output", "label": "HDR", "group": "Display settings",
+      "help": "Needs HDR turned on in Windows display settings.",
+      "choices": [
+        { "label": "On", "set": { "hdrOutput": "true" } },
+        { "label": "Off", "set": { "hdrOutput": "false" } }
+      ],
+      "defaults": { "hdrOutput": "false" }
+    },
+    {
+      "id": "hdr_paper_white", "label": "HDR brightness (nits)", "group": "Display settings",
+      "help": "0 follows the SDR content brightness in Windows display settings.",
+      "when": { "hdrOutput": "true" },
+      "slider": { "key": "hdrPaperWhite", "min": 0, "max": 400, "step": 20, "format": "%.0f" },
+      "defaults": { "hdrPaperWhite": "0" }
+    },
+    {
+      "id": "hdr_peak", "label": "HDR peak (nits)", "group": "Display settings",
+      "help": "0 uses the peak your monitor reports.",
+      "when": { "hdrOutput": "true" },
+      "slider": { "key": "hdrPeak", "min": 0, "max": 4000, "step": 100, "format": "%.0f" },
+      "defaults": { "hdrPeak": "0" }
+    },
+    {
+      "id": "hdr_boost", "label": "HDR highlights", "group": "Display settings",
+      "help": "How far the brightest parts of the picture go past normal white.",
+      "when": { "hdrOutput": "true" },
+      "slider": { "key": "hdrBoost", "min": 0, "max": 100, "step": 10, "format": "%.0f" },
+      "defaults": { "hdrBoost": "0" }
+    },
+    {
       "id": "rt", "label": "Lights", "group": "Ray tracing",
       "help": "Lasers, explosions and engines light up what's around them.",
       "choices": [

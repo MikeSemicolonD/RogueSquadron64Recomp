@@ -36,6 +36,7 @@
 #include "game/lang/lang.h"
 #include "game/menus/menu_layout.h"
 #include "game/menus/mods_page.h"
+#include "video/hdr_display.h"
 #include "video/video_config.h"
 
 // Menu button system v2: one typed button model { menu, type, behavior, labels, placement } for the front-end and pause menus, driven by mod JSON (docs/guides/adding-menus-and-buttons.md).
@@ -724,6 +725,12 @@ std::unordered_map<std::string, ToggleImpl>& toggles() {
                        [] { rs64::video::set_vr_mode(!rs64::video::vr_mode()); } } },
         { "framebuffer_writeback", { [] { return rs64::video::framebuffer_writeback(); },
                                      [] { rs64::video::set_framebuffer_writeback(!rs64::video::framebuffer_writeback()); } } },
+        { "hdr_output", { [] { return rs64::video::hdr_output(); },
+                          [] { rs64::video::set_hdr_output(!rs64::video::hdr_output()); } } },
+
+        // Paper white from Windows' SDR content brightness (0), or a custom 200 nits to start from.
+        { "hdr_white_auto", { [] { return rs64::video::hdr_paper_white() == 0.0f; },
+                              [] { rs64::video::set_hdr_paper_white(rs64::video::hdr_paper_white() == 0.0f ? 200.0f : 0.0f); } } },
         { "rt_lights", rt_toggle(rs64lights::Feature::Lights) },
         { "rt_shadows", rt_toggle(rs64lights::Feature::Shadows) },
         { "rt_soft_shadows", rt_toggle(rs64lights::Feature::SoftShadows) },
@@ -750,6 +757,12 @@ std::unordered_map<std::string, SliderImpl>& sliders() {
     static std::unordered_map<std::string, SliderImpl> r = {
         { "draw_distance", { [] { return (int)std::lround(rs64::video::draw_distance() * 100.0f); },
                              [](int v) { rs64::video::set_draw_distance((float)v / 100.0f); } } },
+
+        // HDR paper white in nits and highlight boost in percent; both apply at the next present.
+        { "hdr_paper_white", { [] { return (int)std::lround(rs64::video::hdr_paper_white()); },
+                               [](int v) { rs64::video::set_hdr_paper_white((float)v); } } },
+        { "hdr_boost", { [] { return (int)std::lround(rs64::video::hdr_boost()); },
+                         [](int v) { rs64::video::set_hdr_boost((float)v); } } },
 
         // Mouse sensitivity in thousandths, smoothing and dead zone in percent; the dead zone is the gamepad's and every joystick's.
         { "mouse_sensitivity", { [] { return input_get([](const rs64::input::Bindings& b) { return (int)std::lround(b.mouse_sensitivity * 1000.0f); }); },
@@ -1615,6 +1628,8 @@ bool condition_holds(uint8_t* rdram, const std::string& c, bool pause)
     if (c == "frame_interpolation") return rs64::video::frame_interpolation_on();
     if (c == "widescreen") return rs64::video::display_value(rs64::video::Display::Widescreen) == 1;
     if (c == "restart_required") return rs64::video::restart_required();
+    if (c == "hdr_display") return rs64::video::hdr_display().hdr_on;
+    if (c == "hdr_custom_white") return rs64::video::hdr_paper_white() != 0.0f;
 
 #if defined(RS64_OPENXR)
     if (c == "openxr") return true;
