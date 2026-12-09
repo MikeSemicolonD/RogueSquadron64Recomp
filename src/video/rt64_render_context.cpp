@@ -1346,19 +1346,18 @@ private:
         fprintf(stderr, "[ls] replay display: widescreen=%u draw=%.2f (from the recording)\n", h.widescreen, h.draw_pct / 100.0);
     }
 
-    // Resolves the HDR settings' 0 (follow the monitor) to nits for the encode pass. An SDR swap chain gets 80 / 80, so debug views show SDR's range.
+    // Resolves the HDR settings' 0 (follow the monitor) to nits for the encode pass, which on an SDR swap chain runs only for the debug views' preview.
     static void push_hdr_config()
     {
 
         rs64lights::HdrConfig& hdr = rs64lights::hdrConfig();
         const rs64::video::HdrDisplay display = rs64::video::hdr_display();
-        const bool active = hdr.requestScrgb.load() && (display.hdr_on || !display.known);
         const float set_white = rs64::video::hdr_paper_white();
         const float set_peak = rs64::video::hdr_peak();
         const float monitor_white = display.known ? display.sdr_white_nits : 200.0f;
         const float monitor_peak = (display.max_nits > 0.0f) ? display.max_nits : 1000.0f;
-        const float white = active ? ((set_white > 0.0f) ? set_white : monitor_white) : 80.0f;
-        const float peak = active ? std::max((set_peak > 0.0f) ? set_peak : monitor_peak, white) : white;
+        const float white = (set_white > 0.0f) ? set_white : monitor_white;
+        const float peak = std::max((set_peak > 0.0f) ? set_peak : monitor_peak, white);
 
         hdr.paperWhite.store(white);
         hdr.peak.store(peak);

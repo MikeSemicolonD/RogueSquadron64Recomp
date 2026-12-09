@@ -1994,6 +1994,18 @@ def serve():
         return game.call("rt_debug_view", params)
 
     @tool()
+    def hdr_nits(x: int = 0, y: int = 0, w: int | None = None, h: int | None = None) -> dict:
+        """Min, average and max nits the HDR curve gives a rectangle of the game picture at the next present (pixels of the
+        capture_frame image, whose width and height are returned; the whole picture by default), with the paper white, peak and
+        boost in use."""
+        params = {"x": x, "y": y}
+        if w is not None:
+            params["w"] = w
+        if h is not None:
+            params["h"] = h
+        return game.call("hdr_nits", params, timeout_s=4)
+
+    @tool()
     def render_toggles(texture_replacement: bool | None = None, view_rdram: bool | None = None) -> dict:
         """Read or set texture-pack replacement (F4) and ViewRDRAM (F3)."""
         params = {}

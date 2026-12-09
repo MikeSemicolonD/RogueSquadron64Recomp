@@ -15,7 +15,9 @@
 #include "game/achievements_block.h"
 #include "input/input_host.h"
 #include "main/mcp_framing.h"
+#include "hle/rt64_rs64_config.h"
 #include "hle/rt64_rs64_mcp.h"
+#include "shared/rt64_rs64_hdr.h"
 #include "host_api/host_api.h"
 #include "lockstep/lockstep_core.h"
 #include "main/renderdoc_capture.h"
@@ -563,11 +565,54 @@ static json capture_frame(const json& p)
     return { { "path", path }, { "width", r.width }, { "height", r.height }, { "colours", r.colours } };
 }
 
+// Nits the HDR curve gives a rectangle of the next presented game picture (capture_frame's pixels; the whole picture by default), with the live paper white, peak and boost.
+static json hdr_nits(const json& p)
+{
+
+    RT64::RS64CaptureResult r = RT64::rs64CaptureFrame("", p.value("timeout_ms", 2000));
+
+    if (!r.ok || r.rgba.empty())
+    {
+        throw std::runtime_error("no present wrote the frame in time");
+    }
+
+    const rs64lights::HdrConfig& hdr = rs64lights::hdrConfig();
+    const float paper_white = hdr.paperWhite.load();
+    const float peak = hdr.peak.load();
+    const float boost = hdr.boost.load();
+    const uint32_t x0 = std::min<uint32_t>(p.value("x", 0U), r.width - 1);
+    const uint32_t y0 = std::min<uint32_t>(p.value("y", 0U), r.height - 1);
+    const uint32_t x1 = std::min<uint32_t>(x0 + p.value("w", r.width), r.width);
+    const uint32_t y1 = std::min<uint32_t>(y0 + p.value("h", r.height), r.height);
+    float lo = peak;
+    float hi = 0.0f;
+    double sum = 0.0;
+
+    for (uint32_t y = y0; y < y1; y++)
+    {
+        for (uint32_t x = x0; x < x1; x++)
+        {
+            const uint8_t* px = &r.rgba[(size_t(y) * r.width + x) * 4];
+            const float lum = 0.2126f * interop::rs64HdrSrgbToLinear(px[0] / 255.0f) + 0.7152f * interop::rs64HdrSrgbToLinear(px[1] / 255.0f) + 0.0722f * interop::rs64HdrSrgbToLinear(px[2] / 255.0f);
+            const float nits = interop::rs64HdrSceneNits(lum, paper_white, peak, boost);
+
+            lo = std::min(lo, nits);
+            hi = std::max(hi, nits);
+            sum += nits;
+        }
+    }
+
+    const double count = double(x1 - x0) * double(y1 - y0);
+
+    return { { "min", lo }, { "avg", sum / count }, { "max", hi }, { "paper_white", paper_white }, { "peak", peak }, { "boost", boost }, { "width", r.width }, { "height", r.height } };
+}
+
 void rs64_mcp_bridge_start(uint16_t port)
 {
 
     rs64_mcp_register("mouse", mouse_input);
     rs64_mcp_register("capture_frame", capture_frame);
+    rs64_mcp_register("hdr_nits", hdr_nits);
     rs64_mcp_register("rdram_read", rdram_read);
     rs64_mcp_register("rdram_write", rdram_write);
     rs64_mcp_register("renderdoc_capture", renderdoc_capture);
