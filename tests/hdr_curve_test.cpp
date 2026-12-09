@@ -68,6 +68,20 @@ static void bands_split_paper_white_to_peak()
     CHECK(rs64HdrBand(1100.0f, 200.0f, 1000.0f) == 5);
 }
 
+static void bt2020_white_stays_white()
+{
+    for (int c = 0; c < 3; c++) {
+        CHECK(near(rs64Hdr709To2020(c, 1.0f, 1.0f, 1.0f), 1.0f, 1.0e-3f));
+    }
+}
+
+static void bt2020_red()
+{
+    CHECK(near(rs64Hdr709To2020(0, 1.0f, 0.0f, 0.0f), 0.6274f, 1.0e-4f));
+    CHECK(near(rs64Hdr709To2020(1, 1.0f, 0.0f, 0.0f), 0.0691f, 1.0e-4f));
+    CHECK(near(rs64Hdr709To2020(2, 1.0f, 0.0f, 0.0f), 0.0164f, 1.0e-4f));
+}
+
 int main()
 {
 
@@ -79,6 +93,8 @@ int main()
     pq_encode_known_values();
     gamma22_decode_matches_sdr_monitor();
     bands_split_paper_white_to_peak();
+    bt2020_white_stays_white();
+    bt2020_red();
 
     std::printf("hdr_curve_test: all passed\n");
 
