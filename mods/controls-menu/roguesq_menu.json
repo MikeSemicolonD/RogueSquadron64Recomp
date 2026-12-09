@@ -1,5 +1,5 @@
 {
-  "//": "FLIGHT SETTINGS page on Game Settings (front end and pause): the game's own flight options, hidden from Game Settings and shown here; turning this mod off brings the game's rows back. CONTROLS page, shared by the front end (in place of OPTIONS > CONTROLLER SETTINGS) and the pause Game Settings: input sliders and the rumble and INVERT X / Y toggles bind built-in keys saved in roguesq_input.json; BINDINGS opens the rebind list on CONTROLLER SETTINGS (front end only). See docs/guides/adding-menus-and-buttons.md.",
+  "//": "FLIGHT SETTINGS page on Game Settings (front end and pause): the game's own flight options, hidden from Game Settings and shown here; turning this mod off brings the game's rows back. CONTROLS page, shared by the front end (in place of OPTIONS > CONTROLLER SETTINGS) and the pause Game Settings: input sliders and the rumble toggle, and on its ADVANCED page the INVERT X / Y toggles and RESET, bind built-in keys saved in roguesq_input.json; BINDINGS opens the rebind list on CONTROLLER SETTINGS (front end only). See docs/guides/adding-menus-and-buttons.md.",
   "hide": {
     "game_settings": ["auto_roll", "auto_level", "free_camera", "crosshairs", "restore_defaults"],
     "pause_game_settings": ["auto_roll", "auto_level", "free_camera", "crosshairs"]
@@ -42,11 +42,14 @@
     { "id": "ctl_rumble", "menu": "controls", "type": "toggle", "toggle": "rumble",
       "label_on":  { "en": "RUMBLE: ON",  "de": "VIBRATION: AN",  "fr": "VIBRATION: OUI" },
       "label_off": { "en": "RUMBLE: OFF", "de": "VIBRATION: AUS", "fr": "VIBRATION: NON" } },
-    { "id": "ctl_invert_x", "menu": "controls", "type": "toggle", "toggle": "invert_x",
+    { "id": "ctl_advanced_open", "menu": "controls", "type": "submenu", "page": "controls_advanced", "gap_after": 24,
+      "label": { "en": "ADVANCED", "de": "ERWEITERT", "fr": "AVANCE" },
+      "title": { "en": "ADVANCED", "de": "ERWEITERT", "fr": "AVANCE" } },
+    { "id": "ctl_invert_x", "menu": "controls_advanced", "type": "toggle", "toggle": "invert_x",
       "label_on": { "en": "INVERT X: ON", "de": "X UMKEHREN: AN", "fr": "INVERSER X: OUI" }, "label_off": { "en": "INVERT X: OFF", "de": "X UMKEHREN: AUS", "fr": "INVERSER X: NON" } },
-    { "id": "ctl_invert_y", "menu": "controls", "type": "toggle", "toggle": "invert_y",
+    { "id": "ctl_invert_y", "menu": "controls_advanced", "type": "toggle", "toggle": "invert_y",
       "label_on": { "en": "INVERT Y: ON", "de": "Y UMKEHREN: AN", "fr": "INVERSER Y: OUI" }, "label_off": { "en": "INVERT Y: OFF", "de": "Y UMKEHREN: AUS", "fr": "INVERSER Y: NON" } },
-    { "id": "ctl_reset", "menu": "controls", "type": "action", "action": "reset_controls", "gap_after": 24,
+    { "id": "ctl_reset", "menu": "controls_advanced", "type": "action", "action": "reset_controls", "gap_after": 16,
       "label": { "en": "RESET TO DEFAULTS", "de": "STANDARDWERTE", "fr": "PAR DEFAUT" } },
     { "id": "ctl_bindings", "menu": "controls", "type": "submenu", "page": "controller_settings", "requires": "front_end", "gap_after": 24,
       "label": { "en": "BINDINGS", "de": "BELEGUNG", "fr": "TOUCHES" } }
