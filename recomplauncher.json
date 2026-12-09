@@ -191,9 +191,28 @@
       "choices": [
         { "label": "English", "set": { "language": "\"en\"" } },
         { "label": "Deutsch", "set": { "language": "\"de\"" } },
-        { "label": "Français", "set": { "language": "\"fr\"" } }
+        { "label": "Français", "set": { "language": "\"fr\"" } },
+        { "label": "日本語", "set": { "language": "\"ja\"" } }
       ],
       "defaults": { "language": "\"en\"" }
+    },
+    {
+      "id": "skip_intro", "label": "Skip intro", "group": "Gameplay",
+      "help": "Starts at the main menu, past the logos, intro and title.",
+      "choices": [
+        { "label": "On", "set": { "skipIntro": "true" } },
+        { "label": "Off", "set": { "skipIntro": "false" } }
+      ],
+      "defaults": { "skipIntro": "false" }
+    },
+    {
+      "id": "skip_any_cutscene", "label": "Skip any cutscene", "group": "Gameplay",
+      "help": "A, B or START skips a cutscene or opening crawl, even one not seen yet.",
+      "choices": [
+        { "label": "On", "set": { "skipAnyCutscene": "true" } },
+        { "label": "Off", "set": { "skipAnyCutscene": "false" } }
+      ],
+      "defaults": { "skipAnyCutscene": "false" }
     }
   ],
   "saves": ["{install}/saves", "{install}/roguesq_*.json"],
