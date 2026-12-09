@@ -979,6 +979,19 @@ public:
 
 #endif
 
+#if defined(_WIN32)
+
+        bool scrgb = rs64::video::hdr_output() && rs64::video::query_hdr_display(window_handle.window).hdr_on;
+
+#else
+        bool scrgb = rs64::video::hdr_output();
+#endif
+
+#if defined(RS64_OPENXR)
+        scrgb = scrgb && !vr;
+#endif
+
+        rs64lights::hdrConfig().requestScrgb.store(scrgb);
         setup_result = map_result(app->setup(thread_id));
 
 #if defined(RS64_OPENXR)
@@ -1174,6 +1187,8 @@ public:
         rs64::video::refresh_hdr_display(window_handle_.window, 120);
 #endif
 
+        push_hdr_config();
+
         const auto pres0 = std::chrono::high_resolution_clock::now();
         app->updateScreen();
         diag().frame_profile(pres0);
@@ -1329,6 +1344,25 @@ private:
         rs64::video::set_draw_distance((float)h.draw_pct / 100.0f);
 
         fprintf(stderr, "[ls] replay display: widescreen=%u draw=%.2f (from the recording)\n", h.widescreen, h.draw_pct / 100.0);
+    }
+
+    // Resolves the HDR settings' 0 (follow the monitor) to nits for the encode pass. An SDR swap chain gets 80 / 80, so debug views show SDR's range.
+    static void push_hdr_config()
+    {
+
+        rs64lights::HdrConfig& hdr = rs64lights::hdrConfig();
+        const rs64::video::HdrDisplay display = rs64::video::hdr_display();
+        const bool active = hdr.requestScrgb.load() && (display.hdr_on || !display.known);
+        const float set_white = rs64::video::hdr_paper_white();
+        const float set_peak = rs64::video::hdr_peak();
+        const float monitor_white = display.known ? display.sdr_white_nits : 200.0f;
+        const float monitor_peak = (display.max_nits > 0.0f) ? display.max_nits : 1000.0f;
+        const float white = active ? ((set_white > 0.0f) ? set_white : monitor_white) : 80.0f;
+        const float peak = active ? std::max((set_peak > 0.0f) ? set_peak : monitor_peak, white) : white;
+
+        hdr.paperWhite.store(white);
+        hdr.peak.store(peak);
+        hdr.boost.store(rs64::video::hdr_boost() / 100.0f);
     }
 
     // Persist F1-menu display changes back to roguesq_video.json. The menu edits app->userConfig
