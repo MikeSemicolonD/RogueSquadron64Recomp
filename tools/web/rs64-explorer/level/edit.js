@@ -1430,11 +1430,11 @@ const canDeleteMember = (m) => canDelete(m.it) && !m.it.pathEvent;
 // A record's body (past its header, which a rebuild rewrites) finds its item again after an edit renumbers or moves the rest.
 const recordKey = (dv, it) => it.type + ':' + u8(dv).subarray(it.offset + 0x10, it.offset + dv.getUint32(it.offset + 8)).join();
 
-// Runs fn on each kept member of the group in turn, then done, as one undo step, finding each again since every edit reloads the level.
-async function eachGroupItem(keep, label, fn, done = async () => {})
+// Runs fn on each kept member in turn, then done, as one undo step, finding each again since every edit reloads the level.
+async function eachGroupItem(members, keep, label, fn, done = async () => {})
 {
   const dir = selected;
-  const kept = group.members.filter(keep).map((m) => [m.it.type, m.it.index]);
+  const kept = members.filter(keep).map((m) => [m.it.type, m.it.index]);
 
   // A field edit can resize a record without reloading the level, so the scene's offsets are made current first.
   select(null);
@@ -1463,7 +1463,7 @@ function deleteGroup()
 {
   group.members.sort((a, b) => (a.it.type === 3) - (b.it.type === 3));
 
-  return eachGroupItem(canDeleteMember, 'Delete', deleteItem);
+  return eachGroupItem(group.members, canDeleteMember, 'Delete', deleteItem);
 }
 
 // Points a copy's path, and a copied path's continuations, at the copies of the group's paths.
@@ -1489,16 +1489,16 @@ function relinkCopy(bytes, type, index, renamed)
   return bytes;
 }
 
-// Copies each member 4 units along X and selects the copies. Copied paths get names of their own, and a copied unit flies, and a copied
-// path continues into, the copies of the group's paths, so fighters and their routes copy as a set.
-async function duplicateGroup()
+// Copies each member offset away (4 units along X by default) and selects the copies. Copied paths get names of their own, and a copied
+// unit flies, and a copied path continues into, the copies of the group's paths, so fighters and their routes copy as a set.
+async function duplicateGroup(offset = [4, 0, 0], members = group.members)
 {
   const dir = selected;
   const copies = [];
   const renamed = new Map();
 
-  await eachGroupItem(canDuplicate, 'Duplicate', async (it) => {
-    await addItem(it.musicRegion ?? it, [it.pos[0] + 4, it.pos[1], it.pos[2]]);
+  await eachGroupItem(members, canDuplicate, 'Duplicate', async (it) => {
+    await addItem(it.musicRegion ?? it, it.pos.map((v, a) => v + offset[a]));
 
     const newest = (b) => parseDAT(dvOf(b)).items.filter((x) => x.type === it.type).reduce((a, x) => (a && a.index >= x.index ? a : x), null);
     const bytes = u8(await rom.read(dir + '/dat'));
@@ -1522,6 +1522,8 @@ async function duplicateGroup()
 
   await reloadLevel(dir);
   selectGroup(editObjects().filter(([, x]) => !x.pathEvent && copies.some(([t, i]) => t === x.type && i === x.index)).map(([o]) => o));
+
+  return copies;
 }
 
 $('btnDup').onclick = () => (group ? duplicateGroup() : sel && !sel.fixed && !sel.it.pathEvent && duplicateSel());

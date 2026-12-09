@@ -1372,4 +1372,6 @@ async function extendPath(index)
     return r.bytes;
   }, 'Extend route');
   await reselect(3, added);
+
+  return added;
 }

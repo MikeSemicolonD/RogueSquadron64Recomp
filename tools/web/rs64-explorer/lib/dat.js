@@ -1855,6 +1855,32 @@
     return { bytes: nameListSet(out, now, free, [name]), index: added.index };
   }
 
+  // Makes a path's craft always go on to the path `name` at its end (its first free slot), or with null clears the slots that always send
+  // them to another path. Conditional slots and a loop stay.
+  function splineSetNext(bytes, item, name)
+  {
+    const dv = viewOf(bytes);
+    const always = PATH_LINK_SLOTS.filter((f) => !dv.getUint32(item.offset + f + 4) && nameListGet(dv, item, f).length);
+
+    if (name === null)
+    {
+      for (const f of always.filter((x) => nameListGet(dv, item, x).some((n) => n !== item.name)))
+        dv.setUint32(item.offset + f, 0);
+
+      return bytes;
+    }
+
+    if (always.some((f) => nameListGet(dv, item, f).includes(name)))
+      return bytes;
+
+    const free = PATH_LINK_SLOTS.find((x) => !nameListGet(dv, item, x).length && !dv.getUint32(item.offset + x + 4));
+
+    if (free === undefined)
+      throw new Error(`${item.name} has no free slot for a link`);
+
+    return nameListSet(bytes, item, free, [name]);
+  }
+
   // Names an item, and moves the NPCs flying it (a path, or "+name" for a roam area), the trigger areas it sets off and the paths
   // continuing into it to the new name.
   function datRenameItem(orig, item, name)
@@ -2076,6 +2102,6 @@
     pathEventBlank, splineAddEvent, datRemovePathEvent, datRemovePath, TRAIN_UNITS, trainLinks, trainOf, datRemoveUnit, datAddTrain, datRemoveItem,
     datShift, DAT_TYPES, parseDAT, parseMusicCues, arrowWrite, arrowSources, datNameItem, orderSetTarget, unitSwitchesSide, unitSideGet, unitSideSet,
     orderCategoryGet, orderCategorySet, recordSetName, nameListGet, nameListSet, triggerSetActivators, PATH_LINK_FIELDS, splineLoops, splineLoopBlocked,
-    splineSetLoop, splineRoute, splineExtend, datRenameItem, musicGaps, musicRegionBox, musicMargin, musicAddTrigger, musicZoneEdit, musicConditionSources, musicZoneSet
+    splineSetLoop, splineSetNext, splineRoute, splineExtend, datRenameItem, musicGaps, musicRegionBox, musicMargin, musicAddTrigger, musicZoneEdit, musicConditionSources, musicZoneSet
   });
 };
