@@ -75,21 +75,29 @@ struct PauseBinding {
 std::unordered_map<uint16_t, PauseBinding> s_pause_marks;
 
 // Native pause sliders (the AUDIO page's widget, pauseMenuAudioSettings 0x80109E68): title and endpoint rows carry nextMenu PAUSE_SLIDER_MARK + k,
-// the two bar rows textId PAUSE_BAR_TID + k (valid text ids past the game's 0-2 channels), so the load/store/draw hooks find slider k and its channel byte.
+// the two bar rows textId PAUSE_BAR_TID + the slider's index on its page (valid text ids past the game's 0-2 channels), so the load/store/draw hooks find slider k.
 constexpr uint16_t PAUSE_SLIDER_MARK = 0xF800;
 constexpr uint16_t PAUSE_BAR_TID     = 3;
 constexpr int      PAUSE_SLIDER_TOP  = 0x7F;
 constexpr uint32_t SPEECH_BYTE       = 0x130B62;
 
 struct PauseSlider {
-    int channel = 0, smin = 0, smax = 100;
+    int smin = 0, smax = 100;
+    uint8_t* byte = nullptr;
     std::string key, off_label, on_label;
     recomp_func_t* get_fn = nullptr, * set_fn = nullptr;
 };
 
 std::vector<PauseSlider> s_pause_sliders;
+
+// Each slider's bar position by behavior, kept across the per-frame rebuilds.
+std::unordered_map<std::string, uint8_t> s_pause_bytes;
 bool s_pause_seeded = false;
 int s_pause_speech = -1;
+
+// The edited slider's byte as loaded this frame, and each slider's position with its fraction (slider_carry), by the title row's nextMenu.
+int s_slider_loaded = -1;
+std::unordered_map<uint16_t, float> s_slider_pos;
 
 const PauseSlider* pause_slider(uint16_t key, uint16_t base) {
     return key >= base && key - base < (int)s_pause_sliders.size() ? &s_pause_sliders[key - base] : nullptr;
@@ -143,6 +151,7 @@ struct PauseWriter {
     uint32_t limit;
     int lines = 0;
     int glyphs = 0;
+    int sliders = 0;
 
     // Entries kept free for the ones that must follow (a page's spacer and BACK); reserve_lines counts only the drawn ones (-1: all of them).
     int reserve = 0;
@@ -214,24 +223,25 @@ void add_pause_button(PauseWriter& w, const Button& b, uint8_t self)
     const uint16_t mark = (uint16_t)(PAUSE_MARK_BASE + (&b - config().buttons.data()));
     BehaviorFns fns = resolve_behavior(b.mod_id, b.type, b.behavior);
 
-    // A slider is the native four-row widget (title, endpoints, two bar halves) plus the spacer the game's AUDIO page puts after each, while a channel byte
-    // is free and the rows fit, else a text bar.
+    // A slider is the native four-row widget (title, endpoints, two bar halves) plus the spacer the game's AUDIO page puts after each, up to three a page
+    // while the rows fit, else a text bar.
     const int k = (int)s_pause_sliders.size();
     const bool fits = w.lines + 4 + w.line_reserve() <= PAUSE_MAX_LINES && w.off + 6u * (5u + (uint32_t)w.reserve) + 2u <= w.limit;
 
-    if (b.type == BType::Slider && b.confirm.empty() && SND_CH_FIRST + k <= SND_CH_LAST && fits)
+    if (b.type == BType::Slider && b.confirm.empty() && w.sliders < 3 && fits)
     {
-        PauseSlider ps{ SND_CH_FIRST + k, b.smin, b.smax, b.behavior, b.label_off.empty() ? "OFF" : b.label_off,
+        PauseSlider ps{ b.smin, b.smax, &s_pause_bytes[b.behavior], b.behavior, b.label_off.empty() ? "OFF" : b.label_off,
                         b.label_on.empty() ? "MAX" : b.label_on, fns.toggle_get, fns.toggle_set };
 
-        if (!s_pause_seeded) wr_b(w.rdram, VOL_BYTES + ps.channel, (uint8_t)byte_from_value(slider_value(w.rdram, b.behavior, fns.toggle_get), b.smin, b.smax, PAUSE_SLIDER_TOP));
+        if (!s_pause_seeded) *ps.byte =(uint8_t)byte_from_value(slider_value(w.rdram, b.behavior, fns.toggle_get), b.smin, b.smax, PAUSE_SLIDER_TOP);
 
         s_pause_sliders.push_back(std::move(ps));
         w.add(0x4201, PAUSE_TEXTID, (uint16_t)(PAUSE_SLIDER_MARK + k), b.label);
         w.add(0x4400, PAUSE_TEXTID, (uint16_t)(PAUSE_SLIDER_MARK + k), std::string{});
-        w.add(0x4800, (uint16_t)(PAUSE_BAR_TID + k), 0, std::string{});
-        w.add(0x4800, (uint16_t)(PAUSE_BAR_TID + k), 1, std::string{});
+        w.add(0x4800, (uint16_t)(PAUSE_BAR_TID + w.sliders), 0, std::string{});
+        w.add(0x4800, (uint16_t)(PAUSE_BAR_TID + w.sliders), 1, std::string{});
         w.add(0x1000, 0x0001, 0, std::string{});
+        ++w.sliders;
 
         return;
     }
@@ -656,28 +666,40 @@ extern "C" void rs64_pause_confirm(uint8_t* rdram, unsigned marker) {
 }
 
 // Pause slider edit, initOrUpdatePauseScreenDim: the value byte is loaded at 0x800C2660 ($s2 = the title row, $v0 = the byte its nextMenu picked: a mod
-// row falls into the speech branch) and stored to speech (+0x22) before 0x800C27CC. A mod slider loads and keeps its own byte; speech is put back.
+// row falls into the speech branch) and stored to speech (+0x22) before 0x800C27CC. A mod slider keeps its own byte, every slider's comes from slider_carry.
 extern "C" void rs64_pause_slider_load(uint8_t* rdram, recomp_context* ctx)
 {
 
     const PauseSlider* ps = pause_slider((uint16_t)rd_h(rdram, (uint32_t)ctx->r18 - 0x80000000u + 4), PAUSE_SLIDER_MARK);
 
-    if (!ps) return;
+    if (ps)
+    {
+        s_pause_speech = (int)ctx->r2 & 0xFF;
+        ctx->r2 = *ps->byte;
+    }
 
-    s_pause_speech = (int)ctx->r2 & 0xFF;
-    ctx->r2 = rd_b(rdram, VOL_BYTES + ps->channel);
+    s_slider_loaded = (int)ctx->r2 & 0xFF;
 }
 
 extern "C" void rs64_pause_slider_store(uint8_t* rdram, recomp_context* ctx)
 {
 
-    const PauseSlider* ps = pause_slider((uint16_t)rd_h(rdram, (uint32_t)ctx->r18 - 0x80000000u + 4), PAUSE_SLIDER_MARK);
+    const uint16_t next = (uint16_t)rd_h(rdram, (uint32_t)ctx->r18 - 0x80000000u + 4);
+    const PauseSlider* ps = pause_slider(next, PAUSE_SLIDER_MARK);
+    const auto kept = s_slider_pos.find(next);
+    const float pos = rs64::menu::slider_carry(kept != s_slider_pos.end() ? kept->second : -1.0f, s_slider_loaded, ctx->f20.fl, (float)PAUSE_SLIDER_TOP);
+
+    s_slider_pos[next] = pos;
+    s_slider_loaded = -1;
+
+    // The game's own channels (music, effects, speech) take the carried byte in place of its truncated one.
+    if (!ps && next <= 2) wr_b(rdram, VOL_BYTES + next, (uint8_t)pos);
 
     if (!ps || s_pause_speech < 0) return;
 
-    const int byte = rd_b(rdram, SPEECH_BYTE);
+    const int byte = (int)pos;
 
-    wr_b(rdram, VOL_BYTES + ps->channel, (uint8_t)byte);
+    *ps->byte = (uint8_t)byte;
     wr_b(rdram, SPEECH_BYTE, (uint8_t)s_pause_speech);
     s_pause_speech = -1;
     slider_apply(rdram, ps->key, ps->set_fn, value_from_byte(byte, ps->smin, ps->smax, PAUSE_SLIDER_TOP));
@@ -688,9 +710,15 @@ extern "C" void rs64_pause_slider_store(uint8_t* rdram, recomp_context* ctx)
 extern "C" void rs64_pause_slider_bar(uint8_t* rdram, recomp_context* ctx)
 {
 
-    const PauseSlider* ps = pause_slider((uint16_t)rd_h(rdram, (uint32_t)ctx->r20 - 0x80000000u), PAUSE_BAR_TID);
+    const uint32_t row = (uint32_t)ctx->r20 - 0x80000000u - 2;
 
-    if (ps) ctx->r18 = rd_b(rdram, VOL_BYTES + ps->channel);
+    if ((uint16_t)rd_h(rdram, row + 2) < PAUSE_BAR_TID || (uint16_t)rd_h(rdram, row + 2) >= PAUSE_BAR_TID + 3) return;
+
+    // Bar half n (its nextMenu) sits 2 + n rows under the slider's title row.
+    const uint32_t title = row - 6u * (2u + (uint16_t)rd_h(rdram, row + 4));
+    const PauseSlider* ps = pause_slider((uint16_t)rd_h(rdram, title + 4), PAUSE_SLIDER_MARK);
+
+    if (ps) ctx->r18 = *ps->byte;
 }
 
 extern "C" void rs64_pause_slider_ends(uint8_t* rdram, recomp_context* ctx)

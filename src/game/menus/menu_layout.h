@@ -131,6 +131,17 @@ inline ScrollPos scroll_step(ScrollPos p, int dir, int total, int visible)
     return p;
 }
 
+// A pause slider's position after a frame's edit, fraction kept: the game steps the loaded byte by 32 * frame time and truncates, which above 30 fps never
+// moves it right. kept is the last result (or < 0), used only while its whole part is still the loaded byte.
+inline float slider_carry(float kept, int loaded, float stepped, float top)
+{
+
+    const float base = (kept >= 0.0f && (int)kept == loaded) ? kept : (float)loaded;
+    const float v = base + (stepped - (float)loaded);
+
+    return v < 0.0f ? 0.0f : (v > top ? top : v);
+}
+
 // A `requires` condition as stored: "config:<option>" names the button's own mod's option (config:<mod>:<option> another mod's); a leading '!' negates.
 inline std::string condition_key(const std::string& c, const std::string& mod_id)
 {
