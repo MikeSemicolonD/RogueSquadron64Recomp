@@ -44,6 +44,14 @@
             "lights": []
         },
         {
+            "name": "emissive_awing_exhaust",
+            "enabled": true,
+            "mesh": "awing#s0.p0|awing#s0.p1|wmawng#s0.p1|wmawng#s0.p7|wmawng#s0.p9",
+            "emissive": true,
+            "translucentOnly": true,
+            "lights": []
+        },
+        {
             "name": "emissive_briefing_strips",
             "enabled": true,
             "mesh": "lights",
@@ -235,6 +243,12 @@
                     }
                 }
             ]
+        },
+        {
+            "name": "fx_spray",
+            "enabled": true,
+            "sprite": "spr:wsm_f01",
+            "lights": []
         },
         {
             "name": "exhaust_xwing_foil_1",
