@@ -52,10 +52,12 @@ static void pq_encode_known_values()
     CHECK(rs64HdrPq(0.0f) < 1.0e-6f);
 }
 
-static void srgb_round_trip()
+static void gamma22_decode_matches_sdr_monitor()
 {
-    CHECK(near(rs64HdrLinearToSrgb(rs64HdrSrgbToLinear(0.5f)), 0.5f, 1.0e-4f));
-    CHECK(near(rs64HdrSrgbToLinear(1.0f), 1.0f, 1.0e-5f));
+    CHECK(near(rs64HdrSdrToLinear(0.5f), 0.2176f, 1.0e-4f));
+    CHECK(near(rs64HdrSdrToLinear(0.05f), 0.00137f, 1.0e-5f));
+    CHECK(near(rs64HdrSdrToLinear(1.0f), 1.0f, 1.0e-5f));
+    CHECK(near(rs64HdrLinearToSdr(rs64HdrSdrToLinear(0.3f)), 0.3f, 1.0e-4f));
 }
 
 static void bands_split_paper_white_to_peak()
@@ -75,7 +77,7 @@ int main()
     scene_never_exceeds_peak();
     scene_knee_is_continuous();
     pq_encode_known_values();
-    srgb_round_trip();
+    gamma22_decode_matches_sdr_monitor();
     bands_split_paper_white_to_peak();
 
     std::printf("hdr_curve_test: all passed\n");

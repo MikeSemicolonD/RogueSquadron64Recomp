@@ -593,7 +593,7 @@ static json hdr_nits(const json& p)
         for (uint32_t x = x0; x < x1; x++)
         {
             const uint8_t* px = &r.rgba[(size_t(y) * r.width + x) * 4];
-            const float lum = 0.2126f * interop::rs64HdrSrgbToLinear(px[0] / 255.0f) + 0.7152f * interop::rs64HdrSrgbToLinear(px[1] / 255.0f) + 0.0722f * interop::rs64HdrSrgbToLinear(px[2] / 255.0f);
+            const float lum = 0.2126f * interop::rs64HdrSdrToLinear(px[0] / 255.0f) + 0.7152f * interop::rs64HdrSdrToLinear(px[1] / 255.0f) + 0.0722f * interop::rs64HdrSdrToLinear(px[2] / 255.0f);
             const float nits = interop::rs64HdrSceneNits(lum, paper_white, peak, boost);
 
             lo = std::min(lo, nits);
