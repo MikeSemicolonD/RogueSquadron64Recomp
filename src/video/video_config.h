@@ -66,6 +66,14 @@ void set_skip_intro(bool on);
 bool skip_any_cutscene();
 void set_skip_any_cutscene(bool on);
 
+// Shows the mission and craft on the player's Discord profile while the discord-status mod is on ("discordStatus", default on).
+bool discord_status();
+void set_discord_status(bool on);
+
+// Master volume in percent over the game's own sliders ("masterVolume", 0-100, default 100); ROGUESQ_AUDIO_GAIN overrides.
+float master_volume();
+void set_master_volume(float percent);
+
 // Start in a VR headset ("vrMode", default off; ROGUESQ_VR / --vr force it on). Read once at launch: VR picks the GPU before RT64 starts.
 bool vr_mode();
 void set_vr_mode(bool on);
@@ -115,7 +123,7 @@ bool ray_query_supported();
 void set_ray_query_supported(bool on);
 
 // Menu-driven display settings. The menu reads and steps a desired copy of the RT64 fields it owns; the renderer applies it at present (apply_pending).
-enum class Display { Resolution, Widescreen, AntiAliasing, FrameInterpolation, TargetFps, TextureFilter, UpscaleFilter, GraphicsApi };
+enum class Display { Resolution, Widescreen, AntiAliasing, FrameInterpolation, TargetFps, TextureFilter, UpscaleFilter, GraphicsApi, VSync, TripleBuffering };
 
 // Current choice index; -1 = CUSTOM (an anti-aliasing combination matching no preset).
 int display_value(Display d);

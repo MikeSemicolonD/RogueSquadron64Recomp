@@ -46,7 +46,7 @@ Use `1` to enable and `0` to disable a default-on switch; unset a variable to re
 | `ROGUESQ_MCP_PORT` | `--mcp-port` | 47064 in Debug, unset otherwise | Dev: serve the RT64 MCP bridge on `127.0.0.1:<port>` for [tools/debug/mcp](../../tools/debug/mcp/README.md) ([rt64-mcp.md](rt64-mcp.md)). A Debug build serves 47064 so the server's `attach` can reach a game started by hand; `0` turns it off. Other builds open no port without it. Debug builds only, unless configured with `-DRS64_MCP=ON`. |
 | `ROGUESQ_F5_NATIVE` | `--[no-]f5-native` | on | Emit Factor 5 geometry. `0` parses display lists without drawing. |
 | `ROGUESQ_NO_AUDIO_UCODE` | `--no-audio-ucode` | off | `1` replaces the MusyX synth with the silent stub. |
-| `ROGUESQ_AUDIO_GAIN` | `--audio-gain`, `-m`/`--mute` | 0.35 | Master gain, 0.0-1.0 (out of range = 0.35). `--mute` sets 0. |
+| `ROGUESQ_AUDIO_GAIN` | `--audio-gain`, `-m`/`--mute` | `masterVolume` in `roguesq_video.json` (100% = 0.35) | Master gain, 0.0-1.0 (out of range = 0.35), replacing the saved master volume. `--mute` sets 0. |
 | `ROGUESQ_AUDIO_LATENCY_MS` | `--audio-latency-ms` | 60 | SDL audio buffer latency; 0 = off. |
 | `ROGUESQ_DUMP_PCM` | `--dump-pcm` | off | Write the synth output to a 22050 Hz stereo WAV; `1` writes `dumps/wav/capture.wav`, any other value is the path. The header is patched every buffer, so a killed run still leaves a valid file. |
 | `ROGUESQ_ROM=<path>` | `--rom` | unset | ROM to import when none is stored yet, tried before the usual file names. RecompLauncher passes the player's copy this way. |
@@ -59,6 +59,8 @@ Use `1` to enable and `0` to disable a default-on switch; unset a variable to re
 | `ROGUESQ_LANGUAGE=<code>` | `--language` | `language` in `roguesq_video.json` (unset) | Game text language (menus, mission text, subtitles) for this run without changing the saved setting: `en`, `de`, `fr` or an installed language mod's code. Unset and no saved setting leaves the game's own choice (English); OPTIONS > LANGUAGE picks one and saves it. |
 | `ROGUESQ_UNFOCUSED` | `--unfocused` | off | Open the window behind other windows without taking focus (test runs; input still works through `tools/debug/drive-input.ps1`). |
 | `ROGUESQ_WIDESCREEN` | `--[no-]widescreen` | `widescreen` in `roguesq_video.json` | `1` fills the window aspect, `0` keeps 4:3, over the saved setting. |
+| `ROGUESQ_VSYNC` | `--[no-]vsync` | `vsync` in `roguesq_video.json` | `1` or `0` over the saved setting. |
+| `ROGUESQ_TRIPLE_BUFFERING` | `--[no-]triple-buffering` | `tripleBuffering` in `roguesq_video.json` (on) | `1` or `0` over the saved setting. Switching it in game rebuilds the swapchain on the next frame. |
 | `ROGUESQ_VR` | `--[no-]vr` | `vrMode` in `roguesq_video.json` (off) | `1` or `0` over the saved setting. `1` starts in a VR headset through OpenXR (`RS64_OPENXR` builds, Vulkan). No headset or runtime: starts flat. |
 | `ROGUESQ_DRAW_DIST=<mult>` | `--draw-distance` | `drawDistance` in `roguesq_video.json` (1.0) | Accepts 0.25-8 (outside that = unset). Camera far plane, object far cull and fog. With legacy terrain it is capped at 1.3 and terrain reach follows it through `ROGUESQ_TERRAIN_DIST`. |
 | `ROGUESQ_F5_STATIC_TERRAIN=<0\|1\|2>` | | `legacyTerrain` in `roguesq_video.json` (false = 1) | Terrain renderer. 1: RT64 draws the whole HMP map in one GPU pass at the first terrain record (ported game lighting, ROM tile textures) and drops the game's tiles. 0: the game's own terrain (legacy). 2: each record draws its own cell from the map (validation). |

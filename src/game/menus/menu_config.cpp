@@ -709,13 +709,14 @@ std::unordered_map<std::string, ToggleImpl>& toggles() {
                         [] { input_set([](rs64::input::Bindings& b) { b.flight_invert_y = !b.flight_invert_y; }); } } },
         { "widescreen", display_toggle(rs64::video::Display::Widescreen) },
         { "frame_interpolation", display_toggle(rs64::video::Display::FrameInterpolation) },
+        { "vsync", display_toggle(rs64::video::Display::VSync) },
+        { "triple_buffering", display_toggle(rs64::video::Display::TripleBuffering) },
         { "cutscene_draw_distance", { [] { return rs64::video::keep_cutscene_draw_distance(); },
                                       [] { rs64::video::set_keep_cutscene_draw_distance(!rs64::video::keep_cutscene_draw_distance()); } } },
         { "skip_intro", { [] { return rs64::video::skip_intro(); },
                           [] { rs64::video::set_skip_intro(!rs64::video::skip_intro()); } } },
         { "skip_any_cutscene", { [] { return rs64::video::skip_any_cutscene(); },
-                                 [] { rs64::video::set_skip_any_cutscene(!rs64::video::skip_any_cutscene()); } } },
-        // The game's own terrain (caps the draw distance at 1.3X); takes effect at the next frame.
+                                 [] { rs64::video::set_skip_any_cutscene(!rs64::video::skip_any_cutscene()); } } },        // The game's own terrain (caps the draw distance at 1.3X); takes effect at the next frame.
         { "legacy_terrain", { [] { return rs64::video::legacy_terrain(); },
                               [] { rs64::video::set_legacy_terrain(!rs64::video::legacy_terrain()); } } },
         // Read once at launch, so it takes effect at the next start.

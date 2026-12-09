@@ -21,6 +21,7 @@
 #include "rs64_toml_hooks.h"
 #include "util/debug_logs.h"
 #include "util/rdram_words.h"
+#include "video/video_config.h"
 
 #if defined(__ANDROID__)
 #include <dlfcn.h>
@@ -619,7 +620,7 @@ void poll(const uint8_t* rdram)
 
     Activity a = describe(rdram, s_hangar_age < kHangarPresents);
 
-    a.enabled = recomp::mods::is_mod_enabled(kModId);
+    a.enabled = recomp::mods::is_mod_enabled(kModId) && rs64::video::discord_status();
     a.players = co_op_players();
 
     if (a.players > 0 && a.state.empty()) {

@@ -262,6 +262,42 @@ static void test_keep_cutscene_default_and_roundtrip() {
     rs64::video::set_draw_distance(1.0f);
 }
 
+// RecompLauncher's Discord status setting: on by default, and "discordStatus": false turns it off.
+static void test_discord_status_default_and_roundtrip() {
+
+    UC uc;
+
+    uc.validate();
+
+    CHECK(rs64::video::to_friendly(uc).value("discordStatus", false) == true);
+
+    rs64::video::apply_friendly(uc, json{ {"discordStatus", false} });
+
+    CHECK(!rs64::video::discord_status());
+    CHECK(rs64::video::to_friendly(uc).value("discordStatus", true) == false);
+
+    rs64::video::set_discord_status(true);
+}
+
+// RecompLauncher's master volume: a percent, 100 by default, clamped to 0-100.
+static void test_master_volume_default_clamp_and_roundtrip() {
+
+    UC uc;
+
+    uc.validate();
+
+    CHECK(rs64::video::to_friendly(uc).value("masterVolume", 0.0f) == 100.0f);
+
+    rs64::video::apply_friendly(uc, json{ {"masterVolume", 40} });
+
+    CHECK(rs64::video::master_volume() == 40.0f);
+    CHECK(rs64::video::to_friendly(uc).value("masterVolume", 0.0f) == 40.0f);
+
+    rs64::video::set_master_volume(250.0f);
+
+    CHECK(rs64::video::master_volume() == 100.0f);
+}
+
 
 static void test_legacy_terrain_default_and_roundtrip() {
     rs64::video::set_legacy_terrain(false);
@@ -541,6 +577,31 @@ static void test_target_step_drops_interpolation() {
     CHECK(uc.refreshRate == UC::RefreshRate::Original);
 }
 
+// The V-SYNC and TRIPLE BUFFERING rows flip the live config and save under their friendly keys.
+static void test_vsync_and_triple_buffering_toggles() {
+
+    using rs64::video::Display;
+
+    UC uc;
+
+    uc.validate();
+    uc.vsync = false;
+    uc.displayBuffering = UC::DisplayBuffering::Triple;
+    rs64::video::apply_pending(uc);
+
+    CHECK(rs64::video::display_value(Display::VSync) == 0);
+    CHECK(rs64::video::display_value(Display::TripleBuffering) == 1);
+
+    rs64::video::step_display(Display::VSync);
+    rs64::video::step_display(Display::TripleBuffering);
+    rs64::video::apply_pending(uc);
+
+    CHECK(uc.vsync);
+    CHECK(uc.displayBuffering == UC::DisplayBuffering::Double);
+    CHECK(rs64::video::to_friendly(uc)["vsync"] == true);
+    CHECK(rs64::video::to_friendly(uc)["tripleBuffering"] == false);
+}
+
 // The RENDERER choices include D3D11, which only Windows builds have.
 static void test_graphics_api_cycle() {
     if (!UC::isGraphicsAPISupported(UC::GraphicsAPI::D3D11))
@@ -636,6 +697,7 @@ int main() {
     test_wrong_types_skipped();
     test_demo_interpolation();
     test_target_step_drops_interpolation();
+    test_vsync_and_triple_buffering_toggles();
     test_graphics_api_cycle();
     test_graphics_api_names();
     test_custom_aa_steps_to_fxaa();
@@ -644,6 +706,8 @@ int main() {
     test_target_display_roundtrip();
     test_ray_tracing_settings();
     test_keep_cutscene_default_and_roundtrip();
+    test_discord_status_default_and_roundtrip();
+    test_master_volume_default_clamp_and_roundtrip();
     test_keep_cutscene_absent_key_not_migrated();
     test_legacy_terrain_default_and_roundtrip();
     test_terrain_tessellation_default_clamp_and_roundtrip();

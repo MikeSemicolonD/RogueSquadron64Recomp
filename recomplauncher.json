@@ -26,7 +26,8 @@
     "linux": { "glibc": "2.39", "graphics": { "vulkan": "1.2" } }
   },
   "config": [
-    { "id": "main", "format": "json", "file": [{ "path": "{install}/roguesq_video.json" }] }
+    { "id": "main", "format": "json", "file": [{ "path": "{install}/roguesq_video.json" }] },
+    { "id": "input", "format": "json", "file": [{ "path": "{install}/roguesq_input.json" }] }
   ],
   "settings": [
     {
@@ -72,6 +73,24 @@
       "id": "draw_distance", "label": "Draw distance", "group": "Display settings",
       "slider": { "key": "drawDistance", "min": 1, "max": 8, "step": 0.25, "format": "%.2f" },
       "defaults": { "drawDistance": "1" }
+    },
+    {
+      "id": "vsync", "label": "V-Sync", "group": "Display settings",
+      "help": "Stops tearing. Turn off if the game stutters or lags behind your input.",
+      "choices": [
+        { "label": "On", "set": { "vsync": "true" } },
+        { "label": "Off", "set": { "vsync": "false" } }
+      ],
+      "defaults": { "vsync": "false" }
+    },
+    {
+      "id": "triple_buffering", "label": "Triple buffering", "group": "Display settings",
+      "help": "Smooths stutter with V-Sync on, at up to a frame of extra input lag.",
+      "choices": [
+        { "label": "On", "set": { "tripleBuffering": "true" } },
+        { "label": "Off", "set": { "tripleBuffering": "false" } }
+      ],
+      "defaults": { "tripleBuffering": "true" }
     },
     {
       "id": "rt", "label": "Lights", "group": "Ray tracing",
@@ -172,14 +191,6 @@
       "defaults": { "targetFramerate": "60" }
     },
     {
-      "id": "vsync", "label": "V-Sync", "group": "Advanced",
-      "choices": [
-        { "label": "On", "set": { "vsync": "true" } },
-        { "label": "Off", "set": { "vsync": "false" } }
-      ],
-      "defaults": { "vsync": "false" }
-    },
-    {
       "id": "hud_placement", "label": "HUD to edges", "group": "Advanced",
       "help": "How far widescreen moves the HUD toward the screen edges.",
       "when": { "widescreen": "true" },
@@ -246,6 +257,50 @@
         { "label": "Off", "set": { "skipAnyCutscene": "false" } }
       ],
       "defaults": { "skipAnyCutscene": "false" }
+    },
+    {
+      "id": "discord_status", "label": "Discord status", "group": "Extra",
+      "help": "Shows the mission and craft you're flying on your Discord profile.",
+      "choices": [
+        { "label": "On", "set": { "discordStatus": "true" } },
+        { "label": "Off", "set": { "discordStatus": "false" } }
+      ],
+      "defaults": { "discordStatus": "true" }
+    },
+    {
+      "id": "mouse_sensitivity", "label": "Mouse sensitivity", "group": "Controls", "in": "input",
+      "slider": { "key": "mouse/sensitivity", "min": 0.005, "max": 0.3, "step": 0.005, "format": "%.3f" },
+      "defaults": { "mouse/sensitivity": "0.05" }
+    },
+    {
+      "id": "mouse_smoothing", "label": "Mouse smoothing", "group": "Controls", "in": "input",
+      "help": "Softens how fast the craft starts and stops turning with the mouse.",
+      "slider": { "key": "mouse/smoothing", "min": 0, "max": 1, "step": 0.1, "format": "%.1f" },
+      "defaults": { "mouse/smoothing": "0.3" }
+    },
+    {
+      "id": "invert_x", "label": "Invert X", "group": "Controls", "in": "input",
+      "help": "Flips left and right steering while flying, for every controller.",
+      "choices": [
+        { "label": "On", "set": { "flight_invert_x": "true" } },
+        { "label": "Off", "set": { "flight_invert_x": "false" } }
+      ],
+      "defaults": { "flight_invert_x": "false" }
+    },
+    {
+      "id": "invert_y", "label": "Invert Y", "group": "Controls", "in": "input",
+      "help": "Flips up and down steering while flying, for every controller.",
+      "choices": [
+        { "label": "On", "set": { "flight_invert_y": "true" } },
+        { "label": "Off", "set": { "flight_invert_y": "false" } }
+      ],
+      "defaults": { "flight_invert_y": "false" }
+    },
+    {
+      "id": "master_volume", "label": "Master volume", "group": "Sound settings",
+      "help": "Scales everything after the game's own music and effects sliders.",
+      "slider": { "key": "masterVolume", "min": 0, "max": 100, "step": 5, "format": "%.0f" },
+      "defaults": { "masterVolume": "100" }
     },
     {
       "id": "language", "label": "Language", "group": "Language",

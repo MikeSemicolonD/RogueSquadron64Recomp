@@ -68,6 +68,8 @@ std::atomic<float> g_draw_distance{1.0f};
 std::atomic<bool> g_keep_cutscene{true};
 std::atomic<bool> g_skip_intro{false};
 std::atomic<bool> g_skip_any_cutscene{false};
+std::atomic<bool> g_discord_status{true};
+std::atomic<float> g_master_volume{100.0f};
 std::atomic<bool> g_vr_mode{false};
 constexpr float kVrScaleMin = 0.25f;
 constexpr float kVrScaleMax = 16.0f;
@@ -278,6 +280,8 @@ int choice_of(const UC& uc, Display d)
         case Display::TextureFilter:      return uc.threePointFiltering ? 1 : 0;
         case Display::UpscaleFilter:      return upscale_choice(uc);
         case Display::GraphicsApi:        return api_choice(uc);
+        case Display::VSync:              return uc.vsync ? 1 : 0;
+        case Display::TripleBuffering:    return uc.displayBuffering == UC::DisplayBuffering::Triple ? 1 : 0;
         case Display::TargetFps:          break;
     }
 
@@ -342,6 +346,12 @@ void step_in(UC& uc, Display d)
             break;
         case Display::FrameInterpolation:
             uc.refreshRate = (next && interp_allowed(uc)) ? interp_rate() : UC::RefreshRate::Original;
+            break;
+        case Display::VSync:
+            uc.vsync = next != 0;
+            break;
+        case Display::TripleBuffering:
+            uc.displayBuffering = next ? UC::DisplayBuffering::Triple : UC::DisplayBuffering::Double;
             break;
         case Display::TargetFps:
         {
@@ -485,6 +495,22 @@ bool skip_any_cutscene() {
 
 void set_skip_any_cutscene(bool on) {
     g_skip_any_cutscene.store(on, std::memory_order_relaxed);
+}
+
+bool discord_status() {
+    return g_discord_status.load(std::memory_order_relaxed);
+}
+
+void set_discord_status(bool on) {
+    g_discord_status.store(on, std::memory_order_relaxed);
+}
+
+float master_volume() {
+    return g_master_volume.load(std::memory_order_relaxed);
+}
+
+void set_master_volume(float percent) {
+    g_master_volume.store(std::clamp(percent, 0.0f, 100.0f), std::memory_order_relaxed);
 }
 
 bool vr_mode() {
@@ -712,6 +738,8 @@ ApplyResult apply_pending(UC& uc, bool demo)
     uc.threePointFiltering = d.threePointFiltering;
     uc.filtering = d.filtering;
     uc.graphicsAPI = d.graphicsAPI;
+    uc.vsync = d.vsync;
+    uc.displayBuffering = d.displayBuffering;
     g_pending = false;
 
     apply_demo_interp(uc, demo, r);
@@ -836,6 +864,8 @@ static void scalar_fields(F&& f)
     f("keepCutsceneDrawDistance", keep_cutscene_draw_distance, set_keep_cutscene_draw_distance);
     f("skipIntro", skip_intro, set_skip_intro);
     f("skipAnyCutscene", skip_any_cutscene, set_skip_any_cutscene);
+    f("discordStatus", discord_status, set_discord_status);
+    f("masterVolume", master_volume, set_master_volume);
     f("vrMode", vr_mode, set_vr_mode);
 
     for (int s = 0; s < 3; s++)
@@ -1211,6 +1241,14 @@ void apply_env_overrides(UC& uc)
         uc.internalColorFormat = hdr ? UC::InternalColorFormat::High : UC::InternalColorFormat::Automatic;
 
         fprintf(stderr, "[RT64] HDR=%d\n", hdr ? 1 : 0);
+    }
+
+    if (env_str("ROGUESQ_VSYNC")) {
+        uc.vsync = env_on("ROGUESQ_VSYNC");
+    }
+
+    if (env_str("ROGUESQ_TRIPLE_BUFFERING")) {
+        uc.displayBuffering = env_on("ROGUESQ_TRIPLE_BUFFERING") ? UC::DisplayBuffering::Triple : UC::DisplayBuffering::Double;
     }
 
     // ROGUESQ_HLE_DEV_MODE=1|0: the F1 inspector.
