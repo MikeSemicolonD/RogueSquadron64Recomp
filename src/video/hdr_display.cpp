@@ -15,6 +15,10 @@
 #pragma comment(lib, "dxgi.lib")
 #endif
 
+#if defined(__ANDROID__)
+#include "main/android_host.h"
+#endif
+
 namespace rs64::video {
 
 namespace {
@@ -121,6 +125,17 @@ HdrDisplay query_hdr_display(void* native_window)
 
         adapter->Release();
     }
+
+#elif defined(__ANDROID__)
+
+    (void)native_window;
+
+    const float peak = rs64::android::display_hdr();
+
+    d.known = true;
+    d.hdr_on = peak > 0.0f;
+    d.max_nits = peak;
+    d.sdr_white_nits = 203.0f;
 
 #else
     (void)native_window;

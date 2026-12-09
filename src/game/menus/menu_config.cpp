@@ -1626,7 +1626,7 @@ bool condition_holds(uint8_t* rdram, const std::string& c, bool pause)
     if (c == "frame_interpolation") return rs64::video::frame_interpolation_on();
     if (c == "widescreen") return rs64::video::display_value(rs64::video::Display::Widescreen) == 1;
     if (c == "restart_required") return rs64::video::restart_required();
-    if (c == "hdr_display") return rs64::video::hdr_display().hdr_on;
+    if (c == "hdr_display") return rs64::video::hdr_display().known ? rs64::video::hdr_display().hdr_on : (rs64lights::hdrConfig().offered.load() != 0);
     if (c == "hdr_custom_white") return rs64::video::hdr_paper_white() != 0.0f;
 
 #if defined(RS64_OPENXR)

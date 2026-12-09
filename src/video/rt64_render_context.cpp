@@ -111,6 +111,27 @@ static std::atomic<RT64::Application*> g_rt64_app{nullptr};
 static constexpr const char* kLightsFile = "roguesq_lights.json";
 static constexpr uint32_t kTaloraanLevel = 10;
 
+// The HDR swap chain asked for (a RenderSwapChainColorSpace): scRGB on Windows, HDR10 elsewhere.
+static int preferred_hdr_space()
+{
+
+    static const int s_space = [] {
+
+        const char* v = recomp::dbg::env_str("ROGUESQ_HDR_FORMAT");
+
+        if (v && std::strcmp(v, "hdr10") == 0) return 2;
+        if (v && std::strcmp(v, "scrgb") == 0) return 1;
+
+#if defined(_WIN32)
+        return 1;
+#else
+        return 2;
+#endif
+    }();
+
+    return s_space;
+}
+
 // Modification times and sizes of every roguesq_lights.json the reader below can see (next to the exe and in mod folders), as one string.
 static std::string light_files_stamp()
 {
@@ -979,20 +1000,17 @@ public:
 
 #endif
 
-#if defined(_WIN32)
-
-        bool scrgb = rs64::video::hdr_output() && rs64::video::query_hdr_display(window_handle.window).hdr_on;
-
-#else
-        bool scrgb = rs64::video::hdr_output();
-#endif
-
 #if defined(RS64_OPENXR)
-        scrgb = scrgb && !vr;
         hdr_blocked_ = vr;
 #endif
 
-        rs64lights::hdrConfig().requestScrgb.store(scrgb);
+#if defined(_WIN32)
+        const rs64::video::HdrDisplay setup_display = rs64::video::query_hdr_display(window_handle.window);
+#else
+        const rs64::video::HdrDisplay setup_display = rs64::video::query_hdr_display(nullptr);
+#endif
+
+        rs64lights::hdrConfig().request.store(hdr_request(!setup_display.known || setup_display.hdr_on));
         setup_result = map_result(app->setup(thread_id));
 
 #if defined(RS64_OPENXR)
@@ -1186,6 +1204,8 @@ public:
 
 #if defined(_WIN32)
         rs64::video::refresh_hdr_display(window_handle_.window, 120);
+#elif defined(__ANDROID__)
+        rs64::video::refresh_hdr_display(nullptr, 120);
 #endif
 
         push_hdr_config();
@@ -1348,22 +1368,27 @@ private:
         fprintf(stderr, "[ls] replay display: widescreen=%u draw=%.2f (from the recording)\n", h.widescreen, h.draw_pct / 100.0);
     }
 
-    // Asks for scRGB while HDR output is on and the monitor has HDR on (the present thread rebuilds the swap chain on a change), and resolves the settings' 0 (follow the monitor) to nits for the encode pass.
+    int hdr_request(bool display_hdr) const
+    {
+        return (rs64::video::hdr_output() && display_hdr && !hdr_blocked_) ? preferred_hdr_space() : 0;
+    }
+
+    // Asks for HDR while HDR output is on and the monitor has HDR on (the present thread rebuilds the swap chain on a change), and resolves the settings' 0 (follow the monitor) to nits for the encode pass.
     void push_hdr_config()
     {
 
         rs64lights::HdrConfig& hdr = rs64lights::hdrConfig();
         const rs64::video::HdrDisplay display = rs64::video::hdr_display();
 
-#if defined(_WIN32)
+#if defined(_WIN32) || defined(__ANDROID__)
 
         if (display.known)
         {
-            hdr.requestScrgb.store(rs64::video::hdr_output() && display.hdr_on && !hdr_blocked_);
+            hdr.request.store(hdr_request(display.hdr_on));
         }
 
 #else
-        hdr.requestScrgb.store(rs64::video::hdr_output() && !hdr_blocked_);
+        hdr.request.store(hdr_request(true));
 #endif
 
         const float set_white = rs64::video::hdr_paper_white();

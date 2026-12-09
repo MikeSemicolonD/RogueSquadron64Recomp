@@ -22,6 +22,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.Display;
 import android.view.WindowInsets;
 
 import java.io.File;
@@ -71,6 +72,25 @@ public class MainActivity extends SDLActivity {
 
     public static float imeFraction() {
         return sImeFraction;
+    }
+
+    // The display's desired peak in nits when it shows HDR, else 0.
+    @SuppressWarnings("deprecation")
+    public static float displayHdr() {
+        if (mSingleton == null) {
+            return 0.0f;
+        }
+
+        Display display = mSingleton.getWindowManager().getDefaultDisplay();
+
+        if (!display.isHdr()) {
+            return 0.0f;
+        }
+
+        Display.HdrCapabilities caps = display.getHdrCapabilities();
+        float peak = (caps != null) ? caps.getDesiredMaxLuminance() : 0.0f;
+
+        return (peak > 0.0f) ? peak : 1000.0f;
     }
 
     // Co-op over Wi-Fi Direct (API 29+): a host makes a group, a joiner connects to it, and the lobby's LAN search finds the host on the group's network.

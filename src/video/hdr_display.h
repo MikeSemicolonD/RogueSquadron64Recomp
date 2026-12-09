@@ -2,7 +2,7 @@
 
 namespace rs64::video {
 
-// The monitor the game window is on: whether Windows HDR is on for it, its reported peak and Windows' SDR content brightness, in nits. known is false off Windows.
+// The monitor the game window is on: whether HDR is on for it, its reported peak and the SDR content brightness, in nits. known is false off Windows and Android.
 struct HdrDisplay
 {
     bool known = false;

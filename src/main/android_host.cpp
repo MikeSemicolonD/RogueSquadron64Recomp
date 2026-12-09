@@ -273,7 +273,8 @@ namespace rs64::android {
         return path;
     }
 
-    float ime_fraction() {
+    static float call_activity_float(const char* method)
+    {
 
         JNIEnv* env = static_cast<JNIEnv*>(SDL_AndroidGetJNIEnv());
         jobject activity = static_cast<jobject>(SDL_AndroidGetActivity());
@@ -285,7 +286,7 @@ namespace rs64::android {
 
         float f = 0.0f;
         jclass cls = env->GetObjectClass(activity);
-        jmethodID mid = env->GetStaticMethodID(cls, "imeFraction", "()F");
+        jmethodID mid = env->GetStaticMethodID(cls, method, "()F");
 
         if (mid) {
             f = env->CallStaticFloatMethod(cls, mid);
@@ -299,6 +300,14 @@ namespace rs64::android {
         env->DeleteLocalRef(activity);
 
         return f;
+    }
+
+    float ime_fraction() {
+        return call_activity_float("imeFraction");
+    }
+
+    float display_hdr() {
+        return call_activity_float("displayHdr");
     }
 
     void update_wifi_direct()
