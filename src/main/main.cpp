@@ -542,9 +542,21 @@ void update_gfx(ultramodern::gfx_callbacks_t::gfx_data_t)
     g_window_focused.store(focused);
     static bool s_rel = false;
 
-    if (want != s_rel) {
+    // SDL puts the cursor back at its last tracked spot in the window when capture ends (the top-left corner if it never saw one), so restore it to where it was when capture began.
+    static int s_cursor_x = 0;
+    static int s_cursor_y = 0;
+
+    if (want != s_rel)
+    {
+        if (want) SDL_GetGlobalMouseState(&s_cursor_x, &s_cursor_y);
+
         SDL_SetRelativeMouseMode(want ? SDL_TRUE : SDL_FALSE);
         SDL_GetRelativeMouseState(nullptr, nullptr);
+
+#if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
+        if (!want) SDL_WarpMouseGlobal(s_cursor_x, s_cursor_y);
+#endif
+
         s_rel = want;
     }
 }
