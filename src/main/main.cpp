@@ -539,6 +539,7 @@ void update_gfx(ultramodern::gfx_callbacks_t::gfx_data_t)
 #endif
 
     g_mouse_capture.store(want);
+    g_window_focused.store(focused);
     static bool s_rel = false;
 
     if (want != s_rel) {

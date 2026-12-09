@@ -37,6 +37,7 @@ namespace rs64::app {
     extern std::atomic<bool> g_show_controls;
     extern std::atomic<bool> g_show_fps;
     extern std::atomic<bool> g_mouse_capture;
+    extern std::atomic<bool> g_window_focused;
     // F8 with the fake VR head on: mouse motion turns the head instead of steering.
     extern std::atomic<bool> g_vr_mouse_look;
     // Mouse motion in pixels since the last call, while g_vr_mouse_look is on.

@@ -384,6 +384,7 @@ extern "C" int rs64_dev_shortcut(int scancode)
 std::atomic<bool>     g_show_controls{false};
 std::atomic<bool>     g_show_fps{false};
 std::atomic<bool>     g_mouse_capture{false};
+std::atomic<bool>     g_window_focused{false};
 std::atomic<bool>     g_vr_mouse_look{false};
 static std::atomic<float> g_vr_look_x{0.0f};
 static std::atomic<float> g_vr_look_y{0.0f};
@@ -1600,8 +1601,22 @@ static bool get_n64_input_live(int controller_num, uint16_t* buttons, float* x, 
     st.pad = controller;
     st.mouse_active = g_mouse_capture.load();
 
+    // No mouse input without focus, and the click that gave the window focus is held back until released.
+    static bool s_was_focused = false;
+    static uint32_t s_swallow = 0;
+    const bool focused = g_window_focused.load();
+
+    if (focused && !s_was_focused) {
+        s_swallow = g_mouse_btn;
+    }
+
+    s_was_focused = focused;
+    s_swallow &= g_mouse_btn;
+
+    const uint32_t mouse_btn = focused ? (g_mouse_btn & ~s_swallow) : 0;
+
     // Fire buttons only while steering; middle (Start) works in menus too.
-    st.mouse_buttons = st.mouse_active ? g_mouse_btn : (g_mouse_btn & SDL_BUTTON_MMASK);
+    st.mouse_buttons = st.mouse_active ? mouse_btn : (mouse_btn & SDL_BUTTON_MMASK);
     float raw_dx = st.mouse_active ? g_mouse_ax : 0.0f;
     float raw_dy = st.mouse_active ? g_mouse_ay : 0.0f;
     g_mouse_ax = g_mouse_ay = 0.0f;  // consume this frame's accumulated motion
