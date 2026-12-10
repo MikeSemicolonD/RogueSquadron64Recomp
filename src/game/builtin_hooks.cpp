@@ -54,6 +54,16 @@ int atst_flag(uint32_t hook, uint8_t*, void*, void*) {
     return RS64_HOOK_CONTINUE;
 }
 
+float s_mission_clock = 0.0f;
+
+// The mission clock (0x80130BA4) as the mission ends: the outro cutscene restarts it in real time before the debrief.
+int mission_clock(uint32_t, uint8_t* rdram, void*, void*) {
+
+    std::memcpy(&s_mission_clock, rdram + 0x130BA4, sizeof(s_mission_clock));
+
+    return RS64_HOOK_CONTINUE;
+}
+
 // ROGUESQ_PAUSE_AT's game-state clock, ticked once per menu or mission frame on the game thread.
 int pause_state(uint32_t, uint8_t*, void*, void*) {
 
@@ -220,6 +230,7 @@ extern "C" void rs64_register_builtin_hooks()
     add_hook(RS64_HOOK_ATST_TICK, atst_flag, nullptr);
     add_hook(RS64_HOOK_MISSION_INIT, atst_flag, nullptr);
     add_hook(RS64_HOOK_MISSION_END, atst_flag, nullptr);
+    add_hook(RS64_HOOK_MISSION_END, mission_clock, nullptr);
 
     if (recomp::dbg::env_str("ROGUESQ_LS_REPLAY")) rs64::ach::mark_session("replay");
     if (recomp::dbg::env_str("ROGUESQ_BOOT_TARGET")) rs64::ach::mark_session("boot target");
@@ -273,16 +284,13 @@ extern "C" void rs64_rl_medal(uint8_t* rdram, int medal)
     const int level = (int)s_debrief_level;
     const uint32_t seconds = *(uint32_t*)(rdram + 0x130B78);
     const int craft = rdram[0x130B41 ^ 3];
-    float clock = 0.0f;
-
-    std::memcpy(&clock, rdram + 0x130BA4, sizeof(clock));
 
     for (const rs64::rl::Event& e : rs64::rl::mission_events(level, medal, seconds, craft))
     {
         rs64::launcher::event(e.name, e.earlier);
     }
 
-    if (const auto b = rs64::rl::mission_board(level, clock)) rs64::launcher::board(b->id, b->value);
+    if (const auto b = rs64::rl::mission_board(level, s_mission_clock)) rs64::launcher::board(b->id, b->value);
 }
 
 // The rank from the medals (v0), against the save's rank before this debrief (0x80130B11).
