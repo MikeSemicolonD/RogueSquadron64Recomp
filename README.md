@@ -610,6 +610,8 @@ Here's a list of MCPs that could be useful for this project:
 
 - **[straightxedge09](https://github.com/straightxedge09)**: For testing on MacOS and reporting issues related to mod loading.
 
+- **[guy0nAbuffal0](https://github.com/guy0nAbuffal0)**: For reporting and testing a fix for PowerVR that negatively affected Android users.
+
 ## Acknowledgements
 
 - **[Dávid Pethes](https://github.com/dpethes/rerogue)**: the rerogue tools and the [satd.sk write-up](https://satd.sk/pages/rs/) documenting the PC build's HOB, HMT, HMP, and MORT formats, which the N64 build shares.
