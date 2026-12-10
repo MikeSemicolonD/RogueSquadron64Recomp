@@ -659,6 +659,100 @@ await check('duplicate_after_record_moves', async () => {
   assert.ok(got.restored, 'undone');
 });
 
+// Ctrl+D on a path event puts a copy with the same values a little further along the same path, and selects it.
+await check('duplicate_path_event', async () => {
+  const got = await page.evaluate(async () => {
+    const dat = selected + '/dat';
+    const dv = await rom.read(dat);
+    const [o, ev] = editObjects().find(([, x]) => x.pathEvent);
+    const body = (d, x) => u8(d).slice(x.offset + 0x10, x.offset + d.getUint32(x.offset + 8)).join();
+    const on = (items, i) => items.find((x) => x.type === 3 && x.events?.some((e) => e.trigger === i));
+
+    setEditMode('paths');
+    select(o);
+
+    const enabled = !$('btnDup').disabled;
+
+    editKey(new KeyboardEvent('keydown', { code: 'KeyD', key: 'd', ctrlKey: true }));
+
+    for (let n = 0; n < 100 && !(sel?.it.pathEvent && sel.it.index !== ev.index); n++)
+      await new Promise((r) => setTimeout(r, 50));
+
+    const now = await rom.read(dat);
+    const items = parseDAT(now).items;
+    const copy = items.filter((x) => x.type === 7).at(-1);
+    const path = on(items, copy.index);
+    const at = (i) => path.events.find((e) => e.trigger === i).at;
+
+    const res = {
+      enabled,
+      same: body(now, copy) === body(dv, parseDAT(dv).items.find((x) => x.type === 7 && x.index === ev.index)),
+      samePath: path?.index === on(parseDAT(dv).items, ev.index).index,
+      moved: Math.abs(at(copy.index) - at(ev.index)) > 0.01,
+      selected: sel?.it.type === 7 && sel.it.index === copy.index
+    };
+
+    await undoEdit();
+    res.restored = u8(await rom.read(dat)).join() === u8(dv).join();
+
+    return res;
+  });
+
+  assert.ok(got.enabled, 'duplicate is on offer for a path event');
+  assert.ok(got.same, 'the copy keeps the event\'s values');
+  assert.ok(got.samePath, 'the copy is on the same path');
+  assert.ok(got.moved, 'the copy sits further along');
+  assert.ok(got.selected, 'the copy is selected');
+  assert.ok(got.restored, 'undone');
+});
+
+// Ctrl+C on a path event, then Ctrl+V on another path, adds a copy half way along that path.
+await check('paste_path_event', async () => {
+  const got = await page.evaluate(async () => {
+    const dat = selected + '/dat';
+    const dv = await rom.read(dat);
+    const [o, ev] = editObjects().find(([, x]) => x.pathEvent);
+    const own = parseDAT(dv).items.find((x) => x.type === 3 && x.events?.some((e) => e.trigger === ev.index));
+    const [p, other] = editObjects().find(([, x]) => isFlightPath(x) && !x.pathEvent && x.index !== own.index);
+    const body = (d, x) => u8(d).slice(x.offset + 0x10, x.offset + d.getUint32(x.offset + 8)).join();
+    const key = (code) => editKey(new KeyboardEvent('keydown', { code, ctrlKey: true }));
+
+    setEditMode('paths');
+    select(o);
+    key('KeyC');
+
+    for (let n = 0; n < 100 && !pathEventClip; n++)
+      await new Promise((r) => setTimeout(r, 50));
+
+    select(p);
+    key('KeyV');
+
+    for (let n = 0; n < 100 && !sel?.it.pathEvent; n++)
+      await new Promise((r) => setTimeout(r, 50));
+
+    const now = await rom.read(dat);
+    const items = parseDAT(now).items;
+    const copy = items.filter((x) => x.type === 7).at(-1);
+    const path = items.find((x) => x.type === 3 && x.index === other.index);
+
+    const res = {
+      same: body(now, copy) === body(dv, parseDAT(dv).items.find((x) => x.type === 7 && x.index === ev.index)),
+      half: path.events?.find((e) => e.trigger === copy.index)?.at === 0.5,
+      selected: sel?.it.index === copy.index
+    };
+
+    await undoEdit();
+    res.restored = u8(await rom.read(dat)).join() === u8(dv).join();
+
+    return res;
+  });
+
+  assert.ok(got.same, 'the paste keeps the event\'s values');
+  assert.ok(got.half, 'the paste sits half way along the other path');
+  assert.ok(got.selected, 'the paste is selected');
+  assert.ok(got.restored, 'undone');
+});
+
 // Route editor helpers: select a flight path in Events mode and wait for its route, a handle's screen point, a path's points.
 const chooseRoute = async (name) => {
   await page.evaluate((name) => {
@@ -762,7 +856,12 @@ await check('route_pick_piece', async () => {
 
   const at = await page.evaluate(() => {
     const lines = routeViz.children.filter((c) => c.userData.piece !== undefined);
-    const other = lines.find((c) => c.userData.piece !== sel.it.index);
+
+    // The other piece whose middle lies farthest from the selected one, so nothing else is under the cursor there.
+    const mid = (c) => new THREE.Vector3().fromBufferAttribute(c.geometry.attributes.position, c.geometry.attributes.position.count >> 1);
+    const mine = lines.find((c) => c.userData.piece === sel.it.index).geometry.attributes.position;
+    const gap = (c) => Math.min(...Array.from({ length: mine.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(mine, i).distanceTo(mid(c))));
+    const other = lines.filter((c) => c.userData.piece !== sel.it.index).sort((x, y) => gap(y) - gap(x))[0];
     const a = other.geometry.attributes.position;
     const p = new THREE.Vector3().fromBufferAttribute(a, a.count >> 1).applyMatrix4(other.matrixWorld).project(camera);
     const r = canvas.getBoundingClientRect();
@@ -776,6 +875,39 @@ await check('route_pick_piece', async () => {
   });
 
   assert.ok(at.colors.every(([mine, hex]) => (mine ? hex === 0x4ac0e8 : hex !== 0x4ac0e8)), JSON.stringify(at.colors));
+
+  // A link arrow keeps its size on screen, and hovering one away from the selected piece's handles names the link.
+  const arrow = await page.evaluate(() => {
+    const r = canvas.getBoundingClientRect();
+
+    const screen = (x) => {
+      const p = x.cone.localToWorld(new THREE.Vector3(0, -0.5, 0)).project(camera);
+
+      return { clientX: r.left + ((p.x + 1) / 2) * r.width, clientY: r.top + ((1 - p.y) / 2) * r.height };
+    };
+
+    // A point handle over an arrowhead takes the hover, so the check hovers one in view with no handle on it.
+    const a = routeArrows.find((x) => pick(screen(x), routeArrows) && !pick(screen(x), corners));
+    const { clientX, clientY } = screen(a);
+
+    return {
+      scale: a.scale.x / camera.position.distanceTo(a.getWorldPosition(new THREE.Vector3())),
+      link: a.userData.link,
+      x: clientX,
+      y: clientY
+    };
+  });
+
+  assert.ok(Math.abs(arrow.scale - 0.012) < 1e-4, `arrow scale per unit of distance ${arrow.scale}`);
+  await page.mouse.move(arrow.x, arrow.y);
+  await page.waitForTimeout(100);
+  assert.equal(await page.$eval('#tip', (t) => !t.hidden && t.textContent), arrow.link, 'hovering the arrow names its link');
+
+  // Hovering another path in Paths mode lights its line, with no box.
+  await page.mouse.move(at.x, at.y);
+  await page.waitForTimeout(100);
+
+  assert.deepEqual(await page.evaluate(() => [hoverLine?.material === pathHoverMat, hoverBox.visible]), [true, false], 'the hovered path lights its line');
   await page.mouse.click(at.x, at.y);
   await page.waitForTimeout(500);
   assert.equal(await page.evaluate(() => sel?.it.index), at.want, 'the clicked piece is selected');
@@ -900,6 +1032,53 @@ await check('route_extend', async () => {
 
   assert.deepEqual((await chooseRoute(name)).ends, [{ name, events: false }], 'amber: nothing sends the craft off');
   await page.evaluate(() => setEditMode(null));
+});
+
+// WEDGE_Spline_02 (Ambush at Mos Eisley) waits for a flag, then flies on: its Then box shows that choice and the loop it waits in, its arrow
+// says when, and a choice added by picking a path comes in last as an always one, which ends the list (no Loop line). Undo puts it back.
+await check('path_then_box', async () => {
+  await chooseRoute('WEDGE_Spline_02');
+  await page.waitForFunction(() => document.querySelector('.thenRow'), null, { timeout: 5000 });
+
+  const before = await page.evaluate(() => {
+    const row = document.querySelector('.thenRow');
+    const link = routeArrows.map((a) => a.userData.link).find((t) => t.startsWith('WEDGE_Spline_02 →'));
+
+    return {
+      rows: document.querySelectorAll('.thenRow').length,
+      kind: row.querySelector('select').selectedOptions[0].text,
+      path: [...row.querySelectorAll('select')].at(-1).value,
+      link,
+      loop: document.querySelector('.thenBox input[type=checkbox]')?.checked,
+      note: document.querySelector('.thenNote')?.textContent ?? '',
+      chain: document.querySelector('.thenNote')?.title ?? ''
+    };
+  });
+
+  assert.deepEqual([before.rows, before.kind, before.path, before.loop], [1, 'If', 'WEDGE_Spline_03', true], JSON.stringify(before));
+  assert.match(before.link, /WEDGE_Spline_03: when .* is on/);
+  assert.equal(before.note, 'Part of a loop through 9 paths');
+  assert.match(before.chain, /: WEDGE_Spline_02 → WEDGE_Spline_03 .*→ WEDGE_Spline_02$/);
+
+  await page.click('.thenHead button');
+  await page.evaluate(() => rulePathPick.set('WEDGE_Spline_05'));
+  await page.waitForFunction(() => document.querySelectorAll('.thenRow').length === 2, null, { timeout: 5000 });
+
+  const after = await page.evaluate(async () => {
+    const dv = await rom.read(selected + '/dat');
+    const t = pathThenGet(dv, parseDAT(dv).items.find((x) => x.name === 'WEDGE_Spline_02'));
+
+    return {
+      rows: t.rows.map((r) => [PATH_THEN_WORD[r.kind], r.names[0]]),
+      otherwise: t.otherwise,
+      loopLine: !!document.querySelector('.thenBox input[type=checkbox]')
+    };
+  });
+
+  assert.deepEqual(after, { rows: [['flag', 'WEDGE_Spline_03'], ['go', 'WEDGE_Spline_05']], otherwise: null, loopLine: false });
+
+  await page.evaluate(() => undoEdit());
+  await page.waitForFunction(() => document.querySelectorAll('.thenRow').length === 1, null, { timeout: 5000 });
 });
 
 // The Delete button on Barkhesh (it has paths nothing names): a unit the mission's script doesn't name, then such a path.
@@ -1157,6 +1336,36 @@ await check('cutscene_route_at_eye_height', async () => {
   assert.ok(r.near > 5 && r.gap > 3, `points out in the scene and spread: ${JSON.stringify(r)}`);
 });
 
+// Two rebuilds at once (an edit's, and a redraw a click starts) reopen the same cutscene and keep the picked actor.
+await check('cutscene_reopens_overlap', async () => {
+  const got = await page.evaluate(async () => {
+    const before = [selected, cutTrack?.actor];
+    const load = showLevel;
+    let second = null;
+
+    // The second starts just as the first begins loading the cutscene's level.
+    window.showLevel = (...a) => {
+      const p = load(...a);
+
+      second ??= reopenCutscene();
+
+      return p;
+    };
+
+    try {
+      await reopenCutscene();
+      await second;
+    } finally {
+      window.showLevel = load;
+    }
+
+    return { before, after: [selected, cutTrack?.actor] };
+  });
+
+  assert.ok(got.before[1] != null, 'an actor is picked');
+  assert.deepEqual(got.after, got.before, 'same cutscene, same actor');
+});
+
 // A camera mode bar's end handle trims the mode 1 s, and undo puts it back.
 await check('cutscene_mode_trim', async () => {
   const box = await page.locator('#cutTimeline .tlTrack').nth(0).boundingBox();
@@ -1310,6 +1519,19 @@ await check('paint_added_texture_shows', async () => {
 
   await page.waitForTimeout(800);
   await page.click('[data-sculpt=paint]');
+
+  // The texture list: the slider sets the swatch size, the list resizes vertically, and hovering a swatch shows it large.
+  const swatch = () => page.locator('#sculptPalette canvas').first().evaluate((c) => c.getBoundingClientRect().width);
+
+  await page.locator('#sculptSwatch').fill('48');
+  assert.equal(await swatch(), 48, 'the slider sets the swatch size');
+  await page.locator('#sculptSwatch').fill('32');
+  assert.equal(await page.$eval('#sculptPalette', (p) => getComputedStyle(p).resize), 'vertical');
+  await page.locator('#sculptPalette canvas').first().hover();
+  assert.equal(await page.$eval('#texZoom', (z) => !z.hidden && z.getBoundingClientRect().width), 192, 'hover shows the large preview');
+  await page.mouse.move(5, 5);
+  assert.equal(await page.$eval('#texZoom', (z) => z.hidden), true, 'it goes when the cursor leaves');
+
   await page.selectOption('#sculptTexFrom', 'data/level/lv_i');
   await page.waitForTimeout(800);
   await page.locator('#sculptPalette canvas').last().click();

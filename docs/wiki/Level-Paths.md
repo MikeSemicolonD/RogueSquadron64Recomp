@@ -8,7 +8,7 @@ The route a unit flies. The legend lists one row per kind of unit (AT-AT, TIE fi
 
 - Pick a path in the unit's panel.
 - Craft fly from the second point to the second-last.
-- A path must end in an attack run, since a path leading nowhere crashes the game.
+- A new path ends in an attack run on the player. Untick **At the end: attack the player** to let craft fly to the end instead.
 - Cloud cars and trains must have a path. When placing one, click a path to put it on that path, or the ground to make a new path there.
 - Wave skimmers and World Devastators each get their own path, which ends in a stop order. Removing that order crashes the game when they reach the end.
 - A train is placed and deleted as a whole.
@@ -17,10 +17,31 @@ The route a unit flies. The legend lists one row per kind of unit (AT-AT, TIE fi
 
 A path can link on to others, and craft carry on along them. Select a path in Paths mode to see its whole route:
 
-- The linked paths light up, and the one being edited is blue. Click another of them to edit it. An arrow shows where each link joins, grey when the link is only taken under a condition.
-- A ball marks each end. Grey: an event there sends the craft off. Amber: nothing does. An enemy craft that reaches such an end can crash the game, so give it an attack, a link or a loop.
+- The linked paths light up, and the one being edited is blue. Click another of them to edit it.
+- An arrow shows where each link joins: white when craft always take it, grey when only under a condition. Hover an arrow to read the condition.
+- A ball marks each end of the route. Amber means a choice there names a path the level doesn't have and nothing sends the craft off first, which crashes the game.
 - Dragging the point where two paths join moves both ends, so the join stays closed.
-- The green **+** past an end adds a new path that carries the route on, and moves the end attack onto it.
+- The green ball past an end adds a new path that carries the route on, and moves the end attack onto it.
+
+### Then
+
+The **Then** box in a path's panel says where craft go when they reach its end. The choices are tried top to bottom, and the first that holds wins:
+
+| Choice | Craft go on to the path |
+| --- | --- |
+| Always | every time |
+| If | when a mission flag is on, or off |
+| Once | once a count reaches a number |
+| Random | picked at random from a list |
+| Wait | after waiting some seconds |
+| Repeat | after flying this path some more times |
+
+- Add a choice with the **+** button, then click the path in the view. Pick a choice's path from its list, or with its pick button and a click in the view.
+- Flags and counts are listed by what sets them in the level.
+- Drag a choice by its grip to change the order. An **Always** choice always goes last, since nothing after it would be tried.
+- **Loop** under the choices: craft fly this path again when no choice sends them on. Off, their route ends there.
+- **Part of a loop** shows when the path leads back to itself through other paths.
+- A choice naming a path the level doesn't have turns red, as craft taking it crash the game.
 
 ## Unused paths
 

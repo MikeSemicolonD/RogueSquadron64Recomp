@@ -2632,6 +2632,72 @@ await check('renaming a path moves the continuation links of the paths leading i
   lookupAll(r.bytes);
 });
 
+// What a path's craft do at its end, as resolveScriptedNameTokenList (0x800F3290) reads each slot: the kind and two floats before its names.
+await check('a path\'s end choices read and write as the game tries them', async () => {
+  const T = RS64.PATH_THEN;
+  const then = (bytes, name) => RS64.pathThenGet(new DataView(bytes.buffer), itemNamed(bytes, name));
+  const lv = async (n) => bytesOf(await rom.read(`data/level/lv_${n}/dat`));
+  const b0 = await lv(0);
+
+  // Wedge waits on Mos Eisley until flag 26, then flies on; the bombers always go on; lv_5's base runs count up; lv_2's interceptors pick at random.
+  assert.deepEqual(then(b0, 'WEDGE_Spline_02'), { rows: [{ kind: T.flag, a: 26, b: 1, names: ['WEDGE_Spline_03'] }], otherwise: 'repeat' });
+  assert.deepEqual(then(b0, 'TIE_Bomber_Spline_MAIN_01').rows, [{ kind: T.go, a: 0, b: 0, names: ['TIE_Bomber_Spline_MAIN_02'] }]);
+
+  assert.deepEqual(then(await lv(5), 'r_combat_spline2').rows.map((r) => [r.kind, r.a, r.b, r.names[0]]), [
+    [T.counter, 3, 1, 'r_combat_base1'],
+    [T.counter, 3, 2, 'r_combat_base2'],
+    [T.counter, 3, 3, 'r_combat_base3'],
+    [T.counter, 3, 4, 'r_combat_base4']
+  ]);
+
+  assert.equal(then(await lv(2), 'Spline_AWing01_Start').rows[0].kind, T.random);
+  assert.equal(then(await lv(1), 'bomber_special_convoy').otherwise, 'end');
+
+  // Every stock path reads back the same after a rewrite. A few name missing paths (lv_5's combat runs, lv_e's 04 bombers), only behind a
+  // flag or counter that never gets there.
+  const broken = [];
+
+  for (const p of datLevels)
+  {
+    const b = bytesOf(await rom.read(p));
+    const items = RS64.parseDAT(new DataView(b.buffer)).items;
+
+    for (const it of items.filter((x) => x.type === 3 && x.name))
+    {
+      const t = RS64.pathThenGet(new DataView(b.buffer), it);
+      const out = RS64.pathThenSet(b.slice(), it, t);
+      const k = RS64.pathThenBroken(new DataView(b.buffer), items, it);
+
+      assert.deepEqual(then(out, it.name), t, `${p} ${it.name}`);
+
+      if (k >= 0)
+        broken.push(`${p.split('/')[2]}:${it.name}:${t.rows[k].kind}`);
+    }
+  }
+
+  assert.ok(broken.length && broken.every((x) => x.endsWith(':' + T.counter) || x.endsWith(':' + T.flag)), broken.join(' '));
+
+  // Next: always goes on to a path once nothing earlier holds, keeping the conditional rows; null drops it. Loop: off ends the craft, on repeats.
+  const w2 = itemNamed(b0, 'WEDGE_Spline_02');
+  const next = RS64.splineSetNext(b0.slice(), w2, 'WEDGE_Spline_05');
+
+  assert.deepEqual(then(next, 'WEDGE_Spline_02').rows.map((r) => [r.kind, r.names[0]]), [[T.flag, 'WEDGE_Spline_03'], [T.go, 'WEDGE_Spline_05']]);
+  assert.deepEqual(then(RS64.splineSetNext(next, itemNamed(next, 'WEDGE_Spline_02'), null), 'WEDGE_Spline_02').rows.length, 1);
+
+  const off = RS64.splineSetLoop(b0.slice(), w2, false);
+
+  assert.equal(then(off, 'WEDGE_Spline_02').otherwise, 'end');
+  assert.ok(!RS64.splineLoops(new DataView(off.buffer), itemNamed(off, 'WEDGE_Spline_02')));
+  assert.ok(RS64.splineLoops(new DataView(b0.buffer), w2));
+  assert.equal(RS64.splineLoopBlocked(new DataView(b0.buffer), itemNamed(b0, 'TIE_Bomber_Spline_MAIN_01')), 'TIE_Bomber_Spline_MAIN_02');
+
+  // A row going on to a missing path is the crash the editor flags.
+  const bad = RS64.pathThenSet(b0.slice(), w2, { rows: [{ kind: T.go, names: ['No_Such_Path'] }], otherwise: null });
+
+  assert.equal(RS64.pathThenBroken(new DataView(bad.buffer), RS64.parseDAT(new DataView(bad.buffer)).items, itemNamed(bad, 'WEDGE_Spline_02')), 0);
+  lookupAll(next);
+});
+
 await check('a trigger area\'s set-off-by list is written as the stock count + "a|b" and follows a rename', async () => {
   let found = null;
 

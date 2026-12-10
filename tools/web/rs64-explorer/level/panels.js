@@ -709,6 +709,17 @@ const musicNames = (names) => {
   return list.slice(0, 2).join(', ') + (list.length > 2 ? ` +${list.length - 2}` : '');
 };
 
+// What sets each mission flag and counter, by name, waves included, for picking a condition.
+function levelConditionSources(dv, waves)
+{
+  const s = musicConditionSources(dv);
+
+  for (const [wave, flag] of Object.entries(waves))
+    (s.flags.get(flag) ?? s.flags.set(flag, new Set()).get(flag)).add(`'${wave}'`);
+
+  return s;
+}
+
 // Picks a mission flag or counter by what sets it; one only the mission script sets has no name, so it shows its number.
 function musicSourcePick(map, value, what, title, apply)
 {
@@ -775,10 +786,7 @@ function musicPanel(region)
     if (dir !== selected)
       return;
 
-    const { flags, counters } = musicConditionSources(dv);
-
-    for (const [wave, flag] of Object.entries(waves))
-      (flags.get(flag) ?? flags.set(flag, new Set()).get(flag)).add(`'${wave}'`);
+    const { flags, counters } = levelConditionSources(dv, waves);
 
     if (!region.musicTrigger)
     {

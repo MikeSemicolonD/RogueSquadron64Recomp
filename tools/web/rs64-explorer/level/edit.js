@@ -431,21 +431,59 @@ canvas.addEventListener('pointerleave', () => {
   hud();
 });
 
+const pathHoverMat = new THREE.LineBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true });
+let hoverLine = null;
+
 function editHover(e)
 {
   if (!editMode)
     return false;
 
   const handle = hoverCorner(e);
-  const o = pickMode() && !e.buttons && !gizmo.axis && !placing && !handle ? editHit(e) : null;
+
+  // A route's link arrow sits over its path's line and wins the hover: it names the two paths it joins.
+  let arrow = !handle && editMode === 'paths' && !e.buttons && routeArrows.length ? pick(e, routeArrows)?.object : null;
+
+  while (arrow && !arrow.userData.link)
+    arrow = arrow.parent;
+
+  const o = pickMode() && !e.buttons && !gizmo.axis && !placing && !handle && !arrow ? editHit(e) : null;
 
   if (o !== editHovered) {
     editHovered = o;
     hud();
   }
 
-  boxAround(hoverBox, o !== sel?.o && o);
+  // In Paths mode a hovered path lights its line instead of getting a box.
+  const line = editMode === 'paths' && o && o !== sel?.o && o.userData.item?.type === 3 ? (o.children.find((c) => c.isLine) ?? null) : null;
+
+  if (line !== hoverLine) {
+    if (hoverLine)
+      hoverLine.material = hoverLine.userData.hoverMat;
+
+    hoverLine = line;
+
+    if (line) {
+      line.userData.hoverMat = line.material;
+      line.material = pathHoverMat;
+    }
+  }
+
+  boxAround(hoverBox, !line && o !== sel?.o && o);
   canvas.style.cursor = handle ? 'move' : (o || placing ? 'pointer' : '');
+
+  if (arrow)
+  {
+    const tip = $('tip');
+    const r = canvas.getBoundingClientRect();
+
+    tip.textContent = arrow.userData.link;
+    tip.style.left = e.clientX - r.left + 14 + 'px';
+    tip.style.top = e.clientY - r.top + 14 + 'px';
+    tip.hidden = false;
+
+    return true;
+  }
 
   if (!markerMode() || !o)
     $('tip').hidden = true;
@@ -1507,9 +1545,9 @@ function syncSelPanel()
     $('selInfo').append(' ', eventHelpLink(it));
 
   if (sel && editMode === 'paths' && isFlightPath(it) && !sel.pathNode)
-    f.append(pathLoopRow(it), pathAttackRow(it), pathAddEventRow(it));
+    f.append(pathAttackRow(it), pathAddEventRow(it), pathThenBox(it));
 
-  $('btnDup').disabled = !sel || !!sel.fixed || !!it.pathEvent;
+  $('btnDup').disabled = !sel || !!sel.fixed;
   $('btnDel').disabled = !sel || !canDelete(it);
 
   $('btnObjectives').hidden = !modLevelOf(selected);
@@ -1536,7 +1574,59 @@ function duplicateSel()
 {
   const it = sel.it.musicRegion ?? sel.it;
 
+  if (it.pathEvent)
+    return placePathEvent(it, null, 'Duplicate path event');
+
   addItem(it, [it.pos[0] + 4, it.pos[1], it.pos[2]]);
+}
+
+// The path event Ctrl+C copied, as its record, to paste onto any path (in any level).
+let pathEventClip = null;
+
+const pathEventRecord = (bytes, index) => {
+
+  const dv = dvOf(bytes);
+  const t = parseDAT(dv).items.find((x) => x.type === 7 && x.index === index);
+
+  return u8(bytes).slice(t.offset, t.offset + dv.getUint32(t.offset + 8));
+};
+
+async function copyPathEvent(it)
+{
+  pathEventClip = pathEventRecord(u8(await rom.read(selected + '/dat')), it.index);
+}
+
+const canPasteEvent = () => !!pathEventClip && !!sel && !sel.fixed && (isFlightPath(sel.it) || !!sel.it.pathEvent);
+
+// Where a new event goes on it: half way along a path, or a little past an event on its path (before it, at the path's end).
+function pathEventSpot(items, it)
+{
+  if (!it.pathEvent)
+    return [items.find((x) => x.type === 3 && x.index === it.index), 0.5];
+
+  const path = items.find((x) => x.type === 3 && x.events?.some((e) => e.trigger === it.index));
+  const at = path.events.find((e) => e.trigger === it.index).at;
+
+  return [path, at > 0.95 ? at - 0.05 : at + 0.05];
+}
+
+// Adds record (or a copy of the event it, with every value and condition kept) at it's spot and selects the new event.
+async function placePathEvent(it, record, label)
+{
+  const dir = selected;
+  let index = -1;
+
+  await editAsset(dir + '/dat', (bytes) => {
+    const [path, at] = pathEventSpot(parseDAT(dvOf(bytes)).items, it);
+    const out = splineAddEvent(bytes, path, at, record ?? pathEventRecord(bytes, it.index));
+
+    index = parseDAT(dvOf(out)).items.filter((x) => x.type === 7).at(-1).index;
+
+    return out;
+  }, `${label}: ${it.name || 'event'}`);
+
+  await reloadLevel(dir);
+  select(editObjects().find(([, x]) => x.type === 7 && x.index === index)?.[0] ?? null);
 }
 
 const canDuplicate = (m) => !m.it.pathEvent;
@@ -1641,7 +1731,7 @@ async function duplicateGroup(offset = [4, 0, 0], members = group.members)
   return copies;
 }
 
-$('btnDup').onclick = () => (group ? duplicateGroup() : sel && !sel.fixed && !sel.it.pathEvent && duplicateSel());
+$('btnDup').onclick = () => (group ? duplicateGroup() : sel && !sel.fixed && duplicateSel());
 $('btnDel').onclick = () => (group ? deleteGroup() : sel && canDelete(sel.it) && deleteItem(sel.it));
 
 // Left clicks in Objects / Events mode select (or place) instead of opening the info card.
@@ -1825,7 +1915,7 @@ function editKey(e)
     deleteGroup();
   else if (DELETE_KEYS.has(e.key) && sel && canDelete(sel.it))
     deleteItem(sel.it);
-  else if (e.code === 'KeyD' && (e.ctrlKey || e.metaKey) && (group || (sel && !sel.fixed && !sel.it.pathEvent)))
+  else if (e.code === 'KeyD' && (e.ctrlKey || e.metaKey) && (group || (sel && !sel.fixed)))
   {
     e.preventDefault();
 
@@ -1834,6 +1924,10 @@ function editKey(e)
     else
       duplicateSel();
   }
+  else if (e.code === 'KeyC' && (e.ctrlKey || e.metaKey) && sel?.it.pathEvent)
+    copyPathEvent(sel.it);
+  else if (e.code === 'KeyV' && (e.ctrlKey || e.metaKey) && canPasteEvent())
+    placePathEvent(sel.it, pathEventClip, 'Paste path event');
   else if (e.code === 'Escape') {
     if (rulePathPick)
       return stopRulePathPick(), true;
@@ -1861,7 +1955,8 @@ const _cw = new THREE.Vector3();
 // Constant on-screen size: about 1.2% of the distance to the camera.
 const sizeCorners = () => [
   ...corners,
-  ...(flightArea?.handles ?? [])
+  ...(flightArea?.handles ?? []),
+  ...routeArrows
 ].forEach((h) => h.scale.setScalar(camera.position.distanceTo(h.getWorldPosition(_cw)) * 0.012));
 let corners = [];
 let cornerDrag = null;

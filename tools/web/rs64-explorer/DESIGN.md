@@ -24,7 +24,7 @@ The explorer is for modders who don't write code. Every feature is judged by whe
 - A stray click never adds or changes data. Dragging into the scene or timeline starts only from a row's grip icon (clicking the name still opens it), the drop target is highlighted, and Esc or dropping elsewhere cancels.
 - Every change is one undo step. Edits, including WebMCP tools, go through the page's own functions so they land in the undo history.
 - Every view of the same data re-renders after any write, so no box keeps a stale copy that overwrites another edit.
-- The explorer keeps the game from crashing on what the modder makes: it refuses or repairs data the game can't handle (deleting objects the mission script uses, paths that just end, JPEGs the game can't decode, terrain past the tile budget) instead of exporting it.
+- The explorer keeps the game from crashing on what the modder makes: it refuses or repairs data the game can't handle (deleting objects the mission script uses, a path's end choice naming a path the level lacks, JPEGs the game can't decode, terrain past the tile budget) instead of exporting it.
 
 ## Mods and files
 

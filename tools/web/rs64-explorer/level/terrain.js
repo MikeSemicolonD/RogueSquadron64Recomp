@@ -217,6 +217,48 @@ function fillSculptPalette() {
   sculptToolChanged();
 }
 
+// The swatch size (slider) and the list's height (its resize grip) are remembered; hovering a swatch shows it large beside the cursor.
+const texZoom = elem('canvas', { id: 'texZoom', width: 64, height: 64, hidden: true });
+
+document.body.append(texZoom);
+
+const setSwatch = (px) => {
+  $('sculptPalette').style.setProperty('--swatch', px + 'px');
+  store('rs64.texSwatch', px);
+};
+
+$('sculptSwatch').value = stored('rs64.texSwatch', 32);
+$('sculptPalette').style.setProperty('--swatch', $('sculptSwatch').value + 'px');
+$('sculptSwatch').oninput = () => setSwatch(+$('sculptSwatch').value);
+
+if (stored('rs64.texListH', null))
+  $('sculptPalette').style.height = stored('rs64.texListH', null) + 'px';
+
+new ResizeObserver(() => {
+  const h = $('sculptPalette').offsetHeight;
+
+  if (h && $('sculptPalette').style.height)
+    store('rs64.texListH', h);
+}).observe($('sculptPalette'));
+
+$('sculptPalette').addEventListener('pointermove', (e) => {
+  const c = e.target.closest('canvas');
+
+  texZoom.hidden = !c;
+
+  if (!c)
+    return;
+
+  const ctx = texZoom.getContext('2d');
+
+  ctx.clearRect(0, 0, 64, 64);
+  ctx.drawImage(c, 0, 0);
+  texZoom.style.left = (e.clientX + 216 > innerWidth ? e.clientX - 208 : e.clientX + 16) + 'px';
+  texZoom.style.top = Math.min(e.clientY + 16, innerHeight - 200) + 'px';
+});
+
+$('sculptPalette').addEventListener('pointerleave', () => (texZoom.hidden = true));
+
 function setSculptTex(k)
 {
   sculpt.tex = k;
@@ -446,7 +488,7 @@ function sculptToolChanged()
   const blend = $('sculptTool').value === 'blend';
 
   $('sculptPalette').hidden = !['paint', 'pick', 'blend'].includes($('sculptTool').value);
-  $('sculptTexFrom').hidden = $('sculptPalette').hidden;
+  $('sculptTexRow').hidden = $('sculptPalette').hidden;
   $('sculptFlatRow').hidden = $('sculptTool').value !== 'flatten';
   $('btnTriplanar').hidden = !blend;
   $('btnTriplanar').classList.toggle('on', sculptTriplanar);

@@ -227,6 +227,22 @@ const CASES = [
     expect: ([l]) => (l.links.next.some((n) => n.path === 'WEDGE_Spline_01' && n.always) && l.links.route.pieces.includes('WEDGE_Spline_01') ? null : `links: ${JSON.stringify(l.links)}`)
   },
   {
+    name: 'level_set_link then',
+    edit: 'rs64_level_set_link',
+    read: linkRead,
+    args: async () => (await addTie(), {
+      type: 3,
+      index: tiePath.index,
+      link: 'then',
+      value: { rows: [{ kind: 'flag', a: 26, b: 1, paths: ['WEDGE_Spline_02'] }, { kind: 'go', paths: ['WEDGE_Spline_01'] }] }
+    }),
+    expect: ([l]) => {
+      const r = l.links.then.rows;
+
+      return r.length === 2 && r[0].kind === 'flag' && r[0].a === 26 && r[1].kind === 'go' && r[1].paths[0] === 'WEDGE_Spline_01' && l.links.next.find((n) => n.path === 'WEDGE_Spline_01')?.always ? null : `links: ${JSON.stringify(l.links)}`;
+    }
+  },
+  {
     name: 'level_set_link extend',
     edit: 'rs64_level_set_link',
     read: linkRead,

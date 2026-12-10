@@ -2394,7 +2394,19 @@ function applyCutscene(dt)
 }
 
 // Rendering options rebuild the scene; a cutscene is rebuilt at the same time and play state.
-async function reopenCutscene()
+// One rebuild at a time: showCutscene points selected at the cutscene's level while it loads, so a rebuild started then would open that.
+let cutReopening = Promise.resolve();
+
+function reopenCutscene()
+{
+  const p = cutReopening.then(reopenCutsceneNow, reopenCutsceneNow);
+
+  cutReopening = p.catch(() => {});
+
+  return p;
+}
+
+async function reopenCutsceneNow()
 {
   // An edit rebuilds the cutscene; the free view stays where the user left it.
   const t = cut?.t ?? 0;

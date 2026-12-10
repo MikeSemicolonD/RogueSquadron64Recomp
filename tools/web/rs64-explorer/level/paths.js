@@ -454,13 +454,6 @@ function pathAttackRow(it) {
   });
 
   box.onchange = async () => {
-    if (!box.checked && !confirm('A craft that reaches the end of a path that leads nowhere crashes the game. Untick only if this path continues into another one or the craft is sent off it before the end. Remove the attack?'))
-    {
-      box.checked = true;
-
-      return;
-    }
-
     const tpl = await getAttackTemplate();
 
     await editItem(it, (bytes) => splineSetAttackEnd(bytes, it, box.checked, tpl), `${box.checked ? 'Attack' : 'No attack'} at the end: ${it.name || 'path'}`);
@@ -469,46 +462,247 @@ function pathAttackRow(it) {
   return label;
 }
 
-// Loop: craft go round the path again (its shape closes and it continues into itself). A loop never reaches the end, so turning it on
-// drops the attack there; turning it off on a path that then leads nowhere offers the attack back, since a craft at a dead end crashes.
-function pathLoopRow(it)
+// Loop: when no choice sends them on, craft fly the path again (its shape closes so the join is smooth); off, their route ends here.
+// A loop never reaches the end, so turning it on drops the attack there.
+function pathLoopRow(it, t, blocked)
 {
-  const label = elem('label', { className: 'shotPersonal', title: 'Craft flying this path go round it again instead of leaving it at the end' });
-  const box = elem('input', { type: 'checkbox', disabled: true });
+  const title = blocked ? `Craft always go on to ${blocked} first, so they would never loop` : 'Craft fly this path again when no choice above sends them on';
+  const label = elem('label', { className: 'shotPersonal', title });
+  const box = elem('input', { type: 'checkbox', checked: t.otherwise === 'repeat', disabled: !!blocked });
 
-  label.append(box, ' Loop');
-
-  rom.read(selected + '/dat').then((dv) => {
-    const blocked = splineLoopBlocked(dv, it);
-
-    box.checked = !!it.loops;
-    box.disabled = !!blocked && !it.loops;
-
-    if (box.disabled)
-      label.title = `Craft always go on to ${blocked} at the end, so they would never loop`;
-  });
+  label.append(box, ' Loop', elem('span', { className: 'thenOtherwise' }, t.otherwise === 'repeat' ? '' : ' (otherwise its route ends here)'));
 
   box.onchange = async () => {
     const tpl = await getAttackTemplate();
     const find = (b) => parseDAT(dvOf(b)).items.find((x) => x.type === 3 && x.index === it.index);
-    const dv = await rom.read(selected + '/dat');
-    const others = RS64.PATH_LINK_FIELDS.slice(0, 7).some((x) => RS64.nameListGet(dv, it, x).some((n) => n !== it.name));
-    const attack = !box.checked && !others && !splineAttackEnd(u8(dv), it) && confirm('Without the loop this path leads nowhere, and a craft that reaches its end crashes the game unless something sends it off first. Add an attack on the player at the end?');
 
     await editItem(it, (bytes) => {
-      let out = splineSetLoop(bytes, it, box.checked);
-      const now = find(out);
+      const out = splineSetLoop(bytes, it, box.checked);
 
-      if (box.checked && splineAttackEnd(out, now))
-        out = splineSetAttackEnd(out, now, false, tpl);
-      else if (attack)
-        out = splineSetAttackEnd(out, now, true, tpl);
-
-      return out;
+      return box.checked && splineAttackEnd(out, find(out)) ? splineSetAttackEnd(out, find(out), false, tpl) : out;
     }, `${box.checked ? 'Loop' : 'No loop'}: ${it.name || 'path'}`);
   };
 
   return label;
+}
+
+// The kinds a choice can be, in words; an always one goes last, since nothing after it is tried.
+const PATH_THEN_KINDS = [
+  [PATH_THEN.go, 'Always', 'Craft go on to this path'],
+  [PATH_THEN.flag, 'If', 'Craft go on to this path when the mission flag is on (or off)'],
+  [PATH_THEN.counter, 'Once', 'Craft go on to this path once the count reaches the number'],
+  [PATH_THEN.random, 'Random', 'Craft go on to one of these paths, picked at random'],
+  [PATH_THEN.pause, 'Wait', 'Craft wait the seconds, then go on to this path'],
+  [PATH_THEN.repeatN, 'Repeat', 'Craft fly this path again this many times before the choices below are tried']
+];
+
+const PATH_THEN_WORD = Object.fromEntries(Object.entries(PATH_THEN).map(([k, v]) => [v, k]));
+
+const pathThenAlways = (r) => r.kind === PATH_THEN.go || r.kind === PATH_THEN.random || r.kind === PATH_THEN.pause;
+
+// A choice in words, for the route's link arrows.
+function pathThenText(r, sources)
+{
+  const by = (map, n, what) => (map.get(n) ? `the ${what} ${musicNames(map.get(n))} sets` : `a mission script ${what}`);
+
+  return {
+    [PATH_THEN.go]: 'always',
+    [PATH_THEN.random]: 'picked at random',
+    [PATH_THEN.pause]: `after waiting ${+r.a.toFixed(2)} s`,
+    [PATH_THEN.flag]: `when ${by(sources.flags, r.a, 'flag')} is ${r.b ? 'on' : 'off'}`,
+    [PATH_THEN.counter]: `once ${by(sources.counters, r.a, 'count')} reaches ${r.b}`
+  }[r.kind] ?? 'under a condition';
+}
+
+// The paths this one leads back to itself through, shortest first ([] when it does not, or only loops on its own).
+function pathCycle(dv, items, it)
+{
+  const byName = new Map(items.filter((x) => x.type === 3 && x.name).map((x) => [x.name, x]));
+  const next = (p) => pathThenGet(dv, p).rows.flatMap((r) => r.names).map((n) => byName.get(n)).filter((q) => q && q !== p);
+  const back = new Map([[it, null]]);
+  const todo = [it];
+
+  while (todo.length)
+  {
+    const p = todo.shift();
+
+    for (const q of next(p))
+    {
+      if (q === it)
+      {
+        const chain = [];
+
+        for (let x = p; x; x = back.get(x))
+          chain.unshift(x.name);
+
+        return [...chain, it.name];
+      }
+
+      if (!back.has(q))
+      {
+        back.set(q, p);
+        todo.push(q);
+      }
+    }
+  }
+
+  return [];
+}
+
+// What craft do at the end of this path: choices tried top to bottom (the first that holds wins), then the loop or the route's end.
+// Paths are picked in the view or from the list; flags and counts by what sets them.
+function pathThenBox(it)
+{
+  const dir = selected;
+  const box = elem('div', { className: 'thenBox' });
+
+  Promise.all([rom.read(dir + '/dat'), readWaves(dir)]).then(([dv, waves]) => {
+    if (dir !== selected)
+      return;
+
+    const items = parseDAT(dv).items;
+    const now = items.find((x) => x.type === 3 && x.index === it.index);
+    const t = pathThenGet(dv, now);
+    const sources = levelConditionSources(dv, waves);
+    const names = [...new Set(items.filter(isFlightPath).map((x) => x.name).filter(Boolean))].sort();
+    const broken = pathThenBroken(dv, items, now);
+    const cycle = pathCycle(dv, items, now);
+
+    // Always choices go last, so none hides another; the otherwise stays unless an always choice now ends the list.
+    const apply = (rows, label) => {
+      const order = [...rows.filter((r) => !pathThenAlways(r)), ...rows.filter(pathThenAlways).slice(-1)];
+
+      return editItem(it, (bytes) => pathThenSet(bytes, it, { rows: order, otherwise: t.otherwise ?? 'end' }), `${label}: ${it.name || 'path'}`);
+    };
+
+    const setRow = (k, change, label) => apply(t.rows.map((r, i) => (i === k ? { ...r, ...change } : r)), label);
+
+    const pathPick = (k, value) => {
+      const s = selectOf([['', 'Pick a path…'], ...names.map((n) => [n, n])], value ?? '', { title: 'The path craft go on to' }, 'is not in this level');
+
+      s.onchange = () => s.value && setRow(k, { names: [s.value] }, 'Then path');
+
+      return [s, rulePathButton((name) => setRow(k, { names: [name] }, 'Then path'), PICK_PATH)];
+    };
+
+    const number = (value, title, apply1, props = {}) => {
+      const inp = elem('input', { type: 'number', step: 'any', value: +(+value).toFixed(3), title, className: 'thenNumber', ...props });
+
+      inp.onchange = () => Number.isFinite(parseFloat(inp.value)) && apply1(parseFloat(inp.value));
+
+      return inp;
+    };
+
+    const rowOf = (r, k) => {
+      const row = elem('div', { className: 'thenRow' + (k === broken ? ' bad' : '') });
+      const grip = elem('span', { className: 'thenGrip', title: 'Drag to change the order: the first choice that holds wins', draggable: true });
+
+      const kind = selectOf(PATH_THEN_KINDS.map(([v, label]) => [v, label]), r.kind, {
+        title: PATH_THEN_KINDS.find(([v]) => v === r.kind)?.[2] ?? '',
+        className: 'thenFixed'
+      });
+
+      setEditIcon(grip, 'grip');
+      kind.onchange = () => setRow(k, {
+        kind: +kind.value,
+        a: +kind.value === PATH_THEN.flag ? 0 : r.a,
+        b: +kind.value === PATH_THEN.flag ? 1 : r.b
+      }, 'Then kind');
+      row.append(grip, kind);
+
+      if (r.kind === PATH_THEN.flag)
+      {
+        const on = selectOf([[1, 'is on'], [0, 'is off']], r.b ? 1 : 0, { title: 'The value the flag must have', className: 'thenFixed' });
+
+        on.onchange = () => setRow(k, { b: +on.value }, 'Then condition');
+        row.append(musicSourcePick(sources.flags, r.a, 'flag', 'The mission flag that sends craft on', (v) => setRow(k, { a: v }, 'Then condition')), on);
+      }
+
+      if (r.kind === PATH_THEN.counter)
+      {
+        row.append(
+          musicSourcePick(sources.counters, r.a, 'counter', 'The count that sends craft on', (v) => setRow(k, { a: v }, 'Then condition')),
+          ' reaches ',
+          number(r.b, 'The count it must reach', (v) => setRow(k, { b: Math.max(Math.round(v), 0) }, 'Then condition'), { min: 0, step: 1 })
+        );
+      }
+
+      if (r.kind === PATH_THEN.pause)
+        row.append(number(r.a, 'Seconds to wait', (v) => setRow(k, { a: Math.max(v, 0) }, 'Then wait'), { min: 0 }), ' s');
+
+      if (r.kind === PATH_THEN.repeatN)
+        row.append(number(r.a, 'More times to fly this path', (v) => setRow(k, { a: Math.max(Math.round(v), 1) }, 'Then repeat'), { min: 1, step: 1 }), ' more times');
+
+      if (r.kind === PATH_THEN.random)
+      {
+        for (const [i, n] of r.names.entries())
+        {
+          const drop = iconButton('close', `Take ${n} out`, () => setRow(k, { names: r.names.filter((_, j) => j !== i) }, 'Then path'));
+
+          row.append(elem('span', {
+            className: 'thenName' + (names.includes(n) ? '' : ' bad'),
+            title: names.includes(n) ? n : `${n} is not in this level`
+          }, n, drop));
+        }
+
+        row.append(rulePathButton((name) => setRow(k, { names: [...r.names.filter((n) => n !== name), name] }, 'Then path'), PICK_PATH));
+      }
+      else if (r.kind !== PATH_THEN.repeatN)
+        row.append(...pathPick(k, r.names[0]));
+
+      row.append(iconButton('close', 'Remove this choice', () => apply(t.rows.filter((_, i) => i !== k), 'Remove choice')));
+
+      grip.ondragstart = (e) => e.dataTransfer.setData('text/x-then', String(k));
+      row.ondragover = (e) => e.dataTransfer.types.includes('text/x-then') && e.preventDefault();
+
+      row.ondrop = (e) => {
+        const from = +e.dataTransfer.getData('text/x-then');
+        const rows = t.rows.slice();
+
+        rows.splice(k, 0, ...rows.splice(from, 1));
+        apply(rows, 'Reorder choices');
+      };
+
+      return row;
+    };
+
+    const head = elem('div', { className: 'thenHead', title: 'Where craft go when they reach the end of this path: the first choice that holds wins' }, 'Then');
+
+    // A new choice is made by clicking its path in the view. It goes before an always one (which ends the list), as a condition to set then.
+    const add = rulePathButton((name) => {
+      const keep = t.rows.filter((r) => !pathThenAlways(r));
+      const always = t.rows.filter(pathThenAlways);
+
+      apply([...keep, { kind: always.length ? PATH_THEN.flag : PATH_THEN.go, a: 0, b: 1, names: [name] }, ...always], 'Add choice');
+    }, { ...PICK_PATH, tip: 'Add a choice: click the path craft go on to', prompt: 'Click the path craft go on to. Esc cancels' });
+
+    setEditIcon(add, 'add');
+    add.disabled = t.rows.length >= 7;
+
+    if (add.disabled)
+      add.title = 'A path has room for 7 choices';
+
+    head.append(add);
+    box.append(head);
+
+    // A long loop is counted, its paths in the tooltip.
+    if (cycle.length)
+    {
+      const text = cycle.length <= 4 ? `Part of a loop: ${cycle.join(' → ')}` : `Part of a loop through ${cycle.length - 1} paths`;
+
+      box.append(elem('div', { className: 'thenNote', title: `Craft come back to this path: ${cycle.join(' → ')}` }, text));
+    }
+
+    box.append(...t.rows.map(rowOf));
+
+    if (broken >= 0)
+      box.append(elem('div', { className: 'thenNote bad' }, 'A choice names no path in this level: the game crashes if craft take it'));
+
+    if (t.otherwise !== null)
+      box.append(pathLoopRow(it, t, splineLoopBlocked(dv, now)));
+  });
+
+  return box;
 }
 
 // Stock paths that waves can fly (named by an enemy of a WAVE_FIELDS kind), from every level, for "Copy from another level".
@@ -1252,9 +1446,10 @@ function npcPathRow(it, noneLabel)
   return row;
 }
 
-// ---- Routes: a selected flight path's linked pieces drawn as one, an arrow where each link joins (grey when its slot has a condition),
-// a ball at each end (grey: an event sends the craft off, amber: nothing does, which crashed the game for an enemy craft on Mos Eisley) and a + past each end ----
+// ---- Routes: a selected flight path's linked pieces drawn as one, an arrow where each link joins (grey when it is taken under a condition),
+// a ball at each end (amber: a choice there names no path and no event sends the craft off first, a crash; grey otherwise) and a + past each end ----
 let routeViz = null;
+let routeArrows = [];
 let routeDrawn = 0;
 const routeLineMat = new THREE.LineBasicMaterial({ color: 0xffe08a, depthTest: false, transparent: true });
 const routeEndMats = [0xffb020, 0xc8ccd4].map((color) => new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true, opacity: 0.6 }));
@@ -1265,6 +1460,7 @@ async function showRoute()
 {
   routeViz?.removeFromParent();
   routeViz = null;
+  routeArrows = [];
 
   const s = sel;
   const drawn = ++routeDrawn;
@@ -1272,7 +1468,7 @@ async function showRoute()
   if (!s || editMode !== 'paths' || !isFlightPath(s.it) || !s.it.name || s.pathNode)
     return;
 
-  const dv = await rom.read(selected + '/dat');
+  const [dv, waves] = await Promise.all([rom.read(selected + '/dat'), readWaves(selected)]);
 
   // A newer selection or redraw while the DAT was read draws instead.
   if (sel !== s || drawn !== routeDrawn)
@@ -1280,6 +1476,7 @@ async function showRoute()
 
   const items = parseDAT(dv).items;
   const r = splineRoute(dv, items, items.find((x) => x.type === 3 && x.index === s.it.index));
+  const sources = levelConditionSources(dv, waves);
   const v = (p) => new THREE.Vector3(...p);
   const g = new THREE.Group();
 
@@ -1292,8 +1489,12 @@ async function showRoute()
   for (const l of r.links)
   {
     const [a, b] = [v(l.to.points[1]), v(l.to.points[2])];
-    const len = THREE.MathUtils.clamp(a.distanceTo(b) * 0.3, 1, 6);
-    const arrow = new THREE.ArrowHelper(b.sub(a).normalize(), a, len, l.cond ? 0x8a8f9a : 0xffffff, len * 0.5, len * 0.35);
+
+    // A steady size on screen (sizeCorners scales it with distance); hovering it names the link.
+    const arrow = new THREE.ArrowHelper(b.sub(a).normalize(), a, 4, l.cond ? 0x8a8f9a : 0xffffff, 2, 1.4);
+
+    arrow.userData.link = `${l.from.name} → ${l.to.name}: ${pathThenText(l.row, sources)}`;
+    routeArrows.push(arrow);
 
     arrow.traverse((o) => {
       o.renderOrder = 10;
@@ -1309,7 +1510,7 @@ async function showRoute()
   for (const e of r.ends)
   {
     const [a, b] = [v(e.item.points.at(-3)), v(e.item.points.at(-2))];
-    const ball = new THREE.Mesh(cornerGeo, routeEndMats[+e.events]);
+    const ball = new THREE.Mesh(cornerGeo, routeEndMats[+!(e.broken && !e.events)]);
     const add = new THREE.Mesh(cornerGeo, routeAddMat);
 
     ball.position.copy(b);

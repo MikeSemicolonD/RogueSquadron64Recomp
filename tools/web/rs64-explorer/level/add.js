@@ -1199,7 +1199,9 @@ const HELP_WHEN = {
   selected: () => !!sel,
   tools: () => sel && !sel.fixed && editTools(sel).length,
   axes: () => !!group || (HELP_WHEN.tools() && !sel.it.pathEvent),
-  duplicate: () => sel && !sel.fixed && !sel.it.pathEvent,
+  duplicate: () => sel && !sel.fixed,
+  eventCopy: () => !!sel?.it.pathEvent,
+  eventPaste: () => canPasteEvent(),
   remove: () => sel && canDelete(sel.it),
   path: () => sel && sel.it.type === 3 && sel.it.sub === 3 && sel.it.points?.length >= 4 && !sel.pathNode
 };

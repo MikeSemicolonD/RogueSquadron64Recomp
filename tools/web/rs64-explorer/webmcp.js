@@ -1506,15 +1506,17 @@ const WEBMCP_TOOLS = [
       {
         const now = recordNow(dv, it);
         const route = splineRoute(dv, items, items.find((x) => x.type === 3 && x.index === it.index));
+        const t = pathThenGet(dv, now);
 
         Object.assign(L, {
           attackAtEnd: splineAttackEnd(u8(dv), now),
           loop: splineLoops(dv, now),
-          next: PATH_LINK_FIELDS.slice(0, 7).flatMap((f) => nameListGet(dv, now, f).filter((n) => n !== it.name).map((path) => ({
-            path,
-            always: !dv.getUint32(now.offset + f + 4)
-          }))),
-          route: { pieces: [...route.pieces].map((p) => p.name), ends: route.ends.map((e) => ({ path: e.item.name, events: e.events })) }
+          next: t.rows.flatMap((r) => r.names.filter((n) => n !== it.name).map((path) => ({ path, always: pathThenAlways(r) }))),
+          then: { rows: t.rows.map((r) => ({ kind: PATH_THEN_WORD[r.kind], a: r.a, b: r.b, paths: r.names })), otherwise: t.otherwise },
+          route: {
+            pieces: [...route.pieces].map((p) => p.name),
+            ends: route.ends.map((e) => ({ path: e.item.name, events: e.events, otherwise: e.otherwise, crashes: e.broken && !e.events }))
+          }
         });
       }
 
@@ -1531,7 +1533,7 @@ const WEBMCP_TOOLS = [
   {
     name: 'rs64_level_set_link',
     edit: true,
-    description: 'Sets one link of an object in the open level (see rs64_level_links). link: "cameraShot" (value: a camera name or null; personal: co-op only the trigger\'s player sees it), "destroy" (value: object names), "setOffBy" (value: "player" and/or unit names that fire a trigger area), "startWave" / "waitWave" (value: a wave name, new names make a wave; null for none; force replaces a trigger\'s stock flag), "path" (value: a path name, null, or "__new" for a new straight path from the object; copyFrom: { level, path } copies a stock flight path), "song" (value: a song name or cue number), and for a path: "attackAtEnd" (value: boolean; false on a path leading nowhere needs force, as a craft at a dead end crashes the game), "loop" (value: boolean; on drops the attack at the end), "next" (value: a path its craft always go on to at the end, or null to clear those) and "extend" (a new piece carrying the route on from its end, with the end attack moved onto it; answers the new piece\'s links). A path that loop or next leaves leading nowhere gets the attack at its end back unless force.',
+    description: 'Sets one link of an object in the open level (see rs64_level_links). link: "cameraShot" (value: a camera name or null; personal: co-op only the trigger\'s player sees it), "destroy" (value: object names), "setOffBy" (value: "player" and/or unit names that fire a trigger area), "startWave" / "waitWave" (value: a wave name, new names make a wave; null for none; force replaces a trigger\'s stock flag), "path" (value: a path name, null, or "__new" for a new straight path from the object; copyFrom: { level, path } copies a stock flight path), "song" (value: a song name or cue number), and for a path: "attackAtEnd" (value: boolean; false needs force while a choice at the end names no path in the level, as a craft taking it crashes the game), "loop" (value: boolean; on: craft fly the path again when no choice sends them on, and the attack at the end goes; off: their route ends there), "next" (value: a path its craft always go on to once no earlier choice holds, or null to drop that), "then" (value: { rows: [{ kind, a, b, paths }], otherwise: "repeat" | "end" }, the choices tried at the end, first that holds wins; kind "go" always, "flag" if flag a is b (1 on, 0 off), "counter" once counter a reaches b, "random" one of paths, "pause" wait a seconds then go, "repeatN" fly this path a more times first; rs64_level_links shows the current ones) and "extend" (a new piece carrying the route on from its end, with the end attack moved onto it; answers the new piece\'s links).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1539,7 +1541,7 @@ const WEBMCP_TOOLS = [
         index: { type: 'integer' },
         link: {
           type: 'string',
-          enum: ['cameraShot', 'destroy', 'setOffBy', 'startWave', 'waitWave', 'path', 'song', 'attackAtEnd', 'loop', 'next', 'extend']
+          enum: ['cameraShot', 'destroy', 'setOffBy', 'startWave', 'waitWave', 'path', 'song', 'attackAtEnd', 'loop', 'next', 'then', 'extend']
         },
         value: {},
         personal: { type: 'boolean' },
@@ -1706,31 +1708,46 @@ const WEBMCP_TOOLS = [
         const tpl = await getAttackTemplate();
         const now = recordNow(dv, it);
         const find = (b) => parseDAT(dvOf(b)).items.find((x) => x.type === 3 && x.index === it.index);
-        const onward = (b) => PATH_LINK_FIELDS.slice(0, 7).some((f) => nameListGet(dvOf(b), find(b), f).length);
+        const crashes = (b) => pathThenBroken(dvOf(b), parseDAT(dvOf(b)).items, find(b)) >= 0;
+        const paths = new Set(items.filter((x) => x.type === 3 && x.name).map((x) => x.name));
 
-        if (link === 'next' && value != null && !items.some((x) => x.type === 3 && x.name === value))
+        if (link === 'next' && value != null && !paths.has(value))
           throw new Error(`No path ${value} in this level`);
 
-        if (link === 'attackAtEnd' && !value && !force && !onward(u8(dv)))
-          throw new Error('A craft that reaches the end of a path leading nowhere crashes the game: pass force if the craft is sent off it before the end');
+        if (link === 'then')
+        {
+          const missing = (value?.rows ?? []).flatMap((r) => r.paths ?? []).find((n) => !paths.has(n));
+          const kind = (value?.rows ?? []).find((r) => !['repeatN', 'flag', 'counter', 'random', 'go', 'pause'].includes(r.kind));
 
-        // A path left leading nowhere gets the attack at its end back, as the page offers, unless force.
-        const safe = (out) => (force || onward(out) || splineAttackEnd(out, find(out)) ? out : splineSetAttackEnd(out, find(out), true, tpl));
+          if (missing)
+            throw new Error(`No path ${missing} in this level`);
+
+          if (kind)
+            throw new Error(`No choice kind ${kind.kind}: use go, flag, counter, random, pause or repeatN`);
+        }
+
+        if (link === 'attackAtEnd' && !value && !force && crashes(u8(dv)))
+          throw new Error('A choice at this path\'s end names no path in this level, so a craft that reaches the end crashes the game: fix it, or pass force if the craft is sent off it before the end');
 
         const change = {
           attackAtEnd: (bytes) => splineSetAttackEnd(bytes, now, !!value, tpl),
           loop: (bytes) => {
             const out = splineSetLoop(bytes, now, !!value);
 
-            return value ? (splineAttackEnd(out, find(out)) ? splineSetAttackEnd(out, find(out), false, tpl) : out) : safe(out);
+            return value && splineAttackEnd(out, find(out)) ? splineSetAttackEnd(out, find(out), false, tpl) : out;
           },
-          next: (bytes) => safe(splineSetNext(bytes, now, value))
+          next: (bytes) => splineSetNext(bytes, now, value),
+          then: (bytes) => pathThenSet(bytes, now, {
+            rows: (value?.rows ?? []).map((r) => ({ kind: PATH_THEN[r.kind], a: r.a ?? 0, b: r.b ?? 0, names: r.paths ?? [] })),
+            otherwise: value?.otherwise ?? 'end'
+          })
         }[link];
 
         const label = {
           attackAtEnd: value ? 'Attack at the end' : 'No attack at the end',
           loop: value ? 'Loop' : 'No loop',
-          next: value ? `Then ${value}` : 'No next path'
+          next: value ? `Then ${value}` : 'No next path',
+          then: 'Then choices'
         }[link];
 
         await editItem(it, change, `${label}: ${it.name || 'path'}`);
