@@ -45,6 +45,9 @@ std::deque<std::string> s_pending;
 std::string s_session;
 std::atomic<bool> s_on{false};
 std::atomic<bool> s_quiet{false};
+
+// The launcher sent this game's list, so it has achievements to toast: it sends quiet to every game, list or not.
+std::atomic<bool> s_listed{false};
 std::atomic<bool> s_casual_sent{false};
 std::atomic<uint32_t> s_frame{0};
 
@@ -393,6 +396,7 @@ void worker()
             const json m = json::parse(line, nullptr, false);
 
             if (m.is_object() && m.value("t", "") == "quiet") s_quiet.store(true);
+            if (m.is_object() && m.value("t", "") == "list") s_listed.store(true);
         }
     }
 }
@@ -464,7 +468,7 @@ void casual(const std::string& reason)
 
 bool quiet()
 {
-    return s_quiet.load();
+    return s_quiet.load() && s_listed.load();
 }
 
 }

@@ -204,7 +204,12 @@ int main()
     CHECK(cas.value("t", "") == "casual");
     CHECK(cas.value("reason", "") == "replay");
 
-    // quiet was read
+    // quiet alone (the launcher sends it to every game) keeps the game's own banners: the launcher may have no list for it
+    CHECK(!rs64::launcher::quiet());
+
+    // with this game's list as well, the launcher toasts the same achievements
+    server.send_line("{\"t\":\"list\",\"achievements\":[],\"unlocked\":[]}");
+
     const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(5);
 
     while (!rs64::launcher::quiet() && std::chrono::steady_clock::now() < until)

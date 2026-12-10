@@ -19,6 +19,6 @@ namespace rs64::launcher {
     // Unlocks from now on are Casual; only the first reason of a session is sent.
     void casual(const std::string& reason);
 
-    // The launcher asked for quiet: it shows its own toasts.
+    // The launcher asked for quiet and sent this game's list: it toasts the same achievements itself.
     bool quiet();
 }
