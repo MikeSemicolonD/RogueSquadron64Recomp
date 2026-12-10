@@ -528,6 +528,9 @@ main:has(#selHud:not(:empty)) #legend { max-height: calc(100% - var(--scene-h, 2
 #legend label.group { grid-template-columns: auto 1fr auto; margin-top: 4px; padding-left: 12px; font-weight: 600; background: linear-gradient(var(--tree) 0 0) no-repeat 0 50% / 10px 1px; }
 #legend label.group:has(+ label.sub) { background: linear-gradient(var(--tree) 0 0) no-repeat 0 50% / 10px 1px, linear-gradient(var(--tree) 0 0) no-repeat 18px 100% / 1px 50%; }
 #legend label.sub { padding-left: 30px; }
+#legendFound { display: grid; gap: 2px; }
+#legendFound button { display: grid; grid-template-columns: 14px 1fr auto; gap: 6px; align-items: center; text-align: left; }
+#legendFound em { color: var(--dim); font-style: normal; font-size: 11px; }
 #legend label.sub:has(+ label.sub) { background: linear-gradient(var(--tree) 0 0) no-repeat 18px 100% / 1px 50%; }
 #legend label.master { grid-template-columns: auto 1fr; margin-left: -6px; }
 
@@ -737,3 +740,4 @@ main:has(#selHud:not(:empty)) #legend { max-height: calc(100% - var(--scene-h, 2
 :is(#optSky, #optFog):not(:checked) + .eyes { opacity: 0.55; }
 :is(#optSky, #optFog):focus-visible + .eyes { outline: 2px solid var(--accent); outline-offset: 2px; }
 .eyes { display: inline-flex; cursor: pointer; }
+input.dragNumber:not(:focus) { cursor: ns-resize; }

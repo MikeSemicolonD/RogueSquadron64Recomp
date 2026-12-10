@@ -98,7 +98,7 @@ await check('level', () => open('level', 'data/level/lv_0'), 2000);
 await check('level_edit_modes', async () => {
   await page.click('#editTab');
 
-  for (const m of ['objects', 'events', 'terrain']) {
+  for (const m of ['objects', 'events', 'paths', 'terrain']) {
     await page.evaluate((x) => setEditMode(x), m);
     await page.waitForTimeout(700);
   }
@@ -421,7 +421,7 @@ await check('placed_unit_path_assigned', async () => {
 await check('path_point_hover', async () => {
   const at = await page.evaluate(() => {
     $('editTab').click();
-    setEditMode('events');
+    setEditMode('paths');
     select(editObjects().find(([, x]) => isFlightPath(x) && x.name === 'Spline_TIE_Bomber_01')[0]);
 
     const p = corners[1].getWorldPosition(new THREE.Vector3()).project(camera);
@@ -663,7 +663,7 @@ await check('duplicate_after_record_moves', async () => {
 const chooseRoute = async (name) => {
   await page.evaluate((name) => {
     $('editTab').click();
-    setEditMode('events');
+    setEditMode('paths');
     select(editObjects().find(([, x]) => isFlightPath(x) && x.name === name)[0]);
   }, name);
   await page.waitForFunction(() => root.getObjectByName('route'), null, { timeout: 5000 });
@@ -696,6 +696,121 @@ await check('route_view', async () => {
   assert.deepEqual([wedge.pieces.filter((n) => n.startsWith('WEDGE_Spline_0')).length, wedge.pieces.length, wedge.arrows, wedge.ends], [9, 9, 9, []]);
 });
 
+// Dragging the Position X field up 20 pixels moves the path 2 units along X, saved as one undo step on release.
+await check('position_drag', async () => {
+  await chooseRoute('WEDGE_Spline_03');
+
+  const before = await pathPoints('WEDGE_Spline_03');
+  const box = await page.locator('#selFields input.dragNumber').first().boundingBox();
+
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 - 20, { steps: 5 });
+  await page.mouse.up();
+  await page.waitForTimeout(1500);
+
+  const after = await pathPoints('WEDGE_Spline_03');
+
+  assert.ok(Math.abs(after[0][0] - before[0][0] - 2) < 0.01 && after[0][1] === before[0][1], `${before[0]} -> ${after[0]}`);
+  await page.evaluate(() => undoEdit());
+  await page.waitForTimeout(1500);
+  assert.deepEqual(await pathPoints('WEDGE_Spline_03'), before, 'one undo puts it back');
+});
+
+// The Markers panel's find field lists objects by name; a click selects one in its edit mode.
+await check('legend_find', async () => {
+  const view = await page.evaluate(() => [camera.position.toArray(), controls.target.toArray()]);
+
+  await page.fill('#legendFind', 'wedge_spline_0');
+
+  const rows = await page.$$eval('#legendFound button', (b) => b.map((x) => x.children[1].textContent));
+
+  assert.ok(rows.length >= 9 && rows.every((n) => n.toLowerCase().includes('wedge_spline_0')), rows.join());
+  await page.click('#legendFound button');
+  assert.deepEqual(await page.evaluate(() => [editMode, sel?.it.name]), ['paths', rows[0]]);
+
+  // Toggling the found path's kind off in the legend drops it from the list; back on brings it back.
+  const listed = () => page.$$eval('#legendFound button', (b) => b.map((x) => x.children[1].textContent));
+  const toggle = (on) => page.evaluate((on) => {
+    const k = legendKindOf(String(markerKind(sel.it)));
+
+    if (on)
+      hiddenTypes.delete(k);
+    else
+      hiddenTypes.add(k);
+
+    applyMarkerVisibility(root.getObjectByName('markers'));
+  }, on);
+
+  await toggle(false);
+  assert.ok(!(await listed()).includes(rows[0]), 'a hidden kind is not listed');
+  await toggle(true);
+  assert.ok((await listed()).includes(rows[0]), 'shown again, it is listed again');
+  await page.fill('#legendFind', '');
+  assert.equal(await page.$eval('#legendFound', (e) => e.hidden), true, 'an empty field hides the list');
+  await page.evaluate(([p, t]) => {
+    setEditMode(null);
+    camera.position.fromArray(p);
+    controls.target.fromArray(t);
+    controls.update();
+  }, view);
+});
+
+// The selected piece draws in the point color, and a click on another piece of the route selects it.
+await check('route_pick_piece', async () => {
+  await chooseRoute('WEDGE_Spline_03');
+
+  const at = await page.evaluate(() => {
+    const lines = routeViz.children.filter((c) => c.userData.piece !== undefined);
+    const other = lines.find((c) => c.userData.piece !== sel.it.index);
+    const a = other.geometry.attributes.position;
+    const p = new THREE.Vector3().fromBufferAttribute(a, a.count >> 1).applyMatrix4(other.matrixWorld).project(camera);
+    const r = canvas.getBoundingClientRect();
+
+    return {
+      colors: lines.map((c) => [c.userData.piece === sel.it.index, c.material.color.getHex()]),
+      want: other.userData.piece,
+      x: r.left + ((p.x + 1) / 2) * r.width,
+      y: r.top + ((1 - p.y) / 2) * r.height
+    };
+  });
+
+  assert.ok(at.colors.every(([mine, hex]) => (mine ? hex === 0x4ac0e8 : hex !== 0x4ac0e8)), JSON.stringify(at.colors));
+  await page.mouse.click(at.x, at.y);
+  await page.waitForTimeout(500);
+  assert.equal(await page.evaluate(() => sel?.it.index), at.want, 'the clicked piece is selected');
+
+  // Paths mode picks only paths and path events, Events mode none of them, and a click on a unit in Paths mode stays in Paths mode.
+  const kinds = await page.evaluate(() => {
+    const path = (o) => o.userData.item?.type === 3 || !!o.userData.item?.pathEvent;
+
+    return [editTargetsFor('paths').length > 0 && editTargetsFor('paths').every(path), editTargetsFor('events').some(path)];
+  });
+
+  assert.deepEqual(kinds, [true, false], 'Paths mode picks only paths and path events');
+
+  const unit = await page.evaluate(() => {
+    const r = canvas.getBoundingClientRect();
+
+    const o = root.children.find((c) => {
+      const p = c.userData.placedItem && c.visible && c.getWorldPosition(new THREE.Vector3()).project(camera);
+
+      return p && Math.abs(p.x) < 0.8 && Math.abs(p.y) < 0.8 && p.z < 1;
+    });
+
+    const p = o.getWorldPosition(new THREE.Vector3()).project(camera);
+
+    return { x: r.left + ((p.x + 1) / 2) * r.width, y: r.top + ((1 - p.y) / 2) * r.height };
+  });
+
+  await page.mouse.click(unit.x, unit.y);
+  await page.waitForTimeout(400);
+  assert.deepEqual(await page.evaluate(() => [
+    editMode,
+    !sel || sel.it.type === 3 || !!sel.it.pathEvent
+  ]), ['paths', true], 'a click on a unit in Paths mode selects no unit');
+});
+
 // Dragging WEDGE_Spline_03's last travel point drags WEDGE_Spline_04's start (and its outer point) along; one undo puts both back.
 await check('route_glue', async () => {
   await chooseRoute('WEDGE_Spline_03');
@@ -706,7 +821,19 @@ await check('route_glue', async () => {
 
   await page.mouse.move(at.x, at.y);
   await page.mouse.down();
+
+  const lines = () => page.evaluate(() => [
+    sel.o.children.find((c) => c.isLine),
+    routeViz.children.find((c) => c.userData.piece === sel.it.index)
+  ].map((l) => [...l.geometry.attributes.position.array]));
+
+  const lines0 = await lines();
+
   await page.mouse.move(at.x + 30, at.y + 10, { steps: 6 });
+
+  const lines1 = await lines();
+
+  assert.ok(lines0.every((l, i) => l.some((v, j) => Math.abs(v - lines1[i][j]) > 0.1)), 'the path and route lines follow during the drag');
   await page.mouse.up();
   await page.waitForTimeout(1500);
 
@@ -800,7 +927,7 @@ await check('level_delete', async () => {
 
     $('editTab').click();
 
-    for (const [x, mode] of [[unit, 'objects'], [path, 'events']])
+    for (const [x, mode] of [[unit, 'objects'], [path, 'paths']])
     {
       setEditMode(mode);
       await new Promise((ok) => setTimeout(ok, 500));

@@ -43,7 +43,7 @@ async function reloadLevel(dir) {
     keepPlacing = false;
   }
 
-  if (editMode === 'events')
+  if (markerMode())
     fillAddKinds();
 
   if (editMode === 'objects')

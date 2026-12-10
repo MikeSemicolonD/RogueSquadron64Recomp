@@ -1405,7 +1405,8 @@ async function foreignTemplates(dir)
   return out;
 }
 
-async function fillAddKinds() {
+async function fillAddKinds()
+{
   addTemplates = new Map();
 
   for (const m of root?.getObjectByName('markers')?.children ?? [])
@@ -1428,12 +1429,12 @@ async function fillAddKinds() {
     if (!addTemplates.has(k))
       addTemplates.set(k, t);
 
-  if (dir !== selected || editMode !== 'events')
+  if (dir !== selected || !markerMode())
     return;
 
   addEntries = [];
 
-  for (const [group, kinds] of LEGEND_GROUPS)
+  for (const [group, kinds] of LEGEND_GROUPS.filter(([g]) => g.startsWith('Path') === (editMode === 'paths')))
   {
     for (const k of kinds ?? [...addTemplates.keys()].filter((x) => x.startsWith('path:') || x === '3'))
       if (addTemplates.has(k))

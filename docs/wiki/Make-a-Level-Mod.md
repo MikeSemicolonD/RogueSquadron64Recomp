@@ -62,7 +62,7 @@ An opened row has two buttons: **Edit** copies the rule into your mod's rules, w
 
 Pick a path in the unit's panel. *(then attacks the player)* marks paths ending in an attack run. **Copy from another level…** (type to search by level, path or craft) or **New path** add one; both end in an attack, since a path leading nowhere crashes the game.
 
-In Events mode, drag a path's points (**Shift+drag**: height, **Ctrl+click**: add after, **Alt+click**: delete, minimum 4). Craft fly from the second point to the second-last.
+In Paths mode, drag a path's points (**Shift+drag**: height, **Ctrl+click**: add after, **Alt+click**: delete, minimum 4). Craft fly from the second point to the second-last.
 
 **Loop** sends craft round the path again: it closes the path's shape and makes the path continue into itself, the way the game's own looping paths do (many other paths only look closed). A loop never reaches the end, so it replaces **At the end: attack the player**. On a looping path, a path event's **Along %** carries on past 100% from 0%. The box is off when the path always continues into another one first.
 

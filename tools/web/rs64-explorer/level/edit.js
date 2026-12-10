@@ -210,12 +210,16 @@ const editTools = (s) => (isMusicZone(s.it) ? ['translate', 'scale'] : (s.o.user
 const TOOL_KEYS = { KeyQ: 'view', KeyW: 'translate', KeyE: 'rotate', KeyR: 'scale' };
 const editItemOf = (o) => o.userData.placedItem ?? (o.parent?.name === 'markers' ? o.userData.item : null);
 
-// Each mode clicks and hovers only what it edits: Objects = placed objects plus object markers (starts, cameras), Events = the other markers. Terrain and other kinds never get in the way.
-// A box marks the hovered item and the selection. Objects mode = placed models; Events mode = every legend marker (spawns, restarts and cameras included).
-const editTargetsFor = (mode) => (mode === 'objects' ? root.children.filter((o) => o.userData.placedItem && o.visible) : visibleMarkers());
+// Each mode clicks and hovers only what it edits: Objects = placed models, Paths = paths and their path events, Events = every other legend
+// marker (spawns, restarts and cameras included). A box marks the hovered item and the selection.
+const PICK_MODES = ['objects', 'events', 'paths'];
+const pickMode = (m = editMode) => PICK_MODES.includes(m);
+const markerMode = (m = editMode) => m === 'events' || m === 'paths';
+const isPathItem = (it) => it?.type === 3 || !!it?.pathEvent;
+const editTargetsFor = (mode) => (mode === 'objects' ? root.children.filter((o) => o.userData.placedItem && o.visible) : visibleMarkers().filter((o) => isPathItem(o.userData.item) === (mode === 'paths')));
 const editTargets = () => editTargetsFor(editMode);
 
-// Everything editable under the cursor in both edit modes, nearest first, each with the mode it is edited in (ground in front hides it).
+// Everything editable under the cursor in every edit mode, nearest first, each with the mode it is edited in (ground in front hides it).
 function editHitsAll(e)
 {
   const ground = groundDistance(e);
@@ -223,7 +227,7 @@ function editHitsAll(e)
 
   pick(e, []);
 
-  for (const mode of ['objects', 'events'])
+  for (const mode of PICK_MODES)
     for (const h of raycaster.intersectObjects(editTargetsFor(mode), true))
     {
       let o = h.object;
@@ -268,15 +272,15 @@ function editHit(e) {
   return o ? musicOuter(o) : null;
 }
 
-// Right-click in Objects / Events mode lists every editable item under the cursor (nearest first) instead of the inspect card, so nested or
+// Right-click in an edit mode lists every editable item under the cursor (nearest first) instead of the inspect card, so nested or
 // overlapping ones can be picked; hovering a row boxes it in the view.
 function editPickList(e)
 {
-  if (editMode !== 'objects' && editMode !== 'events')
+  if (!pickMode())
     return null;
 
-  // Both edit modes' things, so one list reaches all of them; picking one in the other mode switches to it.
-  const hits = editHitsAll(e);
+  // Every mode's things (only paths in Paths mode), so one list reaches all of them; picking one in another mode switches to it.
+  const hits = editHitsAll(e).filter((h) => editMode !== 'paths' || h.mode === 'paths');
   const found = hits.map((h) => h.o);
   const modeOf = new Map(hits.map((h) => [h.o, h.mode]));
 
@@ -433,7 +437,7 @@ function editHover(e)
     return false;
 
   const handle = hoverCorner(e);
-  const o = (editMode === 'objects' || editMode === 'events') && !e.buttons && !gizmo.axis && !placing && !handle ? editHit(e) : null;
+  const o = pickMode() && !e.buttons && !gizmo.axis && !placing && !handle ? editHit(e) : null;
 
   if (o !== editHovered) {
     editHovered = o;
@@ -443,10 +447,10 @@ function editHover(e)
   boxAround(hoverBox, o !== sel?.o && o);
   canvas.style.cursor = handle ? 'move' : (o || placing ? 'pointer' : '');
 
-  if (editMode !== 'events' || !o)
+  if (!markerMode() || !o)
     $('tip').hidden = true;
 
-  return editMode !== 'events' || !o;
+  return !markerMode() || !o;
 }
 
 function setEditMode(m)
@@ -463,7 +467,7 @@ function setEditMode(m)
   objSetPick(null);
   stopRulePathPick();
 
-  if (m !== 'objects' && m !== 'events')
+  if (!pickMode(m))
     closeObjectives();
 
   $('editPanel').classList.toggle('open', !!m);
@@ -482,10 +486,10 @@ function setEditMode(m)
   $('info').hidden = true;
   hud();
 
-  if (m !== 'events')
+  if (!markerMode(m))
     $('rulesPanel').hidden = true;
 
-  if (m === 'events')
+  if (markerMode(m))
     fillAddKinds();
 
   if (m === 'objects')
@@ -1207,8 +1211,10 @@ function selectNamed(name)
   const find = () => editObjects().find(([, x]) => x.name === name)?.[0];
   let o = find();
 
-  if (o && isUnit(editItemOf(o)) && editMode !== 'objects') {
-    setEditMode('objects');
+  const mode = o && (isUnit(editItemOf(o)) ? 'objects' : (isPathItem(editItemOf(o)) ? 'paths' : null));
+
+  if (mode && editMode !== mode) {
+    setEditMode(mode);
     o = find();
   }
 
@@ -1221,6 +1227,104 @@ function selectNamed(name)
   camera.position.add(d);
   select(o);
 }
+
+// Dragging a number field up or down changes it by perPx a pixel (a tenth of that with Shift), calling set as it goes and done on release.
+// A click that does not move focuses the field for typing.
+function dragNumber(inp, perPx, set, done)
+{
+  inp.classList.add('dragNumber');
+
+  inp.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || document.activeElement === inp)
+      return;
+
+    e.preventDefault();
+    inp.setPointerCapture(e.pointerId);
+
+    const y0 = e.clientY;
+    const v0 = parseFloat(inp.value) || 0;
+    let moved = false;
+
+    const move = (m) => {
+      const dy = y0 - m.clientY;
+
+      moved ||= Math.abs(dy) > 2;
+
+      if (!moved)
+        return;
+
+      const v = +(v0 + dy * perPx * (m.shiftKey ? 0.1 : 1)).toFixed(3);
+
+      inp.value = v;
+      set(v);
+    };
+
+    const up = () => {
+      inp.removeEventListener('pointermove', move);
+      inp.removeEventListener('pointerup', up);
+
+      if (moved)
+        done();
+      else
+        inp.focus();
+    };
+
+    inp.addEventListener('pointermove', move);
+    inp.addEventListener('pointerup', up);
+  });
+}
+
+// The Markers panel's find field lists every shown level object whose name holds the text (kinds toggled off there are left out);
+// picking one selects it in its edit mode and frames it.
+function findByName()
+{
+
+  const q = $('legendFind').value.trim().toLowerCase();
+  const seen = new Set();
+
+  const shown = (o) => {
+    for (; o; o = o.parent)
+      if (!o.visible)
+        return false;
+
+    return true;
+  };
+
+  const found = q ? editObjects().filter(([o]) => shown(o)).filter(([, x]) => {
+    const key = `${x.type}:${x.index}:${!!x.pathEvent}`;
+    const hit = !seen.has(key) && (x.name || x.label || '').toLowerCase().includes(q);
+
+    seen.add(key);
+
+    return hit;
+  }) : [];
+
+  $('legendFound').replaceChildren(...found.slice(0, 30).map(([o, x]) => {
+    const info = o.userData.placedItem ? null : TYPES[legendKindOf(markerKind(x))];
+    const b = elem('button', { title: info?.tip ?? '' });
+
+    b.innerHTML = `${info ? icon(info) : '<span></span>'}<span></span><em></em>`;
+    b.children[1].textContent = x.name || x.label;
+    b.children[2].textContent = info?.label ?? x.model ?? 'Object';
+
+    b.onclick = () => {
+      const mode = o.userData.placedItem ? 'objects' : (isPathItem(x) ? 'paths' : 'events');
+
+      if (editMode !== mode)
+        setEditMode(mode);
+
+      lastPlaced = null;
+      select(o);
+      frameObject(o);
+    };
+
+    return b;
+  }));
+
+  $('legendFound').hidden = !found.length;
+}
+
+$('legendFind').oninput = findByName;
 
 function syncSelPanel()
 {
@@ -1248,7 +1352,7 @@ function syncSelPanel()
   const it = sel?.it;
 
   $('selInfo').textContent = !sel
-    ? `Click ${editMode === 'objects' ? 'an object' : 'an event marker'} to select it`
+    ? `Click ${{ objects: 'an object', paths: 'a path' }[editMode] ?? 'an event marker'} to select it`
     : `${it.name || '(unnamed)'}: ${sel.fixed ? SUBTYPES[it.sub] : (it.type === 0 && it.model ? it.model : TYPES[markerKind(it)]?.label ?? 'item')}`;
 
   const f = $('selFields');
@@ -1304,13 +1408,14 @@ function syncSelPanel()
       const row = elem('label', { className: 'field' }, elem('span', { textContent: label }));
 
       it[key].forEach((v, a) => {
-        const inp = elem('input', { type: 'number', step: 'any', value: +v.toFixed(3), title: 'XYZ'[a] });
+        const inp = elem('input', {
+          type: 'number',
+          step: 'any',
+          value: +v.toFixed(3),
+          title: `${'XYZ'[a]}: type a value, or drag up and down (Shift for fine steps)`
+        });
 
-        inp.onchange = () => {
-          const n = parseFloat(inp.value);
-
-          if (!Number.isFinite(n))
-            return;
+        const set = (n) => {
 
           const d = key === 'pos' ? n - it.pos[a] : 0;
 
@@ -1323,9 +1428,19 @@ function syncSelPanel()
 
           itemToProxy();
           showItemChange();
+        };
+
+        inp.onchange = () => {
+          const n = parseFloat(inp.value);
+
+          if (!Number.isFinite(n))
+            return;
+
+          set(n);
           commitSel();
         };
 
+        dragNumber(inp, { pos: 0.1, rot: 1, scale: 0.01, size: 0.1 }[key], set, () => commitSel());
         row.append(inp);
       });
 
@@ -1338,12 +1453,12 @@ function syncSelPanel()
   if (sel && editMode === 'events' && markerKind(it) === 'troam')
     f.append(roamGroundNote(it));
 
-  const ruleKind = !sel ? null : (editMode === 'events' && it.type === 7 && it.pathEvent ? 'path' : (editMode === 'events' && it.type === 7 && it.onEnter ? 'area' : (editMode === 'objects' && isUnit(it) ? 'unit' : null)));
+  const ruleKind = !sel ? null : (editMode === 'paths' && it.type === 7 && it.pathEvent ? 'path' : (editMode === 'events' && it.type === 7 && it.onEnter ? 'area' : (editMode === 'objects' && isUnit(it) ? 'unit' : null)));
 
   // The object's level events, when it appears and what destroying it brings in sit in their own window beside this panel, while its
   // button is on; not while placing or for what was just placed (placing selects it), only for an object picked by hand.
   const links = $('linksPanel');
-  const eventsMode = editMode === 'objects' || editMode === 'events';
+  const eventsMode = pickMode();
   const linked = linksOn && !levelEventsOn && sel && !sel.pathNode && eventsMode && !placing && !isLastPlaced(it);
 
   links.replaceChildren();
@@ -1388,10 +1503,10 @@ function syncSelPanel()
   if (sel && editMode === 'events' && musicRegion)
     f.append(musicPanel(musicRegion));
 
-  if (sel && editMode === 'events' && eventHelpUrl(it))
+  if (sel && markerMode() && eventHelpUrl(it))
     $('selInfo').append(' ', eventHelpLink(it));
 
-  if (sel && editMode === 'events' && isFlightPath(it) && !sel.pathNode)
+  if (sel && editMode === 'paths' && isFlightPath(it) && !sel.pathNode)
     f.append(pathLoopRow(it), pathAttackRow(it), pathAddEventRow(it));
 
   $('btnDup').disabled = !sel || !!sel.fixed || !!it.pathEvent;
@@ -1532,7 +1647,7 @@ $('btnDel').onclick = () => (group ? deleteGroup() : sel && canDelete(sel.it) &&
 // Left clicks in Objects / Events mode select (or place) instead of opening the info card.
 function editClick(e)
 {
-  if (editMode !== 'objects' && editMode !== 'events')
+  if (!pickMode())
     return false;
 
   // A click on the same spot again steps through what is under it, even where the selection's move handle sits (a click is no drag).
@@ -1607,12 +1722,13 @@ function editClick(e)
     return true;
   }
 
-  // Clicking the same spot again steps to the next thing under it, in either edit mode, switching to that mode.
-  const all = again ? editHitsAll(e) : [];
+  // Clicking the same spot again steps to the next thing under it (only paths in Paths mode), switching to its mode.
+  const own = editMode === 'paths';
+  const all = again ? editHitsAll(e).filter((h) => !own || h.mode === 'paths') : [];
   const at = all.findIndex((h) => h.o === sel?.o);
 
-  // Nothing of this mode under the cursor: the nearest thing of the other one, in its mode.
-  const next = (at >= 0 && all.length > 1 ? all[(at + 1) % all.length] : null) ?? (editHit(e) ? null : editHitsAll(e)[0]);
+  // Nothing of this mode under the cursor: the nearest thing of another one, in its mode.
+  const next = (at >= 0 && all.length > 1 ? all[(at + 1) % all.length] : null) ?? (editHit(e) || own ? null : editHitsAll(e)[0]);
   const hit = next?.o ?? editHit(e);
 
   lastEditClick = [e.clientX, e.clientY, performance.now()];
@@ -1633,13 +1749,13 @@ function editClick(e)
 let lastEditClick = null;
 const DOUBLE_CLICK_MS = 400;
 
-const EDIT_MODES = ['objects', 'events', 'terrain'];
+const EDIT_MODES = ['objects', 'events', 'paths', 'terrain'];
 
 // F: frames what is selected in the level or cutscene editor from the current viewing angle. Returns whether there was something to frame.
 function focusSelected()
 {
   const tr = cutEditing && cut?.file ? cutTrack : null;
-  const o = tr ? (tr.actor != null ? cut.nodes[tr.actor] : tr.holder ?? editProxy) : (editMode === 'objects' || editMode === 'events') && (group?.members.map((m) => m.o) ?? sel?.o);
+  const o = tr ? (tr.actor != null ? cut.nodes[tr.actor] : tr.holder ?? editProxy) : pickMode() && (group?.members.map((m) => m.o) ?? sel?.o);
 
   if (!o)
     return false;
@@ -1690,7 +1806,7 @@ function editKey(e)
   if (editMode && e.code === 'Tab' && !e.ctrlKey && !e.altKey && !e.metaKey)
   {
     e.preventDefault();
-    setEditMode(EDIT_MODES[(EDIT_MODES.indexOf(editMode) + (e.shiftKey ? 2 : 1)) % 3]);
+    setEditMode(EDIT_MODES[(EDIT_MODES.indexOf(editMode) + (e.shiftKey ? EDIT_MODES.length - 1 : 1)) % EDIT_MODES.length]);
 
     return true;
   }
@@ -1698,7 +1814,7 @@ function editKey(e)
   if (editMode === 'terrain')
     return sculptActive() && sculptKey(e);
 
-  if (editMode !== 'objects' && editMode !== 'events')
+  if (!pickMode())
     return false;
 
   if (TOOL_KEYS[e.code] && !rmbHeld && !e.ctrlKey && !e.metaKey && !e.altKey)
@@ -1795,7 +1911,7 @@ function showCorners()
   hoverHandle = null;
   showRoute();
 
-  if (sel && editMode === 'events' && sel.it.type === 3 && sel.it.sub === 3 && sel.it.points?.length >= 4 && !sel.pathNode)
+  if (sel && editMode === 'paths' && sel.it.type === 3 && sel.it.sub === 3 && sel.it.points?.length >= 4 && !sel.pathNode)
   {
     sel.it.points.forEach((p, k) => {
       const h = new THREE.Mesh(cornerGeo, pathPointMat);
@@ -1835,8 +1951,19 @@ canvas.addEventListener('pointerdown', (e) => {
 
   const h = pick(e, corners);
 
+  // A click on another piece of the selected route selects that piece, as the route draws over everything stacked with it.
   if (!h)
-    return;
+  {
+    const piece = routeViz && pick(e, routeViz.children.filter((c) => c.userData.piece !== undefined && c.userData.piece !== sel.it.index));
+
+    if (!piece)
+      return;
+
+    e.stopImmediatePropagation();
+    e.preventDefault();
+
+    return select(editObjects().findLast(([, x]) => x.type === 3 && x.index === piece.object.userData.piece && !x.pathEvent)?.[0] ?? null);
+  }
 
   if (h.object.userData.extend !== undefined)
   {
@@ -1936,6 +2063,7 @@ canvas.addEventListener('pointermove', (e) => {
       p.set(l.x, p.y, l.z);
 
     it.points[c.point] = p.toArray();
+    redrawPathLine(o, it);
 
     return;
   }

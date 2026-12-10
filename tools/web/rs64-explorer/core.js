@@ -840,7 +840,7 @@ Promise.all([ready, scriptsLoaded]).then(() => renderer.setAnimationLoop(() => {
 // The level's stats when viewing; while editing, the selected or hovered object's details in the side box instead.
 function hud()
 {
-  const o = (editMode === 'objects' || editMode === 'events') && (editHovered ?? sel?.o);
+  const o = pickMode() && (editHovered ?? sel?.o);
   const rows = o ? editHudRows(o) : (editMode ? [] : Object.entries(stats));
 
   hudBox($('hud'), editMode ? [] : rows);
@@ -2169,6 +2169,7 @@ function applyMarkerVisibility(markers)
 
   $('optMarkers').checked = hidden < kinds.size;
   $('optMarkers').indeterminate = hidden > 0 && hidden < kinds.size;
+  findByName();
 }
 
 const LEGEND_GROUPS = [
@@ -2342,7 +2343,7 @@ canvas.addEventListener('pointermove', (e) => {
   if (editHover(e))
     return;
 
-  const hit = !e.buttons && $('info').hidden && pick(e, editMode === 'events' ? editTargets() : visibleMarkers());
+  const hit = !e.buttons && $('info').hidden && pick(e, markerMode() ? editTargets() : visibleMarkers());
   if (!hit) { tip.hidden = true; return; }
   const it = hit.object.userData.item;
   let what = describe(it);

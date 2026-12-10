@@ -1259,6 +1259,7 @@ let routeDrawn = 0;
 const routeLineMat = new THREE.LineBasicMaterial({ color: 0xffe08a, depthTest: false, transparent: true });
 const routeEndMats = [0xffb020, 0xc8ccd4].map((color) => new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true, opacity: 0.6 }));
 const routeAddMat = new THREE.MeshBasicMaterial({ color: 0x5ad07a, depthTest: false, transparent: true });
+const routeEditMat = new THREE.LineBasicMaterial({ color: 0x4ac0e8, depthTest: false, transparent: true });
 
 async function showRoute()
 {
@@ -1268,7 +1269,7 @@ async function showRoute()
   const s = sel;
   const drawn = ++routeDrawn;
 
-  if (!s || editMode !== 'events' || !isFlightPath(s.it) || !s.it.name || s.pathNode)
+  if (!s || editMode !== 'paths' || !isFlightPath(s.it) || !s.it.name || s.pathNode)
     return;
 
   const dv = await rom.read(selected + '/dat');
@@ -1283,7 +1284,10 @@ async function showRoute()
   const g = new THREE.Group();
 
   for (const p of r.pieces)
-    g.add(Object.assign(new THREE.Line(new THREE.BufferGeometry().setFromPoints(new THREE.CatmullRomCurve3(p.points.map(v), false, 'centripetal').getPoints(p.points.length * 12)), routeLineMat), { renderOrder: 9 }));
+    g.add(Object.assign(new THREE.Line(new THREE.BufferGeometry().setFromPoints(new THREE.CatmullRomCurve3(p.points.map(v), false, 'centripetal').getPoints(p.points.length * 12)), p.index === s.it.index ? routeEditMat : routeLineMat), {
+      renderOrder: 9,
+      userData: { piece: p.index }
+    }));
 
   for (const l of r.links)
   {
@@ -1323,6 +1327,25 @@ async function showRoute()
   g.userData = { pieces: [...r.pieces].map((p) => p.name), arrows: r.links.length, ends: r.ends.map((e) => ({ name: e.item.name, events: e.events })) };
   s.o.parent.add(g);
   routeViz = g;
+}
+
+// Redraws a path's line on its marker `o`, and its piece of the route, from it.points while a point is dragged.
+function redrawPathLine(o, it)
+{
+
+  const curve = (off) => new THREE.CatmullRomCurve3(it.points.map((p) => new THREE.Vector3(...p).sub(off)), false, 'centripetal').getPoints(it.points.length * 12);
+
+  for (const [line, off] of [
+    [o.children.find((c) => c.isLine), o.position],
+    [routeViz?.children.find((c) => c.userData.piece === it.index), new THREE.Vector3()]
+  ])
+  {
+    if (!line)
+      continue;
+
+    line.geometry.setFromPoints(curve(off));
+    line.geometry.computeBoundingSphere();
+  }
 }
 
 // Moves point k of a path (dragged from `from`). A joined end, the travel point beside a link within 1 unit of the other piece's, drags

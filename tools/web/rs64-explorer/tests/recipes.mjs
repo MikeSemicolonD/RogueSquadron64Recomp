@@ -400,7 +400,7 @@ export const RECIPES = {
       console.log('  ', tie.name, 'side now', after);
       assert.equal(after, 0);
 
-      await page.evaluate(() => setEditMode('events'));
+      await page.evaluate(() => setEditMode('paths'));
       await page.waitForTimeout(800);
 
       const picked = await page.evaluate(() => {
