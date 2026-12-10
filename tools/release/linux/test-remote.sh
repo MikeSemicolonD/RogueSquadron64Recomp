@@ -81,14 +81,14 @@ test_remote() {
         > "$LOG_DIR/$name.boot.log" 2>&1
     local log="$LOG_DIR/$name.boot.log"
     local device reached
-    device="$(grep -a -m1 'Device Name:' "$log" | sed 's/.*Device Name: //')"
-    reached="$(grep -ao 'state=menu\.account[a-z_.]*' "$log" | tail -1)"
+    device="$(grep -a -m1 '\[gfx\] graphics API:' "$log" | sed 's/.*GPU "\(.*\)".*/\1/')"
+    reached="$(grep -ao '\-> menu\.[a-z_.]*' "$log" | head -1)"
     if grep -aqE "$fault_pattern" "$log"; then
         fail "boot" "$(grep -aE "$fault_pattern" "$log" | head -1 | cut -c1-100)"
     elif [ -n "$reached" ]; then
-        pass "boot (${reached#state=}; GPU ${device:-?})"
+        pass "boot (${reached#-> }; GPU ${device:-?})"
     else
-        fail "boot" "never reached the account menus (last: $(grep -ao 'state=[a-z_.]*' "$log" | tail -1); GPU ${device:-none})"
+        fail "boot" "never reached a menu (last: $(grep -ao 'state=[a-z_.]*' "$log" | tail -1); GPU ${device:-none})"
     fi
 }
 

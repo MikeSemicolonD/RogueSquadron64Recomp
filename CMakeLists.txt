@@ -166,8 +166,10 @@ if (MSVC)
     target_compile_definitions(RecompiledFuncs PRIVATE main=rs_main)
 else()
     target_compile_definitions(RecompiledFuncs PRIVATE main=rs_main)
+    # The N64 rounds each mul.s and add.s: a fused multiply-add (aarch64 GCC and Clang default) changes game math and breaks replays and co-op against x64.
     target_compile_options(RecompiledFuncs PRIVATE
         -fno-strict-aliasing
+        -ffp-contract=off
         -Wno-unused-variable
         $<$<COMPILE_LANGUAGE:C>:-Wno-implicit-function-declaration>
         "SHELL:-include ${CMAKE_SOURCE_DIR}/include/mem_wu.h"
