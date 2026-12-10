@@ -1037,6 +1037,23 @@
     return path;
   }
 
+  // The craft a wingman spawn (type 0 subtype 0x27) flies: a u32 at +0x8C that load_dat_file_assets loads the model for and npcWingmanUpdate
+  // draws (wmxwng, wmywng, wmawng, wmvwng, wmspdr, wmfalc, tie, t16). A number past the list flies an X-wing.
+  const WINGMAN_CRAFT = ['X-wing', 'Y-wing', 'A-wing', 'V-wing', 'Snowspeeder', 'Millennium Falcon', 'TIE fighter', 'T-16 Skyhopper'];
+  const wingmanCraftGet = (dv, item) => dv.getUint32(item.offset + 0x8C);
+
+  function wingmanCraftSet(bytes, item, craft)
+  {
+    if (item.type !== 0 || item.sub !== 0x27 || !(craft >= 0 && craft < WINGMAN_CRAFT.length))
+      throw new Error('Not a wingman, or no such craft');
+
+    const out = bytes.slice();
+
+    new DataView(out.buffer).setUint32(item.offset + 0x8C, craft);
+
+    return out;
+  }
+
   function npcSetPath(bytes, item, path)
   {
     const o = item.offset;
@@ -2172,7 +2189,7 @@
     PATH_EVENT_KEEP, PATH_ATTACK_AT, splineCopy, splineNew, splineAttackEnd, splineSetAttackEnd, levelUsedFlags, isUnit, isTriggerArea, isFlightPath,
     unitDeath, unitHasEvents, unitDeathSet, unitGate, unitGateSet, levelUsedObjectiveSlots, objectiveTargets, objectivesApply, datBlank, hmpFlat,
     datWaterGet, datWaterSet, datFlightInset, ENV_PATH, envParse, envWrite, recordInert, waveFlagFor, triggerWave, UNITS_ANY_LEVEL, UNITS_NEED_PATH,
-    MODEL_UNITS, PACKAGES_PATH, unitModelName, datAddDevastatorGuns, hmtOwnTextures, hmtRenameTextures, hmtRestoreNames, UNITS_OWN_PATH,
+    WINGMAN_CRAFT, wingmanCraftGet, wingmanCraftSet, MODEL_UNITS, PACKAGES_PATH, unitModelName, datAddDevastatorGuns, hmtOwnTextures, hmtRenameTextures, hmtRestoreNames, UNITS_OWN_PATH,
     UNIT_RECORD_FROM, datAddEnemy, waveSet, npcPathField, npcPathGet, npcSetPath, datRemoveIndexed, PATH_EVENT_VALUES, pathEventGet, pathEventSet,
     pathEventBlank, splineAddEvent, datRemovePathEvent, datRemovePath, TRAIN_UNITS, trainLinks, trainOf, datRemoveUnit, datAddTrain, datRemoveItem,
     datShift, DAT_TYPES, parseDAT, parseMusicCues, arrowWrite, arrowSources, datNameItem, orderSetTarget, unitSwitchesSide, unitSideGet, unitSideSet,

@@ -458,9 +458,8 @@
     return ((at(x0, z0) * (1 - tx) + at(x0 + 1, z0) * tx) * (1 - tz) + (at(x0, z0 + 1) * (1 - tx) + at(x0 + 1, z0 + 1) * tx) * tz) * scale;
   }
 
-  // Unit kinds that fly: TIE fighter, interceptor, bomber and (D), the shuttles, the heavy raptor shuttle, the Boss hut (Moff Seerdon's
-  // shuttle), the rebel transport, the probe droid, the World Devastator and the scripted ships (0x21: yachts, cruise ships, the Blockade
-  // Runner, transports).
+  // Unit kinds that fly: TIE fighter, interceptor, bomber and (D), the shuttles, the heavy raptor shuttle, the Boss hut (Moff Seerdon's shuttle),
+  // the rebel transport, the probe droid, the World Devastator and the scripted ships (0x21: yachts, cruise ships, the Blockade Runner, transports).
   const FLYING_UNITS = new Set([0x0C, 0x12, 0x13, 0x29, 0x24, 0x2C, 0x4D, 0x48, 0x2B, 0x0E, 0x37, 0x21]);
 
   // Scenery models that hang in the air, placed at the flying height too: Taloraan's buoy, platform and cloud city.

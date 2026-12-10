@@ -1591,7 +1591,7 @@ function syncSelPanel()
     f.append(sideRow(it));
 
   if (sel && editMode === 'events' && it.type === 0 && it.sub === 0x27)
-    f.append(npcPathRow(it, 'None (stays put)'));
+    f.append(wingmanCraftRow(it), npcPathRow(it, 'None (stays put)'));
 
   if (sel && editMode === 'objects' && it.type === 0 && UNITS_NEED_PATH.has(it.sub) && !UNITS_OWN_PATH.has(it.sub))
     f.append(npcPathRow(it));
@@ -1833,7 +1833,7 @@ function editClick(e)
     if (path)
       return placeEnemy(placing, null, path), true;
 
-    if (placingFlyer())
+    if (placingInAir())
     {
       const p = placePoint(e);
 

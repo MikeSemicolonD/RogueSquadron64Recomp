@@ -1449,6 +1449,23 @@ function npcPathRow(it, noneLabel)
   return row;
 }
 
+// The craft a wingman flies, its own whatever the player picked.
+function wingmanCraftRow(it)
+{
+  const dir = selected;
+  const row = elem('div', { className: 'shotRow' });
+
+  rom.read(dir + '/dat').then((dv) => {
+    const now = parseDAT(dv).items.find((x) => x.type === 0 && x.index === it.index);
+    const pick = selectOf(WINGMAN_CRAFT.map((name, n) => [n, name]), wingmanCraftGet(dv, now), { title: 'The craft this wingman flies' }, 'is not a wingman craft');
+
+    pick.onchange = () => editItem(it, (bytes) => wingmanCraftSet(bytes, parseDAT(dvOf(bytes)).items.find((x) => x.type === 0 && x.index === it.index), +pick.value), `Craft: ${it.name} -> ${WINGMAN_CRAFT[+pick.value]}`, dir);
+    row.append('Craft ', pick);
+  });
+
+  return row;
+}
+
 // ---- Routes: a selected flight path's linked pieces drawn as one, an arrow where each link joins (grey when it is taken under a condition),
 // a ball at each end (amber: a choice there names no path and no event sends the craft off first, a crash; grey otherwise) and a + past each end ----
 let routeViz = null;

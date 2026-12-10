@@ -205,7 +205,7 @@ function renderAddList()
 function addOverlayHint()
 {
 
-  const height = placingFlyer() ? ', Shift + move for height' : '';
+  const height = placingInAir() ? ', Shift + move for height' : '';
   const chosen = placePathItem();
 
   const hint = chosen
@@ -377,10 +377,29 @@ async function ghostModel(g, kind)
   g.add(mesh);
 }
 
-// The ground point under the cursor in game space (the markers' frame), or null.
+// A level with no ground to place on (Battle above Taloraan, whose land lies 600 units under the play area): things are placed on a level
+// plane at the player start's height instead.
+const skyLevel = () => flyLand?.dir === selected && flyLand.sky;
+const placingInAir = () => placingFlyer() || (!!placing && skyLevel());
+const _skyRay = new THREE.Ray();
+
+// The ground point under the cursor in game space (the markers' frame), or null. On a sky level, the point of the start's plane there.
 function cursorGround(e) {
   const markers = root?.getObjectByName('markers');
   const terrain = root?.getObjectByName('terrain');
+
+  if (markers && flyLand?.dir !== selected)
+    loadFlyLand(selected);
+
+  if (markers && skyLevel())
+  {
+    pick(e, []);
+
+    const ray = _skyRay.copy(raycaster.ray).applyMatrix4(markers.matrixWorld.clone().invert());
+    const t = (flyLand.ground(0, 0) - ray.origin.y) / ray.direction.y;
+
+    return Number.isFinite(t) && t > 0 ? ray.at(t, new THREE.Vector3()) : null;
+  }
 
   if (markers && terrain?.visible && terrain.userData.tiles)
   {
@@ -404,43 +423,52 @@ function placingFlyer()
   return (!!placing?.startsWith('enemy:') && FLYING_UNITS.has(+placing.slice(6))) || (!!placing?.startsWith('prop:') && propFlies(placing.slice(5), propCatalog?.get(placing)?.item.sub));
 }
 
-// The open level's ground and stock flying height, read once per level while a flyer is being placed.
+// The open level's ground and stock flying height, read once per level the first time the cursor's ground point is asked for.
+let flyLandFor = null;
+
 async function loadFlyLand(dir)
 {
+  if (flyLandFor === dir)
+    return;
+
+  flyLandFor = dir;
+
   const hdv = await rom.read(dir + '/hmp');
   const land = flyerHeight(await levelItems(dir), hmpGrid(parseHMP(hdv)), hdv.getFloat32(0x10));
 
   if (selected === dir)
     flyLand = { dir, ...land };
+
+  flyLandFor = null;
+
+  if (placing)
+    addOverlayHint();
 }
 
-// Where a click would place: the ground under the cursor, or for a flyer that far below the flying height (up is -y), held still while Shift
-// is down so moving the mouse changes the height instead.
+// How far above the ground (or a sky level's plane) the thing being placed starts: the level's flying height for a flyer, on the plane
+// for anything else there, until Shift + move sets another.
+const placeHeight = () => flyHeights.get(selected) ?? (placingFlyer() ? flyLand.height : 0);
+
+// Where a click would place: the ground under the cursor, or in the air that far above it (up is -y), held still while Shift
+// is down so moving the mouse changes the height instead. A sky level's plane can also be gone under.
 function placePoint(e)
 {
-  if (!placingFlyer())
+  if (flyLand?.dir !== selected || !placingInAir())
     return cursorGround(e);
 
-  if (flyLand?.dir !== selected)
-  {
-    loadFlyLand(selected);
-
-    return cursorGround(e);
-  }
-
-  const height = flyHeights.get(selected) ?? flyLand.height;
+  const height = placeHeight();
 
   if (e.shiftKey && (flyShift || cursorGround(e)))
   {
     flyShift ??= { at: cursorGround(e), y: e.clientY, height };
-    flyHeights.set(selected, Math.max(0, Math.min(200, flyShift.height + (flyShift.y - e.clientY) * 0.05)));
+    flyHeights.set(selected, Math.max(flyLand.sky ? -200 : 0, Math.min(200, flyShift.height + (flyShift.y - e.clientY) * 0.05)));
   }
   else
     flyShift = null;
 
   const at = flyShift?.at ?? cursorGround(e);
 
-  return at && new THREE.Vector3(at.x, flyLand.ground(at.x, at.z) - (flyHeights.get(selected) ?? flyLand.height), at.z);
+  return at && new THREE.Vector3(at.x, flyLand.ground(at.x, at.z) - placeHeight(), at.z);
 }
 
 // The flying height shown while placing: a see-through disc at the unit, a line down to the ground and the height by the cursor.
@@ -450,7 +478,7 @@ function showFlyGuide(e, p)
 {
   const markers = root?.getObjectByName('markers');
 
-  if (!p || !placingFlyer() || flyLand?.dir !== selected || !markers)
+  if (!p || !placingInAir() || flyLand?.dir !== selected || !markers)
   {
     flyGuide?.removeFromParent();
     flyGuide = null;

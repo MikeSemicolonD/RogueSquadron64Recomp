@@ -1162,6 +1162,33 @@ await check('path_then_box', async () => {
   await page.waitForFunction(() => document.querySelectorAll('.thenRow').length === 1, null, { timeout: 5000 });
 });
 
+// A wingman's Craft box: Wedge flies an X-wing on Ambush at Mos Eisley, and picking the A-wing writes craft 2 to his record. Undo puts it back.
+await check('wingman_craft', async () => {
+  await page.evaluate(() => {
+    $('editTab').click();
+    setEditMode('events');
+    select(editObjects().find(([, x]) => x.type === 0 && x.sub === 0x27 && x.name === 'WEDGE')[0]);
+  });
+
+  const box = page.locator('#selFields select[title="The craft this wingman flies"]');
+
+  const craft = () => page.evaluate(async () => {
+    const dv = await rom.read(selected + '/dat');
+
+    return wingmanCraftGet(dv, parseDAT(dv).items.find((x) => x.type === 0 && x.sub === 0x27 && x.name === 'WEDGE'));
+  });
+
+  await box.waitFor({ timeout: 5000 });
+  assert.deepEqual([await box.inputValue(), await craft()], ['0', 0]);
+  await box.selectOption({ label: 'A-wing' });
+  await page.waitForFunction(() => sel?.it.name === 'WEDGE' && document.querySelector('#selFields select[title="The craft this wingman flies"]')?.value === '2', null, { timeout: 8000 });
+  assert.equal(await craft(), 2);
+  await page.evaluate(() => undoEdit());
+  await page.waitForTimeout(1500);
+  assert.equal(await craft(), 0, 'undo');
+  await page.evaluate(() => setEditMode(null));
+});
+
 // A new Fog object each frame made the renderer rebuild the logo's and craft's programs every frame (about 190 ms a frame).
 await check('crawl_keeps_one_fog', async () => {
   const same = await page.evaluate(async () => {
@@ -1192,6 +1219,61 @@ await check('cutscene_audio_menu_rows', async () => {
 
   await page.keyboard.press('Escape');
   assert.ok(heights.every((h) => h >= 20), `shortest row per tab: ${heights}`);
+});
+
+// Battle above Taloraan has no ground to place on: a ground unit goes on the plane at the player start's height, a flyer the level's
+// flying height above it, and Shift + move can take either under the plane.
+await check('sky_level_placing', async () => {
+  await open('level', 'data/level/lv_a');
+  await page.waitForTimeout(2500);
+
+  const got = await page.evaluate(async () => {
+    $('editTab').click();
+    setEditMode('objects');
+
+    const start = editObjects().find(([, x]) => x.type === 0 && x.sub === 1)[1];
+    const r = canvas.getBoundingClientRect();
+    const at = { clientX: r.left + r.width * 0.7, clientY: r.top + r.height * 0.6, shiftKey: false };
+
+    placing = 'enemy:59';
+    cursorGround(at);
+    await new Promise((ok) => setTimeout(ok, 1500));
+
+    const ground = placePoint(at);
+
+    placing = 'enemy:12';
+
+    const air = placePoint(at);
+
+    placePoint({ ...at, shiftKey: true });
+
+    const under = placePoint({ ...at, clientY: at.clientY + 400, shiftKey: true });
+
+    flyHeights.delete(selected);
+    flyShift = null;
+    placing = null;
+
+    return { sky: flyLand.sky, start: start.pos[1], height: flyLand.height, ground: ground?.y, air: air?.y, under: under?.y };
+  });
+
+  assert.ok(got.sky && got.height > 0, JSON.stringify(got));
+  assert.ok(Math.abs(got.ground - got.start) < 0.01, `a ground unit at ${got.ground}, the start at ${got.start}`);
+  assert.ok(Math.abs(got.air - (got.start - got.height)) < 0.01, `a flyer at ${got.air}, expected ${got.start - got.height}`);
+  assert.ok(got.under > got.start, `Shift + move down reaches under the plane: ${got.under}`);
+  await page.evaluate(() => setEditMode(null));
+
+  // The level always has its clouds, so the Sky settings show them on (and locked) with their wind and colour to change.
+  await page.evaluate(() => openLookPanel('sky'));
+  await page.waitForFunction(() => [...document.querySelectorAll('#lookPanel .lookHead')].some((h) => h.textContent.includes('Clouds')), null, { timeout: 5000 });
+
+  const clouds = await page.evaluate(() => {
+    const box = [...document.querySelectorAll('#lookPanel .lookHead')].find((h) => h.textContent.includes('Clouds')).querySelector('input');
+
+    return { on: box.checked, locked: box.disabled, wind: $('lookPanel').textContent.includes('Wind speed') };
+  });
+
+  assert.deepEqual(clouds, { on: true, locked: true, wind: true });
+  await page.evaluate(() => closeLookPanel());
 });
 
 // The Delete button on Barkhesh (it has paths nothing names): a unit the mission's script doesn't name, then such a path.
