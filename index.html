@@ -316,7 +316,7 @@ a.card h3::after {
 a.card:hover h3::after, a.card:focus-visible h3::after { transform: translate(4px, -4px); }
 
 /* At most 3 columns (2 gaps of 16px); fewer when a column would drop under 240px. */
-.features { grid-template-columns: repeat(auto-fit, minmax(max(220px, calc((100% - 48px) / 4)), 1fr)); }
+.features { grid-template-columns: repeat(auto-fit, minmax(max(220px, calc((100% - 48px) / 6)), 1fr)); }
 
 .features .card { padding: 16px 18px; }
 
@@ -573,6 +573,10 @@ footer {
       <p>Windows, Linux, MacOS and Android.</p>
     </div>
     <div class="card">
+      <h3>RetroAchievements (Casual)</h3>
+      <p>Take on challenges and earn your rank in the leaderboard.</p>
+    </div>
+    <div class="card">
       <h3>Ray tracing</h3>
       <p>Laser light, real shadows and reflections, sunbeams through the fog.</p>
     </div>
@@ -587,6 +591,10 @@ footer {
     <div class="card">
       <h3>VR Support</h3>
       <p>See the game like never before in VR with OpenXR.</p>
+    </div>
+    <div class="card">
+      <h3>HDR 10 Support <span class="pill">Experimental</span></h3>
+      <p>See the lights as if looking through a window.</p>
     </div>
   </div>
   </section>
