@@ -458,8 +458,19 @@
     return ((at(x0, z0) * (1 - tx) + at(x0 + 1, z0) * tx) * (1 - tz) + (at(x0, z0 + 1) * (1 - tx) + at(x0 + 1, z0 + 1) * tx) * tz) * scale;
   }
 
-  // Unit kinds that fly: TIE fighter, interceptor, bomber and (D), the shuttles, the heavy raptor shuttle and the rebel transport.
-  const FLYING_UNITS = new Set([0x0C, 0x12, 0x13, 0x29, 0x24, 0x2C, 0x4D, 0x2B]);
+  // Unit kinds that fly: TIE fighter, interceptor, bomber and (D), the shuttles, the heavy raptor shuttle, the Boss hut (Moff Seerdon's
+  // shuttle), the rebel transport, the probe droid, the World Devastator and the scripted ships (0x21: yachts, cruise ships, the Blockade
+  // Runner, transports).
+  const FLYING_UNITS = new Set([0x0C, 0x12, 0x13, 0x29, 0x24, 0x2C, 0x4D, 0x48, 0x2B, 0x0E, 0x37, 0x21]);
+
+  // Scenery models that hang in the air, placed at the flying height too: Taloraan's buoy, platform and cloud city.
+  const FLYING_PROPS = new Set(['b_twp_hi', 'b_trp_hi', 'b_tsp_hi']);
+
+  // The one scripted ship that is not a ship: the homestead's treadwell droid drives on the ground.
+  const GROUND_PROPS = new Set(['b_dr1_lo']);
+
+  // Whether a scenery record is placed in the air: its model hangs there, or it is a flying kind that is not a ground model.
+  const propFlies = (model, kind) => FLYING_PROPS.has(model) || (FLYING_UNITS.has(kind) && !GROUND_PROPS.has(model));
 
   // A level's typical flying height, from its stock flight paths: the median over the paths that fly (a median above 1 unit, so ground
   // units' paths are left out) of their points' height above the ground under them; 4 when it has none. sky: the ground is far below
@@ -532,6 +543,6 @@
 
   Object.assign(L, {
     hmpGrid, writeHMP, hmpResize, hmpShiftLights, hmpSetSun, parseTexTable, decodeTerrainTex, TERRAIN_TEX_BYTES, encodeTerrainTex, PAINT_MARK,
-    paintPath, terrainTexRGBA, paintApply, groundAt, FLYING_UNITS, flyerHeight, texAdd, modAssetFile, paintBudget
+    paintPath, terrainTexRGBA, paintApply, groundAt, FLYING_UNITS, propFlies, flyerHeight, texAdd, modAssetFile, paintBudget
   });
 };

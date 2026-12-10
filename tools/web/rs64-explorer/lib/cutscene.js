@@ -1579,7 +1579,7 @@
   }
 
   // Timeline clips (frames) from the events: a camera shot runs to the next cut; an actor is on screen from a show (6) to its next hide
-  // (7); music (1) plays to the next cue or a stop (2); S-foils (11) and fog blends (24) last p2 frames; walk rate (13) and draw range (17) hold to the next of their
+  // (7); music (1) plays to the next cue or a stop (2); S-foils (11) and fog blends (24) last p2 frames; walk rate (13) holds to the next of its
   // kind; voice (0) and sounds (3) are as long as their audio (audioLength(e) seconds, or null) with locked ends; the rest are instants.
   // startEvent / endEvent are the events a drag of that end moves (null: the clip's edge is the cutscene's, or a stop to be created).
   const CUT_LANES = {
@@ -1657,11 +1657,11 @@
       {
         clip(lane, e.type === 11 ? 'foils' : 'fogBlend', e.frame, e.frame + e.p[2], { startEvent: e, event: e });
       }
-      else if (e.type === 13 || e.type === 17)
+      else if (e.type === 13)
       {
-        const hold = next(e, (x) => x.type === e.type && (e.type === 17 || x.p[0] === e.p[0]));
+        const hold = next(e, (x) => x.type === 13 && x.p[0] === e.p[0]);
 
-        clip(lane, e.type === 13 ? 'walk' : 'fog', e.frame, hold?.frame ?? F, { startEvent: e, endEvent: hold ?? null, lockEnd: !hold, event: e });
+        clip(lane, 'walk', e.frame, hold?.frame ?? F, { startEvent: e, endEvent: hold ?? null, lockEnd: !hold, event: e });
       }
       else if (e.type === 0 || e.type === 3)
       {

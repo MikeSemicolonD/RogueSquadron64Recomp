@@ -401,7 +401,7 @@ const flyHeights = new Map();
 
 function placingFlyer()
 {
-  return !!placing?.startsWith('enemy:') && FLYING_UNITS.has(+placing.slice(6));
+  return (!!placing?.startsWith('enemy:') && FLYING_UNITS.has(+placing.slice(6))) || (!!placing?.startsWith('prop:') && propFlies(placing.slice(5), propCatalog?.get(placing)?.item.sub));
 }
 
 // The open level's ground and stock flying height, read once per level while a flyer is being placed.
@@ -1166,7 +1166,7 @@ async function addEnemy(sub, pos, path, rot = null, newPath = UNITS_NEED_PATH.ha
     if (newPath && !path)
       await newPathFor(added, THREE.MathUtils.degToRad(added.rot[1]));
     else
-      await reselect(0, added.index);
+      await reselect(0, added.index, true);
   });
 }
 

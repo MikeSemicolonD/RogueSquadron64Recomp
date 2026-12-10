@@ -752,6 +752,69 @@ function selectGroup(objs)
   attachGizmo();
 }
 
+// Shift + drag boxes a selection: every item of this edit mode whose middle is inside the box joins it. It is registered after the
+// corner listeners, so a Shift drag of a path point still moves the point.
+let marquee = null;
+const _marqueeBox = new THREE.Box3();
+const _marqueeAt = new THREE.Vector3();
+
+function marqueeHits(x0, y0, x1, y1)
+{
+  const r = canvas.getBoundingClientRect();
+
+  return editTargets().filter((o) => {
+    const p = _marqueeBox.setFromObject(o).getCenter(_marqueeAt).project(camera);
+    const x = r.left + ((p.x + 1) / 2) * r.width;
+    const y = r.top + ((1 - p.y) / 2) * r.height;
+
+    return editItemOf(o) && p.z < 1 && x >= x0 && x <= x1 && y >= y0 && y <= y1;
+  });
+}
+
+function marqueeStart(e)
+{
+  if (e.button !== 0 || !e.shiftKey || !pickMode() || placing || rulePathPick || objPick || gizmo.axis)
+    return;
+
+  marquee = { x: e.clientX, y: e.clientY, box: null };
+  controls.enabled = false;
+}
+
+function marqueeMove(e)
+{
+  if (!marquee || (!marquee.box && Math.hypot(e.clientX - marquee.x, e.clientY - marquee.y) <= 4))
+    return;
+
+  marquee.box ??= document.body.appendChild(elem('div', { id: 'marquee' }));
+
+  Object.assign(marquee.box.style, {
+    left: `${Math.min(marquee.x, e.clientX)}px`,
+    top: `${Math.min(marquee.y, e.clientY)}px`,
+    width: `${Math.abs(e.clientX - marquee.x)}px`,
+    height: `${Math.abs(e.clientY - marquee.y)}px`
+  });
+}
+
+function marqueeEnd(e)
+{
+  if (!marquee)
+    return;
+
+  const { x, y, box } = marquee;
+
+  marquee = null;
+  controls.enabled = true;
+
+  if (!box)
+    return;
+
+  box.remove();
+
+  const now = group ? group.members.map((m) => m.o) : (sel ? [sel.o] : []);
+
+  selectGroup([...now, ...marqueeHits(Math.min(x, e.clientX), Math.min(y, e.clientY), Math.max(x, e.clientX), Math.max(y, e.clientY))]);
+}
+
 // Shift+click: adds the item to the selection, or takes it out.
 function toggleInGroup(hit)
 {
@@ -1215,9 +1278,9 @@ async function commitSel(target = sel)
 const SHOT_LINKS = 'mod/camera_shots.txt';
 
 // The selected item again after its level reloads (an edit can move or grow its record).
-async function reselect(type, index)
+async function reselect(type, index, keepCaches = false)
 {
-  await reloadLevel(selected);
+  await reloadLevel(selected, keepCaches);
   select(editObjects().findLast(([, x]) => x.type === type && x.index === index && !x.pathEvent)?.[0] ?? null);
 }
 
@@ -2041,7 +2104,8 @@ function showCorners()
 
 // Capture-phase listeners run before the orbit controls and the gizmo, so a corner drag neither orbits nor reselects.
 canvas.addEventListener('pointerdown', (e) => {
-  if (e.button !== 0 || !corners.length)
+  // While a path or object is being picked for a field, the click belongs to that pick (rulePathClick).
+  if (e.button !== 0 || !corners.length || rulePathPick)
     return;
 
   const h = pick(e, corners);
@@ -2202,3 +2266,7 @@ canvas.addEventListener('pointerup', (e) => {
 
   movePathPoint(sel.it, c.point, c.from, `Move point ${c.point + 1}`);
 }, true);
+
+canvas.addEventListener('pointerdown', marqueeStart, true);
+addEventListener('pointermove', marqueeMove);
+addEventListener('pointerup', marqueeEnd, true);

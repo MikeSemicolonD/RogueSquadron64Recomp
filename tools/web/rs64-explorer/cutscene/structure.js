@@ -499,6 +499,11 @@ function fillCutEvPanel()
         return `<label title="${esc(tip)}">${esc(label)} <input type="color" data-k="0" data-rgb="1" value="#${rgb.toString(16).padStart(6, '0')}"></label>`;
       }
 
+      const offset = CUT_PARAM_OFFSETS[`${e.type}:${k}`];
+
+      if (offset)
+        return `<label title="${esc(tip)}">${esc(label)} <input type="number" min="${-offset}" data-k="${k}" data-offset="${offset}" value="${v - offset}"></label>`;
+
       return `<label title="${esc(tip)}">${esc(label)} ${pick ? `<select data-k="${k}">${pick}</select>` : `<input type="number" data-k="${k}" value="${v}">`}</label>`;
     }).join('') + `<button data-icon="delete" title="Delete this event (Delete key)" id="cutEvDel"></button>`;
   setEditIcon($('cutEvDel'), 'delete');
@@ -519,11 +524,27 @@ function fillCutEvPanel()
         else if (inp.dataset.byte)
           f.events[i].p[+k] = ((f.events[i].p[+k] & ~0xff) | Math.max(1, Math.min(127, Math.round(v)))) >>> 0;
         else
-          f.events[i].p[+k] = v >>> 0;
+          f.events[i].p[+k] = Math.max(0, v + (+inp.dataset.offset || 0)) >>> 0;
+
+        // A draw range's flying high never sits under its flying low: set lower it stops there, and a raised low takes it along.
+        if (f.events[i].type === 17)
+          f.events[i].p[1] = Math.max(f.events[i].p[0], f.events[i].p[1]);
       });
 
       selectCutEvent(cutSelEvent);
     };
+
+  if (e.type === 17)
+    p.querySelector('[data-k="1"]').min = e.p[0];
+
+  // Number fields also change by dragging up and down, saved as one undo step on release.
+  for (const inp of p.querySelectorAll('input[type=number][data-k]'))
+  {
+    const time = inp.dataset.k === 't';
+    const fit = (v) => (time ? Math.max(0, v).toFixed(2) : THREE.MathUtils.clamp(Math.round(v), +inp.min || 0, +inp.max || Infinity));
+
+    dragNumber(inp, time ? 0.02 : 0.2, (v) => (inp.value = fit(v)), () => inp.onchange());
+  }
 }
 
 // The Audio lane's add menu: every song cue (type 1, the cue table at CUT_SONGS), voice line (type 0) and cutscene sound (type 3, the
