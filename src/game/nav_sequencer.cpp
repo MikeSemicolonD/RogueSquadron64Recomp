@@ -1182,6 +1182,12 @@ static void nav_menu(uint8_t* rdram, const char* st)
     r.confirms = rs64_menu_confirms();
 }
 
+// The lobby's English entry and page names as the current language shows them.
+static std::string shown(const char* en)
+{
+    return rs64::menucfg::translate_live(en);
+}
+
 static void nav_lobby(uint8_t* rdram, const char* st) {
 
     const std::string title = nav_str(rdram, nav_word(rdram, 0xCE730u));
@@ -1191,40 +1197,40 @@ static void nav_lobby(uint8_t* rdram, const char* st) {
         case kStepLobbyMain:  // main menu: MULTIPLAYER (like START, it opens the pilot select); the title screen before it (no entries) takes START
             if (rdram[(0xCE730u + 0x04) ^ 3] == 1) { nav_advance(); return; }
 
-            if (is(st, "menu.main") && nav_pick(rdram, "MULTIPLAYER")) nav_repress(N64_A_BUTTON);
+            if (is(st, "menu.main") && nav_pick(rdram, shown("MULTIPLAYER").c_str())) nav_repress(N64_A_BUTTON);
             else if (is(st, "menu") && rdram[(0xCE730u + 0x95) ^ 3] == 0) nav_repress(N64_START_BUTTON);
             break;
         case kStepLobbyPilot:  // pilot select: confirm the pilot in front (the runner copies a save); the lobby page opens instead of mission select
-            if (title == "MULTIPLAYER") { nav_advance(); return; }
+            if (title == shown("MULTIPLAYER")) { nav_advance(); return; }
             if (rdram[(0xCE730u + 0x04) ^ 3] == 1) nav_repress(N64_A_BUTTON);
             break;
 
         // the page: HOST GAME or JOIN GAME, re-pressed until the lobby starts (a press during the page's swipe-in is dropped)
         case kStepLobbyPage: {
             if (g_target.b == 2) {
-                if (title == "MULTIPLAYER") {
+                if (title == shown("MULTIPLAYER")) {
                     fprintf(stderr, "[nav] lobby: page reached\n");
                     s_disabled = true;
                 }
                 break;
             }
 
-            const char* entry = g_target.b == 0 ? "HOST GAME" : "JOIN GAME";
+            const std::string entry = shown(g_target.b == 0 ? "HOST GAME" : "JOIN GAME");
 
             if (lobby_state() != 0) {
-                fprintf(stderr, "[nav] lobby: %s\n", entry);
+                fprintf(stderr, "[nav] lobby: %s\n", entry.c_str());
                 nav_advance();
 
                 return;
             }
 
-            if (title == "MULTIPLAYER" && nav_pick(rdram, entry)) nav_repress(N64_A_BUTTON);
+            if (title == shown("MULTIPLAYER") && nav_pick(rdram, entry.c_str())) nav_repress(N64_A_BUTTON);
 
             // JOIN GAME opened its page: pick the first list row, six above the pager (REFRESH, or < REFRESH > with more pages), until a game shows there or the typed address is joined directly.
-            const int refresh = nav_find_entry(rdram, "REFRESH");
-            const int more = refresh >= 0 ? refresh : nav_find_entry(rdram, "< REFRESH >");
+            const int refresh = nav_find_entry(rdram, shown("REFRESH").c_str());
+            const int more = refresh >= 0 ? refresh : nav_find_entry(rdram, shown("< REFRESH >").c_str());
 
-            if (title == "JOIN GAME" && more >= 6) {
+            if (title == shown("JOIN GAME") && more >= 6) {
                 nav_write_u8(rdram, 0xCE730u + 0x94, (uint8_t)(more - 6));
                 nav_repress(N64_A_BUTTON);
             }
@@ -1649,8 +1655,8 @@ extern "C" void rs64_nav_tick(uint8_t* rdram, int overlay)
     const auto now = std::chrono::steady_clock::now();
 
     // Time the game spends on its own is not a stuck step: the boot before the first menu (longer than either budget on the Android emulator), any cutscene,
-    // which plays on wall time at any speed (the hangar's take-off runs 12 s after its load), and a level's opening crawl.
-    if ((s_step == 0 && (is(st, "unknown") || is(st, "attribution") || is(st, "cinematic"))) || rs64_state_in_cinematic() || rs64::host::flag("crawl")) s_watchdog = 0;
+    // which plays on wall time at any speed (the hangar's take-off runs 12 s after its load), a level's opening crawl, and a demo target's idle wait (about 68 s).
+    if ((s_step == 0 && (is(st, "unknown") || is(st, "attribution") || is(st, "cinematic"))) || rs64_state_in_cinematic() || rs64::host::flag("crawl") || g_target.kind == NAV_DEMO) s_watchdog = 0;
 
     if (s_watchdog == 0) s_step_since = now;
 

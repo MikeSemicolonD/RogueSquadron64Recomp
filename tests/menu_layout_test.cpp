@@ -96,6 +96,25 @@ int main() {
         CHECK(condition_key("config:fast", "") == "config:fast");
     }
 
+    // slider_carry_moves_both_ways_at_60fps (a 60 fps step is 32 / 60 = 0.533)
+    {
+        using rs64::menu::slider_carry;
+
+        const float step = 32.0f / 60.0f;
+        float up = slider_carry(-1.0f, 30, 30.0f + step, 127.0f);
+
+        up = slider_carry(up, (int)up, (float)(int)up + step, 127.0f);
+        CHECK((int)up == 31);
+
+        float down = slider_carry(-1.0f, 30, 30.0f - step, 127.0f);
+
+        down = slider_carry(down, (int)down, (float)(int)down - step, 127.0f);
+        CHECK((int)down == 28 || (int)down == 29);
+        CHECK(slider_carry(126.9f, 126, 127.0f, 127.0f) <= 127.0f);
+        CHECK(slider_carry(0.2f, 0, 0.0f, 127.0f) >= 0.0f);
+        CHECK(slider_carry(40.5f, 30, 30.5f, 127.0f) == 30.5f);
+    }
+
     std::printf("menu_layout_test: ok\n");
 
     return 0;

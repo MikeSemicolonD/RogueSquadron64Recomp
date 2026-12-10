@@ -423,8 +423,9 @@ const WEBMCP_TOOLS = [
       mcpNeedLevel();
 
       const picked = mcpObject(type, index)[1];
-      const it = picked.musicRegion ?? picked;
       const dir = selected;
+      const dv = await rom.read(dir + '/dat');
+      const it = recordNow(dv, picked.musicRegion ?? picked);
 
       if (!canDelete(it))
         throw new Error('Only units, zones and triggers can be deleted');
@@ -432,7 +433,6 @@ const WEBMCP_TOOLS = [
       if (it.name && nameUses(romBytes.subarray(0, BLOB_START), it.name, 0, 0))
         throw new Error(`"${it.name}" is named by the mission's script, so deleting it could break the mission: move it away instead`);
 
-      const dv = await rom.read(dir + '/dat');
       const refs = it.name ? nameUses(u8(dv), it.name, it.offset, it.offset + dv.getUint32(it.offset + 8)) : 0;
 
       if (refs && !force)
@@ -449,6 +449,39 @@ const WEBMCP_TOOLS = [
       await reloadLevel(dir);
 
       return { deleted: mcpItem(it) };
+    },
+  },
+  {
+    name: 'rs64_level_duplicate',
+    edit: true,
+    description: 'Copies objects of the open level (type + index from rs64_level_objects) offset away (default [4, 0, 0]) in one undo step, as Ctrl+D does a selection: copied paths get names of their own, and a copied unit flies, and a copied path continues into, the copies of the paths copied with it, so units and their routes copy as a set. Returns the copies.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        objects: {
+          type: 'array',
+          minItems: 1,
+          items: { type: 'object', properties: { type: { type: 'integer' }, index: { type: 'integer' } }, required: ['type', 'index'] }
+        },
+        offset: vec3
+      },
+      required: ['objects']
+    },
+    run: async ({ objects, offset = [4, 0, 0] }) => {
+      mcpNeedLevel();
+
+      const members = objects.map(({ type, index }) => {
+        const [o, it] = mcpObject(type, index);
+
+        if (it.pathEvent)
+          throw new Error('A path event is added on its spline in the page, not copied');
+
+        return { o, it };
+      });
+
+      const copies = await duplicateGroup(offset, members);
+
+      return { copies: copies.map(([type, index]) => mcpItem(mcpObject(type, index)[1])) };
     },
   },
   {
@@ -478,7 +511,7 @@ const WEBMCP_TOOLS = [
   {
     name: 'rs64_cutscene_add_event',
     edit: true,
-    description: 'Adds an event to the open cutscene at a frame (or seconds): type is the event kind (0 voice line, 1 music, 2 music stop, 3 sound, 5 effect, 6 appear, 7 disappear, 8 weapon fire, ... as rs64_cutscene lists them) with up to 4 parameters (p0 is the voice id, song cue, sound slot or actor index).',
+    description: 'Adds an event to the open cutscene at a frame (or seconds): type is the event kind (0 voice line, 1 music, 2 music stop, 3 sound, 5 effect, 6 appear, 7 disappear, 8 weapon fire, ... 24 fog, as rs64_cutscene lists them) with up to 4 parameters (p0 is the voice id, song cue, sound slot or actor index). Fog: p0 the colour 0xRRGGBB (0xFF000000 keeps it), p1 the reach (0 auto, 1 scale, 2 thin, 3 stock, 255 keeps it), p2 frames to blend over, p3 where it starts x1000 (0 keeps it); it lasts until the cutscene ends. Parameters left out are the nearest event of its kind\'s, as the page adds them.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -497,9 +530,15 @@ const WEBMCP_TOOLS = [
 
       const f = cut.file;
       const at = THREE.MathUtils.clamp(Math.round(frame ?? (seconds ?? cut.t * f.frames / f.fps) * f.fps), 0, f.frames);
+      const like = f.events.filter((e) => e.type === type).sort((a, b) => Math.abs(a.frame - at) - Math.abs(b.frame - at))[0];
+      const base = like?.p ?? cutNewParams(type);
       let i = -1;
 
-      if (!(await editCutFile('Add ' + TL_KIND[type], (g) => (i = cutAddEvent(g, { type, frame: at, p: [0, 1, 2, 3].map((k) => (params[k] ?? 0) >>> 0) })))))
+      if (!(await editCutFile('Add ' + TL_KIND[type], (g) => (i = cutAddEvent(g, {
+        type,
+        frame: at,
+        p: [0, 1, 2, 3].map((k) => (params[k] ?? base[k]) >>> 0)
+      })))))
         throw new Error($('cutStatus').textContent || 'The event was not added');
 
       selectCutEvent(i);
@@ -604,7 +643,7 @@ const WEBMCP_TOOLS = [
   {
     name: 'rs64_lights_set_preset',
     edit: true,
-    description: 'Adds or replaces one light preset by name in the project\'s roguesq_lights.json (preset: { name, enabled, mesh?, cameraUnits?, level?, lights: [{ name, enabled, description: { position, diffuseColor, attenuationRadius, attenuationExponent, shadowOffset } }] }), or removes it with preset null. One undo step.',
+    description: 'Adds or replaces one light preset by name in the project\'s roguesq_lights.json (preset: { name, enabled, mesh?, cameraUnits?, level?, haze?, lights: [{ name, enabled, description: { position, diffuseColor, attenuationRadius, attenuationExponent, shadowOffset } }] }), or removes it with preset null. haze is a level preset\'s light shafts: { amount 0-0.9, range in game units, color? [r, g, b] 0-1 }. One undo step.',
     inputSchema: { type: 'object', properties: { name: { type: 'string' }, preset: { type: ['object', 'null'] } }, required: ['name', 'preset'] },
     run: async ({ name, preset }) => {
       mcpNeedRom();
@@ -961,6 +1000,76 @@ const WEBMCP_TOOLS = [
       syncLevelSettings();
 
       return { level: dir, settings: modLevelOf(dir) };
+    },
+  },
+  {
+    name: 'rs64_level_look_get',
+    edit: false,
+    description: 'A level\'s look, as its Water, fog and clouds window shows it: environment (its environment.json: fog, clouds, bounds and cutscene fog, docs/guides/modding.md), water (on, level, waves, speed; null when the level has none), sun (from: degrees round the map, up: degrees above the horizon, strength: against the level\'s own) and lightShafts (the haze of its light preset, set with rs64_lights_set_preset). Defaults to the open level.',
+    inputSchema: { type: 'object', properties: { level: { type: 'string' } } },
+    run: async ({ level }) => {
+      mcpNeedRom();
+
+      const dir = mcpRulesLevel(level);
+      const lvNum = /\/lv_[0-9a-z]$/.test(stockDir(dir)) ? parseInt(stockDir(dir).slice(-1), 36) : -1;
+      const { from, up, strength } = await levelSun(dir);
+
+      await readLights();
+
+      const haze = lightsAll().find((q) => !q.mesh && !q.sprite && q.level === lvNum && q.haze);
+
+      return {
+        level: dir,
+        environment: envParse(await virtualText(ENV_PATH(rulesFolderOf(dir)))),
+        water: datWaterGet(await rom.read(dir + '/dat')) ?? null,
+        sun: { from, up, strength },
+        lightShafts: haze ? { preset: haze.name, ...haze.haze } : null
+      };
+    },
+  },
+  {
+    name: 'rs64_level_look_set',
+    edit: true,
+    description: 'Changes a level\'s look in one undo step. environment maps environment.json keys to values (null removes one): fog { start, reach, color }, clouds { wind, altitude, tint }, bounds [min X, max X, min Z, max Z], cutscenes { intro | extro | special: { start, reach, color } } (a cutscene\'s fog, which ends with it). water: any of on, level, waves, speed. sun: any of from, up, strength, or null for the level\'s own. Defaults to the open level.',
+    inputSchema: {
+      type: 'object',
+      properties: { level: { type: 'string' }, environment: { type: 'object' }, water: { type: 'object' }, sun: { type: ['object', 'null'] } },
+    },
+    run: async ({ level, environment, water, sun }) => {
+      mcpNeedRom();
+
+      const dir = mcpRulesLevel(level);
+      const path = ENV_PATH(rulesFolderOf(dir));
+      const bad = Object.keys(environment ?? {}).filter((k) => !['fog', 'clouds', 'bounds', 'cutscenes'].includes(k));
+
+      if (bad.length)
+        throw new Error(`Not an environment.json key: ${bad.join(', ')} (fog, clouds, bounds, cutscenes)`);
+
+      if (water && !datWaterGet(await rom.read(dir + '/dat')))
+        throw new Error('This level has no water');
+
+      await historyGroup('Look', async () => {
+        if (environment)
+        {
+          const doc = envParse(await virtualText(path));
+
+          for (const [k, v] of Object.entries(environment))
+            v === null ? delete doc[k] : (doc[k] = v);
+
+          await editText(path, envWrite(doc), 'Environment');
+        }
+
+        if (water)
+          await editAsset(dir + '/dat', (b) => datWaterSet(b, { ...datWaterGet(b), ...water }), 'Water');
+
+        if (sun !== undefined)
+          await setLevelSun(dir, sun && { ...(await levelSun(dir)), ...sun }, 'Sun');
+      });
+
+      if (dir === selected || cut?.fogDir === dir)
+        await refreshView();
+
+      return WEBMCP_TOOLS.find((x) => x.name === 'rs64_level_look_get').run({ level: dir });
     },
   },
   {
@@ -1355,7 +1464,7 @@ const WEBMCP_TOOLS = [
   {
     name: 'rs64_level_links',
     edit: false,
-    description: 'What an object in the open level is linked to, as its Events / Objects panel shows: for a trigger area (type 7 sub 0x18/0x19) what sets it off, its camera shot, destroy list and the wave it starts; for an enemy its wave and path; for a wingman start its path; for a music region its song; for a path whether NPCs attack the player at its end. Also lists the level\'s waves, cameras, paths and songs to choose from.',
+    description: 'What an object in the open level is linked to, as its Events / Objects panel shows: for a trigger area (type 7 sub 0x18/0x19) what sets it off, its camera shot, destroy list and the wave it starts; for an enemy its wave and path; for a wingman start its path; for a music region its song; for a path whether NPCs attack the player at its end, whether it loops, the paths its craft go on to (always, or only when a stock condition holds) and the route of linked paths it is part of (each end with whether a path event sends its craft off). Also lists the level\'s waves, cameras, paths and songs to choose from.',
     inputSchema: { type: 'object', properties: { type: { type: 'integer' }, index: { type: 'integer' } }, required: ['type', 'index'] },
     run: async ({ type, index }) => {
       mcpNeedLevel();
@@ -1394,7 +1503,22 @@ const WEBMCP_TOOLS = [
         L.song = parseMusicCues(romBytes).cues.find((c) => c.cue === it.songs?.[0])?.name ?? it.songs?.[0] ?? null;
 
       if (isFlightPath(it))
-        L.attackAtEnd = splineAttackEnd(u8(dv), it);
+      {
+        const now = recordNow(dv, it);
+        const route = splineRoute(dv, items, items.find((x) => x.type === 3 && x.index === it.index));
+        const t = pathThenGet(dv, now);
+
+        Object.assign(L, {
+          attackAtEnd: splineAttackEnd(u8(dv), now),
+          loop: splineLoops(dv, now),
+          next: t.rows.flatMap((r) => r.names.filter((n) => n !== it.name).map((path) => ({ path, always: pathThenAlways(r) }))),
+          then: { rows: t.rows.map((r) => ({ kind: PATH_THEN_WORD[r.kind], a: r.a, b: r.b, paths: r.names })), otherwise: t.otherwise },
+          route: {
+            pieces: [...route.pieces].map((p) => p.name),
+            ends: route.ends.map((e) => ({ path: e.item.name, events: e.events, otherwise: e.otherwise, crashes: e.broken && !e.events }))
+          }
+        });
+      }
 
       out.choices = {
         waves: Object.keys(waves),
@@ -1409,7 +1533,7 @@ const WEBMCP_TOOLS = [
   {
     name: 'rs64_level_set_link',
     edit: true,
-    description: 'Sets one link of an object in the open level (see rs64_level_links). link: "cameraShot" (value: a camera name or null; personal: co-op only the trigger\'s player sees it), "destroy" (value: object names), "setOffBy" (value: "player" and/or unit names that fire a trigger area), "startWave" / "waitWave" (value: a wave name, new names make a wave; null for none; force replaces a trigger\'s stock flag), "path" (value: a path name, null, or "__new" for a new straight path from the object; copyFrom: { level, path } copies a stock flight path), "song" (value: a song name or cue number), "attackAtEnd" (value: boolean; false needs force, as a path leading nowhere crashes the game).',
+    description: 'Sets one link of an object in the open level (see rs64_level_links). link: "cameraShot" (value: a camera name or null; personal: co-op only the trigger\'s player sees it), "destroy" (value: object names), "setOffBy" (value: "player" and/or unit names that fire a trigger area), "startWave" / "waitWave" (value: a wave name, new names make a wave; null for none; force replaces a trigger\'s stock flag), "path" (value: a path name, null, or "__new" for a new straight path from the object; copyFrom: { level, path } copies a stock flight path), "song" (value: a song name or cue number), and for a path: "attackAtEnd" (value: boolean; false needs force while a choice at the end names no path in the level, as a craft taking it crashes the game), "loop" (value: boolean; on: craft fly the path again when no choice sends them on, and the attack at the end goes; off: their route ends there), "next" (value: a path its craft always go on to once no earlier choice holds, or null to drop that), "then" (value: { rows: [{ kind, a, b, paths }], otherwise: "repeat" | "end" }, the choices tried at the end, first that holds wins; kind "go" always, "flag" if flag a is b (1 on, 0 off), "counter" once counter a reaches b, "random" one of paths, "pause" wait a seconds then go, "repeatN" fly this path a more times first; rs64_level_links shows the current ones) and "extend" (a new piece carrying the route on from its end, with the end attack moved onto it; answers the new piece\'s links).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1417,7 +1541,7 @@ const WEBMCP_TOOLS = [
         index: { type: 'integer' },
         link: {
           type: 'string',
-          enum: ['cameraShot', 'destroy', 'setOffBy', 'startWave', 'waitWave', 'path', 'song', 'attackAtEnd']
+          enum: ['cameraShot', 'destroy', 'setOffBy', 'startWave', 'waitWave', 'path', 'song', 'attackAtEnd', 'loop', 'next', 'then', 'extend']
         },
         value: {},
         personal: { type: 'boolean' },
@@ -1569,16 +1693,64 @@ const WEBMCP_TOOLS = [
 
         await editItem(it, (b) => musicZoneSet(b, it, cue.cue), `Song: ${it.name || 'music region'} -> ${cue.name}`);
       }
+      else if (link === 'extend')
+      {
+        need(isFlightPath(it), 'route');
+
+        const added = await extendPath(it.index);
+
+        return WEBMCP_TOOLS.find((x) => x.name === 'rs64_level_links').run({ type: 3, index: added });
+      }
       else
       {
-        need(isFlightPath(it), 'attack-at-end');
-
-        if (!value && !force)
-          throw new Error('A craft that reaches the end of a path leading nowhere crashes the game: pass force if this path continues into another one');
+        need(isFlightPath(it), link === 'attackAtEnd' ? 'attack-at-end' : 'route');
 
         const tpl = await getAttackTemplate();
+        const now = recordNow(dv, it);
+        const find = (b) => parseDAT(dvOf(b)).items.find((x) => x.type === 3 && x.index === it.index);
+        const crashes = (b) => pathThenBroken(dvOf(b), parseDAT(dvOf(b)).items, find(b)) >= 0;
+        const paths = new Set(items.filter((x) => x.type === 3 && x.name).map((x) => x.name));
 
-        await editItem(it, (bytes) => splineSetAttackEnd(bytes, it, !!value, tpl), `${value ? 'Attack' : 'No attack'} at the end: ${it.name || 'path'}`);
+        if (link === 'next' && value != null && !paths.has(value))
+          throw new Error(`No path ${value} in this level`);
+
+        if (link === 'then')
+        {
+          const missing = (value?.rows ?? []).flatMap((r) => r.paths ?? []).find((n) => !paths.has(n));
+          const kind = (value?.rows ?? []).find((r) => !['repeatN', 'flag', 'counter', 'random', 'go', 'pause'].includes(r.kind));
+
+          if (missing)
+            throw new Error(`No path ${missing} in this level`);
+
+          if (kind)
+            throw new Error(`No choice kind ${kind.kind}: use go, flag, counter, random, pause or repeatN`);
+        }
+
+        if (link === 'attackAtEnd' && !value && !force && crashes(u8(dv)))
+          throw new Error('A choice at this path\'s end names no path in this level, so a craft that reaches the end crashes the game: fix it, or pass force if the craft is sent off it before the end');
+
+        const change = {
+          attackAtEnd: (bytes) => splineSetAttackEnd(bytes, now, !!value, tpl),
+          loop: (bytes) => {
+            const out = splineSetLoop(bytes, now, !!value);
+
+            return value && splineAttackEnd(out, find(out)) ? splineSetAttackEnd(out, find(out), false, tpl) : out;
+          },
+          next: (bytes) => splineSetNext(bytes, now, value),
+          then: (bytes) => pathThenSet(bytes, now, {
+            rows: (value?.rows ?? []).map((r) => ({ kind: PATH_THEN[r.kind], a: r.a ?? 0, b: r.b ?? 0, names: r.paths ?? [] })),
+            otherwise: value?.otherwise ?? 'end'
+          })
+        }[link];
+
+        const label = {
+          attackAtEnd: value ? 'Attack at the end' : 'No attack at the end',
+          loop: value ? 'Loop' : 'No loop',
+          next: value ? `Then ${value}` : 'No next path',
+          then: 'Then choices'
+        }[link];
+
+        await editItem(it, change, `${label}: ${it.name || 'path'}`);
       }
 
       return WEBMCP_TOOLS.find((x) => x.name === 'rs64_level_links').run({ type, index });

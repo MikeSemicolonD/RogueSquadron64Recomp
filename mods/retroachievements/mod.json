@@ -1,0 +1,11 @@
+{
+  "game_id": "rs64",
+  "id": "retroachievements",
+  "display_name": "RetroAchievements",
+  "description": "Earn this game's RetroAchievements set (softcore). Sign in from ACHIEVEMENTS on the main menu. Cheats and gameplay mods stop unlocks from counting.",
+  "version": "1.0.0",
+  "authors": ["RogueSquadron64Recomp"],
+  "minimum_recomp_version": "0.0.0",
+  "enabled_by_default": true,
+  "native_libraries": { "retroachievements": ["rs64_mod_init"] }
+}

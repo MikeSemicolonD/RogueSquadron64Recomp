@@ -34,6 +34,7 @@ A level holds 8191 different ground tiles; a bar shows use once a level passes 8
 In Objects or Events mode:
 
 - **Click** to select; **right-click** picks from everything under the cursor.
+- **Shift+click** adds an item to the selection or takes it out. **Double-click** a unit on a path, or a path, to select its whole route (only the paths the marker filter shows). A selection moves, rotates and scales as one: **Global** about its centre, **Local** each item in place, a path about its own middle. **F** frames it, **Ctrl+D** copies every item in it and selects the copies, and **Delete** removes them, each as one undo step. A unit copied with its path flies the copy, so double-click a fighter and press Ctrl+D to copy it with its whole route.
 - **W**, **E**, **R** move, rotate, scale; **X** toggles world / local axes, **F** focuses the view on it. The panel has exact values.
 - **Name** renames it; rules, camera shots and paths follow. The player start and names a stock script uses can't change.
 - **Ctrl+D** duplicates, **Delete** removes (refused, with the reason, if the mission needs it).
@@ -61,7 +62,7 @@ An opened row has two buttons: **Edit** copies the rule into your mod's rules, w
 
 Pick a path in the unit's panel. *(then attacks the player)* marks paths ending in an attack run. **Copy from another level…** (type to search by level, path or craft) or **New path** add one; both end in an attack, since a path leading nowhere crashes the game.
 
-In Events mode, drag a path's points (**Shift+drag**: height, **Ctrl+click**: add after, **Alt+click**: delete, minimum 4). Craft fly from the second point to the second-last.
+In Paths mode, drag a path's points (**Shift+drag**: height, **Ctrl+click**: add after, **Alt+click**: delete, minimum 4). Craft fly from the second point to the second-last.
 
 **Loop** sends craft round the path again: it closes the path's shape and makes the path continue into itself, the way the game's own looping paths do (many other paths only look closed). A loop never reaches the end, so it replaces **At the end: attack the player**. On a looping path, a path event's **Along %** carries on past 100% from 0%. The box is off when the path always continues into another one first.
 

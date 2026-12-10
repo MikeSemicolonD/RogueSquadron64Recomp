@@ -21,6 +21,7 @@ extern SDL_Window* g_sdl_window;
 #endif
 #include "common/rt64_user_configuration.h"
 #include "video/video_config.h"
+#include "video/hdr_display.h"
 
 #ifndef HLSL_CPU
 #define HLSL_CPU
@@ -108,6 +109,28 @@ extern "C" volatile long long g_rs64_snap_us;
 static std::atomic<RT64::Application*> g_rt64_app{nullptr};
 
 static constexpr const char* kLightsFile = "roguesq_lights.json";
+static constexpr uint32_t kTaloraanLevel = 10;
+
+// The HDR swap chain asked for (a RenderSwapChainColorSpace): scRGB on Windows, HDR10 elsewhere.
+static int preferred_hdr_space()
+{
+
+    static const int s_space = [] {
+
+        const char* v = recomp::dbg::env_str("ROGUESQ_HDR_FORMAT");
+
+        if (v && std::strcmp(v, "hdr10") == 0) return 2;
+        if (v && std::strcmp(v, "scrgb") == 0) return 1;
+
+#if defined(_WIN32)
+        return 1;
+#else
+        return 2;
+#endif
+    }();
+
+    return s_space;
+}
 
 // Modification times and sizes of every roguesq_lights.json the reader below can see (next to the exe and in mod folders), as one string.
 static std::string light_files_stamp()
@@ -977,6 +1000,17 @@ public:
 
 #endif
 
+#if defined(RS64_OPENXR)
+        hdr_blocked_ = vr;
+#endif
+
+#if defined(_WIN32)
+        const rs64::video::HdrDisplay setup_display = rs64::video::query_hdr_display(window_handle.window);
+#else
+        const rs64::video::HdrDisplay setup_display = rs64::video::query_hdr_display(nullptr);
+#endif
+
+        rs64lights::hdrConfig().request.store(hdr_request(!setup_display.known || setup_display.hdr_on));
         setup_result = map_result(app->setup(thread_id));
 
 #if defined(RS64_OPENXR)
@@ -1157,14 +1191,24 @@ public:
         diag().log_vi_state();
 
         // Menu display settings: MSAA recreates the render targets first, as the F1 inspector does.
-        // A demo's cutscene stays at the game's own rate: tweening its cloud sheets stuttered (Taloraan's intro).
-        const bool demo_play = rs64::ls::demo_active((const uint8_t*)app->core.RDRAM) && !rs64_state_in_cinematic();
+        // A demo's cutscene stays at the game's own rate (it runs real frames at the mission rate), and so does the Taloraan demo, whose cloud floor and sheets step under tweening.
+        const uint8_t* demo_ram = (const uint8_t*)app->core.RDRAM;
+        const bool demo_play = rs64::ls::demo_active(demo_ram) && !rs64_state_in_cinematic() && rs64::mips::rw(demo_ram, 0x80130B70u) != kTaloraanLevel;
         const rs64::video::ApplyResult menu_cfg = rs64::video::apply_pending(app->userConfig, demo_play);
 
         if (menu_cfg.msaa) app->updateMultisampling();
         if (menu_cfg.changed) app->updateUserConfig(menu_cfg.discard_fbs);
 
+        rs64_sound_settings_sync(demo_ram);
         maybe_persist_video_cfg();
+
+#if defined(_WIN32)
+        rs64::video::refresh_hdr_display(window_handle_.window, 120);
+#elif defined(__ANDROID__)
+        rs64::video::refresh_hdr_display(nullptr, 120);
+#endif
+
+        push_hdr_config();
 
         const auto pres0 = std::chrono::high_resolution_clock::now();
         app->updateScreen();
@@ -1233,6 +1277,7 @@ private:
     uint32_t game_vi_origin_ = 0;     // VI origin/width as the game set them, before apply_vi_overrides
     uint32_t game_vi_width_ = 0;
     std::string video_cfg_path_;      // roguesq_video.json next to the exe ("" = disabled)
+    bool hdr_blocked_ = false;
     std::string video_cfg_snapshot_;  // last-persisted userConfig json; F1-menu edits rewrite the file
 
     struct VideoCfgPin {
@@ -1321,6 +1366,41 @@ private:
         rs64::video::set_draw_distance((float)h.draw_pct / 100.0f);
 
         fprintf(stderr, "[ls] replay display: widescreen=%u draw=%.2f (from the recording)\n", h.widescreen, h.draw_pct / 100.0);
+    }
+
+    int hdr_request(bool display_hdr) const
+    {
+        return (rs64::video::hdr_output() && display_hdr && !hdr_blocked_) ? preferred_hdr_space() : 0;
+    }
+
+    // Asks for HDR while HDR output is on and the monitor has HDR on (the present thread rebuilds the swap chain on a change), and resolves the settings' 0 (follow the monitor) to nits for the encode pass.
+    void push_hdr_config()
+    {
+
+        rs64lights::HdrConfig& hdr = rs64lights::hdrConfig();
+        const rs64::video::HdrDisplay display = rs64::video::hdr_display();
+
+#if defined(_WIN32) || defined(__ANDROID__)
+
+        if (display.known)
+        {
+            hdr.request.store(hdr_request(display.hdr_on));
+        }
+
+#else
+        hdr.request.store(hdr_request(true));
+#endif
+
+        const float set_white = rs64::video::hdr_paper_white();
+        const float set_peak = rs64::video::hdr_peak();
+        const float monitor_white = display.known ? display.sdr_white_nits : 200.0f;
+        const float monitor_peak = (display.max_nits > 0.0f) ? display.max_nits : 1000.0f;
+        const float white = (set_white > 0.0f) ? set_white : monitor_white;
+        const float peak = std::max((set_peak > 0.0f) ? set_peak : monitor_peak, white);
+
+        hdr.paperWhite.store(white);
+        hdr.peak.store(peak);
+        hdr.boost.store(rs64::video::hdr_boost() / 100.0f);
     }
 
     // Persist F1-menu display changes back to roguesq_video.json. The menu edits app->userConfig

@@ -114,7 +114,7 @@ struct State {
     XrSpace handSpaces[2] = { XR_NULL_HANDLE, XR_NULL_HANDLE };
     XrPath handPaths[2] = { XR_NULL_PATH, XR_NULL_PATH };
 
-    // Right thumbstick, which the game doesn't use: up and down set the player's size (vrScale).
+    // Right thumbstick, which the game doesn't use: up and down set the player's size (vrScale) when ROGUESQ_VR_RESIZE is on.
     XrAction scaleStick = XR_NULL_HANDLE;
     Uint32 scaleTicks = 0;
 
@@ -471,7 +471,7 @@ bool create_pad_actions()
     std::strncpy(scale.actionName, "player-size", XR_MAX_ACTION_NAME_SIZE - 1);
     std::strncpy(scale.localizedActionName, "player size", XR_MAX_LOCALIZED_ACTION_NAME_SIZE - 1);
 
-    if (XR_SUCCEEDED(xrCreateAction(g.actionSet, &scale, &g.scaleStick))) {
+    if (env_on("ROGUESQ_VR_RESIZE") && XR_SUCCEEDED(xrCreateAction(g.actionSet, &scale, &g.scaleStick))) {
         suggest(g.scaleStick, kScaleStickPaths);
     }
 

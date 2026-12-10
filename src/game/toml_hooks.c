@@ -15,6 +15,13 @@ void rs64_th_loadDatFile_800472E8(uint8_t* rdram, recomp_context* ctx)
     rs64_load_level_packages(rdram, ctx);
 }
 
+// applyAccountUnlocksToSettings, at its exit
+void rs64_th_applyAccountUnlocksToSettings_8006E198(uint8_t* rdram, recomp_context* ctx)
+{
+    (void)ctx;
+    rs64_sound_settings_loaded(rdram);
+}
+
 // cinematicLoopBody entry
 void rs64_th_cinematicLoopBody_entry(uint8_t* rdram, recomp_context* ctx)
 {
@@ -121,6 +128,11 @@ void rs64_th_runMenuModelViewerScreen_800C29F8(uint8_t* rdram, recomp_context* c
     }
 
     rs64_attrib_wait_vi_yield(rdram, ctx);
+
+    // Skip Any Cutscene: A, B or START during the fade-in or hold ($s2 0/1) starts the fade-out (2).
+    if ((uint32_t)ctx->r18 < 2 && rs64_skip_any_cutscene() && (MEM_W(0, 0x8013A960) & 0xD000) != 0) {
+        ctx->r18 = 2;
+    }
 }
 
 // tickFormatMessageWorker 0x800B380C
@@ -1033,6 +1045,30 @@ void rs64_th_setViewStateBytesAndFadeScale_entry(uint8_t* rdram, recomp_context*
     rs64_env_fog_color(rdram, ctx);
 }
 
+// loadLevelAssets 0x800454F8
+void rs64_th_loadLevelAssets_800454F8(uint8_t* rdram, recomp_context* ctx) {
+
+    rs64_env_clear_color(ctx);
+}
+
+// slotEffectHandlerDispatch 0x800A72B0
+void rs64_th_slotEffectHandlerDispatch_800A72B0(uint8_t* rdram, recomp_context* ctx) {
+
+    rs64_env_clear_color(ctx);
+}
+
+// runInMissionFrame 0x800FAD6C
+void rs64_th_runInMissionFrame_800FAD6C(uint8_t* rdram, recomp_context* ctx) {
+
+    rs64_env_clear_color(ctx);
+}
+
+// loadSkyHorizonHob 0x8005B184
+void rs64_th_loadSkyHorizonHob_8005B184(uint8_t* rdram, recomp_context* ctx) {
+
+    rs64_env_horizon_color(rdram, (uint32_t)ctx->r17);
+}
+
 // loadPlayerStartPosition 0x800B0060
 void rs64_th_loadPlayerStartPosition_800B0060(uint8_t* rdram, recomp_context* ctx) {
 
@@ -1253,6 +1289,13 @@ int rs64_th_menuOverlayInit_entry(uint8_t* rdram, recomp_context* ctx)
     g_current_scene = (int)(unsigned)ctx->r5;
 
     if (rs64_nav_skip_front_end(rdram)) return 1;
+
+    // Skip Intro: the boot attribution screens (action 9) are left out.
+    if (ctx->r5 == 9 && rs64_skip_intro())
+    {
+        g_current_scene = -1;
+        return 1;
+    }
 
     rs64_mod_levels_menu((int)ctx->r5);
     rs64_ships_menu((int)ctx->r5);
@@ -1919,6 +1962,8 @@ int rs64_th_runInMissionFrame_800FA7D8(uint8_t* rdram, recomp_context* ctx) {
 
     if (rs64_hook(RS64_HOOK_MISSION_FRAME_PADS, rdram, ctx)) return 1;
 
+    rs64_mission_camera_skip_frame(MEM_HU(0, 0x80130B88));
+
     return 0;
 }
 
@@ -2194,17 +2239,29 @@ int rs64_th_getAvailablePlayerCraftFlagsIgnoreUnlocks_entry(uint8_t* rdram, reco
     return 1;
 }
 
+// hangarInitialize's call: a1 = the craft the hangar starts on, s1 = level.
+void rs64_th_runHangarMenuFromOverlay_800C68A4(uint8_t* rdram, recomp_context* ctx) {
+
+    int c = rs64_mod_levels_first_craft((uint32_t)ctx->r17);
+
+    if (c >= 0) ctx->r5 = c;
+}
+
 // Mod level debrief and progress (see rogue_squadron.toml).
 void rs64_th_postLevelStatScreen_entry(uint8_t* rdram, recomp_context* ctx) {
 
     rs64_mod_levels_debrief_begin(rdram, (uint32_t)ctx->r5);
+    rs64_rl_debrief_level((uint32_t)ctx->r5);
 }
 void rs64_th_postLevelStatScreen_800C092C(uint8_t* rdram, recomp_context* ctx) {
 
     rs64_mod_levels_medal_earned((int)(uint8_t)ctx->r2);
+    rs64_rl_medal(rdram, (int)(uint8_t)ctx->r2);
 }
 void rs64_th_postLevelStatScreen_800C09C4(uint8_t* rdram, recomp_context* ctx)
 {
+
+    rs64_rl_rank(rdram, (int)(uint8_t)ctx->r2);
 
     if (rs64_mod_levels_debriefing()) ctx->r2 = MEM_BU((int32_t)0x80130B11, 0);
 }
@@ -3008,8 +3065,52 @@ void rs64_th_mainGameLoop_8003E10C(uint8_t* rdram, recomp_context* ctx) {
     ctx->r5 = (gpr)(int32_t)kd;
 }
 
+// Skip Intro: gMissionState+0x21 skips the boot intro call. It also picks the front end's SELECT LEVEL return, so 0x8003E114 clears it again.
+static int s_intro_skipped = 0;
+
+// mainGameLoop 0x8003E0DC
+void rs64_th_mainGameLoop_8003E0DC(uint8_t* rdram, recomp_context* ctx) {
+
+    static int s_done = 0;
+
+    if (s_done) return;
+
+    s_done = 1;
+
+    if (!rs64_skip_intro() || MEM_BU(0x21, 0x80130B10) != 0) return;
+
+    MEM_BU(0x21, 0x80130B10) = 1;
+    s_intro_skipped = 1;
+}
+
+// cinematicLoopBody 0x800A615C: a0 is whether START skips the cutscene. Skip Any Cutscene sets it for mission intros and outros and the boot intro (level 0x13), not the other special scenes.
+void rs64_th_cinematicLoopBody_800A615C(uint8_t* rdram, recomp_context* ctx) {
+
+    const int32_t kind = MEM_W(0x8C, ctx->r29);
+
+    if ((kind != 2 || (uint32_t)ctx->r21 == 0x13) && rs64_skip_any_cutscene()) ctx->r4 = 1;
+}
+
+// runModelViewerLoop 0x800CA4BC: v0 is the crawl's seen bit, which lets A/START end it.
+void rs64_th_runModelViewerLoop_800CA4BC(uint8_t* rdram, recomp_context* ctx) {
+
+    if (rs64_skip_any_cutscene()) ctx->r2 = 1;
+}
+
+// updateEffectObjectOrientationQuat 0x8004E1C0: reached only for the camera shot driving the view (flag 0x20), s2's +0xEC is its remaining hold. A skipped sequence runs it out every frame, so the game cuts through the chain to its own end.
+void rs64_th_updateEffectObjectOrientationQuat_8004E1C0(uint8_t* rdram, recomp_context* ctx) {
+
+    if (rs64_mission_camera_tick()) MEM_W(0xEC, ctx->r18) = 0;
+}
+
 // mainGameLoop 0x8003E114
 void rs64_th_mainGameLoop_8003E114(uint8_t* rdram, recomp_context* ctx) {
+
+    if (s_intro_skipped)
+    {
+        MEM_BU(0x21, 0x80130B10) = 0;
+        s_intro_skipped = 0;
+    }
 
     rs64_nav_boot_cutscene_done();
 }

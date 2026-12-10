@@ -66,12 +66,26 @@ void aspect_get(const json& a, const char* key, double& out)
 
 std::atomic<float> g_draw_distance{1.0f};
 std::atomic<bool> g_keep_cutscene{true};
+std::atomic<bool> g_skip_intro{false};
+std::atomic<bool> g_skip_any_cutscene{false};
+std::atomic<bool> g_discord_status{true};
+std::atomic<float> g_master_volume{100.0f};
+std::atomic<float> g_game_volume[3] = { 100.0f, 100.0f, 100.0f };
+std::atomic<bool> g_subtitles{false};
+std::atomic<bool> g_stereo{true};
+std::atomic<bool> g_sound_saved{false};
+std::atomic<bool> g_hdr_output{false};
+std::atomic<int> g_hdr_output_pin{-1};
+std::atomic<float> g_hdr_paper_white{0.0f};
+std::atomic<float> g_hdr_peak{0.0f};
+std::atomic<float> g_hdr_boost{0.0f};
 std::atomic<bool> g_vr_mode{false};
 constexpr float kVrScaleMin = 0.25f;
 constexpr float kVrScaleMax = 16.0f;
 // The size that felt right in an X-wing cockpit on a Quest 2.
 std::atomic<float> g_vr_scale[3]{ 8.0f, 4.0f, 2.0f };
 constexpr const char* kVrScaleKeys[3] = { "vrScale", "vrScaleMenus", "vrScaleCutscenes" };
+constexpr const char* kGameVolumeKeys[3] = { "musicVolume", "soundFxVolume", "speechVolume" };
 
 std::atomic<bool> g_legacy_terrain{false};
 
@@ -201,6 +215,16 @@ const ApiKey* api_key(std::string_view name)
 
     for (const ApiKey& k : kApiKeys)
     {
+
+#ifndef _WIN32
+
+        // RecompLauncher offers the D3D choices on every system, so off Windows they start as auto instead of failing.
+        if (k.api == UC::GraphicsAPI::D3D12 || k.api == UC::GraphicsAPI::D3D11) {
+            continue;
+        }
+
+#endif
+
         if (name == k.name) return &k;
     }
 
@@ -266,6 +290,8 @@ int choice_of(const UC& uc, Display d)
         case Display::TextureFilter:      return uc.threePointFiltering ? 1 : 0;
         case Display::UpscaleFilter:      return upscale_choice(uc);
         case Display::GraphicsApi:        return api_choice(uc);
+        case Display::VSync:              return uc.vsync ? 1 : 0;
+        case Display::TripleBuffering:    return uc.displayBuffering == UC::DisplayBuffering::Triple ? 1 : 0;
         case Display::TargetFps:          break;
     }
 
@@ -330,6 +356,12 @@ void step_in(UC& uc, Display d)
             break;
         case Display::FrameInterpolation:
             uc.refreshRate = (next && interp_allowed(uc)) ? interp_rate() : UC::RefreshRate::Original;
+            break;
+        case Display::VSync:
+            uc.vsync = next != 0;
+            break;
+        case Display::TripleBuffering:
+            uc.displayBuffering = next ? UC::DisplayBuffering::Triple : UC::DisplayBuffering::Double;
             break;
         case Display::TargetFps:
         {
@@ -457,6 +489,113 @@ void set_terrain_tessellation(int quads)
 
 void set_keep_cutscene_draw_distance(bool on) {
     g_keep_cutscene.store(on, std::memory_order_relaxed);
+}
+
+bool skip_intro() {
+    return g_skip_intro.load(std::memory_order_relaxed);
+}
+
+void set_skip_intro(bool on) {
+    g_skip_intro.store(on, std::memory_order_relaxed);
+}
+
+bool skip_any_cutscene() {
+    return g_skip_any_cutscene.load(std::memory_order_relaxed);
+}
+
+void set_skip_any_cutscene(bool on) {
+    g_skip_any_cutscene.store(on, std::memory_order_relaxed);
+}
+
+bool discord_status() {
+    return g_discord_status.load(std::memory_order_relaxed);
+}
+
+void set_discord_status(bool on) {
+    g_discord_status.store(on, std::memory_order_relaxed);
+}
+
+float master_volume() {
+    return g_master_volume.load(std::memory_order_relaxed);
+}
+
+void set_master_volume(float percent) {
+    g_master_volume.store(std::clamp(percent, 0.0f, 100.0f), std::memory_order_relaxed);
+}
+
+float game_volume(int channel) {
+    return g_game_volume[std::clamp(channel, 0, 2)].load(std::memory_order_relaxed);
+}
+
+void set_game_volume(int channel, float percent) {
+    g_game_volume[std::clamp(channel, 0, 2)].store(std::clamp(percent, 0.0f, 100.0f), std::memory_order_relaxed);
+}
+
+bool subtitles() {
+    return g_subtitles.load(std::memory_order_relaxed);
+}
+
+void set_subtitles(bool on) {
+    g_subtitles.store(on, std::memory_order_relaxed);
+}
+
+bool stereo() {
+    return g_stereo.load(std::memory_order_relaxed);
+}
+
+void set_stereo(bool on) {
+    g_stereo.store(on, std::memory_order_relaxed);
+}
+
+bool sound_settings_saved() {
+    return g_sound_saved.load(std::memory_order_relaxed);
+}
+
+void set_sound_settings_saved(bool on) {
+    g_sound_saved.store(on, std::memory_order_relaxed);
+}
+
+bool hdr_output()
+{
+
+    const int pin = g_hdr_output_pin.load(std::memory_order_relaxed);
+
+    return pin >= 0 ? pin != 0 : g_hdr_output.load(std::memory_order_relaxed);
+}
+
+void set_hdr_output(bool on) {
+
+    g_hdr_output_pin.store(-1, std::memory_order_relaxed);
+    g_hdr_output.store(on, std::memory_order_relaxed);
+}
+
+// 0 stays 0 (automatic); anything else is held to the range.
+static float auto_or_clamp(float v, float lo, float hi) {
+    return v == 0.0f ? 0.0f : std::clamp(v, lo, hi);
+}
+
+float hdr_paper_white() {
+    return g_hdr_paper_white.load(std::memory_order_relaxed);
+}
+
+void set_hdr_paper_white(float nits) {
+    g_hdr_paper_white.store(auto_or_clamp(nits, 80.0f, 400.0f), std::memory_order_relaxed);
+}
+
+float hdr_peak() {
+    return g_hdr_peak.load(std::memory_order_relaxed);
+}
+
+void set_hdr_peak(float nits) {
+    g_hdr_peak.store(auto_or_clamp(nits, 400.0f, 4000.0f), std::memory_order_relaxed);
+}
+
+float hdr_boost() {
+    return g_hdr_boost.load(std::memory_order_relaxed);
+}
+
+void set_hdr_boost(float percent) {
+    g_hdr_boost.store(std::clamp(percent, 0.0f, 100.0f), std::memory_order_relaxed);
 }
 
 bool vr_mode() {
@@ -684,6 +823,8 @@ ApplyResult apply_pending(UC& uc, bool demo)
     uc.threePointFiltering = d.threePointFiltering;
     uc.filtering = d.filtering;
     uc.graphicsAPI = d.graphicsAPI;
+    uc.vsync = d.vsync;
+    uc.displayBuffering = d.displayBuffering;
     g_pending = false;
 
     apply_demo_interp(uc, demo, r);
@@ -806,6 +947,24 @@ static void scalar_fields(F&& f)
     f("drawDistance", draw_distance, set_draw_distance);
     f("hudPlacement", hud_placement, set_hud_placement);
     f("keepCutsceneDrawDistance", keep_cutscene_draw_distance, set_keep_cutscene_draw_distance);
+    f("skipIntro", skip_intro, set_skip_intro);
+    f("skipAnyCutscene", skip_any_cutscene, set_skip_any_cutscene);
+    f("discordStatus", discord_status, set_discord_status);
+    f("masterVolume", master_volume, set_master_volume);
+
+    for (int c = 0; c < 3; c++)
+    {
+        f(kGameVolumeKeys[c], [c] { return game_volume(c); }, [c](float v) { set_game_volume(c, v); });
+    }
+
+    f("subtitles", subtitles, set_subtitles);
+    f("stereo", stereo, set_stereo);
+
+    // The setting itself, not hdr_output(), which follows the ROGUESQ_HDR_OUTPUT pin.
+    f("hdrOutput", [] { return g_hdr_output.load(std::memory_order_relaxed); }, [](bool on) { g_hdr_output.store(on, std::memory_order_relaxed); });
+    f("hdrPaperWhite", hdr_paper_white, set_hdr_paper_white);
+    f("hdrPeak", hdr_peak, set_hdr_peak);
+    f("hdrBoost", hdr_boost, set_hdr_boost);
     f("vrMode", vr_mode, set_vr_mode);
 
     for (int s = 0; s < 3; s++)
@@ -829,6 +988,8 @@ void apply_friendly(UC& uc, const json& j)
     scalar_fields([&](const char* key, auto getter, auto setter) {
         if (auto v = rs64::settings::get<decltype(getter())>(j, key)) setter(*v);
     });
+
+    set_sound_settings_saved(has(kGameVolumeKeys[0]) || has(kGameVolumeKeys[1]) || has(kGameVolumeKeys[2]) || has("subtitles") || has("stereo"));
 
     using rs64::settings::get;
 
@@ -966,6 +1127,16 @@ json to_friendly(const UC& uc)
             j[key] = v;
         }
     });
+
+    if (!sound_settings_saved())
+    {
+        for (const char* key : kGameVolumeKeys) {
+            j.erase(key);
+        }
+
+        j.erase("subtitles");
+        j.erase("stereo");
+    }
 
     std::unique_lock lock(g_language_mutex);
 
@@ -1181,6 +1352,18 @@ void apply_env_overrides(UC& uc)
         uc.internalColorFormat = hdr ? UC::InternalColorFormat::High : UC::InternalColorFormat::Automatic;
 
         fprintf(stderr, "[RT64] HDR=%d\n", hdr ? 1 : 0);
+    }
+
+    if (env_str("ROGUESQ_VSYNC")) {
+        uc.vsync = env_on("ROGUESQ_VSYNC");
+    }
+
+    if (env_str("ROGUESQ_HDR_OUTPUT")) {
+        g_hdr_output_pin.store(env_on("ROGUESQ_HDR_OUTPUT") ? 1 : 0, std::memory_order_relaxed);
+    }
+
+    if (env_str("ROGUESQ_TRIPLE_BUFFERING")) {
+        uc.displayBuffering = env_on("ROGUESQ_TRIPLE_BUFFERING") ? UC::DisplayBuffering::Triple : UC::DisplayBuffering::Double;
     }
 
     // ROGUESQ_HLE_DEV_MODE=1|0: the F1 inspector.

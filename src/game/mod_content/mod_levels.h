@@ -91,6 +91,9 @@ struct ModLevel {
     // Approved craft (getAvailablePlayerCraftFlags bits), or kTemplateCraft for the template's.
     int craftMask = -1;
 
+    // The first approved craft listed (its bit number), where the hangar starts; -1 keeps the template's.
+    int firstCraft = -1;
+
     // Opening crawl: kCrawlTemplate (the template's, if it has one), kCrawlNone, or its own text then planet pan-down 0-3.
     int crawl = -2;
     std::string crawlChapter, crawlTitle, crawlBody;
@@ -390,6 +393,10 @@ inline std::vector<ModLevel> parseModLevels(const std::string& mod, const std::s
             l.craftMask = craftMaskOf(names, &bad);
             for (const auto& b : bad) errors.push_back(mod + ": level '" + l.id + "' unknown craft '" + b + "'");
             if (!l.craftMask) l.craftMask = kTemplateCraft;
+            for (const auto& n : names) {
+                const auto it = std::find_if(std::begin(kCraftNames), std::end(kCraftNames), [&](const char* c) { return n == c; });
+                if (it != std::end(kCraftNames) && l.firstCraft < 0) l.firstCraft = (int)(it - std::begin(kCraftNames));
+            }
         }
         if (e.contains("medals") && e["medals"].is_object()) {
             const auto& m = e["medals"];

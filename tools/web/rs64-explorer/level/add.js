@@ -1198,8 +1198,10 @@ const HELP_TOOL_NAMES = { view: 'select', translate: 'move', rotate: 'rotate', s
 const HELP_WHEN = {
   selected: () => !!sel,
   tools: () => sel && !sel.fixed && editTools(sel).length,
-  axes: () => HELP_WHEN.tools() && !sel.it.pathEvent,
-  duplicate: () => sel && !sel.fixed && !sel.it.pathEvent,
+  axes: () => !!group || (HELP_WHEN.tools() && !sel.it.pathEvent),
+  duplicate: () => sel && !sel.fixed,
+  eventCopy: () => !!sel?.it.pathEvent,
+  eventPaste: () => canPasteEvent(),
   remove: () => sel && canDelete(sel.it),
   path: () => sel && sel.it.type === 3 && sel.it.sub === 3 && sel.it.points?.length >= 4 && !sel.pathNode
 };
@@ -1223,9 +1225,9 @@ function syncHelp()
 // src is an item of this level, or { it, dv } from another level's DAT (copied inert). zone: { size, rot } written over a zone's footprint (+0x28) and rotation (+0x1C) when it was dragged out.
 async function addItem(src, pos, zone, rot = null)
 {
-  const it = src.it ?? src;
   const dir = selected;
   const dv = src.dv ?? (await rom.read(dir + '/dat'));
+  const it = src.dv ? src.it : recordNow(dv, src.it ?? src);
   let rec = new Uint8Array(dv.buffer, dv.byteOffset + it.offset, dv.getUint32(it.offset + 8)).slice();
 
   if (src.dv)
@@ -1405,7 +1407,8 @@ async function foreignTemplates(dir)
   return out;
 }
 
-async function fillAddKinds() {
+async function fillAddKinds()
+{
   addTemplates = new Map();
 
   for (const m of root?.getObjectByName('markers')?.children ?? [])
@@ -1428,12 +1431,12 @@ async function fillAddKinds() {
     if (!addTemplates.has(k))
       addTemplates.set(k, t);
 
-  if (dir !== selected || editMode !== 'events')
+  if (dir !== selected || !markerMode())
     return;
 
   addEntries = [];
 
-  for (const [group, kinds] of LEGEND_GROUPS)
+  for (const [group, kinds] of LEGEND_GROUPS.filter(([g]) => g.startsWith('Path') === (editMode === 'paths')))
   {
     for (const k of kinds ?? [...addTemplates.keys()].filter((x) => x.startsWith('path:') || x === '3'))
       if (addTemplates.has(k))

@@ -121,6 +121,35 @@ const addCopy = async () => {
   return { type: o.added.type, index: o.added.index };
 };
 
+// A TIE fighter added beside Mos Eisley's start with a new path of its own; returns both. Its path's links are what linkRead reads.
+let tiePath = null;
+
+const addTie = async () => {
+  await open('level', LV0);
+
+  const unit = (await t('rs64_level_add_enemy', { sub: 12, pos: [26, -8, 16] })).added;
+  let name = (await t('rs64_level_links', { type: 0, index: unit.index })).links.path;
+
+  if (!name || name === '-')
+    name = (await t('rs64_level_set_link', { type: 0, index: unit.index, link: 'path', value: '__new' })).links.path;
+
+  tiePath = (await t('rs64_level_objects', { type: 3, limit: 2000 })).items.find((x) => x.name === name);
+
+  return { unit, path: tiePath };
+};
+
+const linkRead = [() => read(['rs64_level_links', { type: 3, index: tiePath.index }]), ...levelRead];
+
+// Every TIE fighter of the open level with the path it flies.
+const tieRead = [
+  () => page.evaluate(async () => {
+    const dv = await rom.read(selected + '/dat');
+
+    return parseDAT(dv).items.filter((x) => x.type === 0 && x.sub === 12).map((x) => [x.index, npcPathGet(dv, x)]);
+  }),
+  ...levelRead
+];
+
 const addButton = async () => (await t('rs64_menu_add_button', { menu: 'options', fields: { type: 'label', label: 'Edit test' } })).id;
 const newShip = async () => (await t('rs64_new_ship', { craft: 'xwing', name: 'Edit Ship' })).ship.id;
 
@@ -182,6 +211,86 @@ const CASES = [
 
       return { type: 0, index: o.added.index, link: 'path', value: '__new' };
     }
+  },
+  {
+    name: 'level_set_link loop',
+    edit: 'rs64_level_set_link',
+    read: linkRead,
+    args: async () => (await addTie(), { type: 3, index: tiePath.index, link: 'loop', value: true }),
+    expect: ([l]) => (l.links.loop && !l.links.attackAtEnd ? null : `links: ${JSON.stringify(l.links)}`)
+  },
+  {
+    name: 'level_set_link next',
+    edit: 'rs64_level_set_link',
+    read: linkRead,
+    args: async () => (await addTie(), { type: 3, index: tiePath.index, link: 'next', value: 'WEDGE_Spline_01' }),
+    expect: ([l]) => (l.links.next.some((n) => n.path === 'WEDGE_Spline_01' && n.always) && l.links.route.pieces.includes('WEDGE_Spline_01') ? null : `links: ${JSON.stringify(l.links)}`)
+  },
+  {
+    name: 'level_set_link then',
+    edit: 'rs64_level_set_link',
+    read: linkRead,
+    args: async () => (await addTie(), {
+      type: 3,
+      index: tiePath.index,
+      link: 'then',
+      value: { rows: [{ kind: 'flag', a: 26, b: 1, paths: ['WEDGE_Spline_02'] }, { kind: 'go', paths: ['WEDGE_Spline_01'] }] }
+    }),
+    expect: ([l]) => {
+      const r = l.links.then.rows;
+
+      return r.length === 2 && r[0].kind === 'flag' && r[0].a === 26 && r[1].kind === 'go' && r[1].paths[0] === 'WEDGE_Spline_01' && l.links.next.find((n) => n.path === 'WEDGE_Spline_01')?.always ? null : `links: ${JSON.stringify(l.links)}`;
+    }
+  },
+  {
+    name: 'level_set_link extend',
+    edit: 'rs64_level_set_link',
+    read: linkRead,
+    args: async () => (await addTie(), { type: 3, index: tiePath.index, link: 'extend' }),
+    expect: ([l]) => (l.links.next.length === 1 && !l.links.attackAtEnd && l.links.route.pieces.length === 2 ? null : `links: ${JSON.stringify(l.links)}`)
+  },
+  {
+    name: 'level_duplicate a unit with its path',
+    edit: 'rs64_level_duplicate',
+    read: tieRead,
+    args: async () => {
+      const { unit, path } = await addTie();
+
+      return { objects: [{ type: 0, index: unit.index }, { type: 3, index: path.index }], offset: [0, 0, 10] };
+    },
+    expect: ([ties]) => {
+      const [a, b] = ties.slice(-2);
+
+      return a[1] && b[1] && a[1] !== b[1] ? null : `the copy flies its own path: ${JSON.stringify(ties.slice(-2))}`;
+    }
+  },
+  {
+    name: 'level_look_set',
+    edit: 'rs64_level_look_set',
+    read: [['rs64_level_look_get', {}], ...envRead],
+    args: async () => (await open('level', LV0), { environment: { fog: { start: 0.5, color: [16, 32, 48] } }, sun: { from: 90 } }),
+    expect: ([look, env]) => (env.fog.start === 0.5 && look.sun.from === 90 && look.sun.strength === 1 ? null : `look: ${JSON.stringify(look)}`)
+  },
+  {
+    name: 'level_look_set water',
+    edit: 'rs64_level_look_set',
+    read: [['rs64_level_look_get', {}]],
+    args: async () => {
+      for (const n of '0123456789abcdefgh')
+      {
+        const look = await read(['rs64_level_look_get', { level: 'data/level/lv_' + n }]);
+
+        if (look.water?.on)
+        {
+          await open('level', look.level);
+
+          return { water: { waves: look.water.waves + 1 } };
+        }
+      }
+
+      throw new Error('no level with water');
+    },
+    expect: ([look]) => (look.water.waves >= 1 ? null : `look: ${JSON.stringify(look)}`)
   },
   {
     name: 'level_set_path_points',
@@ -281,6 +390,17 @@ const CASES = [
       return fog.length === 1 && fog[0].kind === 'Fog' && fog[0].frame === 100 && fog[0].params.join() === [0x0000ff, 0xff, 60, 0].join()
         ? null
         : `fog event: ${JSON.stringify(fog)}`;
+    }
+  },
+  {
+    name: 'cutscene_add_fog_event with no parameters',
+    edit: 'rs64_cutscene_add_event',
+    read: cutRead,
+    args: async () => (await open('cutscene', 'data/cuts/id0_intro'), { type: 24, frame: 100 }),
+    expect: ([file]) => {
+      const fog = file.events.filter((e) => e.type === 24);
+
+      return fog.length === 1 && fog[0].params.join() === [0xff000000, 0xff, 30, 0].join() ? null : `keeps the fog as it is: ${JSON.stringify(fog)}`;
     }
   },
   {

@@ -87,7 +87,7 @@ A static recompilation of **Star Wars: Rogue Squadron** (USA v1.0) for the N64 b
 - **Keyboard and mouse:** fly with the mouse and fire with the mouse buttons.
   - **Menu navigation with the Mouse:** ability to seamlessly select and control menu navigation exclusively with the mouse via cursor placement, LMB (Start) & RMB (Back)
 - **Gamepads:** any SDL-supported controller works, with gamepad lightbar support.
-  - **Gyro aiming:** turn on **GYRO STEERING** in Game Settings to aim by moving the controller. Tested on a DualSense; Steam Deck and Switch Pro are untested.
+  - **Gyro aiming:** turn on **GYRO STEERING** in Flight Settings to aim by moving the controller. Tested on a DualSense; Steam Deck and Switch Pro are untested.
 - **Flight sticks and H.O.T.A.S.:** use the throttle lever to set your speed, and twist or rudder roll.
 - **Rumble:** the game's own Rumble Pak effects play on gamepads and force-feedback joysticks. Fully adjustable in `roguesq_input.json`.
 - **Full rebinding:** press **F6** in-game to rebind actions, change sensitivity, adjust deadzones, and rumble settings OR use the [Controls Menu Mod](#mods). See [Controls](#controls).
@@ -104,7 +104,7 @@ A static recompilation of **Star Wars: Rogue Squadron** (USA v1.0) for the N64 b
   - See [docs/guides/multiplayer.md](docs/guides/multiplayer.md) for more details.
 - **Ways to connect:** there is no official server. See [docs/guides/co-op-setup.md](docs/guides/co-op-setup.md) for more details.
   - **Direct:** works over LAN (with automatic discovery) and over the internet (with UPnP port forwarding).
-  - **Wi-Fi Direct (Windows 10+, Linux, Android 10+):** play with no router. When there's no shared network, a nearby player who picks JOIN GAME joins the host's own Wi-Fi network automatically. (Android will ask to allow it) Linux needs NetworkManager and only hosts when it isn't already on a Wi-Fi network. Hosting on Linux or Android is untested. macOS doesn't support Wi-Fi Direct (macOS uses 'Network Sharing').
+  - **Wi-Fi Direct (Windows 10+, Linux, Android 10+):** play with no router. When there's no shared network, a nearby player who picks JOIN GAME joins the host's own Wi-Fi network automatically. (Android will ask to allow it) Linux needs NetworkManager and only hosts when it isn't already on a Wi-Fi network. macOS doesn't support Wi-Fi Direct (macOS uses 'Network Sharing').
   - **Steam, using the `steam-relay` mod (Desktop ONLY):** with Steam running, HOST GAME lists your game on Steam, and JOIN GAME shows the open games to pick from (locked ones ask for their password). Steam sees the game as Spacewar (app id 480).
   - **Self-hosted relay server:** anyone can run `rs64_relay`, a small console server for Windows and Linux, and players type its address into the MULTIPLAYER address box, just like a friend's IP. The game remembers the server, HOST GAME lists games there and JOIN GAME shows them. Setup is in [docs/guides/relay-server.md](docs/guides/relay-server.md).
 - **Setup notes:**
@@ -128,7 +128,11 @@ A static recompilation of **Star Wars: Rogue Squadron** (USA v1.0) for the N64 b
   - **Larger Object Pool:** doubles the number of ships, lasers, and explosions the game can track at once, so busy missions stop resetting pooled objects.
   - **Long Tow Cable:** the snowspeeder's tow cable is long enough to wrap an AT-AT several times.
   - **Quit Prompt:** a prompt in the main menu asking if you want to quit.
+  - **RetroAchievements:** earn the game's [RetroAchievements](https://retroachievements.org) set in softcore, with an ACHIEVEMENTS page on the main menu to sign in and see the list. Cheat, level and ship mods stop achievements counting while they are on ([which mods count](docs/guides/modding.md#mods-and-achievements)).
+    - **Recomp Achievements** are separate and built into the game, no mod needed: started from [RecompLauncher](https://recompstore.com), the game sends the same achievements and its speedrun times to the launcher, which shows and keeps them.
+  - **Discord Rich Presence:** shows the mission and craft you are flying on your Discord profile while Discord is running.
   - **Invincibility:** your craft takes no damage. (Off by default)
+  - **Always Gold Medals:** every completed mission earns a gold medal. (Off by default)
   - **Any Craft, Any Mission:** fly any ship on any level. (Off by default)
 
 ## Running
@@ -148,7 +152,7 @@ Actions are for the game's default **Luke** controller setting. The other contro
 | Steer | <kbd>↑</kbd>,<kbd>↓</kbd>,<kbd>←</kbd>,<kbd>→</kbd> (<kbd>A</kbd>/<kbd>D</kbd> turns) | Mouse X/Y | Analog stick | Left stick | Stick X/Y | LS |
 | Fire blasters | <kbd>Space</kbd> | <kbd>LMB</kbd> | B | A (South) | Button 1 (trigger) | A |
 | Fire secondary | <kbd>Alt</kbd> | <kbd>RMB</kbd> | C-Left | B (East) | Button 2 | B |
-| Fire mode | <kbd>X</kbd> | — | C-Down | Y (North) | Button 6 | R1 (Click down) |
+| Fire mode | <kbd>X</kbd> | — | C-Down | Y (North) | Button 6 | R1 |
 | Thrust | <kbd>W</kbd> | — | A | Right trigger | Button 3 | R2 |
 | Brake | <kbd>S</kbd> | — | Z | Left trigger | Button 4 | L2 |
 | Speed (positional) | — | — | — | — | Throttle lever | — |
@@ -157,7 +161,7 @@ Actions are for the game's default **Luke** controller setting. The other contro
 | Cockpit | <kbd>C</kbd> | — | D-Pad Up | D-Pad Up | — | — |
 | Standard | <kbd>V</kbd> | — | D-Pad Down | D-Pad Down | — | — |
 | Close view | <kbd>B</kbd> | — | D-Pad Right | D-Pad Right | — | — |
-| Switch view | <kbd>N</kbd> | — | L | Back | Button 8 | L1 (Click down) |
+| Switch view | <kbd>N</kbd> | — | L | Back | Button 8 | L1 |
 | Look around | <kbd>Q</kbd> | — | C-Up | Left shoulder | Hat | — |
 | Drop camera | <kbd>Z</kbd> | — | D-Pad Left | D-Pad Left | — | — |
 | Confirm (Menu) | <kbd>Enter</kbd> / <kbd>Space</kbd> | — | A | A | Button 3 | A |
@@ -480,7 +484,7 @@ adb install -r app\build\outputs\apk\release\RogueSquadron64Recomp-release.apk
 - **ROM:** on first launch the system file picker asks for `rogue_squadron.z64` (`.v64` and `.n64` also work); the ROM is checked and imported once. (Pushing it to `/sdcard/Android/data/com.rs64recomp.app/files/` with `adb push` also works.)
 - **Touch Controls:** on by default, tap menu buttons directly, swipe carousels, and fly with a virtual stick and N64-style buttons. A paired gamepad will hide the touch overlay.
   - Move and resize the touch buttons by using the gear button in the bottom left corner of the screen when navigating menus or by selecting **TOUCH LAYOUT** (Requires [touch-layout](mods/touch-layout) mod) in the pause menu.
-  - **GYRO STEERING** (Requires [gyro-toggle](mods/gyro-toggle) mod) in Game Settings turns on tilt steering to allow for fine mouse-like aiming.
+  - **GYRO STEERING** (Requires [gyro-toggle](mods/gyro-toggle) mod) in Flight Settings turns on tilt steering to allow for fine mouse-like aiming.
   - Touch settings live in `roguesq_touch.json`.
 - **Mods:** the APK will build and include the mods listed under `android` in [mods/platforms.json](mods/platforms.json) installing them into the app's `mods/` folder.
 - **Debugging:** logs go to logcat under the tag `RS64` (the `Logcat (Android)` task filters it). Environment variables go one `NAME=VALUE` per line in `roguesq_env.txt` in the app's files folder.
@@ -488,7 +492,6 @@ adb install -r app\build\outputs\apk\release\RogueSquadron64Recomp-release.apk
 ### macOS
 
 > [!IMPORTANT]
-> ***Untested* on a Mac.**
 >
 > The release has a universal `RogueSquadron64Recomp.app` (Apple Silicon and Intel, macOS 11+) cross-built from Windows with compiled Metal shaders.
 >
@@ -522,10 +525,9 @@ Without a Mac, the game cross-compiles from **WSL2 / Linux** with [osxcross](htt
 > [!IMPORTANT]
 > Tested on a Quest 2 over Meta Horizon Link.
 
-- **Build:** configure with `-DRS64_OPENXR=ON`. VR needs the Vulkan renderer.
+- **Build:** the Windows and Linux x64 releases include VR. To build it yourself, configure with `-DRS64_OPENXR=ON`. VR needs the Vulkan renderer.
 - **Start:** launch with `--preset vr` to use the [vr video preset](video-presets/vr/roguesq_video.json), which starts in the headset with settings that hold the headset's frame rate. Without a headset or runtime the game starts flat.
 - **Headsets:** choosing the OpenXR runtime, SteamVR and Vive setup, and the Index and Vive controller layouts are in [VR headsets](docs/guides/building-all-platforms.md#what-players-need).
-- **Your size:** push the right thumbstick up to grow or down to shrink until the cockpit feels right. Missions, the menus' 3D scenes (the hangar) and cutscenes each keep their own size, saved as `vrScale`, `vrScaleMenus` and `vrScaleCutscenes`.
 - Missions, cutscenes and SELECT LEVEL are in stereoscopic 3D while the menus and results screens show on a virtual screen in front of you.
 
 The [Meta VR CLI](https://github.com/meta-quest/agentic-tools) (`metavr`) is instrumental in fixing and debugging VR issues. Its `metavr xrsim` commands drive the **Meta XR Simulator**, a headset stand-in that runs the real OpenXR path on the desktop. An agent can start the simulator, pick a device and refresh rate, and launch the game against it, then capture frames and read logs without anyone wearing a headset.

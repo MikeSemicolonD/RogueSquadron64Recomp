@@ -43,8 +43,8 @@ function Build-Windows([string]$arch, [string]$buildDir, [string]$cmakeArch) {
         Invoke-Checked "configure $arch" { cmake -B $buildDir -G "Visual Studio 17 2022" -A $cmakeArch -T ClangCL "-DN64RECOMP_EXE=$repo/build/Debug/N64Recomp.exe" }
     }
 
-    # The "Release, MCP" task leaves RS64_MCP=ON in the cache; AUTO keeps the bridge out of Release.
-    Invoke-Checked "reset MCP $arch" { cmake -B $buildDir -DRS64_MCP=AUTO }
+    # The "Release, MCP" task leaves RS64_MCP=ON in the cache; AUTO keeps the bridge out of Release. Releases ship with VR, which starts flat without a headset.
+    Invoke-Checked "reset MCP $arch" { cmake -B $buildDir -DRS64_MCP=AUTO -DRS64_OPENXR=ON }
     Invoke-Checked "build $arch" { cmake --build $buildDir --config Release --target RogueSquadron64Recomp }
     $stage = Join-Path $env:TEMP "rs64-bundle-$arch"
     if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
@@ -89,7 +89,7 @@ foreach ($target in $Only) {
                 $file = Join-Path $out "RogueSquadron64Recomp-linux-x64-$Version.tar.xz"
                 $wslOut = (wsl.exe -d $WslDistro -e wslpath -a ($file -replace '\\', '/')).Trim()
                 $script = 'set -e; cd "$(wslpath -a ''' + ($repo -replace '\\', '/') + ''')"; ' +
-                    'cmake -S . -B "$HOME/rs64-build-release" -G Ninja -DCMAKE_BUILD_TYPE=Release; ' +
+                    'cmake -S . -B "$HOME/rs64-build-release" -G Ninja -DCMAKE_BUILD_TYPE=Release -DRS64_OPENXR=ON; ' +
                     'cmake --build "$HOME/rs64-build-release" --target RogueSquadron64Recomp -j"$(nproc)"; ' +
                     "bash tools/release/package-linux.sh '$wslOut' `"`$HOME/rs64-build-release`"; " +
                     "bash tools/release/linux/make-appimage.sh '$wslOut' x86_64 '$($wslOut.Substring(0, $wslOut.LastIndexOf('/')))/RogueSquadron64Recomp-$Version-x86_64.AppImage'; " +

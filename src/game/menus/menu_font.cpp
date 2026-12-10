@@ -210,10 +210,30 @@ void ensure_menu_period(uint8_t* rdram)
         }
     }
 
-    for (int k = 0; k < kCount; ++k)
-        if (!rec[k] || !src_rec[k] || (uint16_t)rd_h(rdram, rec[k] + 0x0C) < (uint16_t)rd_h(rdram, src_rec[k] + 0x0C)) return;
+    // Each glyph converts on its own: coming back from a mission reloads only the brace's record, in place, while the others stay converted.
+    bool ready[kCount] = {};
+    bool any = false;
 
-    s_made.clear();
+    for (int k = 0; k < kCount; ++k)
+    {
+        ready[k] = rec[k] && src_rec[k] && (uint16_t)rd_h(rdram, rec[k] + 0x0C) >= (uint16_t)rd_h(rdram, src_rec[k] + 0x0C);
+        any = any || ready[k];
+    }
+
+    if (!any)
+    {
+        return;
+    }
+
+    s_made.erase(std::remove_if(s_made.begin(), s_made.end(), [&](const MadeGlyph& g) {
+
+        for (int k = 0; k < kCount; ++k)
+        {
+            if (ready[k] && kGlyphs[k].to == g.to) return true;
+        }
+
+        return false;
+    }), s_made.end());
 
     // I4 glyphs 33 rows high, loaded at the record's width rounded up; each new glyph takes its source's layout, size and width (a target buffer smaller than its source skips the conversion).
     // Rows keep their bytes (the odd-row word swap stays inside a row), so a row copies as-is.
@@ -221,6 +241,8 @@ void ensure_menu_period(uint8_t* rdram)
 
     for (int k = 0; k < kCount; ++k)
     {
+        if (!ready[k]) continue;
+
         const uint32_t src = (uint32_t)rd_w(rdram, src_rec[k] + 0x10) - 0x80000000u;
         const uint16_t size = (uint16_t)rd_h(rdram, src_rec[k] + 0x0C);
         const uint32_t stride = size / kRows;
@@ -241,7 +263,7 @@ void ensure_menu_period(uint8_t* rdram)
         int first = last;
 
         while (first > 0 && row_lit(first - 1)) --first;
-        if (stride == 0 || last < 0) return;
+        if (stride == 0 || last < 0) continue;
 
         const uint32_t dst = (uint32_t)rd_w(rdram, rec[k] + 0x10) - 0x80000000u;
         const Rows mode = kGlyphs[k].rows;

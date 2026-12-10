@@ -12,6 +12,50 @@ const FOG_REACH = [
 const rgbHex = (c) => '#' + c.map((v) => v.toString(16).padStart(2, '0')).join('');
 const hexRgb = (s) => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16));
 
+const DEG = Math.PI / 180;
+
+// A level's sun as the Sun sliders show it: from (degrees round the map), up (degrees above the horizon) and strength against the level's
+// own sun. The sun lights the terrain (baked when the level loads), the models and the ray-traced shadows.
+async function levelSun(dir)
+{
+  const hmpPath = dir + '/hmp';
+  const now = u8(await rom.read(hmpPath));
+  const own = parseHMP(dvOf(edits.get(hmpPath) ?? now)).light;
+  const light = parseHMP(dvOf(now)).light;
+  const [tx, ty, tz] = light.sunDir;
+  const peak = (c) => Math.max(...c, 1e-6);
+  const strength = +(peak(light.sunColor) / peak(own.sunColor)).toFixed(2);
+
+  return {
+    own,
+    from: Math.round((Math.atan2(-tx, -tz) / DEG + 360) % 360),
+    up: Math.round(Math.asin(Math.min(1, Math.abs(ty) / (Math.hypot(tx, ty, tz) || 1))) / DEG),
+    strength,
+    changed: light.sunDir.some((v, k) => Math.abs(v - own.sunDir[k]) > 1e-4) || strength !== 1
+  };
+}
+
+// Sets the sun (from, up and strength as levelSun gives them, or null for the level's own); the caller rebuilds the view. Strength
+// scales the level's own sun and lit-ground colours.
+async function setLevelSun(dir, sun, label)
+{
+  const { own } = await levelSun(dir);
+
+  const to = sun
+    ? {
+      dir: [-Math.cos(sun.up * DEG) * Math.sin(sun.from * DEG), Math.sin(sun.up * DEG), -Math.cos(sun.up * DEG) * Math.cos(sun.from * DEG)],
+      color: own.sunColor.map((c) => c * sun.strength),
+      world: own.world.map((c) => c * sun.strength)
+    }
+    : { dir: own.sunDir, color: own.sunColor, world: own.world };
+
+  await editAsset(dir + '/hmp', (b) => hmpSetSun(b, to), label);
+
+  for (const k of [...terrainCache.keys()])
+    if (k.startsWith(dir + '|'))
+      terrainCache.delete(k);
+}
+
 // A heading with its on/off box to the right.
 function lookSection(title, on, change)
 {
@@ -124,37 +168,9 @@ function lookPanel(section = null)
         );
     }
 
-    // The sun lights the terrain (baked when the level loads), the models and the ray-traced shadows. Strength scales the level's own sun
-    // and lit-ground colours.
-    const hmpPath = dir + '/hmp';
-    const hmpNow = u8(await rom.read(hmpPath));
-    const ownLight = parseHMP(dvOf(edits.get(hmpPath) ?? hmpNow)).light;
-    const light = parseHMP(dvOf(hmpNow)).light;
-    const [tx, ty, tz] = light.sunDir;
-    const deg = Math.PI / 180;
-    const sunUp = Math.round(Math.asin(Math.min(1, Math.abs(ty) / (Math.hypot(tx, ty, tz) || 1))) / deg);
-    const sunFrom = Math.round((Math.atan2(-tx, -tz) / deg + 360) % 360);
-    const peak = (c) => Math.max(...c, 1e-6);
-    const strength = +(peak(light.sunColor) / peak(ownLight.sunColor)).toFixed(2);
-    const changed = light.sunDir.some((v, k) => Math.abs(v - ownLight.sunDir[k]) > 1e-4) || strength !== 1;
-
-    const setSun = (from, up, s, label) => editAsset(hmpPath, (b) => hmpSetSun(b, {
-      dir: [-Math.cos(up * deg) * Math.sin(from * deg), Math.sin(up * deg), -Math.cos(up * deg) * Math.cos(from * deg)],
-      color: ownLight.sunColor.map((c) => c * s),
-      world: ownLight.world.map((c) => c * s)
-    }), label).then(() => {
-      for (const k of [...terrainCache.keys()])
-        if (k.startsWith(dir + '|'))
-          terrainCache.delete(k);
-
-      return reloadLevel(dir);
-    }).then(render);
-
-    const resetSun = () => editAsset(hmpPath, (b) => hmpSetSun(b, {
-      dir: ownLight.sunDir,
-      color: ownLight.sunColor,
-      world: ownLight.world
-    }), 'Sun').then(() => reloadLevel(dir)).then(render);
+    const { from: sunFrom, up: sunUp, strength, changed } = await levelSun(dir);
+    const setSun = (from, up, s, label) => setLevelSun(dir, { from, up, strength: s }, label).then(() => reloadLevel(dir)).then(render);
+    const resetSun = () => setLevelSun(dir, null, 'Sun').then(() => reloadLevel(dir)).then(render);
 
     if (!section)
       parts.push(
@@ -693,6 +709,17 @@ const musicNames = (names) => {
   return list.slice(0, 2).join(', ') + (list.length > 2 ? ` +${list.length - 2}` : '');
 };
 
+// What sets each mission flag and counter, by name, waves included, for picking a condition.
+function levelConditionSources(dv, waves)
+{
+  const s = musicConditionSources(dv);
+
+  for (const [wave, flag] of Object.entries(waves))
+    (s.flags.get(flag) ?? s.flags.set(flag, new Set()).get(flag)).add(`'${wave}'`);
+
+  return s;
+}
+
 // Picks a mission flag or counter by what sets it; one only the mission script sets has no name, so it shows its number.
 function musicSourcePick(map, value, what, title, apply)
 {
@@ -759,10 +786,7 @@ function musicPanel(region)
     if (dir !== selected)
       return;
 
-    const { flags, counters } = musicConditionSources(dv);
-
-    for (const [wave, flag] of Object.entries(waves))
-      (flags.get(flag) ?? flags.set(flag, new Set()).get(flag)).add(`'${wave}'`);
+    const { flags, counters } = levelConditionSources(dv, waves);
 
     if (!region.musicTrigger)
     {
@@ -948,6 +972,7 @@ async function drawSkyThumb(id)
   const mesh = buildObject(m.hob.objects[0], m, id, { tris: 0, verts: 0, parts: 0 });
   const stage = new THREE.Scene();
 
+  skyMaterials(mesh);
   stage.add(mesh);
   mesh.updateWorldMatrix(true, true);
 

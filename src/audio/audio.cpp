@@ -12,6 +12,7 @@
 #include "ultramodern/ultra64.h"
 #include "ultramodern/ultramodern.hpp"
 #include "util/debug_logs.h"
+#include "video/video_config.h"
 
 #if defined(RS64_OPENXR)
 #include "video/vr_openxr.h"
@@ -1034,21 +1035,23 @@ void queue_samples(int16_t* samples, size_t num_samples)
 
         // Speaker-safety master gain: the MusyX mix clips hard (peaks slam the int16 rail)
         // during busy cinematic SFX. Scale down before SDL so it doesn't blast/distort.
-        // Tunable via ROGUESQ_AUDIO_GAIN (0.0-1.0); default 0.35. Applied after the raw WAV dump.
-        static float s_gain = -1.0f;
+        // 0.35 at the masterVolume setting's 100%; ROGUESQ_AUDIO_GAIN (0.0-1.0) replaces it. Applied after the raw WAV dump.
+        static float s_env_gain = -2.0f;
 
-        if (s_gain < 0.0f) {
+        if (s_env_gain == -2.0f) {
             const char* e = recomp::dbg::env_str("ROGUESQ_AUDIO_GAIN");
-            s_gain = e ? (float)atof(e) : 0.35f;
+            s_env_gain = e ? (float)atof(e) : -1.0f;
 
-            if (s_gain < 0.0f || s_gain > 1.0f) s_gain = 0.35f;
+            if (e && (s_env_gain < 0.0f || s_env_gain > 1.0f)) s_env_gain = 0.35f;
         }
 
-        if (s_gain < 0.999f)
+        const float gain = s_env_gain >= 0.0f ? s_env_gain : 0.35f * rs64::video::master_volume() / 100.0f;
+
+        if (gain < 0.999f)
         {
             size_t n = num_bytes / 2;
 
-            for (size_t i = 0; i < n; ++i) samples[i] = (int16_t)((float)samples[i] * s_gain);
+            for (size_t i = 0; i < n; ++i) samples[i] = (int16_t)((float)samples[i] * gain);
         }
 
         // The game clock can run faster or slower than real time (ROGUESQ_SPEED, the MCP speed tool). The game's demand-paced audio loop has to drain at that

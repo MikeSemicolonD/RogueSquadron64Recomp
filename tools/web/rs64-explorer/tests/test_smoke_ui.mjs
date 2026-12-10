@@ -6,7 +6,11 @@ import { acceptDialog, arg, launchExplorer } from './page.mjs';
 
 const romPath = process.argv[2];
 
-assert.ok(romPath && !romPath.startsWith('--'), 'usage: test_smoke_ui.mjs <rom.z64> [--browser <channel>]');
+assert.ok(romPath && !romPath.startsWith('--'), 'usage: test_smoke_ui.mjs <rom.z64> [--browser <channel>] [--only <check,...>]');
+
+// --only runs just the named checks, plus the ones that open a level, model or cutscene, which later checks build on.
+const only = arg('--only', '')?.split(',').filter(Boolean);
+const OPENS = new Set(['level', 'model', 'cutscene', 'second_level']);
 
 const explorer = await launchExplorer({ browser: arg('--browser', 'msedge') });
 const { browser } = explorer;
@@ -64,6 +68,10 @@ const open = (kind, id) => page.evaluate(([kind, id]) => WEBMCP_TOOLS.find((t) =
 
 // Runs a step, waits for the view to settle, then fails on any error it raised or, with a floor, on a view drawn with fewer colours.
 const check = async (name, step, floor = 0) => {
+
+  if (only?.length && !only.includes(name) && !OPENS.has(name))
+    return;
+
   errors.length = 0;
 
   let why = null;
@@ -90,7 +98,7 @@ await check('level', () => open('level', 'data/level/lv_0'), 2000);
 await check('level_edit_modes', async () => {
   await page.click('#editTab');
 
-  for (const m of ['objects', 'events', 'terrain']) {
+  for (const m of ['objects', 'events', 'paths', 'terrain']) {
     await page.evaluate((x) => setEditMode(x), m);
     await page.waitForTimeout(700);
   }
@@ -413,7 +421,7 @@ await check('placed_unit_path_assigned', async () => {
 await check('path_point_hover', async () => {
   const at = await page.evaluate(() => {
     $('editTab').click();
-    setEditMode('events');
+    setEditMode('paths');
     select(editObjects().find(([, x]) => isFlightPath(x) && x.name === 'Spline_TIE_Bomber_01')[0]);
 
     const p = corners[1].getWorldPosition(new THREE.Vector3()).project(camera);
@@ -443,11 +451,313 @@ await check('path_point_hover', async () => {
   assert.ok(!tip, 'no path tooltip covers the handle');
 });
 
+// Multi-select: a double-click on a unit on a path takes its whole route; Global rotation turns a group about its centre (a path's points
+// with it), Local turns each member in place. Every edit is undone.
+await check('group_select_rotate', async () => {
+  const got = await page.evaluate(async () => {
+    $('editTab').click();
+    setEditMode('objects');
+
+    const unit = editObjects().find(([o]) => o.userData.placedItem && o.userData.path)[0];
+    const dv = await rom.read(selected + '/dat');
+    const items = parseDAT(dv).items;
+    const route = [...splineRoute(dv, items, items.find((x) => x.type === 3 && x.index === unit.userData.path.index)).pieces].map((p) => p.index).sort((a, b) => a - b);
+    const shown = route.filter((i) => visibleMarkers().some((m) => m.userData.item?.type === 3 && m.userData.item.index === i));
+
+    select(unit);
+    lastEditClick = [10, 10, performance.now()];
+    editClick({ clientX: 10, clientY: 10, shiftKey: false });
+    await new Promise((r) => setTimeout(r, 300));
+
+    const picked = group?.members.filter((m) => m.it.type === 3).map((m) => m.it.index).sort((a, b) => a - b) ?? [];
+    const hasUnit = !!group?.members.some((m) => m.o === unit);
+    const markers = root.getObjectByName('markers');
+
+    // With the markers filtered out, the route's paths are left out and only the unit stays selected.
+    markers.visible = false;
+    select(unit);
+    lastEditClick = [10, 10, performance.now()];
+    editClick({ clientX: 10, clientY: 10, shiftKey: false });
+    await new Promise((r) => setTimeout(r, 300));
+
+    const filtered = !group && sel?.o === unit;
+
+    markers.visible = true;
+
+    // Two placed objects and the unit's first path, turned 90 degrees about Y.
+    const pair = editObjects().filter(([o, x]) => o.userData.placedItem && !o.userData.path && x.rot).slice(0, 2).map(([o]) => o);
+    const path = editObjects().find(([, x]) => x.type === 3 && x.index === shown[0] && !x.pathEvent)[0];
+
+    const turn = async (space) => {
+      setEditSpace(space);
+      setTool('rotate');
+      gizmo.mode = 'rotate';
+      editProxy.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
+      groupChange();
+      await commitGroup();
+    };
+
+    selectGroup([...pair, path]);
+
+    const pivot = group.pivot.clone();
+    const before = group.members.map((m) => ({ pos: m.it.pos.slice(), rot: m.it.rot?.slice(), points: m.it.points?.map((p) => p.slice()) }));
+    const steps = history.at;
+
+    await turn('world');
+
+    const now = parseDAT(await rom.read(selected + '/dat')).items;
+    const find = (m) => now.find((x) => x.type === m.it.type && x.index === m.it.index && !x.pathEvent);
+
+    const globalOk = group.members.map((m, i) => {
+      const was = new THREE.Vector3(...before[i].pos).sub(pivot);
+      const is = new THREE.Vector3(...find(m).pos).sub(pivot);
+      const want = was.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
+
+      return is.distanceTo(want) < 0.01;
+    });
+
+    const p0 = find(group.members[2]).points;
+    const legKept = Math.abs(new THREE.Vector3(...p0[1]).distanceTo(new THREE.Vector3(...p0[2])) - new THREE.Vector3(...before[2].points[1]).distanceTo(new THREE.Vector3(...before[2].points[2]))) < 0.01;
+
+    // Local: the two objects keep their positions and turn.
+    selectGroup(group.members.slice(0, 2).map((m) => m.o));
+
+    const mid = group.members.map((m) => ({ pos: m.it.pos.slice(), rot: m.it.rot.slice() }));
+
+    await turn('local');
+
+    const after = parseDAT(await rom.read(selected + '/dat')).items;
+
+    const localOk = group.members.map((m, i) => {
+      const x = after.find((y) => y.type === m.it.type && y.index === m.it.index);
+
+      return x.pos.every((v, a) => Math.abs(v - mid[i].pos[a]) < 0.01) && x.rot.some((v, a) => Math.abs(v - mid[i].rot[a]) > 1);
+    });
+
+    while (history.at > steps)
+      await undoEdit();
+
+    setEditSpace('world');
+    setEditMode(null);
+
+    return { route: shown, picked, hasUnit, filtered, globalOk, legKept, localOk };
+  });
+
+  assert.deepEqual(got.picked, got.route, 'the double-click selects every shown path of the route');
+  assert.ok(got.hasUnit, 'and the unit itself');
+  assert.ok(got.filtered, 'paths the marker filter hides are left out');
+  assert.deepEqual(got.globalOk, [true, true, true], 'Global turns each member about the group centre');
+  assert.ok(got.legKept, 'a path keeps its shape as it turns');
+  assert.deepEqual(got.localOk, [true, true], 'Local turns each object in place');
+});
+
+// A group frames as a whole, and duplicates and deletes as one undo step each.
+await check('group_duplicate_delete', async () => {
+  const got = await page.evaluate(async () => {
+    $('editTab').click();
+    setEditMode('objects');
+
+    const count = async () => parseDAT(await rom.read(selected + '/dat')).items.length;
+    const start = await count();
+    const dv = await rom.read(selected + '/dat');
+
+    // Two objects the mission's script doesn't name and with no path of their own, so deleting them asks nothing and takes nothing with them.
+    // Records are read from the DAT by type and index, as an earlier field edit may leave the scene's offsets behind.
+    const items = parseDAT(dv).items;
+    const rec = (x) => items.find((y) => y.type === x.type && y.index === x.index && !y.pathEvent);
+    const free = (o, x) => o.userData.placedItem && !o.userData.path && !(x.name && nameUses(romBytes.subarray(0, BLOB_START), x.name, 0, 0)) && !(x.type === 0 && npcPathGet(dv, rec(x)));
+    const two = editObjects().filter(([o, x]) => free(o, x)).slice(0, 2).map(([, x]) => [x.type, x.index]);
+    const pick = () => two.map(([t, i]) => editObjects().find(([o, x]) => o.userData.placedItem && x.type === t && x.index === i)[0]);
+
+    selectGroup(pick());
+
+    const box = group.members.reduce((b, m) => b.expandByObject(m.o), new THREE.Box3());
+    const framed = focusSelected() && controls.target.distanceTo(box.getCenter(new THREE.Vector3())) < 0.01;
+    const steps = history.at;
+
+    await duplicateGroup();
+
+    const duplicated = (await count()) - start;
+    const dupSteps = history.at - steps;
+    const copiesSelected = group?.members.length === 2 && group.members.every((m) => !pick().includes(m.o));
+
+    await undoEdit();
+
+    const dupUndone = (await count()) === start;
+
+    // A unit and its path copy as a pair: the copied unit flies the copied path, which has a name of its own.
+    const unit = editObjects().find(([o]) => o.userData.placedItem && o.userData.path);
+    const path = editObjects().find(([, x]) => x.type === 3 && x.index === unit[0].userData.path.index && !x.pathEvent);
+
+    selectGroup([unit[0], path[0]]);
+    await duplicateGroup();
+
+    const after = parseDAT(await rom.read(selected + '/dat')).items;
+    const copyUnit = group.members.find((m) => m.it.type === 0)?.it;
+    const copyPath = group.members.find((m) => m.it.type === 3)?.it;
+    const flown = copyUnit && npcPathGet(await rom.read(selected + '/dat'), after.find((x) => x.type === 0 && x.index === copyUnit.index));
+    const pairOk = !!copyPath && copyPath.name !== path[1].name && flown === copyPath.name;
+
+    await undoEdit();
+
+    const pairUndone = (await count()) === start;
+
+    selectGroup(pick());
+    await deleteGroup();
+
+    const deleted = start - (await count());
+    const delSteps = history.at - steps;
+
+    await undoEdit();
+
+    const delUndone = (await count()) === start;
+
+    setEditMode(null);
+
+    return { framed, duplicated, dupSteps, dupUndone, copiesSelected, pairOk, pairUndone, deleted, delSteps, delUndone };
+  });
+
+  assert.ok(got.framed, 'F frames the group');
+  assert.deepEqual([got.duplicated, got.dupSteps, got.dupUndone], [2, 1, true], 'Ctrl+D copies each member in one undo step');
+  assert.ok(got.copiesSelected, 'and selects the copies');
+  assert.ok(got.pairOk && got.pairUndone, 'a copied unit flies the copy of its path');
+  assert.deepEqual([got.deleted, got.delSteps, got.delUndone], [2, 1, true], 'Delete removes each member in one undo step');
+});
+
+// Ctrl+D while the scene still rebuilds after an edit that grew a unit's record (which moves the paths after it) copies the path itself, not bytes at its old offset.
+await check('duplicate_after_record_moves', async () => {
+  const got = await page.evaluate(async () => {
+    const dat = selected + '/dat';
+    const dv = await rom.read(dat);
+    const a = parseDAT(dv).items.find((x) => x.type === 0 && npcPathGet(dv, x));
+    const body = (d, x) => u8(d).slice(x.offset + 0x28, x.offset + d.getUint32(x.offset + 8)).join();
+
+    await editAsset(dat, (bytes) => npcSetPath(bytes, a, npcPathGet(dv, a) + '_a_longer_path_name_x'), 'grow');
+
+    const grown = parseDAT(await rom.read(dat)).items;
+    const [, b] = editObjects().find(([, x]) => x.type === 3 && !x.pathEvent && grown.find((y) => y.type === 3 && y.index === x.index)?.offset !== x.offset) ?? [];
+
+    if (!b)
+      return { moved: false };
+
+    const want = body(dv, b);
+
+    await addItem(b, [b.pos[0] + 4, b.pos[1], b.pos[2]]);
+
+    const now = await rom.read(dat);
+    const copy = parseDAT(now).items.filter((x) => x.type === 3).at(-1);
+    const same = body(now, copy) === want;
+
+    await undoEdit();
+    await undoEdit();
+
+    return { moved: true, same, restored: u8(await rom.read(dat)).join() === u8(dv).join() };
+  });
+
+  assert.ok(got.moved, 'the edit moved a path\'s record');
+  assert.ok(got.same, 'the copy has the path\'s own record');
+  assert.ok(got.restored, 'undone');
+});
+
+// Ctrl+D on a path event puts a copy with the same values a little further along the same path, and selects it.
+await check('duplicate_path_event', async () => {
+  const got = await page.evaluate(async () => {
+    const dat = selected + '/dat';
+    const dv = await rom.read(dat);
+    const [o, ev] = editObjects().find(([, x]) => x.pathEvent);
+    const body = (d, x) => u8(d).slice(x.offset + 0x10, x.offset + d.getUint32(x.offset + 8)).join();
+    const on = (items, i) => items.find((x) => x.type === 3 && x.events?.some((e) => e.trigger === i));
+
+    setEditMode('paths');
+    select(o);
+
+    const enabled = !$('btnDup').disabled;
+
+    editKey(new KeyboardEvent('keydown', { code: 'KeyD', key: 'd', ctrlKey: true }));
+
+    for (let n = 0; n < 100 && !(sel?.it.pathEvent && sel.it.index !== ev.index); n++)
+      await new Promise((r) => setTimeout(r, 50));
+
+    const now = await rom.read(dat);
+    const items = parseDAT(now).items;
+    const copy = items.filter((x) => x.type === 7).at(-1);
+    const path = on(items, copy.index);
+    const at = (i) => path.events.find((e) => e.trigger === i).at;
+
+    const res = {
+      enabled,
+      same: body(now, copy) === body(dv, parseDAT(dv).items.find((x) => x.type === 7 && x.index === ev.index)),
+      samePath: path?.index === on(parseDAT(dv).items, ev.index).index,
+      moved: Math.abs(at(copy.index) - at(ev.index)) > 0.01,
+      selected: sel?.it.type === 7 && sel.it.index === copy.index
+    };
+
+    await undoEdit();
+    res.restored = u8(await rom.read(dat)).join() === u8(dv).join();
+
+    return res;
+  });
+
+  assert.ok(got.enabled, 'duplicate is on offer for a path event');
+  assert.ok(got.same, 'the copy keeps the event\'s values');
+  assert.ok(got.samePath, 'the copy is on the same path');
+  assert.ok(got.moved, 'the copy sits further along');
+  assert.ok(got.selected, 'the copy is selected');
+  assert.ok(got.restored, 'undone');
+});
+
+// Ctrl+C on a path event, then Ctrl+V on another path, adds a copy half way along that path.
+await check('paste_path_event', async () => {
+  const got = await page.evaluate(async () => {
+    const dat = selected + '/dat';
+    const dv = await rom.read(dat);
+    const [o, ev] = editObjects().find(([, x]) => x.pathEvent);
+    const own = parseDAT(dv).items.find((x) => x.type === 3 && x.events?.some((e) => e.trigger === ev.index));
+    const [p, other] = editObjects().find(([, x]) => isFlightPath(x) && !x.pathEvent && x.index !== own.index);
+    const body = (d, x) => u8(d).slice(x.offset + 0x10, x.offset + d.getUint32(x.offset + 8)).join();
+    const key = (code) => editKey(new KeyboardEvent('keydown', { code, ctrlKey: true }));
+
+    setEditMode('paths');
+    select(o);
+    key('KeyC');
+
+    for (let n = 0; n < 100 && !pathEventClip; n++)
+      await new Promise((r) => setTimeout(r, 50));
+
+    select(p);
+    key('KeyV');
+
+    for (let n = 0; n < 100 && !sel?.it.pathEvent; n++)
+      await new Promise((r) => setTimeout(r, 50));
+
+    const now = await rom.read(dat);
+    const items = parseDAT(now).items;
+    const copy = items.filter((x) => x.type === 7).at(-1);
+    const path = items.find((x) => x.type === 3 && x.index === other.index);
+
+    const res = {
+      same: body(now, copy) === body(dv, parseDAT(dv).items.find((x) => x.type === 7 && x.index === ev.index)),
+      half: path.events?.find((e) => e.trigger === copy.index)?.at === 0.5,
+      selected: sel?.it.index === copy.index
+    };
+
+    await undoEdit();
+    res.restored = u8(await rom.read(dat)).join() === u8(dv).join();
+
+    return res;
+  });
+
+  assert.ok(got.same, 'the paste keeps the event\'s values');
+  assert.ok(got.half, 'the paste sits half way along the other path');
+  assert.ok(got.selected, 'the paste is selected');
+  assert.ok(got.restored, 'undone');
+});
+
 // Route editor helpers: select a flight path in Events mode and wait for its route, a handle's screen point, a path's points.
 const chooseRoute = async (name) => {
   await page.evaluate((name) => {
     $('editTab').click();
-    setEditMode('events');
+    setEditMode('paths');
     select(editObjects().find(([, x]) => isFlightPath(x) && x.name === name)[0]);
   }, name);
   await page.waitForFunction(() => root.getObjectByName('route'), null, { timeout: 5000 });
@@ -480,6 +790,159 @@ await check('route_view', async () => {
   assert.deepEqual([wedge.pieces.filter((n) => n.startsWith('WEDGE_Spline_0')).length, wedge.pieces.length, wedge.arrows, wedge.ends], [9, 9, 9, []]);
 });
 
+// Dragging the Position X field up 20 pixels moves the path 2 units along X, saved as one undo step on release.
+await check('position_drag', async () => {
+  await chooseRoute('WEDGE_Spline_03');
+
+  const before = await pathPoints('WEDGE_Spline_03');
+  const box = await page.locator('#selFields input.dragNumber').first().boundingBox();
+
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 - 20, { steps: 5 });
+  await page.mouse.up();
+  await page.waitForTimeout(1500);
+
+  const after = await pathPoints('WEDGE_Spline_03');
+
+  assert.ok(Math.abs(after[0][0] - before[0][0] - 2) < 0.01 && after[0][1] === before[0][1], `${before[0]} -> ${after[0]}`);
+  await page.evaluate(() => undoEdit());
+  await page.waitForTimeout(1500);
+  assert.deepEqual(await pathPoints('WEDGE_Spline_03'), before, 'one undo puts it back');
+});
+
+// The Markers panel's find field lists objects by name; a click selects one in its edit mode.
+await check('legend_find', async () => {
+  const view = await page.evaluate(() => [camera.position.toArray(), controls.target.toArray()]);
+
+  await page.fill('#legendFind', 'wedge_spline_0');
+
+  const rows = await page.$$eval('#legendFound button', (b) => b.map((x) => x.children[1].textContent));
+
+  assert.ok(rows.length >= 9 && rows.every((n) => n.toLowerCase().includes('wedge_spline_0')), rows.join());
+  await page.click('#legendFound button');
+  assert.deepEqual(await page.evaluate(() => [editMode, sel?.it.name]), ['paths', rows[0]]);
+
+  // Toggling the found path's kind off in the legend drops it from the list; back on brings it back.
+  const listed = () => page.$$eval('#legendFound button', (b) => b.map((x) => x.children[1].textContent));
+  const toggle = (on) => page.evaluate((on) => {
+    const k = legendKindOf(String(markerKind(sel.it)));
+
+    if (on)
+      hiddenTypes.delete(k);
+    else
+      hiddenTypes.add(k);
+
+    applyMarkerVisibility(root.getObjectByName('markers'));
+  }, on);
+
+  await toggle(false);
+  assert.ok(!(await listed()).includes(rows[0]), 'a hidden kind is not listed');
+  await toggle(true);
+  assert.ok((await listed()).includes(rows[0]), 'shown again, it is listed again');
+  await page.fill('#legendFind', '');
+  assert.equal(await page.$eval('#legendFound', (e) => e.hidden), true, 'an empty field hides the list');
+  await page.evaluate(([p, t]) => {
+    setEditMode(null);
+    camera.position.fromArray(p);
+    controls.target.fromArray(t);
+    controls.update();
+  }, view);
+});
+
+// The selected piece draws in the point color, and a click on another piece of the route selects it.
+await check('route_pick_piece', async () => {
+  await chooseRoute('WEDGE_Spline_03');
+
+  const at = await page.evaluate(() => {
+    const lines = routeViz.children.filter((c) => c.userData.piece !== undefined);
+
+    // The other piece whose middle lies farthest from the selected one, so nothing else is under the cursor there.
+    const mid = (c) => new THREE.Vector3().fromBufferAttribute(c.geometry.attributes.position, c.geometry.attributes.position.count >> 1);
+    const mine = lines.find((c) => c.userData.piece === sel.it.index).geometry.attributes.position;
+    const gap = (c) => Math.min(...Array.from({ length: mine.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(mine, i).distanceTo(mid(c))));
+    const other = lines.filter((c) => c.userData.piece !== sel.it.index).sort((x, y) => gap(y) - gap(x))[0];
+    const a = other.geometry.attributes.position;
+    const p = new THREE.Vector3().fromBufferAttribute(a, a.count >> 1).applyMatrix4(other.matrixWorld).project(camera);
+    const r = canvas.getBoundingClientRect();
+
+    return {
+      colors: lines.map((c) => [c.userData.piece === sel.it.index, c.material.color.getHex()]),
+      want: other.userData.piece,
+      x: r.left + ((p.x + 1) / 2) * r.width,
+      y: r.top + ((1 - p.y) / 2) * r.height
+    };
+  });
+
+  assert.ok(at.colors.every(([mine, hex]) => (mine ? hex === 0x4ac0e8 : hex !== 0x4ac0e8)), JSON.stringify(at.colors));
+
+  // A link arrow keeps its size on screen, and hovering one away from the selected piece's handles names the link.
+  const arrow = await page.evaluate(() => {
+    const r = canvas.getBoundingClientRect();
+
+    const screen = (x) => {
+      const p = x.cone.localToWorld(new THREE.Vector3(0, -0.5, 0)).project(camera);
+
+      return { clientX: r.left + ((p.x + 1) / 2) * r.width, clientY: r.top + ((1 - p.y) / 2) * r.height };
+    };
+
+    // A point handle over an arrowhead takes the hover, so the check hovers one in view with no handle on it.
+    const a = routeArrows.find((x) => pick(screen(x), routeArrows) && !pick(screen(x), corners));
+    const { clientX, clientY } = screen(a);
+
+    return {
+      scale: a.scale.x / camera.position.distanceTo(a.getWorldPosition(new THREE.Vector3())),
+      link: a.userData.link,
+      x: clientX,
+      y: clientY
+    };
+  });
+
+  assert.ok(Math.abs(arrow.scale - 0.012) < 1e-4, `arrow scale per unit of distance ${arrow.scale}`);
+  await page.mouse.move(arrow.x, arrow.y);
+  await page.waitForTimeout(100);
+  assert.equal(await page.$eval('#tip', (t) => !t.hidden && t.textContent), arrow.link, 'hovering the arrow names its link');
+
+  // Hovering another path in Paths mode lights its line, with no box.
+  await page.mouse.move(at.x, at.y);
+  await page.waitForTimeout(100);
+
+  assert.deepEqual(await page.evaluate(() => [hoverLine?.material === pathHoverMat, hoverBox.visible]), [true, false], 'the hovered path lights its line');
+  await page.mouse.click(at.x, at.y);
+  await page.waitForTimeout(500);
+  assert.equal(await page.evaluate(() => sel?.it.index), at.want, 'the clicked piece is selected');
+
+  // Paths mode picks only paths and path events, Events mode none of them, and a click on a unit in Paths mode stays in Paths mode.
+  const kinds = await page.evaluate(() => {
+    const path = (o) => o.userData.item?.type === 3 || !!o.userData.item?.pathEvent;
+
+    return [editTargetsFor('paths').length > 0 && editTargetsFor('paths').every(path), editTargetsFor('events').some(path)];
+  });
+
+  assert.deepEqual(kinds, [true, false], 'Paths mode picks only paths and path events');
+
+  const unit = await page.evaluate(() => {
+    const r = canvas.getBoundingClientRect();
+
+    const o = root.children.find((c) => {
+      const p = c.userData.placedItem && c.visible && c.getWorldPosition(new THREE.Vector3()).project(camera);
+
+      return p && Math.abs(p.x) < 0.8 && Math.abs(p.y) < 0.8 && p.z < 1;
+    });
+
+    const p = o.getWorldPosition(new THREE.Vector3()).project(camera);
+
+    return { x: r.left + ((p.x + 1) / 2) * r.width, y: r.top + ((1 - p.y) / 2) * r.height };
+  });
+
+  await page.mouse.click(unit.x, unit.y);
+  await page.waitForTimeout(400);
+  assert.deepEqual(await page.evaluate(() => [
+    editMode,
+    !sel || sel.it.type === 3 || !!sel.it.pathEvent
+  ]), ['paths', true], 'a click on a unit in Paths mode selects no unit');
+});
+
 // Dragging WEDGE_Spline_03's last travel point drags WEDGE_Spline_04's start (and its outer point) along; one undo puts both back.
 await check('route_glue', async () => {
   await chooseRoute('WEDGE_Spline_03');
@@ -490,7 +953,19 @@ await check('route_glue', async () => {
 
   await page.mouse.move(at.x, at.y);
   await page.mouse.down();
+
+  const lines = () => page.evaluate(() => [
+    sel.o.children.find((c) => c.isLine),
+    routeViz.children.find((c) => c.userData.piece === sel.it.index)
+  ].map((l) => [...l.geometry.attributes.position.array]));
+
+  const lines0 = await lines();
+
   await page.mouse.move(at.x + 30, at.y + 10, { steps: 6 });
+
+  const lines1 = await lines();
+
+  assert.ok(lines0.every((l, i) => l.some((v, j) => Math.abs(v - lines1[i][j]) > 0.1)), 'the path and route lines follow during the drag');
   await page.mouse.up();
   await page.waitForTimeout(1500);
 
@@ -559,6 +1034,53 @@ await check('route_extend', async () => {
   await page.evaluate(() => setEditMode(null));
 });
 
+// WEDGE_Spline_02 (Ambush at Mos Eisley) waits for a flag, then flies on: its Then box shows that choice and the loop it waits in, its arrow
+// says when, and a choice added by picking a path comes in last as an always one, which ends the list (no Loop line). Undo puts it back.
+await check('path_then_box', async () => {
+  await chooseRoute('WEDGE_Spline_02');
+  await page.waitForFunction(() => document.querySelector('.thenRow'), null, { timeout: 5000 });
+
+  const before = await page.evaluate(() => {
+    const row = document.querySelector('.thenRow');
+    const link = routeArrows.map((a) => a.userData.link).find((t) => t.startsWith('WEDGE_Spline_02 →'));
+
+    return {
+      rows: document.querySelectorAll('.thenRow').length,
+      kind: row.querySelector('select').selectedOptions[0].text,
+      path: [...row.querySelectorAll('select')].at(-1).value,
+      link,
+      loop: document.querySelector('.thenBox input[type=checkbox]')?.checked,
+      note: document.querySelector('.thenNote')?.textContent ?? '',
+      chain: document.querySelector('.thenNote')?.title ?? ''
+    };
+  });
+
+  assert.deepEqual([before.rows, before.kind, before.path, before.loop], [1, 'If', 'WEDGE_Spline_03', true], JSON.stringify(before));
+  assert.match(before.link, /WEDGE_Spline_03: when .* is on/);
+  assert.equal(before.note, 'Part of a loop through 9 paths');
+  assert.match(before.chain, /: WEDGE_Spline_02 → WEDGE_Spline_03 .*→ WEDGE_Spline_02$/);
+
+  await page.click('.thenHead button');
+  await page.evaluate(() => rulePathPick.set('WEDGE_Spline_05'));
+  await page.waitForFunction(() => document.querySelectorAll('.thenRow').length === 2, null, { timeout: 5000 });
+
+  const after = await page.evaluate(async () => {
+    const dv = await rom.read(selected + '/dat');
+    const t = pathThenGet(dv, parseDAT(dv).items.find((x) => x.name === 'WEDGE_Spline_02'));
+
+    return {
+      rows: t.rows.map((r) => [PATH_THEN_WORD[r.kind], r.names[0]]),
+      otherwise: t.otherwise,
+      loopLine: !!document.querySelector('.thenBox input[type=checkbox]')
+    };
+  });
+
+  assert.deepEqual(after, { rows: [['flag', 'WEDGE_Spline_03'], ['go', 'WEDGE_Spline_05']], otherwise: null, loopLine: false });
+
+  await page.evaluate(() => undoEdit());
+  await page.waitForFunction(() => document.querySelectorAll('.thenRow').length === 1, null, { timeout: 5000 });
+});
+
 // The Delete button on Barkhesh (it has paths nothing names): a unit the mission's script doesn't name, then such a path.
 await open('level', 'data/level/lv_1');
 await page.waitForTimeout(2500);
@@ -584,7 +1106,7 @@ await check('level_delete', async () => {
 
     $('editTab').click();
 
-    for (const [x, mode] of [[unit, 'objects'], [path, 'events']])
+    for (const [x, mode] of [[unit, 'objects'], [path, 'paths']])
     {
       setEditMode(mode);
       await new Promise((ok) => setTimeout(ok, 500));
@@ -814,6 +1336,36 @@ await check('cutscene_route_at_eye_height', async () => {
   assert.ok(r.near > 5 && r.gap > 3, `points out in the scene and spread: ${JSON.stringify(r)}`);
 });
 
+// Two rebuilds at once (an edit's, and a redraw a click starts) reopen the same cutscene and keep the picked actor.
+await check('cutscene_reopens_overlap', async () => {
+  const got = await page.evaluate(async () => {
+    const before = [selected, cutTrack?.actor];
+    const load = showLevel;
+    let second = null;
+
+    // The second starts just as the first begins loading the cutscene's level.
+    window.showLevel = (...a) => {
+      const p = load(...a);
+
+      second ??= reopenCutscene();
+
+      return p;
+    };
+
+    try {
+      await reopenCutscene();
+      await second;
+    } finally {
+      window.showLevel = load;
+    }
+
+    return { before, after: [selected, cutTrack?.actor] };
+  });
+
+  assert.ok(got.before[1] != null, 'an actor is picked');
+  assert.deepEqual(got.after, got.before, 'same cutscene, same actor');
+});
+
 // A camera mode bar's end handle trims the mode 1 s, and undo puts it back.
 await check('cutscene_mode_trim', async () => {
   const box = await page.locator('#cutTimeline .tlTrack').nth(0).boundingBox();
@@ -967,6 +1519,19 @@ await check('paint_added_texture_shows', async () => {
 
   await page.waitForTimeout(800);
   await page.click('[data-sculpt=paint]');
+
+  // The texture list: the slider sets the swatch size, the list resizes vertically, and hovering a swatch shows it large.
+  const swatch = () => page.locator('#sculptPalette canvas').first().evaluate((c) => c.getBoundingClientRect().width);
+
+  await page.locator('#sculptSwatch').fill('48');
+  assert.equal(await swatch(), 48, 'the slider sets the swatch size');
+  await page.locator('#sculptSwatch').fill('32');
+  assert.equal(await page.$eval('#sculptPalette', (p) => getComputedStyle(p).resize), 'vertical');
+  await page.locator('#sculptPalette canvas').first().hover();
+  assert.equal(await page.$eval('#texZoom', (z) => !z.hidden && z.getBoundingClientRect().width), 192, 'hover shows the large preview');
+  await page.mouse.move(5, 5);
+  assert.equal(await page.$eval('#texZoom', (z) => z.hidden), true, 'it goes when the cursor leaves');
+
   await page.selectOption('#sculptTexFrom', 'data/level/lv_i');
   await page.waitForTimeout(800);
   await page.locator('#sculptPalette canvas').last().click();
@@ -989,7 +1554,8 @@ await check('paint_added_texture_shows', async () => {
     const n = 4 / (1 << +$('optTerrainLod').value) + 1;
     const base = ((Math.floor(cell / g.w) + TERRAIN_PAD) * (g.w + 2 * TERRAIN_PAD) + (cell % g.w) + TERRAIN_PAD) * n * n;
     const uv = terrain.geometry.attributes.uv.array;
-    const slot = Math.floor((uv[base * 2] * img.width) / 64) + 16 * Math.floor((uv[base * 2 + 1] * img.height) / 64);
+    const cols = img.width / 64;
+    const slot = Math.floor((uv[base * 2] * img.width) / 64) + cols * Math.floor((uv[base * 2 + 1] * img.height) / 64);
 
     const mean = (px, at) => [0, 1, 2].map((c) => {
       let s = 0;
@@ -1001,8 +1567,8 @@ await check('paint_added_texture_shows', async () => {
       return s / 4096;
     });
 
-    const ox = (slot % 16) * 64;
-    const oy = Math.floor(slot / 16) * 64;
+    const ox = (slot % cols) * 64;
+    const oy = Math.floor(slot / cols) * 64;
     const drawn = mean(img.data, (x, y) => ((oy + y) * img.width + ox + x) * 4);
     const want = mean(decodeTerrainTex(sculpt.bank, sculpt.texIds[sculpt.tex]), (x, y) => (y * 64 + x) * 4);
 
@@ -1023,7 +1589,101 @@ await check('sky_picker', async () => {
   await page.click('#skyPick');
   await page.waitForFunction(() => !$('skyMenu').hidden, null, { timeout: 5000 });
   await page.waitForFunction(() => $('skyMenu').querySelectorAll('img').length === $('skyMenu').querySelectorAll('button').length, null, { timeout: 60000 });
+
+  // A sky drawn with lit materials and no lights comes out almost all black; only the starfield sky should.
+  const dark = await page.evaluate(async () => {
+    let n = 0;
+
+    for (const img of $('skyMenu').querySelectorAll('img'))
+    {
+      await img.decode();
+
+      const c = Object.assign(document.createElement('canvas'), { width: img.naturalWidth, height: img.naturalHeight });
+      const g = c.getContext('2d');
+
+      g.drawImage(img, 0, 0);
+
+      const d = g.getImageData(0, 0, c.width, c.height).data;
+      let black = 0;
+
+      for (let i = 0; i < d.length; i += 4)
+        black += d[i] + d[i + 1] + d[i + 2] < 30 ? 1 : 0;
+
+      n += black > (d.length / 4) * 0.8 ? 1 : 0;
+    }
+
+    return n;
+  });
+
+  assert.ok(dark <= 1, `${dark} sky thumbnails are almost all black`);
   await page.click('#skyPick');
+});
+
+// Rule pickers name sounds as the Audio tab does: a voice line by the Audio tab's number, a sound cue by the jingle it plays.
+await check('rule_audio_names', async () => {
+  const got = await page.evaluate(async () => {
+    const s = document.createElement('select');
+
+    await fillVoiceSelect(s);
+
+    const voiceMap = parseVoiceTable(romBytes, await rom.read('data/voice_TXT')).voiceMap;
+    const bad = [...s.querySelectorAll('optgroup:last-child option')].filter((o) => !o.text.startsWith(voiceMap[+o.value] + ' '));
+
+    return { voices: bad.length, jingles: jingleChoices().map(([, label]) => label) };
+  });
+
+  assert.equal(got.voices, 0, `${got.voices} voice lines are numbered unlike the Audio tab`);
+  assert.ok(got.jingles.length === 8 && got.jingles.every((l) => /jing/.test(l)), `sound cues name their jingles: ${got.jingles}`);
+});
+
+// Many Soft painted cells keep the terrain atlas within WebGPU's 8192 texture side (built on the CPU only, never drawn).
+await check('soft_paint_atlas_size', async () => {
+  const size = await page.evaluate(async () => {
+    const t = root.getObjectByName('terrain').userData.tiles;
+    const { map, paintCell } = buildTerrain(t.hmp, t.texIds, await rom.read('data/level/tex'), null, 3000);
+    const filled = [...Array(3000).keys()].every((c) => paintCell(c, new Uint8Array(64 * 64 * 4)));
+
+    return { w: map.image.width, h: map.image.height, filled };
+  });
+
+  assert.ok(size.w <= 8192 && size.h <= 8192 && size.filled, `atlas ${size.w}x${size.h}, every spare slot usable: ${size.filled}`);
+});
+
+// The export dialog's description, version and authors go into each mod's mod.json.
+await check('export_mod_details', async () => {
+  await page.click('#btnMod');
+  await page.waitForSelector('#exportDialog[open] .exportMeta');
+
+  const rows = page.locator('#exportDialog .exportMeta');
+
+  for (let i = 0; i < (await rows.count()); i++)
+  {
+    const [desc, ver, by] = await rows.nth(i).locator('input').all();
+
+    await desc.fill('Test description');
+    await desc.dispatchEvent('change');
+    await ver.fill('2.3.4');
+    await ver.dispatchEvent('change');
+    await by.fill('Ann, Bob');
+    await by.dispatchEvent('change');
+  }
+
+  const download = page.waitForEvent('download');
+
+  await page.click('#exportDialog button:text-is("Export")');
+
+  const zip = await readFile(await (await download).path());
+
+  const manifests = await page.evaluate((b64) => {
+    const files = zipRead(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)));
+
+    return [...files].filter(([n]) => n.endsWith('/mod.json')).map(([, d]) => JSON.parse(new TextDecoder().decode(d)));
+  }, zip.toString('base64'));
+
+  assert.ok(manifests.length, 'the zip holds a mod.json');
+
+  for (const m of manifests)
+    assert.deepEqual([m.description, m.version, m.authors], ['Test description', '2.3.4', ['Ann', 'Bob']]);
 });
 
 // The Markers list's Ray-traced lights box hides the light icons while their light keeps shading the preview.

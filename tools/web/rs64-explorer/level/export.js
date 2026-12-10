@@ -33,9 +33,9 @@ async function exportItems()
   return doc ? [...paths.filter((p) => p !== MENU_FILE), ...menuItemKeys(doc)] : paths;
 }
 
-// The mod's files, named relative to its folder: mod.json and one assets/<path>.bps per edited asset. keys (exportItems) picks what goes in;
-// a mod level's .from copies go with levels.json (else with the first Levels change).
-async function modFiles(id, name, keys = null)
+// The mod's files, named relative to its folder: mod.json and one assets/<path>.bps per edited asset.
+// keys (exportItems) picks what goes in; a mod level's .from copies go with levels.json (else with the first Levels change). meta: the description, version and authors set in the export dialog.
+async function modFiles(id, name, keys = null, meta = {})
 {
   const all = await exportItems();
 
@@ -49,9 +49,9 @@ async function modFiles(id, name, keys = null)
     game_id: 'rs64',
     id,
     display_name: name,
-    description: 'Made with the RS64 Explorer: ' + keys.map((p) => p.replace(/^(data|mod)\//, '')).join(', '),
-    version: '1.0.0',
-    authors: ['RS64 Explorer'],
+    description: meta.description || 'Made with the RS64 Explorer: ' + keys.map((p) => p.replace(/^(data|mod)\//, '')).join(', '),
+    version: meta.version || '1.0.0',
+    authors: meta.authors?.length ? meta.authors : ['RS64 Explorer'],
     minimum_recomp_version: '0.0.0',
   };
 
@@ -165,9 +165,9 @@ $('btnMod').onclick = async () => {
   const kindNames = Object.fromEntries(MOD_KINDS.map((k) => [k, doc.kindNames?.[k] ?? `${base} - ${KIND_LABEL[k]}`]));
   const plan = exportPlan(items, doc, await exportLinks(items), kindNames);
 
-  if (plan.length <= 1)
+  if (!plan.length)
   {
-    const name = prompt('Mod folder name (letters, digits and dashes)', plan[0]?.name ?? base);
+    const name = prompt('Mod folder name (letters, digits and dashes)', base);
 
     if (name)
       await saveMods([{ name, keys: items }]);
@@ -189,7 +189,7 @@ async function saveMods(mods)
   for (const m of mods) {
     const id = modFolderId(m.name);
 
-    for (const f of await modFiles(id, m.name, m.keys))
+    for (const f of await modFiles(id, m.name, m.keys, m.meta))
       files.push({ name: `${id}/${f.name}`, data: f.data });
   }
 
@@ -233,6 +233,12 @@ async function exportDialog(items, doc, base)
         if (kind)
           doc.kindNames = { ...doc.kindNames, [kind]: name.value };
 
+        if (doc.meta?.[e.name])
+        {
+          doc.meta[name.value] = doc.meta[e.name];
+          delete doc.meta[e.name];
+        }
+
         if (g) {
           g.name = name.value;
 
@@ -268,7 +274,31 @@ async function exportDialog(items, doc, base)
         render();
       });
 
-      return elem('div', { className: 'exportRow' }, elem('div', { className: 'exportHead' }, tick, name, del || ''), note, more);
+      // What the MODS page shows for it: kept in the project, empty keeps the defaults.
+      const meta = doc.meta?.[e.name] ?? {};
+      const desc = elem('input', { value: meta.description ?? '', placeholder: 'Description', title: 'Shown on the in-game MODS page' });
+      const ver = elem('input', { value: meta.version ?? '1.0.0', size: 7, title: 'Version, like 1.2.0' });
+      const by = elem('input', { value: (meta.authors ?? []).join(', '), placeholder: 'Authors', title: 'Who made it, separated by commas' });
+
+      const saveMeta = () => {
+        ver.setCustomValidity(/^\d+\.\d+\.\d+$/.test(ver.value.trim()) ? '' : 'A version is three numbers, like 1.2.0');
+        ver.reportValidity();
+
+        doc.meta = {
+          ...doc.meta,
+          [e.name]: {
+            description: desc.value.trim(),
+            version: ver.validity.valid ? ver.value.trim() : (meta.version ?? '1.0.0'),
+            authors: by.value.split(',').map((a) => a.trim()).filter(Boolean)
+          }
+        };
+      };
+
+      desc.onchange = ver.onchange = by.onchange = saveMeta;
+
+      const info = elem('div', { className: 'exportMeta' }, desc, ver, by);
+
+      return elem('div', { className: 'exportRow' }, elem('div', { className: 'exportHead' }, tick, name, del || ''), info, note, more);
     });
 
     const addGroup = elem('button', { textContent: '+ Mod', title: 'Add another mod to export, then move changes into it' });
@@ -303,15 +333,19 @@ async function exportDialog(items, doc, base)
 
       await editText(EXPORT_GROUPS, JSON.stringify(doc, null, 1), 'Export groups');
       dlg.close();
-      await saveMods(allInOne ? [{ name: base, keys: picked.flatMap((e) => e.keys) }] : picked);
+
+      // shortcut: one mod made of all the rows takes the first row's details; give it its own row if modders want them separate.
+      const withMeta = picked.map((e) => ({ ...e, meta: doc.meta?.[e.name] }));
+
+      await saveMods(allInOne ? [{ name: base, keys: picked.flatMap((e) => e.keys), meta: withMeta[0].meta }] : withMeta);
     };
 
-    dlg.replaceChildren(elem('h3', { textContent: 'Export mods' }),
-      elem('small', {
+    dlg.replaceChildren(elem('h3', { textContent: plan.length > 1 ? 'Export mods' : 'Export mod' }),
+      plan.length > 1 ? elem('small', {
         className: 'shotNote',
         textContent: 'Each kind of change exports as its own mod, so players can turn them on separately. Changes that need each other stay in one mod.'
-      }),
-      ...rows, elem('div', { className: 'exportFoot' }, addGroup, elem('label', null, one, ` All in one mod (${base})`), elem('span', { className: 'spacer' }), cancel, go));
+      }) : '',
+      ...rows, elem('div', { className: 'exportFoot' }, addGroup, plan.length > 1 ? elem('label', null, one, ` All in one mod (${base})`) : '', elem('span', { className: 'spacer' }), cancel, go));
   };
 
   render();

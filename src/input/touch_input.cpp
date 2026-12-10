@@ -185,6 +185,7 @@ namespace rs64::touch {
         }
 
         pulses_.push_back({ buttons, x, y, polls, busy ? busy + gap : 0 });
+        pulses_.back().page = tap_page_;
     }
 
     void Engine::set_frame(uint32_t frame) {
@@ -397,6 +398,8 @@ namespace rs64::touch {
 
         const auto hit = [&] { return menu_tap_ ? menu_tap_(x, y) : TapAction::None; };
 
+        tap_page_ = menu_page_ ? menu_page_() : 0;
+
         switch (ctx)
         {
         case Context::Cutscene:
@@ -419,6 +422,8 @@ namespace rs64::touch {
         default:
             break;
         }
+
+        tap_page_ = 0;
     }
 
     void Engine::physical_input() {
@@ -480,6 +485,10 @@ namespace rs64::touch {
 
     void Engine::set_menu_hover(MenuHoverFn fn) {
         menu_hover_ = std::move(fn);
+    }
+
+    void Engine::set_menu_page(MenuPageFn fn) {
+        menu_page_ = std::move(fn);
     }
 
     bool Engine::active() const {
@@ -610,7 +619,24 @@ namespace rs64::touch {
 
         drained_frame_ = frame_;
 
+        uint64_t page = 0;
+        bool page_read = false;
+
         for (Pulse& q : pulses_) {
+
+            // A tap aimed at a page that has gone (a slow load ran under the click) presses nothing.
+            if (q.page != 0 && !q.started && menu_page_) {
+                if (!page_read) {
+                    page = menu_page_();
+                    page_read = true;
+                }
+
+                if (page != q.page) {
+                    q.polls = 0;
+                    continue;
+                }
+            }
+
             if (q.delay > 0) {
                 if (step) {
                     --q.delay;

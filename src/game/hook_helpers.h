@@ -24,6 +24,8 @@ extern "C" {
     const char* rs64_ships_flying_id(void);
     int rs64_ships_fly(const char* id);
     int rs64_ships_count(void);
+    // A change on the game's SOUND SETTINGS page goes to roguesq_video.json (called each present).
+    void rs64_sound_settings_sync(const uint8_t* rdram);
 }
 
 #endif // RS64_HOOK_HELPERS_H

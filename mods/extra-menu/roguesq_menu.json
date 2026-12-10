@@ -1,0 +1,17 @@
+{
+  "//": "EXTRA page, the same from the front end and the pause Game Settings, for options that fit no other page. It binds the built-in skip_intro and skip_any_cutscene toggles (menu_config.cpp). See docs/guides/adding-menus-and-buttons.md.",
+  "buttons": [
+    { "id": "extra_open", "menu": "game_settings", "type": "submenu", "page": "extra", "after": "high_resolution", "title_y": -110,
+      "label": { "en": "EXTRA", "de": "EXTRAS", "fr": "EXTRAS" },
+      "title": { "en": "EXTRA", "de": "EXTRAS", "fr": "EXTRAS" } },
+    { "id": "extra_pause_open", "menu": "pause_game_settings", "type": "submenu", "page": "extra",
+      "label": { "en": "EXTRA", "de": "EXTRAS", "fr": "EXTRAS" } },
+
+    { "id": "skip_intro", "menu": "extra", "type": "toggle", "toggle": "skip_intro",
+      "label_on":  { "en": "SKIP INTRO: ON",  "de": "INTRO ÜBERSPRINGEN: AN",  "fr": "PASSER INTRO: OUI" },
+      "label_off": { "en": "SKIP INTRO: OFF", "de": "INTRO ÜBERSPRINGEN: AUS", "fr": "PASSER INTRO: NON" } },
+    { "id": "skip_any_cutscene", "menu": "extra", "type": "toggle", "toggle": "skip_any_cutscene", "gap_after": 200,
+      "label_on":  { "en": "SKIP ANY CUTSCENE: ON",  "de": "ALLE SZENEN ÜBERSPRINGEN: AN",  "fr": "PASSER SCENES: OUI" },
+      "label_off": { "en": "SKIP ANY CUTSCENE: OFF", "de": "ALLE SZENEN ÜBERSPRINGEN: AUS", "fr": "PASSER SCENES: NON" } }
+  ]
+}

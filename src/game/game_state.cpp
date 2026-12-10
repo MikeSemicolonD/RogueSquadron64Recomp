@@ -207,6 +207,10 @@ extern "C" uint32_t rs64_state_cutscene_skips(void) {
     return g_cutscene_skips.load(std::memory_order_relaxed);
 }
 
+extern "C" void rs64_state_count_cutscene_skip(void) {
+    g_cutscene_skips.fetch_add(1, std::memory_order_relaxed);
+}
+
 extern "C" int rs64_state_in_cinematic(void)
 {
 

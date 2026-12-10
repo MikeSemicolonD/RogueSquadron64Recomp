@@ -456,6 +456,7 @@ class Game:
         self.sock = None
         self.port = 0
         self.session_dir = None
+        self.capture_dir = None
         self.log_path = None
         self.next_id = 1
         self.pending = {}
@@ -616,7 +617,8 @@ class Game:
         game_env.setdefault("ROGUESQ_LOG_KILLS", "1")
         if platform == "windows" and os.path.isfile(RENDERDOC_DLL):
             game_env["ROGUESQ_RENDERDOC"] = RENDERDOC_DLL
-            game_env["ROGUESQ_RENDERDOC_OUT"] = os.path.join(REPO, "dumps", "RenderDoc", "mcp-" + os.path.basename(self.session_dir), "cap")
+            self.capture_dir = os.path.join(REPO, "dumps", "RenderDoc", "mcp-" + os.path.basename(self.session_dir))
+            game_env["ROGUESQ_RENDERDOC_OUT"] = os.path.join(self.capture_dir, "cap")
             # Vulkan loads RenderDoc as a layer from its manifest; the installed one is a second copy the capture trigger never reaches.
             if os.path.isfile(os.path.join(os.path.dirname(RENDERDOC_DLL), "renderdoc.json")):
                 game_env["VK_IMPLICIT_LAYER_PATH"] = os.path.dirname(RENDERDOC_DLL)
@@ -1177,6 +1179,13 @@ class Game:
                 self.proc.wait(10)
             except subprocess.TimeoutExpired:
                 pass
+        # RenderDoc makes the capture folder at startup, so a run that took no capture leaves it empty.
+        if self.capture_dir:
+            try:
+                os.rmdir(self.capture_dir)
+            except OSError:
+                pass
+            self.capture_dir = None
         return self.status()
 
 
@@ -1831,6 +1840,19 @@ def serve():
         return game.call("medals")
 
     @tool()
+    def mods(set: dict[str, bool] | None = None) -> dict:
+        """Every installed mod: id, name, enabled, runtime_toggleable (false = a change applies at the next start) and achievements_ok (false = while it is on, missions do not count for achievements).
+        set {"<mod id>": true/false} switches mods as the in-game MODS page does and saves mods.json. changed lists what each mod now reads."""
+        return game.call("mods", {"set": set} if set else {})
+
+    @tool()
+    def achievements(state: str = "unlocked", query: str = "", detail: bool = False) -> dict:
+        """RetroAchievements through the retroachievements mod: the signed-in user, whether the set loaded, counting (false = unlocks are not sent now) and blocked_by (why a mission started now would not count, "" when it would; on menus too),
+        unlocked / total achievements and points, then the achievements matching state ("unlocked", the default, "locked" or "all") and query (text in the title or description, any case).
+        Each row is id, title, points, unlocked; detail=true adds its description. The set has 49, so ask for "all" or "locked" with a query when you can."""
+        return game.call("achievements", {"state": state, "query": query, "detail": detail})
+
+    @tool()
     def objectives() -> dict:
         """The mission's objective flags, counts and timers, and every level object whose destruction changes them (name, alive/dead/inactive = not spawned or killed and removed, its effect such as flag2=1 or count3+=1, distance and bearing from the player). Read it to learn what a level wants destroyed or protected; count1+=1 on everything is usually just the kill count."""
         return game.objectives()
@@ -1970,6 +1992,18 @@ def serve():
         if name is not None:
             params["name"] = name
         return game.call("rt_debug_view", params)
+
+    @tool()
+    def hdr_nits(x: int = 0, y: int = 0, w: int | None = None, h: int | None = None) -> dict:
+        """Min, average and max nits the HDR curve gives a rectangle of the game picture at the next present (pixels of the
+        capture_frame image, whose width and height are returned; the whole picture by default), with the paper white, peak and
+        boost in use."""
+        params = {"x": x, "y": y}
+        if w is not None:
+            params["w"] = w
+        if h is not None:
+            params["h"] = h
+        return game.call("hdr_nits", params, timeout_s=4)
 
     @tool()
     def render_toggles(texture_replacement: bool | None = None, view_rdram: bool | None = None) -> dict:

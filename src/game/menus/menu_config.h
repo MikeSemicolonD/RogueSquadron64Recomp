@@ -1,5 +1,13 @@
 #pragma once
 #include <cstdint>
+#include <string>
+
+namespace rs64::menucfg {
+
+// English menu text as it shows in the current language, from mods' menu_text.json keyed by the English text (unchanged when there is none).
+std::string translate_live(const std::string& s);
+
+}
 
 // Host entry points for the custom front-end menu entries, called from the
 // [[patches.hook]] blocks in rogue_squadron.toml. Behavior is configured by
@@ -15,6 +23,9 @@ uint32_t rs64_menu_confirms();
 int rs64_menu_page_shown(void);
 // Volume channel byte of a mod Sound Settings slider at entry `slot`; -1 for a native entry.
 int rs64_menu_slider_channel(int slot);
+// A pause slider (by its title row's nextMenu) moves to `value` (0-127), or by `delta`, at the game's next store of it: inject one frame of right to make one.
+void rs64_pause_slider_set(int next, int value);
+void rs64_pause_slider_step(int next, int delta);
 // 1 while a Sound Settings volume bar is open for editing (the highlight must stay on it).
 int rs64_menu_slider_editing(void);
 // Hover moved a highlight: the game thread plays the menu's cursor sound (pause = 1 for the pause menu).

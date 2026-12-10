@@ -35,6 +35,7 @@
 
 #include "video/rt64_render_context.h"
 #include "video/video_config.h"
+#include "video/hdr_display.h"
 #include "main/crash.h"
 #include "main/ui_panels.h"
 #ifdef __ANDROID__
@@ -384,6 +385,7 @@ extern "C" int rs64_dev_shortcut(int scancode)
 std::atomic<bool>     g_show_controls{false};
 std::atomic<bool>     g_show_fps{false};
 std::atomic<bool>     g_mouse_capture{false};
+std::atomic<bool>     g_window_focused{false};
 std::atomic<bool>     g_vr_mouse_look{false};
 static std::atomic<float> g_vr_look_x{0.0f};
 static std::atomic<float> g_vr_look_y{0.0f};
@@ -981,7 +983,8 @@ static void update_keyboard_shift() {
     float shift = 0.0f;
     uint8_t* r = touch_rdram();
 
-    if (r && rs64::host::flag("text_entry")) {
+    // Any typing field raises the keyboard through SDL text input, so no mod has to report it.
+    if (r && SDL_IsTextInputActive()) {
         const float ime = rs64::android::ime_fraction();
         float w, h;
         window_size(&w, &h);
@@ -1122,6 +1125,7 @@ void poll_input()
         {
         case SDL_WINDOWEVENT:
             if (e.window.event == SDL_WINDOWEVENT_DISPLAY_CHANGED) publish_refresh_rates();
+            if (e.window.event == SDL_WINDOWEVENT_DISPLAY_CHANGED || e.window.event == SDL_WINDOWEVENT_MOVED) rs64::video::mark_hdr_display_dirty();
             break;
         case SDL_FINGERDOWN:
         case SDL_FINGERMOTION:
@@ -1458,6 +1462,21 @@ static void pad_gyro_steer(float* x, float* y)
     }
 }
 
+// FLIGHT SETTINGS' INVERT X / Y while flying; the AT-ST walks on the stick, so it is left alone.
+static void flight_invert(float* x, float* y)
+{
+
+    if (touch_context() != rs64::touch::Context::Flight || rs64::host::flag("atst_active"))
+    {
+        return;
+    }
+
+    std::lock_guard<std::mutex> lk(g_bindings_mtx);
+
+    if (g_bindings.flight_invert_x) *x = -*x;
+    if (g_bindings.flight_invert_y) *y = -*y;
+}
+
 static bool get_n64_input_live(int controller_num, uint16_t* buttons, float* x, float* y)
 {
 
@@ -1584,8 +1603,22 @@ static bool get_n64_input_live(int controller_num, uint16_t* buttons, float* x, 
     st.pad = controller;
     st.mouse_active = g_mouse_capture.load();
 
+    // No mouse input without focus, and the click that gave the window focus is held back until released.
+    static bool s_was_focused = false;
+    static uint32_t s_swallow = 0;
+    const bool focused = g_window_focused.load();
+
+    if (focused && !s_was_focused) {
+        s_swallow = g_mouse_btn;
+    }
+
+    s_was_focused = focused;
+    s_swallow &= g_mouse_btn;
+
+    const uint32_t mouse_btn = focused ? (g_mouse_btn & ~s_swallow) : 0;
+
     // Fire buttons only while steering; middle (Start) works in menus too.
-    st.mouse_buttons = st.mouse_active ? g_mouse_btn : (g_mouse_btn & SDL_BUTTON_MMASK);
+    st.mouse_buttons = st.mouse_active ? mouse_btn : (mouse_btn & SDL_BUTTON_MMASK);
     float raw_dx = st.mouse_active ? g_mouse_ax : 0.0f;
     float raw_dy = st.mouse_active ? g_mouse_ay : 0.0f;
     g_mouse_ax = g_mouse_ay = 0.0f;  // consume this frame's accumulated motion
@@ -1694,6 +1727,7 @@ static bool get_n64_input_live(int controller_num, uint16_t* buttons, float* x, 
             *buttons = tp.buttons | boot_start_pulse();
             *x = tp.x;
             *y = tp.y;
+            flight_invert(x, y);
 
             return true;
         }
@@ -1734,6 +1768,7 @@ static bool get_n64_input_live(int controller_num, uint16_t* buttons, float* x, 
     btn |= boot_start_pulse();
     rs64::touch::merge(poll_touch(), &btn, x, y);
     pad_gyro_steer(x, y);
+    flight_invert(x, y);
     *buttons = btn;
 
     return true;

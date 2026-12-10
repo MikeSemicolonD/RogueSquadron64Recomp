@@ -17,7 +17,13 @@ const drop = $('drop');
 // The drop box doubles as a button for the file dialog.
 const dropBox = drop.querySelector('.box');
 dropBox.onclick = () => $('romfile').click();
-dropBox.onkeydown = (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), $('romfile').click());
+
+dropBox.onkeydown = (e) => {
+  if (e.key === "Enter" || e.key === " ") {
+    e.preventDefault();
+    $('romfile').click();
+  }
+};
 
 idbKv('readonly', (s) => s.get('lastRom')).then((file) => {
   if (!file)

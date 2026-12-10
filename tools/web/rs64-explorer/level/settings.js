@@ -179,10 +179,10 @@ async function fillVoiceSelect(sel)
 
   const voiceMap = parseVoiceTable(romBytes, await rom.read('data/voice_TXT')).voiceMap;
 
-  // Ids mapped to speech 0 (a one-frame silence) have no audio.
+  // Ids mapped to speech 0 (a one-frame silence) have no audio. Each shows the Audio tab's number (its speech entry), not the voice id it stores.
   for (let v = 0; v < 0x2F4; v++)
     if ((v < 0x279 || v > 0x28B) && voiceMap[v] && voiceLine(v))
-      others.append(new Option(`${v} ${voiceOptionText(v, voiceMap)}`.slice(0, 90), String(v)));
+      others.append(new Option(`${voiceMap[v]} ${voiceOptionText(v, voiceMap)}`.slice(0, 90), String(v)));
 
   sel.append(briefing, others);
 }

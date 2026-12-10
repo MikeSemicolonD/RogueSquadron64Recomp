@@ -6,7 +6,7 @@ extern "C" {
 #endif
 
 // Bump only when a field is appended to rs64_host_api; existing fields never change.
-#define RS64_HOST_API_VERSION 12
+#define RS64_HOST_API_VERSION 13
 
 // A hook handler returns CONTINUE to fall through to the game's code, RETURN to make the hooked function return now (set ctx->r2 first if it returns a value).
 enum { RS64_HOOK_CONTINUE = 0, RS64_HOOK_RETURN = 1 };
@@ -192,6 +192,8 @@ typedef struct rs64_host_api {
     // v12: turns and moves the drawn view relative to the game's camera: yaw left and pitch up in degrees, offset in game camera axes and units (x right, y down, z forward); all zero = the game's own view. It lasts until changed.
     // It moves only what is drawn: the game still culls and aims from its own camera, so a large turn shows the edge of what the game drew, and replays stay exact. Ignored while a VR headset or ROGUESQ_VR_FAKE_YAW drives the view. Any thread.
     void (*camera_view)(float yaw_degrees, float pitch_degrees, const float offset[3]);
+    // v13: a banner at the top of the window: one line of text and the 32x32 image at image_path (a PNG or JPEG file, scaled; NULL or unreadable shows text only) for seconds, after any queued before it. Any thread. 0 queued, -1 for empty text or seconds <= 0.
+    int (*banner)(const char* text, const char* image_path, float seconds);
 } rs64_host_api;
 
 // Mods dispatch after the built-ins, in mod-load order. During rs64_mod_init `call` and `yield` have no usable game ctx and init runs inside rs64_hook's static initializer (yielding can deadlock other game threads entering rs64_hook): do not use them there (alloc is fine).

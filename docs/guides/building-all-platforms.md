@@ -40,7 +40,7 @@ Windows ARM is not built: Windows on ARM runs the x64 build under emulation. Fla
 | Android Studio (SDK, bundled JDK 17 or newer, `adb`) with **NDK 29.0.14206865**; compile/target SDK 34, min SDK 28 | Android. Gradle 9.6 (Android Gradle Plugin 9.4.1) fetches SDL 2.32.10 and its own CMake |
 | WSL2 with Ubuntu-24.04 | Linux targets from `bundle-release.ps1` |
 
-Downloaded at configure time (no install): SDL2 2.30.3 VC zip (x64 and x86 libs), and Microsoft's DXC v1.9.2609 zip (shader compiler and its runtime DLLs).
+Downloaded at configure time (no install): SDL2 2.32.10 VC zip (x64 and x86 libs), and Microsoft's DXC v1.9.2609 zip (shader compiler and its runtime DLLs).
 
 D3D11 shader cache: Windows packages carry `d3d11_shader_cache/`, built by `RogueSquadron64Recomp.exe --precompile-d3d11-shaders tools/d3d11/shader_combos.txt` (no ROM; `PLUME_D3D11_SHADER_CACHE` sets the output folder; WARP is used without a GPU). It compiles the list twice into the same folder, for feature level 11 (shader model 5) and feature level 10 (shader model 4, plus the raw-TMEM variant of each textured combination), about 5 minutes and 4 MB. Release CI and `tools/release/bundle-release.ps1` run it. The list was collected by playing the mission recordings, the other levels, the demos and the cutscenes on D3D11 and D3D10; to extend it, merge new lines from a play session's `d3d11_shader_cache/rt64_combos.txt`.
 
@@ -178,11 +178,11 @@ The macOS zip holds one universal `RogueSquadron64Recomp.app` for both Mac archi
 
 **Video presets:** [video-presets/](../../video-presets/README.md) holds ready-made display settings from low to ultra, plus original and vr. Launch with `--preset <name>` to use one without replacing your own `roguesq_video.json`.
 
-**VR headsets** (Windows, a build with VR): `--vr` or `--preset vr` uses the system's active OpenXR runtime, chosen in the Meta Horizon app or in SteamVR under Settings > OpenXR. To use another runtime for one launch, set `XR_RUNTIME_JSON` to its manifest, such as `C:\Program Files (x86)\Steam\steamapps\common\SteamVR\steamxr_win64.json`.
+**VR headsets** (Windows or Linux, a build with VR, tested on Windows only): `--vr` or `--preset vr` uses the system's active OpenXR runtime, chosen in the Meta Horizon app or in SteamVR under Settings > OpenXR. To use another runtime for one launch, set `XR_RUNTIME_JSON` to its manifest, such as `C:\Program Files (x86)\Steam\steamapps\common\SteamVR\steamxr_win64.json`.
 
 - **Quest** (Link or Air Link): the Meta Horizon Link runtime. Tested on a Quest 2.
 - **SteamVR headsets** (Vive, Index; untested): with the Meta Horizon app installed, SteamVR loads its oculus drivers and starts Horizon Link instead of finding the headset. With SteamVR closed, add `"driver_oculus" : { "enable" : false }` and `"driver_oculus_legacy" : { "enable" : false }` to `C:\Program Files (x86)\Steam\config\steamvr.vrsettings`. With a Vive Wireless Adapter, start the VIVE Wireless app and connect the headset before SteamVR. The controllers are drawn as simple stand-ins, since SteamVR doesn't supply controller models.
-- **Index and Vive controllers**: Index's left A/B act as X/Y and pressing the left trackpad is Menu. On Vive wands the left trackpad steers, the right trackpad click is A, the right menu button is B, the left trackpad click is X, the left menu button is Menu and the right trackpad sets your size, and the stick clicks have no button.
+- **Index and Vive controllers**: Index's left A/B act as X/Y and pressing the left trackpad is Menu. On Vive wands the left trackpad steers, the right trackpad click is A, the right menu button is B, the left trackpad click is X and the left menu button is Menu, and the stick clicks have no button.
 
 **No monitor attached** (a headless Pi): the desktop then shows one frame a second and the game stalls with it. Set `"vsync": false` in `roguesq_video.json` to run at full speed.
 

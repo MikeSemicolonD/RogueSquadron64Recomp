@@ -355,6 +355,12 @@ func = "loadDatFile"
 before_vram = 0x800472E8
 text = '{ rs64_th_loadDatFile_800472E8(rdram, ctx); }'
 
+# The save's sound settings are loaded: roguesq_video.json's replace them.
+[[patches.hook]]
+func = "applyAccountUnlocksToSettings"
+before_vram = 0x8006E198
+text = '{ rs64_th_applyAccountUnlocksToSettings_8006E198(rdram, ctx); }'
+
 # Per-frame loop counter (blocks on the VI retrace queue each iter, so its rate
 # = the real frame rate). Logs first 4 + every 64th iter.
 [[patches.hook]]
@@ -406,7 +412,7 @@ func = "dpInterruptHandlerThread"
 vram = 0x8001C3C4
 value = 0x00000000
 
-# Attribution pacing (0x800C29F8). Default: yield through the N64 scheduler until
+# Attribution pacing (0x800C29F8), and Skip Any Cutscene fading it out on A, B or START. Default: yield through the N64 scheduler until
 # the next VI, so the producer emits the full glyph set (fixes the white/partial-draw
 # race + gives ~2s duration) without holding the run slot (a host sleep here
 # deadlocked the frame-buffer arbiter).
@@ -912,6 +918,30 @@ text = '{ rs64_th_loadLevelAssets_800454D0(rdram, ctx); }'
 [[patches.hook]]
 func = "setViewStateBytesAndFadeScale"
 text = '{ rs64_th_setViewStateBytesAndFadeScale_entry(rdram, ctx); }'
+
+# The clear colour (setFrameLevelStateBytes, a0-a2) at the three calls that pass the level's fog bytes: the environment.json fog colour replaces it too,
+# so the clear that shows below the sky past the fog matches the fog.
+[[patches.hook]]
+func = "loadLevelAssets"
+before_vram = 0x800454F8
+text = '{ rs64_th_loadLevelAssets_800454F8(rdram, ctx); }'
+
+[[patches.hook]]
+func = "slotEffectHandlerDispatch"
+before_vram = 0x800A72B0
+text = '{ rs64_th_slotEffectHandlerDispatch_800A72B0(rdram, ctx); }'
+
+[[patches.hook]]
+func = "runInMissionFrame"
+before_vram = 0x800FAD6C
+text = '{ rs64_th_runInMissionFrame_800FAD6C(rdram, ctx); }'
+
+# The sky's horizon strip is coloured with the level's stock fog ($s1 = the segment record, +0x14..+0x20): the environment.json fog colour
+# replaces it too, or the stock fog shows as a line along the bottom of the sky.
+[[patches.hook]]
+func = "loadSkyHorizonHob"
+before_vram = 0x8005B184
+text = '{ rs64_th_loadSkyHorizonHob_8005B184(rdram, ctx); }'
 
 # After the sky object's per-level jump table: a level's environment.json can add Taloraan's cloud sheets.
 [[patches.hook]]
@@ -2026,6 +2056,12 @@ text = '{ if (rs64_th_getAvailablePlayerCraftFlagsConsiderUnlocks_entry(rdram, c
 func = "getAvailablePlayerCraftFlagsIgnoreUnlocks"
 text = '{ if (rs64_th_getAvailablePlayerCraftFlagsIgnoreUnlocks_entry(rdram, ctx)) return; }'
 
+# Mod levels: the hangar starts on the level's first listed craft, not its template's dDefaultCraftForLevel entry (a1 = craft, s1 = level).
+[[patches.hook]]
+func = "runHangarMenuFromOverlay"
+before_vram = 0x800C68A4
+text = '{ rs64_th_runHangarMenuFromOverlay_800C68A4(rdram, ctx); }'
+
 # Mod levels: an entry's briefing voice (v0 = voice id before mallocVoiceLineStruct; 0xFFFF = none).
 [[patches.hook]]
 func = "startSlotLoopAnimWithVoiceSync"
@@ -2881,6 +2917,41 @@ text = '{ if (rs64_th_updatePlayerAtStBehavior_entry(rdram, ctx)) return; }'
 func = "updatePlayerAtStBehavior"
 before_vram = 0x800D1AE0
 text = '{ rs64_th_updatePlayerAtStBehavior_800D1AE0(rdram, ctx); }'
+
+# Skip Intro: the boot pass skips the intro call (gMissionState+0x21, cleared again at 0x8003E114).
+[[patches.hook]]
+func = "mainGameLoop"
+before_vram = 0x8003E0DC
+text = '{ rs64_th_mainGameLoop_8003E0DC(rdram, ctx); }'
+
+# Skip Any Cutscene: START skips a cutscene the pilot has not seen.
+[[patches.hook]]
+func = "cinematicLoopBody"
+before_vram = 0x800A615C
+text = '{ rs64_th_cinematicLoopBody_800A615C(rdram, ctx); }'
+
+# Skip Any Cutscene: A/START end an opening crawl the pilot has not seen.
+[[patches.hook]]
+func = "runModelViewerLoop"
+before_vram = 0x800CA4BC
+text = '{ rs64_th_runModelViewerLoop_800CA4BC(rdram, ctx); }'
+
+# B (fire) skips a cutscene and the opening crawl too: andi $v0, $v0, 0x9000 (A|START) becomes 0xD000.
+[[patches.instruction]]
+func = "cinematicLoopBody"
+vram = 0x800A6208
+value = 0x3042D000
+
+[[patches.instruction]]
+func = "runModelViewerLoop"
+vram = 0x800CA4D4
+value = 0x3042D000
+
+# Skip Any Cutscene: A, B or START ends an in-mission camera sequence (the shot's hold runs out each frame).
+[[patches.hook]]
+func = "updateEffectObjectOrientationQuat"
+before_vram = 0x8004E1C0
+text = '{ rs64_th_updateEffectObjectOrientationQuat_8004E1C0(rdram, ctx); }'
 
 # BOOT_TARGET=cutscene:<level>[,<kind>]: the boot intro call cinematicLoopBody(0x13, 2, 0) plays that cutscene instead.
 [[patches.hook]]

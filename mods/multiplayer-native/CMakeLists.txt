@@ -42,7 +42,8 @@ set_target_properties(multiplayer_native PROPERTIES
     PDB_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>")
 # Android packs it into the APK's native-library directory, which only takes lib*.so; librecomp falls back to that name there (mods.cpp).
 if (ANDROID)
-    set_target_properties(multiplayer_native PROPERTIES PREFIX "lib")
+    # Each ABI links into its own build dir: the shared mod folder would hand one ABI's library to the other's APK.
+    set_target_properties(multiplayer_native PROPERTIES PREFIX "lib" LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>")
 endif()
 target_include_directories(multiplayer_native PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
@@ -77,7 +78,7 @@ if (EMSCRIPTEN)
     add_custom_target(multiplayer_native_web_folder
         COMMAND ${CMAKE_COMMAND} -E make_directory ${MP_WEB_OUT}
         COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_SOURCE_DIR}/RecompiledFuncsWeb/multiplayer_native.mod.json ${MP_WEB_OUT}/mod.json
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_CURRENT_SOURCE_DIR}/roguesq_menu.json ${MP_WEB_OUT}/roguesq_menu.json
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_CURRENT_SOURCE_DIR}/roguesq_menu.json ${CMAKE_CURRENT_SOURCE_DIR}/menu_text.json ${MP_WEB_OUT}
         VERBATIM)
     target_sources(RogueSquadron64Recomp PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/web/register_static.cpp)
     target_link_libraries(RogueSquadron64Recomp PRIVATE multiplayer_native)
@@ -119,10 +120,10 @@ add_custom_target(multiplayer_native_manifest DEPENDS "${MP_MODTOOL_OUT}/mod.jso
 add_dependencies(multiplayer_native multiplayer_native_manifest)
 
 
-# The mod folder: the library plus its mod.json, menu and instruction_patches.json.
+# The mod folder: the library plus its mod.json, menu, menu text and instruction_patches.json.
 add_custom_command(TARGET multiplayer_native POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different ${MP_MODTOOL_OUT}/mod.json ${MP_OUT}/mod.json
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_CURRENT_SOURCE_DIR}/roguesq_menu.json ${MP_OUT}/roguesq_menu.json
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_CURRENT_SOURCE_DIR}/roguesq_menu.json ${CMAKE_CURRENT_SOURCE_DIR}/menu_text.json ${MP_OUT}
     COMMAND ${CMAKE_COMMAND} -E copy_if_different ${MP_MODTOOL_OUT}/instruction_patches.json ${MP_OUT}/instruction_patches.json)
 # Built without the exe relinking (an edit to a multiplayer source only): refresh the staged copy and, for Release on Windows, the dist copy too.
 if (NOT ANDROID)

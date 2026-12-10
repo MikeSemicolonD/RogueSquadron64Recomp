@@ -375,9 +375,16 @@
       r.setUint32(0x0C, nameAt);
     }
 
+    // With no links its craft are done at the end; a stock kind left on a cleared slot would send them to no path (a crash).
     if (clearLinks)
-      for (const f of PATH_LINK_FIELDS)
+    {
+      PATH_LINK_FIELDS.forEach((f, k) => {
         r.setUint32(f, nameAt + text.length);
+        r.setUint32(f - 12, k ? PATH_THEN.repeat : PATH_THEN.end);
+        r.setFloat32(f - 8, 0);
+        r.setFloat32(f - 4, 0);
+      });
+    }
 
     nodes.forEach((n, k) => {
       r.setFloat32(nodesAt + k * 8, n.at);
@@ -1738,43 +1745,128 @@
   const activatorField = (item) => (item.sub === 0x18 ? 0x58 : 0x68);
   const triggerSetActivators = (orig, item, names) => nameListSet(orig, item, activatorField(item), names);
 
-  // A path's 8 continuation blocks (+0x60, 16 bytes each) start with the offset of the paths its craft can go on to.
+  // A path's 8 next-path slots, tried in order when its craft reaches the end (resolveScriptedNameTokenList 0x800F3290). Each is 16 bytes:
+  // a kind, f32 a and b, then (at +0x60 + 16k) the offset of its name list. PATH_THEN names the kinds.
   const PATH_LINK_FIELDS = Array.from({ length: 8 }, (_, k) => 0x60 + k * 16);
+  const PATH_LINK_SLOTS = PATH_LINK_FIELDS;
 
-  // The slots a craft picks its next path from: the first whose condition word (+4) holds, 0 = always. The 8th block holds other data.
-  const PATH_LINK_SLOTS = PATH_LINK_FIELDS.slice(0, 7);
-  const slotOf = (dv, item, name) => PATH_LINK_SLOTS.find((f) => nameListGet(dv, item, f).includes(name));
+  // repeat: fly this path again and stop looking. repeatN: fly it again until flown a + 1 times, then look on. flag: go on if flag a is b.
+  // counter: go on if counter a >= b. random: go on to one of the names. go: go on. end: the unit is done. pause: hold a seconds, then go on.
+  const PATH_THEN = { repeat: 0, repeatN: 1, flag: 2, counter: 3, random: 4, go: 5, end: 6, pause: 7 };
+  const PATH_THEN_NAMED = new Set([PATH_THEN.flag, PATH_THEN.counter, PATH_THEN.random, PATH_THEN.go, PATH_THEN.pause]);
+  const PATH_THEN_ALWAYS = new Set([PATH_THEN.random, PATH_THEN.go, PATH_THEN.pause]);
 
-  // A path loops when its craft go round again: a slot names the path itself (the stock loops also end their travel points where they
-  // start, the two outer points copying the travel points beside the join, so the curve closes smoothly).
-  function splineLoops(dv, item) {
-    return slotOf(dv, item, item.name) !== undefined;
+  function pathSlotsGet(dv, item)
+  {
+    const o = item.offset;
+
+    return PATH_LINK_FIELDS.map((f) => ({
+      kind: dv.getUint32(o + f - 12),
+      a: dv.getFloat32(o + f - 8),
+      b: dv.getFloat32(o + f - 4),
+      names: nameListGet(dv, item, f)
+    }));
   }
 
-  // Why a loop would never be taken: an earlier slot that always sends the craft elsewhere, or null.
+  // What a path's craft do at its end: rows tried in order, then otherwise ('repeat' or 'end'; null when the last row always goes on).
+  // A kind the game does not know repeats the path, as does running out of slots.
+  function pathThenGet(dv, item)
+  {
+    const rows = [];
+
+    for (const s of pathSlotsGet(dv, item))
+    {
+      if (s.kind === PATH_THEN.end)
+        return { rows, otherwise: 'end' };
+
+      if (s.kind === PATH_THEN.repeat || s.kind > PATH_THEN.pause)
+        return { rows, otherwise: 'repeat' };
+
+      rows.push(s);
+
+      if (PATH_THEN_ALWAYS.has(s.kind))
+        return { rows, otherwise: null };
+    }
+
+    return { rows, otherwise: 'repeat' };
+  }
+
+  // Writes the rows (kinds repeatN to pause, at most 7 before an otherwise) and the otherwise after them; later slots repeat, never reached.
+  function pathThenSet(bytes, item, { rows, otherwise })
+  {
+    const last = rows.at(-1);
+    const closed = last && PATH_THEN_ALWAYS.has(last.kind);
+
+    if (rows.length > (closed ? 8 : 7))
+      throw new Error('A path has room for 7 choices at its end');
+
+    const find = (b) => parseDAT(viewOf(b)).items.find((x) => x.type === item.type && x.index === item.index);
+    const tail = closed ? [] : [{ kind: otherwise === 'end' ? PATH_THEN.end : PATH_THEN.repeat }];
+    const slots = [...rows, ...tail];
+    let out = bytes;
+
+    for (let k = 0; k < 8; k++)
+    {
+      const s = slots[k] ?? { kind: PATH_THEN.repeat };
+      const f = PATH_LINK_FIELDS[k];
+      const now = find(out);
+      const dv = viewOf(out);
+
+      dv.setUint32(now.offset + f - 12, s.kind);
+      dv.setFloat32(now.offset + f - 8, s.a ?? 0);
+      dv.setFloat32(now.offset + f - 4, s.b ?? 0);
+
+      if (PATH_THEN_NAMED.has(s.kind) && s.names?.length)
+        out = nameListSet(out, now, f, s.names);
+      else
+        dv.setUint32(now.offset + f, 0);
+    }
+
+    return out;
+  }
+
+  // The first row that would crash the game: one that goes on to a path the level does not have (or names none), or -1. A pause naming
+  // none is left out: 14 stock heavy lifters (lv_2) end that way, their events taking them out before the end.
+  function pathThenBroken(dv, items, item)
+  {
+    const named = new Set(items.filter((x) => x.type === 3 && x.name).map((x) => x.name));
+    const bad = (r) => PATH_THEN_NAMED.has(r.kind) && (r.names.some((n) => !named.has(n)) || (!r.names.length && r.kind !== PATH_THEN.pause));
+
+    return pathThenGet(dv, item).rows.findIndex(bad);
+  }
+
+  // A path loops when its craft can fly it again: its otherwise repeats it, or a row goes on to itself (the stock loops also end their travel
+  // points where they start, the two outer points copying the travel points beside the join, so the curve closes smoothly).
+  function splineLoops(dv, item)
+  {
+    const t = pathThenGet(dv, item);
+
+    return t.otherwise === 'repeat' || t.rows.some((r) => r.names.includes(item.name));
+  }
+
+  // Why a loop would never be taken: a row that always sends the craft elsewhere first, or null.
   function splineLoopBlocked(dv, item)
   {
-    const f = PATH_LINK_SLOTS.find((x) => nameListGet(dv, item, x).length && !dv.getUint32(item.offset + x + 4));
+    const last = pathThenGet(dv, item).rows.at(-1);
 
-    return f === undefined || nameListGet(dv, item, f).includes(item.name) ? null : nameListGet(dv, item, f)[0];
+    return last && PATH_THEN_ALWAYS.has(last.kind) && !last.names.includes(item.name) ? last.names[0] : null;
   }
 
-  // Turns a path's loop on (closes its shape, adds itself to its first free slot) or off (clears that slot). The attack at the end is
-  // the caller's: a loop never reaches the end, and a path that leads nowhere needs one.
+  // Turns a path's loop on (closes its shape, its craft fly it again when no row sends them on) or off (rows back to itself go, and the
+  // craft are done at the end instead). The attack at the end is the caller's.
   function splineSetLoop(bytes, item, on)
   {
     const find = (b) => parseDAT(viewOf(b)).items.find((x) => x.type === 3 && x.index === item.index);
-    const at = slotOf(viewOf(bytes), item, item.name);
+    const t = pathThenGet(viewOf(bytes), item);
 
-    if (!on) {
-      if (at !== undefined)
-        viewOf(bytes).setUint32(item.offset + at, 0);
+    if (!on)
+      return pathThenSet(bytes, item, { rows: t.rows.filter((r) => !r.names.includes(item.name)), otherwise: 'end' });
 
+    if (t.otherwise === 'repeat')
       return bytes;
-    }
 
-    if (at !== undefined)
-      return bytes;
+    if (splineLoopBlocked(viewOf(bytes), item))
+      throw new Error(`${item.name} always goes on to ${splineLoopBlocked(viewOf(bytes), item)} first, so it would never loop`);
 
     const travel = item.points.slice(1, -1).map((p) => p.slice());
     const [a, b] = [travel[0], travel.at(-1)];
@@ -1782,28 +1874,22 @@
     if (Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) > 1e-3)
       travel.push(a.slice());
 
-    let out = splineSetPoints(bytes, item, [travel.at(-2).slice(), ...travel, travel[1].slice()]);
-    const now = find(out);
-    const free = PATH_LINK_SLOTS.find((x) => !nameListGet(viewOf(out), now, x).length && !viewOf(out).getUint32(now.offset + x + 4));
+    const out = splineSetPoints(bytes, item, [travel.at(-2).slice(), ...travel, travel[1].slice()]);
 
-    if (free === undefined)
-      throw new Error(`${item.name} has no free slot for its loop`);
-
-    out = nameListSet(out, now, free, [item.name]);
-
-    return out;
+    return pathThenSet(out, find(out), { rows: t.rows, otherwise: 'repeat' });
   }
 
-  // The route a path is part of: the named paths linked to it through the continuation slots, followed both ways. Each link carries its
-  // slot's condition word (0 = always taken), and each end (a piece with no onward link) whether it has any path event to send its craft off.
+  // The route a path is part of: the named paths linked to it through the rows its craft can take, followed both ways.
+  // Each link carries its row (cond: false when the craft always take it), and each end (a piece with no onward link) its otherwise and whether it has any path event to send its craft off.
   function splineRoute(dv, items, item)
   {
     const byName = new Map(items.filter((x) => x.type === 3 && x.name).map((x) => [x.name, x]));
 
-    const onward = (p) => PATH_LINK_SLOTS.flatMap((f) => nameListGet(dv, p, f).map((n) => ({
+    const onward = (p) => pathThenGet(dv, p).rows.flatMap((r) => r.names.map((n) => ({
       from: p,
       to: byName.get(n),
-      cond: dv.getUint32(p.offset + f + 4)
+      row: r,
+      cond: !PATH_THEN_ALWAYS.has(r.kind)
     })));
 
     const links = [...byName.values()].flatMap(onward).filter((l) => l.to);
@@ -1827,7 +1913,13 @@
     }
 
     const mine = links.filter((l) => pieces.has(l.from));
-    const ends = [...pieces].filter((p) => !mine.some((l) => l.from === p)).map((p) => ({ item: p, events: splineEvents(dv, p).nodes.length > 0 }));
+
+    const ends = [...pieces].filter((p) => !mine.some((l) => l.from === p)).map((p) => ({
+      item: p,
+      events: splineEvents(dv, p).nodes.length > 0,
+      otherwise: pathThenGet(dv, p).otherwise,
+      broken: pathThenBroken(dv, items, p) >= 0
+    }));
 
     return { pieces, links: mine, ends };
   }
@@ -1846,13 +1938,22 @@
     out = splineNew(out, find(out), out, { name, at: b, attack, heading: Math.atan2(b[0] - a[0], b[2] - a[2]) }).bytes;
 
     const added = parseDAT(viewOf(out)).items.filter((x) => x.type === 3).at(-1);
-    const now = find(out);
-    const free = PATH_LINK_SLOTS.find((x) => !nameListGet(viewOf(out), now, x).length && !viewOf(out).getUint32(now.offset + x + 4));
 
-    if (free === undefined)
-      throw new Error(`${it.name} has no free slot for a link`);
+    return { bytes: splineSetNext(out, find(out), name), index: added.index };
+  }
 
-    return { bytes: nameListSet(out, now, free, [name]), index: added.index };
+  // Makes a path's craft always go on to the path `name` once no earlier row sends them elsewhere (it replaces the row that always went on),
+  // or with null drops that row. Conditional rows stay.
+  function splineSetNext(bytes, item, name)
+  {
+    const t = pathThenGet(viewOf(bytes), item);
+    const last = t.rows.at(-1);
+    const rows = last && PATH_THEN_ALWAYS.has(last.kind) ? t.rows.slice(0, -1) : t.rows;
+
+    if (last?.kind === PATH_THEN.go && last.names[0] === name)
+      return bytes;
+
+    return pathThenSet(bytes, item, { rows: name === null ? rows : [...rows, { kind: PATH_THEN.go, names: [name] }], otherwise: t.otherwise ?? 'end' });
   }
 
   // Names an item, and moves the NPCs flying it (a path, or "+name" for a roam area), the trigger areas it sets off and the paths
@@ -2075,7 +2176,7 @@
     UNIT_RECORD_FROM, datAddEnemy, waveSet, npcPathField, npcPathGet, npcSetPath, datRemoveIndexed, PATH_EVENT_VALUES, pathEventGet, pathEventSet,
     pathEventBlank, splineAddEvent, datRemovePathEvent, datRemovePath, TRAIN_UNITS, trainLinks, trainOf, datRemoveUnit, datAddTrain, datRemoveItem,
     datShift, DAT_TYPES, parseDAT, parseMusicCues, arrowWrite, arrowSources, datNameItem, orderSetTarget, unitSwitchesSide, unitSideGet, unitSideSet,
-    orderCategoryGet, orderCategorySet, recordSetName, nameListGet, triggerSetActivators, PATH_LINK_FIELDS, splineLoops, splineLoopBlocked,
-    splineSetLoop, splineRoute, splineExtend, datRenameItem, musicGaps, musicRegionBox, musicMargin, musicAddTrigger, musicZoneEdit, musicConditionSources, musicZoneSet
+    orderCategoryGet, orderCategorySet, recordSetName, nameListGet, nameListSet, triggerSetActivators, PATH_LINK_FIELDS, PATH_THEN, pathSlotsGet, pathThenGet, pathThenSet, pathThenBroken, splineLoops, splineLoopBlocked,
+    splineSetLoop, splineSetNext, splineRoute, splineExtend, datRenameItem, musicGaps, musicRegionBox, musicMargin, musicAddTrigger, musicZoneEdit, musicConditionSources, musicZoneSet
   });
 };

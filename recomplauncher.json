@@ -26,54 +26,350 @@
     "linux": { "glibc": "2.39", "graphics": { "vulkan": "1.2" } }
   },
   "config": [
-    { "id": "main", "format": "json", "file": [{ "path": "{install}/roguesq_video.json" }] }
+    { "id": "main", "format": "json", "file": [{ "path": "{install}/roguesq_video.json" }] },
+    { "id": "input", "format": "json", "file": [{ "path": "{install}/roguesq_input.json" }] }
   ],
   "settings": [
     {
-      "id": "fullscreen", "label": "Window mode", "group": "Display",
-      "help": "Also Alt+Enter in the game.",
+      "id": "resolution", "label": "Resolution", "group": "Display settings",
+      "help": "Auto renders at the largest whole multiple of the N64's resolution that fits the window. 1x is the N64's own.",
       "choices": [
-        { "label": "Windowed", "set": { "fullscreen": "false" } },
-        { "label": "Fullscreen", "set": { "fullscreen": "true" } }
+        { "label": "Auto", "set": { "resolutionScale": "\"auto\"" } },
+        { "label": "1x", "set": { "resolutionScale": "1" } },
+        { "label": "2x", "set": { "resolutionScale": "2" } },
+        { "label": "3x", "set": { "resolutionScale": "3" } },
+        { "label": "4x", "set": { "resolutionScale": "4" } }
       ],
-      "defaults": { "fullscreen": "false" }
+      "defaults": { "resolutionScale": "\"auto\"" }
     },
     {
-      "id": "widescreen", "label": "Widescreen", "group": "Display",
+      "id": "widescreen", "label": "Widescreen", "group": "Display settings",
       "choices": [
         { "label": "On", "set": { "widescreen": "true" } },
         { "label": "Off (4:3)", "set": { "widescreen": "false" } }
       ],
-      "defaults": { "widescreen": "true" }
+      "defaults": { "widescreen": "false" }
     },
     {
-      "id": "interp", "label": "Smooth motion", "group": "Performance",
-      "help": "Draws frames between the game's own 30 per second.",
+      "id": "fullscreen", "label": "Fullscreen", "group": "Display settings",
+      "help": "Also Alt+Enter in the game.",
       "choices": [
-        { "label": "On", "set": { "frameInterpolation": "true" } },
-        { "label": "Off", "set": { "frameInterpolation": "false" } }
+        { "label": "On", "set": { "fullscreen": "true" } },
+        { "label": "Off", "set": { "fullscreen": "false" } }
       ],
-      "defaults": { "frameInterpolation": "true" }
+      "defaults": { "fullscreen": "false" }
     },
     {
-      "id": "rt", "label": "Ray-traced lights", "group": "Display",
+      "id": "antialiasing", "label": "Anti-aliasing", "group": "Display settings",
+      "choices": [
+        { "label": "Off", "set": { "antialiasing": "0" } },
+        { "label": "2x", "set": { "antialiasing": "2" } },
+        { "label": "4x", "set": { "antialiasing": "4" } },
+        { "label": "8x", "set": { "antialiasing": "8" } }
+      ],
+      "defaults": { "antialiasing": "0" }
+    },
+    {
+      "id": "draw_distance", "label": "Draw distance", "group": "Display settings",
+      "slider": { "key": "drawDistance", "min": 1, "max": 8, "step": 0.25, "format": "%.2f" },
+      "defaults": { "drawDistance": "1" }
+    },
+    {
+      "id": "vsync", "label": "V-Sync", "group": "Display settings",
+      "help": "Stops tearing. Turn off if the game stutters or lags behind your input.",
+      "choices": [
+        { "label": "On", "set": { "vsync": "true" } },
+        { "label": "Off", "set": { "vsync": "false" } }
+      ],
+      "defaults": { "vsync": "false" }
+    },
+    {
+      "id": "triple_buffering", "label": "Triple buffering", "group": "Display settings",
+      "help": "Smooths stutter with V-Sync on, at up to a frame of extra input lag.",
+      "choices": [
+        { "label": "On", "set": { "tripleBuffering": "true" } },
+        { "label": "Off", "set": { "tripleBuffering": "false" } }
+      ],
+      "defaults": { "tripleBuffering": "true" }
+    },
+    {
+      "id": "hdr_output", "label": "HDR", "group": "Display settings",
+      "help": "Needs HDR turned on in Windows display settings.",
+      "choices": [
+        { "label": "On", "set": { "hdrOutput": "true" } },
+        { "label": "Off", "set": { "hdrOutput": "false" } }
+      ],
+      "defaults": { "hdrOutput": "false" }
+    },
+    {
+      "id": "hdr_paper_white", "label": "HDR brightness (nits)", "group": "Display settings",
+      "help": "0 follows the SDR content brightness in Windows display settings.",
+      "when": { "hdrOutput": "true" },
+      "slider": { "key": "hdrPaperWhite", "min": 0, "max": 400, "step": 20, "format": "%.0f" },
+      "defaults": { "hdrPaperWhite": "0" }
+    },
+    {
+      "id": "hdr_peak", "label": "HDR peak (nits)", "group": "Display settings",
+      "help": "0 uses the peak your monitor reports.",
+      "when": { "hdrOutput": "true" },
+      "slider": { "key": "hdrPeak", "min": 0, "max": 4000, "step": 100, "format": "%.0f" },
+      "defaults": { "hdrPeak": "0" }
+    },
+    {
+      "id": "hdr_boost", "label": "HDR highlights", "group": "Display settings",
+      "help": "How far the brightest parts of the picture go past normal white.",
+      "when": { "hdrOutput": "true" },
+      "slider": { "key": "hdrBoost", "min": 0, "max": 100, "step": 10, "format": "%.0f" },
+      "defaults": { "hdrBoost": "0" }
+    },
+    {
+      "id": "rt", "label": "Lights", "group": "Ray tracing",
+      "help": "Lasers, explosions and engines light up what's around them.",
       "choices": [
         { "label": "On", "set": { "rayTracing/lights": "true" } },
         { "label": "Off", "set": { "rayTracing/lights": "false" } }
       ],
-      "defaults": { "rayTracing/lights": "true" }
+      "defaults": { "rayTracing/lights": "false" }
     },
     {
-      "id": "draw_distance", "label": "Draw distance", "group": "Display",
-      "slider": { "key": "drawDistance", "min": 0.25, "max": 8, "step": 0.25, "format": "%.2f" },
-      "defaults": { "drawDistance": "1" }
+      "id": "rt_shadows", "label": "Shadows", "group": "Ray tracing",
+      "help": "The sun casts shadows from craft, buildings and terrain.",
+      "choices": [
+        { "label": "On", "set": { "rayTracing/shadows": "true" } },
+        { "label": "Off", "set": { "rayTracing/shadows": "false" } }
+      ],
+      "defaults": { "rayTracing/shadows": "false" }
     },
     {
-      "id": "language", "label": "Language", "group": "Gameplay",
+      "id": "rt_soft_shadows", "label": "Soft shadows", "group": "Ray tracing",
+      "when": { "rayTracing/shadows": "true" },
+      "choices": [
+        { "label": "On", "set": { "rayTracing/softShadows": "true" } },
+        { "label": "Off", "set": { "rayTracing/softShadows": "false" } }
+      ],
+      "defaults": { "rayTracing/softShadows": "false" }
+    },
+    {
+      "id": "rt_fog_shafts", "label": "Light shafts", "group": "Ray tracing",
+      "help": "Sunbeams through fog and haze.",
+      "choices": [
+        { "label": "On", "set": { "rayTracing/fogShafts": "true" } },
+        { "label": "Off", "set": { "rayTracing/fogShafts": "false" } }
+      ],
+      "defaults": { "rayTracing/fogShafts": "false" }
+    },
+    {
+      "id": "rt_ao", "label": "Ambient occlusion", "group": "Ray tracing",
+      "help": "Darkens corners and creases that light can't reach.",
+      "choices": [
+        { "label": "On", "set": { "rayTracing/ambientOcclusion": "true" } },
+        { "label": "Off", "set": { "rayTracing/ambientOcclusion": "false" } }
+      ],
+      "defaults": { "rayTracing/ambientOcclusion": "false" }
+    },
+    {
+      "id": "rt_gi", "label": "Bounce light", "group": "Ray tracing",
+      "help": "Light bounces off surfaces onto the ones nearby.",
+      "choices": [
+        { "label": "On", "set": { "rayTracing/globalIllumination": "true" } },
+        { "label": "Off", "set": { "rayTracing/globalIllumination": "false" } }
+      ],
+      "defaults": { "rayTracing/globalIllumination": "false" }
+    },
+    {
+      "id": "rt_reflections", "label": "Reflections", "group": "Ray tracing",
+      "help": "Shiny surfaces reflect what's on screen.",
+      "choices": [
+        { "label": "On", "set": { "rayTracing/reflections": "true" } },
+        { "label": "Off", "set": { "rayTracing/reflections": "false" } }
+      ],
+      "defaults": { "rayTracing/reflections": "false" }
+    },
+    {
+      "id": "graphics_api", "label": "Renderer backend", "group": "Advanced", "advanced": true,
+      "help": "D3D12 and D3D11 are Windows only. Try another if the game doesn't start or looks wrong.",
+      "choices": [
+        { "label": "Auto", "set": { "graphicsAPI": "\"auto\"" } },
+        { "label": "Vulkan", "set": { "graphicsAPI": "\"vulkan\"" } },
+        { "label": "D3D12", "set": { "graphicsAPI": "\"d3d12\"" } },
+        { "label": "D3D11", "set": { "graphicsAPI": "\"d3d11\"" } }
+      ],
+      "defaults": { "graphicsAPI": "\"auto\"" }
+    },
+    {
+      "id": "interp", "label": "Frame interpolation", "group": "Advanced",
+      "help": "Draws extra frames between the game's own 30 per second, up to the target FPS below.",
+      "choices": [
+        { "label": "On", "set": { "frameInterpolation": "true" } },
+        { "label": "Off", "set": { "frameInterpolation": "false" } }
+      ],
+      "defaults": { "frameInterpolation": "false" }
+    },
+    {
+      "id": "frame_rate", "label": "Target FPS", "group": "Advanced",
+      "choices": [
+        { "label": "30", "set": { "targetFramerate": "30" } },
+        { "label": "60", "set": { "targetFramerate": "60" } },
+        { "label": "72", "set": { "targetFramerate": "72" } },
+        { "label": "90", "set": { "targetFramerate": "90" } },
+        { "label": "120", "set": { "targetFramerate": "120" } },
+        { "label": "144", "set": { "targetFramerate": "144" } },
+        { "label": "165", "set": { "targetFramerate": "165" } },
+        { "label": "240", "set": { "targetFramerate": "240" } },
+        { "label": "Monitor", "set": { "targetFramerate": "\"display\"" } }
+      ],
+      "defaults": { "targetFramerate": "60" }
+    },
+    {
+      "id": "hud_placement", "label": "HUD to edges", "group": "Advanced",
+      "help": "How far widescreen moves the HUD toward the screen edges.",
+      "when": { "widescreen": "true" },
+      "slider": { "key": "hudPlacement", "min": 0, "max": 1, "step": 0.25, "format": "%.2f" },
+      "defaults": { "hudPlacement": "0" }
+    },
+    {
+      "id": "legacy_terrain", "label": "Legacy terrain", "group": "Advanced",
+      "help": "The game's own terrain. Caps the draw distance at 1.3.",
+      "choices": [
+        { "label": "On", "set": { "legacyTerrain": "true" } },
+        { "label": "Off", "set": { "legacyTerrain": "false" } }
+      ],
+      "defaults": { "legacyTerrain": "false" }
+    },
+    {
+      "id": "cutscene_draw_distance", "label": "Cutscene draw distance", "group": "Advanced", "advanced": true,
+      "help": "Cutscenes keep the view distance the game sets for each shot.",
+      "choices": [
+        { "label": "On", "set": { "keepCutsceneDrawDistance": "true" } },
+        { "label": "Off", "set": { "keepCutsceneDrawDistance": "false" } }
+      ],
+      "defaults": { "keepCutsceneDrawDistance": "true" }
+    },
+    {
+      "id": "vr", "label": "VR mode", "group": "Advanced",
+      "help": "Plays in an OpenXR headset, and starts flat without one.",
+      "choices": [
+        { "label": "Off", "set": { "vrMode": "false" } },
+        { "label": "On", "set": { "vrMode": "true" } }
+      ],
+      "defaults": { "vrMode": "false" }
+    },
+    {
+      "id": "texture_filter", "label": "Texture filter", "group": "Advanced", "advanced": true,
+      "choices": [
+        { "label": "3-point", "set": { "smoothTextures": "false" } },
+        { "label": "Bilinear", "set": { "smoothTextures": "true" } }
+      ],
+      "defaults": { "smoothTextures": "true" }
+    },
+    {
+      "id": "upscale_filter", "label": "Upscale filter", "group": "Advanced", "advanced": true,
+      "choices": [
+        { "label": "Smooth", "set": { "smoothUpscale": "true" } },
+        { "label": "Nearest", "set": { "smoothUpscale": "false" } }
+      ],
+      "defaults": { "smoothUpscale": "true" }
+    },
+    {
+      "id": "skip_intro", "label": "Skip intro", "group": "Extra",
+      "help": "Starts at the main menu, past the logos, intro and title.",
+      "choices": [
+        { "label": "On", "set": { "skipIntro": "true" } },
+        { "label": "Off", "set": { "skipIntro": "false" } }
+      ],
+      "defaults": { "skipIntro": "false" }
+    },
+    {
+      "id": "skip_any_cutscene", "label": "Skip any cutscene", "group": "Extra",
+      "help": "A, B or START skips a cutscene or opening crawl, even one not seen yet.",
+      "choices": [
+        { "label": "On", "set": { "skipAnyCutscene": "true" } },
+        { "label": "Off", "set": { "skipAnyCutscene": "false" } }
+      ],
+      "defaults": { "skipAnyCutscene": "false" }
+    },
+    {
+      "id": "discord_status", "label": "Discord status", "group": "Extra",
+      "help": "Shows the mission and craft you're flying on your Discord profile.",
+      "choices": [
+        { "label": "On", "set": { "discordStatus": "true" } },
+        { "label": "Off", "set": { "discordStatus": "false" } }
+      ],
+      "defaults": { "discordStatus": "true" }
+    },
+    {
+      "id": "mouse_sensitivity", "label": "Mouse sensitivity", "group": "Controls", "in": "input",
+      "slider": { "key": "mouse/sensitivity", "min": 0.005, "max": 0.3, "step": 0.005, "format": "%.3f" },
+      "defaults": { "mouse/sensitivity": "0.05" }
+    },
+    {
+      "id": "mouse_smoothing", "label": "Mouse smoothing", "group": "Controls", "in": "input",
+      "help": "Softens how fast the craft starts and stops turning with the mouse.",
+      "slider": { "key": "mouse/smoothing", "min": 0, "max": 1, "step": 0.1, "format": "%.1f" },
+      "defaults": { "mouse/smoothing": "0.3" }
+    },
+    {
+      "id": "invert_x", "label": "Invert X", "group": "Controls", "in": "input",
+      "help": "Flips left and right steering while flying, for every controller.",
+      "choices": [
+        { "label": "On", "set": { "flight_invert_x": "true" } },
+        { "label": "Off", "set": { "flight_invert_x": "false" } }
+      ],
+      "defaults": { "flight_invert_x": "false" }
+    },
+    {
+      "id": "invert_y", "label": "Invert Y", "group": "Controls", "in": "input",
+      "help": "Flips up and down steering while flying, for every controller.",
+      "choices": [
+        { "label": "On", "set": { "flight_invert_y": "true" } },
+        { "label": "Off", "set": { "flight_invert_y": "false" } }
+      ],
+      "defaults": { "flight_invert_y": "false" }
+    },
+    {
+      "id": "music_volume", "label": "Music volume", "group": "Sound settings",
+      "slider": { "key": "musicVolume", "min": 0, "max": 100, "step": 5, "format": "%.0f" },
+      "defaults": { "musicVolume": "100" }
+    },
+    {
+      "id": "sound_fx_volume", "label": "Sound FX volume", "group": "Sound settings",
+      "slider": { "key": "soundFxVolume", "min": 0, "max": 100, "step": 5, "format": "%.0f" },
+      "defaults": { "soundFxVolume": "100" }
+    },
+    {
+      "id": "speech_volume", "label": "Speech volume", "group": "Sound settings",
+      "slider": { "key": "speechVolume", "min": 0, "max": 100, "step": 5, "format": "%.0f" },
+      "defaults": { "speechVolume": "100" }
+    },
+    {
+      "id": "subtitles", "label": "Subtitles", "group": "Sound settings",
+      "choices": [
+        { "label": "On", "set": { "subtitles": "true" } },
+        { "label": "Off", "set": { "subtitles": "false" } }
+      ],
+      "defaults": { "subtitles": "false" }
+    },
+    {
+      "id": "stereo", "label": "Stereo", "group": "Sound settings",
+      "choices": [
+        { "label": "On", "set": { "stereo": "true" } },
+        { "label": "Off", "set": { "stereo": "false" } }
+      ],
+      "defaults": { "stereo": "true" }
+    },
+    {
+      "id": "master_volume", "label": "Master volume", "group": "Sound settings",
+      "help": "Scales everything after the game's own music and effects sliders.",
+      "slider": { "key": "masterVolume", "min": 0, "max": 100, "step": 5, "format": "%.0f" },
+      "defaults": { "masterVolume": "100" }
+    },
+    {
+      "id": "language", "label": "Language", "group": "Language",
       "choices": [
         { "label": "English", "set": { "language": "\"en\"" } },
         { "label": "Deutsch", "set": { "language": "\"de\"" } },
-        { "label": "Francais", "set": { "language": "\"fr\"" } }
+        { "label": "Français", "set": { "language": "\"fr\"" } },
+        { "label": "日本語", "set": { "language": "\"ja\"" } }
       ],
       "defaults": { "language": "\"en\"" }
     }

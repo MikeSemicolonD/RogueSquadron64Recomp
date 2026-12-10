@@ -97,6 +97,7 @@ Inspection tools (`frame_summary`, `list_draws`, `get_draw`, `dump_texture`, `vi
 - `rt_features` flips the RS64 RT passes (a feature pinned by its env var stays put).
 - `render_toggles` sets texture replacement (F4) and ViewRDRAM (F3).
 - `rt_debug_view` cycles the ray-tracing debug views as F9 / Shift+F9 do (`step` +1 / -1) or picks one by `name` ("shadow mask", "light reach", "light visibility", "off", ...), shown after the next `step`.
+- `hdr_nits` gives the min, average and max nits the HDR curve makes of a rectangle of the game picture (`x`, `y`, `w`, `h` in `capture_frame` pixels), with the paper white, peak and boost in use. The `rt_debug_view` HDR views ("hdr luminance", "hdr over peak", "hdr split") preview the curve on an SDR monitor too.
 - Trace categories are read once at startup by design, so set them through `launch`'s `env`, not live.
 
 ## Memory

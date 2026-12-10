@@ -58,12 +58,50 @@ int target_fps(int display_hz);
 bool keep_cutscene_draw_distance();
 void set_keep_cutscene_draw_distance(bool on);
 
+// Boot straight to the main menu past the logos, intro and title ("skipIntro", default off).
+bool skip_intro();
+void set_skip_intro(bool on);
+
+// START skips any cutscene and opening crawl, seen or not ("skipAnyCutscene", default off).
+bool skip_any_cutscene();
+void set_skip_any_cutscene(bool on);
+
+// Shows the mission and craft on the player's Discord profile while the discord-status mod is on ("discordStatus", default on).
+bool discord_status();
+void set_discord_status(bool on);
+
+// Master volume in percent over the game's own sliders ("masterVolume", 0-100, default 100); ROGUESQ_AUDIO_GAIN overrides.
+float master_volume();
+void set_master_volume(float percent);
+
+// The game's SOUND SETTINGS: "musicVolume", "soundFxVolume", "speechVolume" (channels 0-2, percent), "subtitles", "stereo". The game takes them when its save loads and
+// changes on its own page are saved back. sound_settings_saved() is false until the file or the game's save has given them, and only then are they written.
+float game_volume(int channel);
+void set_game_volume(int channel, float percent);
+bool subtitles();
+void set_subtitles(bool on);
+bool stereo();
+void set_stereo(bool on);
+bool sound_settings_saved();
+void set_sound_settings_saved(bool on);
+
+// HDR output ("hdrOutput", read at launch; ROGUESQ_HDR_OUTPUT pins it for the run without saving). Paper white 80-400 nits and peak 400-4000 nits, 0 = automatic
+// (Windows' SDR brightness, the monitor's peak); boost 0-100 percent.
+bool hdr_output();
+void set_hdr_output(bool on);
+float hdr_paper_white();
+void set_hdr_paper_white(float nits);
+float hdr_peak();
+void set_hdr_peak(float nits);
+float hdr_boost();
+void set_hdr_boost(float percent);
+
 // Start in a VR headset ("vrMode", default off; ROGUESQ_VR / --vr force it on). Read once at launch: VR picks the GPU before RT64 starts.
 bool vr_mode();
 void set_vr_mode(bool on);
 
 // The player's size in VR, one per kind of scene: missions ("vrScale", default 8), the menus' 3D scenes such as the hangar ("vrScaleMenus") and
-// cutscenes and the opening crawl ("vrScaleCutscenes"), default 4 and 2. Bigger makes the world look smaller. Set in the headset with the right thumbstick.
+// cutscenes and the opening crawl ("vrScaleCutscenes"), default 4 and 2. Bigger makes the world look smaller. Set in the headset with the right thumbstick when ROGUESQ_VR_RESIZE is on.
 enum class VrScene { Missions, Menus, Cutscenes };
 
 // The scene kind of a loaded overlay (0 mission, 1 menu, 2 cinematic).
@@ -107,7 +145,7 @@ bool ray_query_supported();
 void set_ray_query_supported(bool on);
 
 // Menu-driven display settings. The menu reads and steps a desired copy of the RT64 fields it owns; the renderer applies it at present (apply_pending).
-enum class Display { Resolution, Widescreen, AntiAliasing, FrameInterpolation, TargetFps, TextureFilter, UpscaleFilter, GraphicsApi };
+enum class Display { Resolution, Widescreen, AntiAliasing, FrameInterpolation, TargetFps, TextureFilter, UpscaleFilter, GraphicsApi, VSync, TripleBuffering };
 
 // Current choice index; -1 = CUSTOM (an anti-aliasing combination matching no preset).
 int display_value(Display d);

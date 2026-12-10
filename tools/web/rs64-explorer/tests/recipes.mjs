@@ -139,11 +139,12 @@ export const RECIPES = {
       await page.evaluate(() => selectNamed('path_test'));
       await page.waitForTimeout(800);
 
-      const picker = page.locator('select').filter({ has: page.locator('option[value="__copy"]') }).first();
-
-      await picker.selectOption('__copy');
+      await page.locator('.searchPick input[placeholder="Path"]').first().click();
+      await page.locator('.pickMenu button', { hasText: 'Copy from another level' }).first().click();
       await page.waitForTimeout(1500);
-      await page.fill('.pathCopy input', 'hoth');
+
+      // Typed key by key: fill sets the value without the key events a handler can cancel.
+      await page.locator('.pathCopy input').pressSequentially('hoth');
 
       const shown = await page.$$eval('.pathCopy option', (os) => os.filter((o) => !o.hidden).map((o) => o.text));
 
@@ -399,7 +400,7 @@ export const RECIPES = {
       console.log('  ', tie.name, 'side now', after);
       assert.equal(after, 0);
 
-      await page.evaluate(() => setEditMode('events'));
+      await page.evaluate(() => setEditMode('paths'));
       await page.waitForTimeout(800);
 
       const picked = await page.evaluate(() => {

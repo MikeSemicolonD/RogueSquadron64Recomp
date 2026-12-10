@@ -1,10 +1,13 @@
 {
-  "//": "Android only (bundled into the APK; placed by index, after the slot HIGH RESOLUTION had). type=toggle binds to the built-in 'gyro' toggle. The pause labels are space-padded to line up under the native two-column ON/OFF toggles. See docs/guides/adding-menus-and-buttons.md.",
+  "//": "GYRO STEERING sits on the controls-menu mod's CONTROLS page above its reset, or on Game Settings (front end and pause) when that mod is off. type=toggle binds to the built-in 'gyro' toggle. The pause label is space-padded to line up under the native two-column ON/OFF toggles. See docs/guides/adding-menus-and-buttons.md.",
   "buttons": [
-    { "id": "gyro_menu", "menu": "game_settings", "type": "toggle", "toggle": "gyro",
-      "label_on": "GYRO STEERING: ON", "label_off": "GYRO STEERING: OFF", "index": 5 },
+    { "id": "gyro_controls", "menu": "controls", "type": "toggle", "toggle": "gyro",
+      "label_on": { "en": "GYRO STEERING: ON", "de": "GYRO-STEUERUNG: AN", "fr": "GYROSCOPE: OUI" }, "label_off": { "en": "GYRO STEERING: OFF", "de": "GYRO-STEUERUNG: AUS", "fr": "GYROSCOPE: NON" }, "index": 6 },
 
-    { "id": "gyro_pause", "menu": "pause_game_settings", "type": "toggle", "toggle": "gyro",
-      "label_on": "GYRO STEERING  ON", "label_off": "GYRO STEERING OFF" }
+    { "id": "gyro_menu", "menu": "game_settings", "type": "toggle", "toggle": "gyro", "requires": "!mod:controls-menu",
+      "label_on": { "en": "GYRO STEERING: ON", "de": "GYRO-STEUERUNG: AN", "fr": "GYROSCOPE: OUI" }, "label_off": { "en": "GYRO STEERING: OFF", "de": "GYRO-STEUERUNG: AUS", "fr": "GYROSCOPE: NON" }, "index": 5 },
+
+    { "id": "gyro_pause", "menu": "pause_game_settings", "type": "toggle", "toggle": "gyro", "requires": "!mod:controls-menu",
+      "label_on": { "en": "GYRO STEERING  ON", "de": "GYRO-STEUERUNG  AN", "fr": "GYROSCOPE  ON" }, "label_off": { "en": "GYRO STEERING OFF", "de": "GYRO-STEUERUNG AUS", "fr": "GYROSCOPE OFF" } }
   ]
 }

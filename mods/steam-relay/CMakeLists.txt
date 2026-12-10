@@ -37,7 +37,7 @@ if (APPLE)
     target_link_options(steam_relay PRIVATE "-Wl,-exported_symbols_list,${CMAKE_CURRENT_SOURCE_DIR}/exports.macos" -Wl,-undefined,error)
 endif()
 add_custom_command(TARGET steam_relay POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_CURRENT_SOURCE_DIR}/mod.json ${SR_OUT}/mod.json)
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_CURRENT_SOURCE_DIR}/mod.json ${CMAKE_CURRENT_SOURCE_DIR}/menu_text.json ${SR_OUT})
 # Built without the exe relinking: refresh the staged copy (the player's steam_api library already there is left alone) and, for Release on Windows, the dist copy too.
 add_custom_command(TARGET steam_relay POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${SR_OUT} $<TARGET_FILE_DIR:RogueSquadron64Recomp>/mods/steam-relay)
