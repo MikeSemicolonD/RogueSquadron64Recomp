@@ -809,12 +809,7 @@ void draw_dev_ui()
 
     if (want_text != s_imgui_text) {
         s_imgui_text = want_text;
-
-        if (want_text) {
-            SDL_StartTextInput();
-        } else {
-            SDL_StopTextInput();
-        }
+        rs64::app::request_text_input(rs64::app::TextInputUser::ImGui, want_text);
     }
 }
 

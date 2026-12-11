@@ -470,6 +470,8 @@ void update_gfx(ultramodern::gfx_callbacks_t::gfx_data_t)
     apply_fullscreen_if_requested();
 #endif
 
+    apply_text_input_if_requested();
+
     // The game thread reads the close request in poll_input; while it is held (an MCP or capture pause) or hung, a close left unread for 1 s exits here.
     static Uint32 s_quit_since = 0;
 

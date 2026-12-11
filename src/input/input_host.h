@@ -64,6 +64,12 @@ namespace rs64::app {
 
     void poll_input();
     void apply_fullscreen_if_requested();
+
+    // SDL text input starts and stops only on the main thread: on macOS a call from the game thread deadlocks AppKit. Each user sets its bit from any thread, and update_gfx applies the result.
+    enum class TextInputUser : uint32_t { MenuWheel = 1u << 0, HostApi = 1u << 1, ImGui = 1u << 2 };
+    void request_text_input(TextInputUser user, bool on);
+    void apply_text_input_if_requested();
+
     bool get_n64_input(int controller_num, uint16_t* buttons, float* x, float* y);
     void set_rumble(int controller_num, bool on);
     ultramodern::input::connected_device_info_t get_connected_device_info(int controller_num);

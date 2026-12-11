@@ -9,12 +9,7 @@
 #include <mutex>
 #include <string>
 
-#ifdef _WIN32
-#include "SDL.h"
-#else
-#include "SDL2/SDL.h"
-#endif
-
+#include "input/input_host.h"
 #include "recomp.h"
 #include "rs64_toml_hooks.h"
 #include "util/mips_call.h"
@@ -41,12 +36,7 @@ void rs64::menucfg::typing_pass()
     }
 
     s_typing.store(typing);
-
-    if (typing) {
-        SDL_StartTextInput();
-    } else {
-        SDL_StopTextInput();
-    }
+    rs64::app::request_text_input(rs64::app::TextInputUser::MenuWheel, typing != 0);
 
     if (!typing) {
         std::lock_guard<std::mutex> lk(s_typed_mtx);
