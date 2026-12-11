@@ -135,7 +135,7 @@ With the mod disabled or missing there is no online or local co-op (`ROGUESQ_COO
 
 ### Unit tests
 
-Both jobs run `cmake --build build --config Release --target rs64_unit_tests` (without `--config` on Linux; the Windows job also runs them on the x86 build), and a failing test fails the job. The target runs `lockstep_core_test`, `mp_core_test`, `net_core_test`, `net_link_test`, `nav_target_test`, `host_api_test`, `cable_alias_test`, `crosshair_match_test` and `rs64_lights_test` (each prints `<name> OK`), then `style_check` against `tools/style/baseline.txt`. The tests use `CHECK` from [tests/check.h](../../tests/check.h), which is never compiled out, so they check in Release too.
+Both jobs run `cmake --build build --config Release --target rs64_unit_tests` (without `--config` on Linux; the Windows job also runs them on the x86 build), and a failing test fails the job. What the target runs: [debug-tools.md](debug-tools.md#unit-tests). The tests use `CHECK` from [tests/check.h](../../tests/check.h), which is never compiled out, so they check in Release too.
 
 `net_link_test` adds and removes a UPnP port mapping on the runner's router, which needs a LAN address; without an IPv4 address it skips the address-text check.
 
