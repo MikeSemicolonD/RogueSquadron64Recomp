@@ -105,6 +105,8 @@ ids = [
 
 # Memory leaks: one fixed-step launch plays `level` `loops` times through the nav chain and reads the game's private bytes on mission frame `at` of each loop
 # into memory.json. Compare fails a run whose median growth per loop from the third loop on is over MEMORY_GROWTH_MB (the first two fill caches, and the median passes the one ~64 MB step level 3 takes when the GPU allocator adds a block, on loop 3 or 4). Windows only.
+# vram_level<id> plays the same level once at MSAA 8X from the boot and records the GPU memory allocated as its mission ends into vram.json; compare fails it over VRAM_MISSION_MB.
+# Growth can't see memory held once per screen the session drew, so this one measures size.
 [memory]
 level = 3
 loops = 6
