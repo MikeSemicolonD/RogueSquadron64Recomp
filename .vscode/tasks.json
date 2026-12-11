@@ -200,6 +200,20 @@
             "detail": "Raises the release version in VERSION (read by CMake, Gradle and the packaging scripts). For an exact number, edit VERSION or run tools/release/bump-version.ps1 -Set 1.2.3."
         },
         {
+            "label": "Package: Pre-release (Windows x64)",
+            "type": "shell",
+            "command": "& .\\tools\\release\\bundle-release.ps1 -PreRelease",
+            "options": {
+                "cwd": "${workspaceFolder}",
+                "shell": {
+                    "executable": "powershell.exe",
+                    "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command"]
+                }
+            },
+            "problemMatcher": [],
+            "detail": "A Windows x64 test build to hand to one person, named after the version and commit, in build/packages/pre-release."
+        },
+        {
             "label": "Package: Release bundle (all platforms)",
             "type": "shell",
             "command": "& .\\tools\\release\\bundle-release.ps1 -OutDir '${input:releaseOutDir}' -Only '${input:releaseTargets}' -WslDistro '${input:wslDistro}' -ShaderCache '${input:releaseShaderCache}'",

@@ -1,16 +1,27 @@
 # Builds every release package locally into <OutDir>/<version>/ (default build/packages): Windows x64 and x86 zips, Linux x64, arm64, armhf and i386 tarballs plus AppImages and Flatpaks (WSL), the universal macOS .app zip (WSL), the Android APK, and RecompModTool and the relay server for Windows x64 and Linux x64, then a SHA256SUMS.txt over the folder.
-# Usage: .\tools\release\bundle-release.ps1 [-Version v1.2] [-OutDir %USERPROFILE%\Desktop\rs64-release] [-Only windows-x64,windows-x86,linux-x64,linux-arm64,linux-armhf,linux-i386,macos,android,modtool,relay] [-WslDistro Ubuntu-24.04] [-ShaderCache fresh|reuse]
+# Usage: .\tools\release\bundle-release.ps1 [-Version v1.2] [-OutDir %USERPROFILE%\Desktop\rs64-release] [-Only windows-x64,windows-x86,linux-x64,linux-arm64,linux-armhf,linux-i386,macos,android,modtool,relay] [-WslDistro Ubuntu-24.04] [-ShaderCache fresh|reuse] [-PreRelease]
+# -PreRelease builds a test package to hand to one person: named v<VERSION>-pre-release.<commit> (-dirty with uncommitted changes) in build/packages/pre-release, Windows x64 and a reused shader cache unless given.
 # Windows zips are staged fresh (exe, DLLs, mods from mods/platforms.json), so ROMs, saves and stale mods in build*/dist never ship.
 param(
     [string]$Version = "",
     [string]$OutDir = "",
     [string[]]$Only = @("windows-x64", "windows-x86", "linux-x64", "linux-arm64", "linux-armhf", "linux-i386", "macos", "android", "modtool", "relay"),
     [string]$WslDistro = "Ubuntu-24.04",
-    [ValidateSet("fresh", "reuse")][string]$ShaderCache = "fresh"
+    [ValidateSet("fresh", "reuse")][string]$ShaderCache = "fresh",
+    [switch]$PreRelease
 )
 $ErrorActionPreference = "Stop"
 $repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 Set-Location $repo
+if ($PreRelease) {
+    if (-not $PSBoundParameters.ContainsKey("Only")) { $Only = @("windows-x64") }
+    if (-not $PSBoundParameters.ContainsKey("ShaderCache")) { $ShaderCache = "reuse" }
+    if ($OutDir -eq "") { $OutDir = "build\packages\pre-release" }
+    if ($Version -eq "") {
+        $dirty = if (git status --porcelain --ignore-submodules=none) { "-dirty" } else { "" }
+        $Version = "v" + (Get-Content VERSION -TotalCount 1).Trim() + "-pre-release." + (git rev-parse --short HEAD).Trim() + $dirty
+    }
+}
 if ($Version -eq "") { $Version = "v" + (Get-Content VERSION -TotalCount 1).Trim() }
 # A single comma-separated string from a VS Code prompt arrives as one element.
 $Only = $Only -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" }
