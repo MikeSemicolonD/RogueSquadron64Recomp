@@ -8,7 +8,7 @@ Crash and hang dumps are in [debugging-with-visual-studio.md](debugging-with-vis
 | --- | --- | --- |
 | Unit tests | `cmake --build build --config Release --target rs64_unit_tests` | Host, co-op mod and relay server logic, plus `style_check` |
 | Separate unit tests | `cmake --build build --config Release --target <name>` | `touch_input_test`, `video_config_test`, `transition_gate_test`, `input_bindings_test`, `fault_guard_test` |
-| Smoke test | `python -I tools/debug/smoke/smoke.py run`, then `compare` | Screenshots, game state, frame rate, memory and chase camera against a baseline run |
+| Smoke test | `python -I tools/debug/smoke/smoke.py run`, then `compare` | Screenshots, game state, frame rate, memory and chase camera against a baseline run, and RetroAchievements triggers |
 | Replay hashes | `tools/debug/recordings/run-replays.ps1` (`run-replays.sh` on Linux) | Each mission recording still plays out the same, frame hash by frame hash |
 | Explorer | `node tools/web/rs64-explorer/tests/run_all.mjs` | The RS64 Explorer's library and pages, without the game |
 | Modding docs | `node tools/web/rs64-explorer/tests/test_e2e_docs.mjs <rom.z64>` | Each wiki and guide example done as its page says (in the Explorer by clicking), installed into a copy of the Release game in `build/E2E` and played; logs in `dumps/e2e/`. Add a scenario per new example |
@@ -49,9 +49,11 @@ On Windows, `run` also writes the shader combinations every launch drew to `shad
 | `perf` | Each `video-presets/` preset at real speed | Average frame time grows over 15% |
 | `memory` | Private bytes at the same mission frame over six replays of level 3 | Median growth per replay from the third on is over 16 MB |
 | `camera` | Chase-camera distance per craft at each frame rate | Mean distance differs from the 30 fps run by over 5% |
+| `achievements` | The RetroAchievements set's triggers in each mission recording, replayed with the level's medal cleared | A run triggers other achievements than its `expect` list in the manifest |
 
 - `--sections` and `--filter` (folder names, such as `level03`) narrow a run. Images of targets you didn't run show as "not in this run", and `compare` exits non-zero because of them. An image only the current run has shows as "new".
 - A crash, assertion or SEH line in the game log fails its target and leaves `faults.txt`. A target that fails to run leaves `error.txt`.
+- `achievements` signs the retroachievements mod in with the `login.json` that `RS64_RA_LOGIN` names (one the mod wrote after a sign-in) and skips without it. A replay keeps the mod spectating, so nothing reaches the account. It runs on Windows only.
 - `memory` takes the median because level 3 steps up once by about 64 MB, on the third or fourth replay, when the GPU allocator adds a block that it then keeps. A leak grows on every replay.
 - The default platform is the host's own: `windows` on Windows, `linux` on Linux, where it runs `build/Release` natively. From Windows, `--platforms linux,android,pi` runs the WSL build, the installed APK or the Pi over ssh, each configured with the MCP bridge on. `memory` runs only on the host's own game (on Linux it reads resident plus swapped memory from `/proc`), and from Windows `perf` runs on WSL only when named in `--sections`, since its frame rates go through Dozen. On Windows two games, each in its own copy of the game folder, play half the levels at once. The WSL game draws on a hidden Xvfb display (install `xvfb` in WSL), so it never takes focus. Set `RS64_WSL_SHOW=1` to see its window.
 

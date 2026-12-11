@@ -1083,6 +1083,11 @@ text = '{ rs64_th_runMenuShipSelectScreen_800C14A8(rdram, ctx); }'
 func = "menuOverlayInit"
 text = '{ if (rs64_th_menuOverlayInit_entry(rdram, ctx)) return; }'
 
+# mainBootstrapWorker entry: its stack (sp) moves with the boot video config (HIGH RESOLUTION on or off), and RetroAchievements sets read a return address from it at the high resolution place.
+[[patches.hook]]
+func = "mainBootstrapWorker"
+text = '{ rs64_th_mainBootstrapWorker_entry(rdram, ctx); }'
+
 # musyxKeyOnVoice (builds per-voice RSP rate/envelope ramps) runs by default.
 # Entry guard: a period-0 voice is skipped (all envelope divisions use the +0x60
 # period; host C divide would crash on /0).

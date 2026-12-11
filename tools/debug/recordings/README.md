@@ -39,6 +39,8 @@ Besides input, a mission recording stores the audio thread's answers the simulat
 
 Upgrade pickups: these mission recordings fly through their level's upgrade (the collect at `npcPowerUpUpdate` fires during the replay): `defection_at_corellia_20261118_191957`, `the_jade_moon_20261119_171142`, `prisons_of_kessel_20261119_200534`, `battle_above_taloraan_20261007_134057`, `blockade_on_chandrila_20261007_135613`, `raid_on_sullust_20261007_140400` and `moff_seerdons_revenge_20261007_141118`. The `assault_on_kile_ii`, `escape_from_fest` and `the_search_for_the_nonnah` runs leave theirs. Every run starts with the pilot's upgrades from its `flags0` header, which already owns all of them in the 2026-11 recordings.
 
+Medals: replayed with the level's medal cleared (`ROGUESQ_LS_CLEAR_MEDAL=1`), as the smoke `achievements` section does, the mission recording it lists for each level ([manifest.toml](../smoke/manifest.toml)) earns gold in Ambush at Mos Eisley, The Search for the Nonnah, Liberation of Gerrard V, The Jade Moon, Rescue on Kessel, Blockade on Chandrila and Beggar's Canyon. It earns silver in Rendezvous on Barkhesh, Defection at Corellia, Prisons of Kessel, Escape from Fest and Raid on Sullust, and bronze in Assault on Kile II, Battle Above Taloraan, The Battle of Calamari, The Death Star Trench Run and The Battle of Hoth. Imperial Construction Yards completes with no medal, and the Moff Seerdon's Revenge run ends in a game over.
+
 ### 00 Ambush at Mos Eisley
 
 | File | Kind | Contents |

@@ -1298,6 +1298,15 @@ extern "C" float rs64_rate_scale(void) {
     return g_rate.scale;
 }
 
+// How far the worker's stack sits from its place in a HIGH RESOLUTION boot (entry sp 0x80166018), where RetroAchievements sets read it.
+extern "C" void rs64_worker_stack_entry(uint32_t sp)
+{
+
+    constexpr uint32_t kHiresEntrySp = 0x80166018u;
+
+    rs64::host::set_flag("worker_stack_delta", (int)(sp - kHiresEntrySp));
+}
+
 extern "C" int rs64_rate_tick(void) {
     return g_rate.tick ? 1 : 0;
 }

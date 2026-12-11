@@ -128,6 +128,8 @@ void rs64_unit_range_note(uint8_t* rdram, uint32_t unit, int in_range);
 void rs64_pop_note(uint8_t* rdram, recomp_context* ctx, uint32_t obj, uint32_t pos, int drawn, int seen, float nx, float ny);
 void rs64_th_runMenuShipSelectScreen_800C14A8(uint8_t* rdram, recomp_context* ctx);
 int rs64_th_menuOverlayInit_entry(uint8_t* rdram, recomp_context* ctx);
+void rs64_th_mainBootstrapWorker_entry(uint8_t* rdram, recomp_context* ctx);
+void rs64_worker_stack_entry(uint32_t sp);
 int rs64_th_musyxKeyOnVoice_entry(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_musyxSynthFrame_80091798(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_loadOverlay_80000B3C(uint8_t* rdram, recomp_context* ctx);
