@@ -71,7 +71,7 @@ Check `table->size >= sizeof(rs64_host_api)` before using fields, and always ret
 | `cutscene_skips()` | v2. Cutscenes skipped so far (only grows) |
 | `yield(rdram, ctx)` | v2. Lets the other game threads run; from a hook only (never host-sleep in a hook) |
 | `request_quit()` | v2. Asks the host to quit, as the menu QUIT does |
-| `text_input(on)` | v2. `on` non-zero starts SDL text input (and a phone's keyboard), zero stops it |
+| `text_input(on)` | v2. `on` non-zero starts SDL text input (and a phone's keyboard), zero stops it. The change takes effect on the main thread's next pass |
 | `screen_keyboard_shown()` | v2. -1 = no on-screen keyboard on this platform, else 1 while it is up |
 | `any_key_held()` | v2. Non-zero while any keyboard key is down. `text_input`, `screen_keyboard_shown` and `any_key_held` are for the game thread (a hook handler), as the built-in lobby uses them |
 | `base_path()` | v2. The exe's directory with a trailing separator, `""` if unknown |

@@ -12,6 +12,7 @@
 
 #include "game/game_state.h"
 #include "game/mod_content/terrain_edit.h"
+#include "input/input_host.h"
 #include "lockstep/lockstep_core.h"
 #include "util/mips_call.h"
 #include "util/host_ram_map.h"
@@ -66,12 +67,7 @@ void svc_yield(uint8_t* rdram, void* c) {
 }
 
 void svc_text_input(int on) {
-
-    if (on) {
-        SDL_StartTextInput();
-    } else {
-        SDL_StopTextInput();
-    }
+    rs64::app::request_text_input(rs64::app::TextInputUser::HostApi, on != 0);
 }
 
 int svc_screen_keyboard_shown()
