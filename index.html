@@ -316,7 +316,7 @@ a.card h3::after {
 a.card:hover h3::after, a.card:focus-visible h3::after { transform: translate(4px, -4px); }
 
 /* At most 3 columns (2 gaps of 16px); fewer when a column would drop under 240px. */
-.features { grid-template-columns: repeat(auto-fit, minmax(max(220px, calc((100% - 48px) / 4)), 1fr)); }
+.features { grid-template-columns: repeat(auto-fit, minmax(max(220px, calc((100% - 48px) / 6)), 1fr)); }
 
 .features .card { padding: 16px 18px; }
 
@@ -573,6 +573,10 @@ footer {
       <p>Windows, Linux, MacOS and Android.</p>
     </div>
     <div class="card">
+      <h3>RetroAchievements (Softcore)</h3>
+      <p>Take on challenges and earn your rank in the leaderboard.</p>
+    </div>
+    <div class="card">
       <h3>Ray tracing</h3>
       <p>Laser light, real shadows and reflections, sunbeams through the fog.</p>
     </div>
@@ -587,6 +591,10 @@ footer {
     <div class="card">
       <h3>VR Support</h3>
       <p>See the game like never before in VR with OpenXR.</p>
+    </div>
+    <div class="card">
+      <h3>HDR 10 Support <span class="pill">Experimental</span></h3>
+      <p>See the lights as if looking through a window.</p>
     </div>
   </div>
   </section>
@@ -641,6 +649,7 @@ footer {
     <li><a href="https://github.com/AdrienMariez">AdrienMariez</a>: Field tested RS64 Explorer Web Tool, finding issues, suggesting QOL features and helping to improve the workflow overall.</li>
     <li><a href="https://github.com/OmskInfo">OmskInfo</a>: For testing and bringing in MacOS Big Sur support with additional graphics fixes.</li>
     <li><a href="https://github.com/straightxedge09">straightxedge09</a>: For testing on MacOS and reporting issues related to mod loading.</li>
+    <li><a href="https://github.com/guy0nAbuffal0">guy0nAbuffal0</a>: For reporting and testing a fix for PowerVR that negatively affected Android users.</li>
     <!-- /contributors -->
   </ul>
   </section>

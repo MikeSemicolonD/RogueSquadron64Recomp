@@ -141,7 +141,7 @@ async function addCutCrawl()
     $('cutEdit').click();
 }
 
-// The small menu of things to add, opened above the button that asked; rows are [label, note, action]. A second click closes it.
+// The small menu of things to add, opened above the button that asked; rows are [label, note, action, tooltip]. A second click closes it.
 let addMenuFor = null;
 
 // at: [x, y] in the page to open the menu there (where something was clicked in the view) instead of above the button.
@@ -158,7 +158,8 @@ function toggleAddMenu(button, rows, at = null)
   if (!open)
     return;
 
-  menu.replaceChildren(...rows.map(([label, note, add]) => elem('button', {
+  menu.replaceChildren(...rows.map(([label, note, add, title = '']) => elem('button', {
+    title,
     onclick: () => {
       menu.hidden = true;
       add();

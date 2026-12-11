@@ -197,6 +197,10 @@ await check('placing', async () => {
 
   await page.mouse.move(x, y);
   await page.waitForTimeout(600);
+
+  // A right-click while placing opens no card over the spot.
+  await page.mouse.click(x, y, { button: 'right' });
+  assert.ok(await page.evaluate(() => $('info').hidden), 'a right-click card opened while placing');
   await page.mouse.down();
   await page.mouse.move(x + 60, y + 10, { steps: 5 });
 
@@ -449,6 +453,37 @@ await check('path_point_hover', async () => {
   assert.notEqual(over, at.color, 'the hovered handle changes colour');
   assert.equal(away, at.color, 'it goes back once the cursor leaves');
   assert.ok(!tip, 'no path tooltip covers the handle');
+});
+
+// Shift + drag boxes a selection: every unit whose middle is in the box is selected, the box goes away and the view does not turn.
+await check('box_select', async () => {
+  await page.evaluate(() => {
+    $('editTab').click();
+    setEditMode('objects');
+    select(null);
+  });
+
+  const view = await page.locator('#view').boundingBox();
+  const rect = [view.x + view.width * 0.47, view.y + view.height * 0.1, view.x + view.width * 0.99, view.y + view.height * 0.99];
+  const want = await page.evaluate((r) => marqueeHits(...r).length, rect);
+  const eye = () => page.evaluate(() => camera.position.toArray().map((v) => +v.toFixed(3)));
+  const before = await eye();
+
+  assert.ok(want >= 2, `only ${want} units in the box`);
+  await page.keyboard.down('Shift');
+  await page.mouse.move(rect[0], rect[1]);
+  await page.mouse.down();
+  await page.mouse.move(rect[2], rect[3], { steps: 6 });
+
+  const drawn = await page.evaluate(() => !!document.getElementById('marquee'));
+
+  await page.mouse.up();
+  await page.keyboard.up('Shift');
+
+  const got = await page.evaluate(() => ({ picked: group?.members.length ?? 0, box: !!document.getElementById('marquee') }));
+
+  assert.deepEqual([drawn, got, await eye()], [true, { picked: want, box: false }, before]);
+  await page.evaluate(() => select(null));
 });
 
 // Multi-select: a double-click on a unit on a path takes its whole route; Global rotation turns a group about its centre (a path's points
@@ -1035,7 +1070,7 @@ await check('route_extend', async () => {
 });
 
 // WEDGE_Spline_02 (Ambush at Mos Eisley) waits for a flag, then flies on: its Then box shows that choice and the loop it waits in, its arrow
-// says when, and a choice added by picking a path comes in last as an always one, which ends the list (no Loop line). Undo puts it back.
+// says when, and a choice added with the add button comes in last as an always one, which ends the list (no Loop line). Undo puts it back.
 await check('path_then_box', async () => {
   await chooseRoute('WEDGE_Spline_02');
   await page.waitForFunction(() => document.querySelector('.thenRow'), null, { timeout: 5000 });
@@ -1060,9 +1095,54 @@ await check('path_then_box', async () => {
   assert.equal(before.note, 'Part of a loop through 9 paths');
   assert.match(before.chain, /: WEDGE_Spline_02 → WEDGE_Spline_03 .*→ WEDGE_Spline_02$/);
 
+  // The row's pick button, then a click on another piece of the route: that path goes in the row and the selection stays.
+  // The point clicked is the one on the canvas farthest from the selected piece, on a piece the row does not name yet.
+  const far = await page.evaluate(() => {
+    const lines = routeViz.children.filter((c) => c.userData.piece !== undefined);
+    const nameOf = (c) => editObjects().find(([, x]) => x.type === 3 && x.index === c.userData.piece && !x.pathEvent)[1].name;
+    const at = (c, i) => new THREE.Vector3().fromBufferAttribute(c.geometry.attributes.position, i).applyMatrix4(c.matrixWorld);
+    const own = lines.find((c) => c.userData.piece === sel.it.index);
+    const mine = Array.from({ length: own.geometry.attributes.position.count }, (_, i) => at(own, i));
+    const r = canvas.getBoundingClientRect();
+    const spots = [];
+
+    for (const c of lines.filter((c) => c !== own && nameOf(c) !== 'WEDGE_Spline_03'))
+    {
+      for (let i = 0; i < c.geometry.attributes.position.count; i++)
+      {
+        const w = at(c, i);
+        const p = w.clone().project(camera);
+        const x = r.left + ((p.x + 1) / 2) * r.width;
+        const y = r.top + ((1 - p.y) / 2) * r.height;
+
+        if (p.z < 1 && document.elementFromPoint(x, y) === canvas)
+          spots.push({ name: nameOf(c), x, y, gap: Math.min(...mine.map((m) => m.distanceTo(w))) });
+      }
+    }
+
+    return spots.sort((a, b) => b.gap - a.gap)[0];
+  });
+
+  assert.ok(far, 'no other piece of the route is on screen');
+  await page.locator('.thenRow button[title^="Pick the path"]').click();
+  await page.mouse.click(far.x, far.y);
+  await page.waitForFunction((n) => [...document.querySelectorAll('.thenRow select')].at(-1)?.value === n, far.name, { timeout: 5000 });
+  assert.equal(await page.evaluate(() => sel.it.name), 'WEDGE_Spline_02', 'the pick keeps the selection');
+  await page.evaluate(() => undoEdit());
+  await page.waitForFunction(() => [...document.querySelectorAll('.thenRow select')].at(-1)?.value === 'WEDGE_Spline_03', null, { timeout: 5000 });
+
+  // The add button puts the new choice in at once, its path still to pick (flagged until it is), and no control of a row is cut off.
   await page.click('.thenHead button');
-  await page.evaluate(() => rulePathPick.set('WEDGE_Spline_05'));
   await page.waitForFunction(() => document.querySelectorAll('.thenRow').length === 2, null, { timeout: 5000 });
+
+  const fresh = await page.evaluate(() => ({
+    bad: document.querySelectorAll('.thenRow')[1].classList.contains('bad'),
+    cut: [...document.querySelectorAll('.thenRow select')].filter((s) => s.offsetWidth < 60).length
+  }));
+
+  assert.deepEqual(fresh, { bad: true, cut: 0 });
+  await page.locator('.thenRow').nth(1).locator('select').last().selectOption('WEDGE_Spline_05');
+  await page.waitForFunction(() => !document.querySelector('.thenRow.bad'), null, { timeout: 5000 });
 
   const after = await page.evaluate(async () => {
     const dv = await rom.read(selected + '/dat');
@@ -1078,7 +1158,122 @@ await check('path_then_box', async () => {
   assert.deepEqual(after, { rows: [['flag', 'WEDGE_Spline_03'], ['go', 'WEDGE_Spline_05']], otherwise: null, loopLine: false });
 
   await page.evaluate(() => undoEdit());
+  await page.evaluate(() => undoEdit());
   await page.waitForFunction(() => document.querySelectorAll('.thenRow').length === 1, null, { timeout: 5000 });
+});
+
+// A wingman's Craft box: Wedge flies an X-wing on Ambush at Mos Eisley, and picking the A-wing writes craft 2 to his record. Undo puts it back.
+await check('wingman_craft', async () => {
+  await page.evaluate(() => {
+    $('editTab').click();
+    setEditMode('events');
+    select(editObjects().find(([, x]) => x.type === 0 && x.sub === 0x27 && x.name === 'WEDGE')[0]);
+  });
+
+  const box = page.locator('#selFields select[title="The craft this wingman flies"]');
+
+  const craft = () => page.evaluate(async () => {
+    const dv = await rom.read(selected + '/dat');
+
+    return wingmanCraftGet(dv, parseDAT(dv).items.find((x) => x.type === 0 && x.sub === 0x27 && x.name === 'WEDGE'));
+  });
+
+  await box.waitFor({ timeout: 5000 });
+  assert.deepEqual([await box.inputValue(), await craft()], ['0', 0]);
+  await box.selectOption({ label: 'A-wing' });
+  await page.waitForFunction(() => sel?.it.name === 'WEDGE' && document.querySelector('#selFields select[title="The craft this wingman flies"]')?.value === '2', null, { timeout: 8000 });
+  assert.equal(await craft(), 2);
+  await page.evaluate(() => undoEdit());
+  await page.waitForTimeout(1500);
+  assert.equal(await craft(), 0, 'undo');
+  await page.evaluate(() => setEditMode(null));
+});
+
+// A new Fog object each frame made the renderer rebuild the logo's and craft's programs every frame (about 190 ms a frame).
+await check('crawl_keeps_one_fog', async () => {
+  const same = await page.evaluate(async () => {
+    await showCrawl('data/level/lv_0');
+    await new Promise(requestAnimationFrame);
+
+    const fog = scene.fog;
+
+    await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
+
+    return !!fog && scene.fog === fog;
+  });
+
+  assert.ok(same, 'the crawl replaced scene.fog between frames');
+});
+
+// The lists' rows once squashed to a few pixels with no text once a list was taller than the menu.
+await check('cutscene_audio_menu_rows', async () => {
+  await open('cutscene', 'data/cuts/id0_intro');
+
+  const heights = await page.evaluate(() => ['music', 'voice', 'sound'].map((tab) => {
+    cutAudioTab = tab;
+    cutAudioMenu(100, 100, 30);
+
+    return Math.min(...[...document.querySelectorAll('#cutAudioMenu .cutAudioList button')].map((b) => b.offsetHeight));
+  }));
+
+  await page.keyboard.press('Escape');
+  assert.ok(heights.every((h) => h >= 20), `shortest row per tab: ${heights}`);
+});
+
+// Battle above Taloraan has no ground to place on: a ground unit goes on the plane at the player start's height, a flyer the level's
+// flying height above it, and Shift + move can take either under the plane.
+await check('sky_level_placing', async () => {
+  await open('level', 'data/level/lv_a');
+  await page.waitForTimeout(2500);
+
+  const got = await page.evaluate(async () => {
+    $('editTab').click();
+    setEditMode('objects');
+
+    const start = editObjects().find(([, x]) => x.type === 0 && x.sub === 1)[1];
+    const r = canvas.getBoundingClientRect();
+    const at = { clientX: r.left + r.width * 0.7, clientY: r.top + r.height * 0.6, shiftKey: false };
+
+    placing = 'enemy:59';
+    cursorGround(at);
+    await new Promise((ok) => setTimeout(ok, 1500));
+
+    const ground = placePoint(at);
+
+    placing = 'enemy:12';
+
+    const air = placePoint(at);
+
+    placePoint({ ...at, shiftKey: true });
+
+    const under = placePoint({ ...at, clientY: at.clientY + 400, shiftKey: true });
+
+    flyHeights.delete(selected);
+    flyShift = null;
+    placing = null;
+
+    return { sky: flyLand.sky, start: start.pos[1], height: flyLand.height, ground: ground?.y, air: air?.y, under: under?.y };
+  });
+
+  assert.ok(got.sky && got.height > 0, JSON.stringify(got));
+  assert.ok(Math.abs(got.ground - got.start) < 0.01, `a ground unit at ${got.ground}, the start at ${got.start}`);
+  assert.ok(Math.abs(got.air - (got.start - got.height)) < 0.01, `a flyer at ${got.air}, expected ${got.start - got.height}`);
+  assert.ok(got.under > got.start, `Shift + move down reaches under the plane: ${got.under}`);
+  await page.evaluate(() => setEditMode(null));
+
+  // The level always has its clouds, so the Sky settings show them on (and locked) with their wind and colour to change.
+  await page.evaluate(() => openLookPanel('sky'));
+  await page.waitForFunction(() => [...document.querySelectorAll('#lookPanel .lookHead')].some((h) => h.textContent.includes('Clouds')), null, { timeout: 5000 });
+
+  const clouds = await page.evaluate(() => {
+    const box = [...document.querySelectorAll('#lookPanel .lookHead')].find((h) => h.textContent.includes('Clouds')).querySelector('input');
+
+    return { on: box.checked, locked: box.disabled, wind: $('lookPanel').textContent.includes('Wind speed') };
+  });
+
+  assert.deepEqual(clouds, { on: true, locked: true, wind: true });
+  await page.evaluate(() => closeLookPanel());
 });
 
 // The Delete button on Barkhesh (it has paths nothing names): a unit the mission's script doesn't name, then such a path.
@@ -1194,8 +1389,13 @@ await check('cutscene_lane_menu', async () => {
     await page.waitForTimeout(500);
   };
 
+  // Every row of the menu says what it does on hover.
+  const untitled = () => page.evaluate(() => [...document.querySelectorAll('#cutAddMenu button')].filter((b) => !b.title).map((b) => b.textContent));
+
   await page.mouse.click(box.x + (60 / F) * box.width, box.y + 4, { button: 'right' });
+  assert.deepEqual(await untitled(), [], 'actor action rows without a tooltip');
   await pick('Effect');
+  assert.deepEqual(await untitled(), [], 'effect rows without a tooltip');
   await pick('Fire explosion');
 
   const added = await page.evaluate(() => cut.file.events.filter((e) => e.type === 5 && e.frame === 60).map((e) => e.p));
@@ -1206,8 +1406,49 @@ await check('cutscene_lane_menu', async () => {
   const clip = await page.locator(`#cutTimeline .tlClip[data-clip="${k}"]`).boundingBox();
 
   await page.mouse.click(clip.x + clip.width / 2, clip.y + clip.height / 2, { button: 'right' });
+  assert.deepEqual(await untitled(), [], 'clip rows without a tooltip');
   await pick('Delete');
   assert.equal(await page.evaluate(() => cut.file.events.filter((e) => e.type === 5).length), before, 'deleted from its menu');
+
+  // A draw range event is one marker at its frame, not a bar whose end is the next one's start.
+  const ranges = await page.evaluate(() => cut.clips.filter((c) => c.event?.type === 17).map((c) => c.end - c.start));
+
+  assert.ok(ranges.length && ranges.every((n) => n === 0), `draw range clip lengths: ${ranges}`);
+
+  // Its flying high typed under its flying low stops at low, and low dragged up 50 px (10 steps) takes high along.
+  const range = () => page.evaluate(() => cut.file.events.find((e) => e.type === 17).p.slice(0, 2));
+
+  await page.evaluate(() => selectCutEvent(cut.file.events.findIndex((e) => e.type === 17)));
+
+  const [low] = await range();
+
+  await page.fill('#cutEvPanel [data-k="1"]', String(low - 3));
+  await page.keyboard.press('Tab');
+  await page.waitForTimeout(800);
+  assert.deepEqual(await range(), [low, low], 'high typed under low');
+
+  const field = await page.locator('#cutEvPanel [data-k="0"]').boundingBox();
+
+  await page.mouse.move(field.x + field.width / 2, field.y + field.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(field.x + field.width / 2, field.y + field.height / 2 - 50, { steps: 5 });
+  await page.mouse.up();
+  await page.waitForTimeout(800);
+  assert.deepEqual(await range(), [low + 10, low + 10], 'low dragged above high');
+
+  // The S-foils angle shows as the angle itself, not the stored angle plus 180.
+  const foils = () => page.evaluate(() => cut.file.events.find((e) => e.type === 11)?.p[1]);
+  const stored = await foils();
+
+  if (stored != null)
+  {
+    await page.evaluate(() => selectCutEvent(cut.file.events.findIndex((e) => e.type === 11)));
+    assert.equal(+(await page.inputValue('#cutEvPanel [data-k="1"]')), stored - 180, 'the angle field');
+    await page.fill('#cutEvPanel [data-k="1"]', '-20');
+    await page.keyboard.press('Tab');
+    await page.waitForTimeout(800);
+    assert.equal(await foils(), 160, 'an angle of -20 is stored as 160');
+  }
 });
 
 // Shoot at and camera modes are clips: a shot dragged 1 s later takes its fire event along, Delete removes both, undo restores them. A

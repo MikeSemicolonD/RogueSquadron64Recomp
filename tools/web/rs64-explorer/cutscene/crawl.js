@@ -414,7 +414,12 @@ function poseCrawl(t)
   k.view.matrix.copy(cut.camNode.matrix);
   k.view.matrixWorldNeedsUpdate = true;
   cut.camNode.matrixWorldNeedsUpdate = true;
-  scene.fog = new THREE.Fog(0x000000, st.fog[0], st.fog[0] + 32 / st.fog[1]);
+
+  // One Fog object for the crawl: a new one each frame makes the renderer rebuild every fogged material's program.
+  k.fog ??= new THREE.Fog(0x000000);
+  k.fog.near = st.fog[0];
+  k.fog.far = st.fog[0] + 32 / st.fog[1];
+  scene.fog = k.fog;
 
   // Craft i: t_i += dt / 7 from -0.05 i, sampled at 0.999 t + 0.001; nose along the tangent; bank = (bank + 4 x yaw turn) x 0.9375 a frame.
   // shortcut: the yaw, pitch and bank signs are read from the code but not checked against the game's picture.

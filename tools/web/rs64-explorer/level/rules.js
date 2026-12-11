@@ -756,7 +756,10 @@ function rulePathClick(e)
   while (o && !o.userData.item && !o.userData.placedItem)
     o = o.parent;
 
-  const it = o?.userData.placedItem ?? o?.userData.item;
+  // The selected path's route draws over the paths it runs through, so a click on one of its pieces picks that path.
+  const piece = routeViz && pick(e, routeViz.children.filter((c) => c.userData.piece !== undefined))?.object.userData.piece;
+  const onRoute = piece !== undefined && editObjects().findLast(([, x]) => x.type === 3 && x.index === piece && !x.pathEvent)?.[1];
+  const it = onRoute && rulePathPick.kind.accepts(onRoute) ? onRoute : (o?.userData.placedItem ?? o?.userData.item);
 
   if (!it?.name || !rulePathPick.kind.accepts(it))
     return;

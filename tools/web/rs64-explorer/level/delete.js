@@ -32,9 +32,13 @@ function nameUses(bytes, name, skipFrom, skipTo)
   return n;
 }
 
-async function reloadLevel(dir) {
+// keepCaches: the edit changed only the level's objects, so its textures, materials and terrain are still good and need no rebuild.
+async function reloadLevel(dir, keepCaches = false) {
   $('info').hidden = true;
-  clearCaches();
+
+  if (!keepCaches)
+    clearCaches();
+
   keepPlacing = dir === selected;
 
   try {

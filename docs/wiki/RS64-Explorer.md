@@ -34,6 +34,7 @@ The axis cube in the corner faces the view along an axis; its camera button (or 
 | Q / W / E / R | While editing: select, move, rotate, scale |
 | X | While editing: world / local axes |
 | Shift+click / double-click | While editing: add to the selection / select a unit's or path's whole route |
+| Shift+drag | While editing: add everything in a box to the selection |
 | Tab / Shift+Tab | Next / previous edit mode |
 | Ctrl+D | Duplicate |
 | Delete | Delete |

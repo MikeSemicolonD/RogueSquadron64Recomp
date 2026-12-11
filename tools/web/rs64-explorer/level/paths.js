@@ -602,20 +602,25 @@ function pathThenBox(it)
         className: 'thenFixed'
       });
 
+      // Three lines, so nothing is squeezed: the kind and its remove button, the condition, then the path.
+      const remove = iconButton('close', 'Remove this choice', () => apply(t.rows.filter((_, i) => i !== k), 'Remove choice'));
+      const lineEnd = () => elem('span', { className: 'thenBreak' });
+
       setEditIcon(grip, 'grip');
+      remove.classList.add('thenRemove');
       kind.onchange = () => setRow(k, {
         kind: +kind.value,
         a: +kind.value === PATH_THEN.flag ? 0 : r.a,
         b: +kind.value === PATH_THEN.flag ? 1 : r.b
       }, 'Then kind');
-      row.append(grip, kind);
+      row.append(grip, kind, remove, lineEnd());
 
       if (r.kind === PATH_THEN.flag)
       {
         const on = selectOf([[1, 'is on'], [0, 'is off']], r.b ? 1 : 0, { title: 'The value the flag must have', className: 'thenFixed' });
 
         on.onchange = () => setRow(k, { b: +on.value }, 'Then condition');
-        row.append(musicSourcePick(sources.flags, r.a, 'flag', 'The mission flag that sends craft on', (v) => setRow(k, { a: v }, 'Then condition')), on);
+        row.append(musicSourcePick(sources.flags, r.a, 'flag', 'The mission flag that sends craft on', (v) => setRow(k, { a: v }, 'Then condition')), on, lineEnd());
       }
 
       if (r.kind === PATH_THEN.counter)
@@ -623,12 +628,13 @@ function pathThenBox(it)
         row.append(
           musicSourcePick(sources.counters, r.a, 'counter', 'The count that sends craft on', (v) => setRow(k, { a: v }, 'Then condition')),
           ' reaches ',
-          number(r.b, 'The count it must reach', (v) => setRow(k, { b: Math.max(Math.round(v), 0) }, 'Then condition'), { min: 0, step: 1 })
+          number(r.b, 'The count it must reach', (v) => setRow(k, { b: Math.max(Math.round(v), 0) }, 'Then condition'), { min: 0, step: 1 }),
+          lineEnd()
         );
       }
 
       if (r.kind === PATH_THEN.pause)
-        row.append(number(r.a, 'Seconds to wait', (v) => setRow(k, { a: Math.max(v, 0) }, 'Then wait'), { min: 0 }), ' s');
+        row.append(number(r.a, 'Seconds to wait', (v) => setRow(k, { a: Math.max(v, 0) }, 'Then wait'), { min: 0 }), ' s', lineEnd());
 
       if (r.kind === PATH_THEN.repeatN)
         row.append(number(r.a, 'More times to fly this path', (v) => setRow(k, { a: Math.max(Math.round(v), 1) }, 'Then repeat'), { min: 1, step: 1 }), ' more times');
@@ -650,8 +656,6 @@ function pathThenBox(it)
       else if (r.kind !== PATH_THEN.repeatN)
         row.append(...pathPick(k, r.names[0]));
 
-      row.append(iconButton('close', 'Remove this choice', () => apply(t.rows.filter((_, i) => i !== k), 'Remove choice')));
-
       grip.ondragstart = (e) => e.dataTransfer.setData('text/x-then', String(k));
       row.ondragover = (e) => e.dataTransfer.types.includes('text/x-then') && e.preventDefault();
 
@@ -668,15 +672,14 @@ function pathThenBox(it)
 
     const head = elem('div', { className: 'thenHead', title: 'Where craft go when they reach the end of this path: the first choice that holds wins' }, 'Then');
 
-    // A new choice is made by clicking its path in the view. It goes before an always one (which ends the list), as a condition to set then.
-    const add = rulePathButton((name) => {
+    // A new choice comes in with its path still to pick. It goes before an always one (which ends the list), as a condition to set then.
+    const add = iconButton('add', 'Add a choice', () => {
       const keep = t.rows.filter((r) => !pathThenAlways(r));
       const always = t.rows.filter(pathThenAlways);
 
-      apply([...keep, { kind: always.length ? PATH_THEN.flag : PATH_THEN.go, a: 0, b: 1, names: [name] }, ...always], 'Add choice');
-    }, { ...PICK_PATH, tip: 'Add a choice: click the path craft go on to', prompt: 'Click the path craft go on to. Esc cancels' });
+      apply([...keep, { kind: always.length ? PATH_THEN.flag : PATH_THEN.go, a: 0, b: 1, names: [] }, ...always], 'Add choice');
+    });
 
-    setEditIcon(add, 'add');
     add.disabled = t.rows.length >= 7;
 
     if (add.disabled)
@@ -1442,6 +1445,23 @@ function npcPathRow(it, noneLabel)
   const set = (name) => editItem(it, (bytes) => npcSetPath(bytes, it, name), `Path: ${it.name} -> ${name}`, dir);
 
   rom.read(dir + '/dat').then((dv) => row.append('Path ', npcPathSelect(it, dv, '', noneLabel), rulePathButton(set)));
+
+  return row;
+}
+
+// The craft a wingman flies, its own whatever the player picked.
+function wingmanCraftRow(it)
+{
+  const dir = selected;
+  const row = elem('div', { className: 'shotRow' });
+
+  rom.read(dir + '/dat').then((dv) => {
+    const now = parseDAT(dv).items.find((x) => x.type === 0 && x.index === it.index);
+    const pick = selectOf(WINGMAN_CRAFT.map((name, n) => [n, name]), wingmanCraftGet(dv, now), { title: 'The craft this wingman flies' }, 'is not a wingman craft');
+
+    pick.onchange = () => editItem(it, (bytes) => wingmanCraftSet(bytes, parseDAT(dvOf(bytes)).items.find((x) => x.type === 0 && x.index === it.index), +pick.value), `Craft: ${it.name} -> ${WINGMAN_CRAFT[+pick.value]}`, dir);
+    row.append('Craft ', pick);
+  });
 
   return row;
 }

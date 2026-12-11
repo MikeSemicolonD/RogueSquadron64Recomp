@@ -282,7 +282,7 @@ const SUBTYPES = {
   0x1E: 'Missile turret',
   0x1F: 'AT-ST',
   0x20: 'Spawn trigger',
-  0x21: 'Stationary NPC spawn',
+  0x21: 'Scripted ship',
   0x22: 'Trigger',
   0x23: 'Trigger',
   0x24: 'Shuttle',
@@ -2626,7 +2626,8 @@ canvas.addEventListener('pointerup', (e) => {
   if (levelCompose && e.button === 0 && wasClick(e, 0))
     return levelCompose.shoot();
 
-  if (e.button !== 0 || !wasClick(e, 0) || sculptActive() || lightsClick(e) || editClick(e) || cutPickActor(e))
+  // A path or object being picked for a field takes the click before a light under it does.
+  if (e.button !== 0 || !wasClick(e, 0) || sculptActive() || (!rulePathPick && lightsClick(e)) || editClick(e) || cutPickActor(e))
     return;
 
   const hit = pick(e, visibleMarkers());
@@ -2656,7 +2657,8 @@ canvas.addEventListener('pointerdown', () => (infoOpenAtPress = !$('info').hidde
 canvas.addEventListener('contextmenu', (e) => {
   e.preventDefault();
 
-  if (levelCompose)
+  // No card or pick list while something is being placed or picked in the view: the next click there belongs to that.
+  if (levelCompose || placing || rulePathPick)
     return;
 
   if (!root || !wasClick(e, 2))

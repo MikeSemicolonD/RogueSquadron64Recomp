@@ -209,6 +209,8 @@ main:has(#editPanel[hidden]) #linksPanel, main:has(#editPanel:not(.open)) #links
 #addResize { position: absolute; left: 0; right: 0; top: -4px; height: 8px; cursor: ns-resize; z-index: 3; }
 #addResize::after { content: ""; position: absolute; left: 50%; top: 2px; width: 44px; height: 4px; margin-left: -22px; border-radius: 2px; background: var(--accent); opacity: .7; }
 #addResize:hover::after { opacity: 1; }
+#addBar:has(#addPathPick .pickMenu:not([hidden])) #addResize { visibility: hidden; }
+#marquee { position: fixed; z-index: 20; pointer-events: none; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); }
 .addEdge { position: absolute; top: 0; bottom: 0; width: 8px; cursor: ew-resize; z-index: 3; }
 #addResizeL { left: -4px; }
 #addResizeR { right: -4px; }
@@ -243,6 +245,8 @@ main:has(#editPanel[hidden]) #linksPanel, main:has(#editPanel:not(.open)) #links
 .thenRow { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 3px; border: 1px solid var(--line); border-radius: 4px; }
 .thenRow select { min-width: 0; flex: 1 1 8em; }
 .thenRow select.thenFixed { flex: none; }
+.thenRemove { margin-left: auto; }
+.thenBreak { flex-basis: 100%; height: 0; margin-top: -4px; }
 .thenRow.bad, .thenName.bad { border-color: var(--bad-line); color: var(--bad); }
 .thenGrip { display: inline-flex; cursor: grab; opacity: 0.7; }
 .thenNumber { width: 4.5em; padding: 2px 4px; }
@@ -305,8 +309,8 @@ dialog.levelDialog { max-width: min(640px, 92vw); display: grid; gap: 8px; backg
 #selFields > label.field > span:first-child { flex: 0 0 4.8em; }
 header { padding: 12px; border-bottom: 1px solid var(--line); }
 header .titleRow { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
-header h1 { margin: 0; font-size: 17px; letter-spacing: .04em; color: var(--accent); white-space: nowrap; }
-#themeBtn { padding: 2px 8px; line-height: 1.2; }
+header h1 { margin: 0; flex: 1; min-width: 0; container-type: inline-size; overflow: hidden; text-overflow: ellipsis; font-size: 17px; line-height: 1.3; letter-spacing: .04em; color: var(--accent); white-space: nowrap; }
+header .titleText { font-size: clamp(8px, (100cqw - 4px) / 11, 17px); }#themeBtn { padding: 2px 8px; line-height: 1.2; }
 #goalsBtn { padding: 2px 6px; line-height: 1.2; }
 #goalPanel { top: 10px; left: 50%; transform: translateX(-50%); width: min(320px, calc(100% - 20px)); z-index: 6; display: grid; gap: 6px; }
 #goalPanel .goalHead { display: flex; align-items: center; gap: 6px; }
@@ -317,7 +321,7 @@ header h1 { margin: 0; font-size: 17px; letter-spacing: .04em; color: var(--acce
 #goalPanel .linkBtn { background: none; border: none; padding: 0; color: var(--accent, inherit); text-decoration: underline; cursor: pointer; }
 .pointHere { animation: pointHere 0.6s ease-in-out 4 alternate; }
 @keyframes pointHere { to { box-shadow: 0 0 0 3px var(--accent, #e8b84a); } }
-header .titleBtns { display: flex; gap: 4px; }
+header .titleBtns { flex: none; display: flex; gap: 4px; }
 #audioBtn { padding: 2px 6px; line-height: 0; }
 #audioBtn.muted { color: var(--dim); }
 header .toolLink { display: inline-block; margin-bottom: 8px; color: var(--dim); font-size: 12px; text-decoration: none; }
@@ -470,7 +474,8 @@ body.audio #musicPanel:not([hidden]) ~ #audioPanel { display: none; }
 #cutInspector #cutDelCam { flex: 1 1 auto; }
 #cutInspector #cutEvDel, #cutInspector #cutKeyDel { grid-column: 1 / -1; }
 #insCut > h4 { cursor: move; user-select: none; }
-#cutInspector .insDivider { grid-column: 1 / -1; width: 100%; margin: 2px 0; }
+#cutInspector .insDivider { grid-column: 1 / -1; width: 100%; margin: 2px 0; border: 0; border-top: 1px solid var(--line); }
+#cutEvPanel { border-top: 1px solid var(--line); padding-top: 8px; }
 #cutInspector #insTools > button, #cutInspector #insMode > button { flex: 1 1 0; }
 #cutInspector #cutRoute[aria-pressed="true"], #cutInspector #insMode > button[aria-pressed="true"], #cutInspector #insTools > button[aria-pressed="true"] { background: var(--accent); color: var(--panel); border-color: var(--accent); }
 #cutInspector button[data-icon] { display: inline-flex; align-items: center; justify-content: center; min-height: 26px; }
@@ -591,7 +596,7 @@ main:has(#selHud:not(:empty)) #legend { max-height: calc(100% - var(--scene-h, 2
 #helpShow { bottom: 10px; left: 10px; padding: 4px 6px; }
 #helpShow[hidden] { display: none; }
 #viewGrip { display: flex; justify-content: center; color: var(--dim); cursor: move; touch-action: none; }
-.alphaTag { margin-left: 6px; padding: 0 5px; border: 1px solid var(--accent); border-radius: 8px; color: var(--accent); font-size: 9px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; vertical-align: middle; }
+.alphaTag { margin-left: .67em; padding: 0 .55em; border: 1px solid var(--accent); border-radius: 8px; color: var(--accent); font-size: max(5px, .53em); font-weight: 600; letter-spacing: .08em; text-transform: uppercase; vertical-align: middle; }
 #drop { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; }
 #drop .box { border: 2px dashed var(--line); border-radius: 10px; padding: 40px 48px; max-width: min(640px, calc(100vw - 32px)); cursor: pointer; transition: border-color 0.15s, background 0.15s; }
 #drop.over .box, #drop .box:hover, #drop .box:focus-visible { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); outline: none; }
@@ -635,7 +640,7 @@ main:has(#selHud:not(:empty)) #legend { max-height: calc(100% - var(--scene-h, 2
 #cutAudioMenu .cutAudioTabs { display: flex; gap: 4px; }
 #cutAudioMenu .cutAudioTabs button { flex: 1; }
 #cutAudioMenu .cutAudioTabs button.on { border-color: var(--accent); color: var(--accent); }
-#cutAudioMenu .cutAudioList { overflow-y: auto; display: grid; gap: 1px; min-height: 0; flex: 1; }
+#cutAudioMenu .cutAudioList { overflow-y: auto; display: grid; grid-auto-rows: max-content; gap: 1px; min-height: 0; flex: 1; }
 #cutAudioMenu .cutAudioList button { text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* The Fonts tab: a font's glyph sheet and editor over the whole view area. */
 #fontPanel { position: absolute; inset: 16px; overflow: auto; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }

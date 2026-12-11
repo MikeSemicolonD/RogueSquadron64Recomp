@@ -73,10 +73,10 @@ const CUT_PARAM_NAMES = {
     ['Speed x10', 'Bolt speed in tenths (0 = 2.5)'],
     ['Sound', 'The firing sound']
   ],
-  11: [['Actor', 'The actor whose S-foils move'], ['Angle + 180', 'Target angle in degrees, plus 180'], ['Frames', 'How long the move takes']],
+  11: [['Actor', 'The actor whose S-foils move'], ['Angle', 'The angle the S-foils move to, in degrees'], ['Frames', 'How long the move takes']],
   13: [['Actor', 'The walker'], ['Rate x10', 'Walk animation rate in tenths']],
   15: [['Emitter', 'Which fireworks or debris case']],
-  17: [['Near', 'Draw range / fog start'], ['Far', 'Draw range / fog end']],
+  17: [['Flying low', 'How far the level draws while the camera is low'], ['Flying high', 'How far the level draws while the camera is high']],
   18: [['Actor', 'The actor that becomes the mission\'s craft']],
   19: [['Flag', 'Key smoothing on (1) or off (0)']],
   21: [['Flag', 'Effect parameter flag']],
@@ -92,6 +92,9 @@ const CUT_PARAM_NAMES = {
 // Parameters the game reads from their low byte with 0 standing for a default ("type:param" -> it): music and sound volume (full) and
 // sound pan (centre). The panel shows and writes the value that plays, so a stored 0 never reads as silence.
 const CUT_BYTE_PARAMS = { '1:1': 0x7f, '3:1': 0x7f, '3:2': 0x40 };
+
+// Parameters stored with an offset ("type:param" -> it): the S-foils angle is kept plus 180. The panel shows and takes the plain value.
+const CUT_PARAM_OFFSETS = { '11:1': 180 };
 
 // Voice ids with a recording: an id mapped to speech 0 plays a one-frame silence.
 const cutVoiceIds = () => [...(audioBank?.voiceMap ?? [])].map((speech, v) => (speech ? v : -1)).filter((v) => v >= 0);
@@ -136,7 +139,7 @@ function cutEventInfo(e, data)
     case 6: return ['action', '#e6edf7', `${actor(p[0])} appears`];
     case 7: return ['action', '#8a8f9c', `${actor(p[0])} disappears`];
     case 8: return ['action', '#ff4a3a', `${actor(p[0])} fires (weapon category ${p[1]}, speed ${p[2] ? p[2] / 10 : 2.5})`];
-    case 11: return ['action', '#c792ff', `${actor(p[0] & 0xffff)} S-foils to ${p[1] - 180} deg over ${p[2]} frames`];
+    case 11: return ['action', '#c792ff', `${actor(p[0] & 0xffff)} S-foils move to ${p[1] - 180} deg over ${p[2]} frames`];
     case 13: return ['action', '#9be37a', `${actor(p[0])} walk rate ${p[1] / 10}`];
     case 15: return [
       'action',
@@ -147,7 +150,7 @@ function cutEventInfo(e, data)
     case 20: return ['action', '#8a8f9c', 'Spawned NPCs cleared'];
     case 10: return ['scene', '#ffffff', 'Ending transition can start'];
     case 12: return ['audio', '#a0703a', 'Stop a voice'];
-    case 17: return ['scene', '#9aa3b5', `Draw range / fog ${p[0]} to ${p[1]}`];
+    case 17: return ['scene', '#9aa3b5', `Draw range ${p[0]} flying low, ${p[1]} flying high`];
     case 24: return [
       'scene',
       '#7fb0c8',
@@ -258,6 +261,28 @@ const cutAudioLength = (e) => {
 
 const CUT_EFFECTS = ['Fire explosion', 'Ion burst', 'Shock rings', 'Debris'];
 
+// The lane menu's tooltip for adding each event kind.
+const TL_TIP = {
+  6: 'The actor shows from this time',
+  7: 'The actor hides from this time',
+  8: 'The actor fires one shot at this time',
+  10: 'The cutscene can start fading out from this time',
+  11: 'The actor\'s S-foils open or close from this time',
+  15: 'Fireworks or a debris field start at this time',
+  17: 'How far the level draws from this time',
+  19: 'Turns key smoothing on or off from this time',
+  20: 'Removes the NPCs spawned so far',
+  21: 'Sets the effect parameter flag from this time',
+  22: 'Turns the extra render pass on or off from this time',
+  23: 'The picture comes up from black over one second'
+};
+
+const CUT_MODE_TIP = {
+  Follow: 'This shot chases the actor from where the camera is now',
+  Aim: 'This shot stays put and turns to watch the actor',
+  Ride: 'This shot looks out from the actor\'s cockpit'
+};
+
 // A right-click on a lane offers what belongs there at that time (the playhead jumps there first), on a clip what can be done to it plus Add here
 // for the lane's menu (clips can cover a lane). On the Action lane an actor's row offers that actor's actions, empty space asks for the actor first.
 function cutLaneMenu(e, lane, track, actionRows, onClip = true)
@@ -274,7 +299,8 @@ function cutLaneMenu(e, lane, track, actionRows, onClip = true)
   const open = (rows) => toggleAddMenu(elem('span'), rows, [e.clientX, e.clientY]);
   const pickActor = (list, then) => () => open(list.map((i) => [cutActorTitle(f.actors, i), '', () => then(i)]));
   const add = (type, set) => () => cutAddEventAt(type, frame, set);
-  const addHere = ['Add here…', '', () => cutLaneMenu(e, lane, track, actionRows, false)];
+  const kind = (t, set) => [TL_KIND[t], '', add(t, set), TL_TIP[t]];
+  const addHere = ['Add here…', '', () => cutLaneMenu(e, lane, track, actionRows, false), 'Add something else at this time'];
 
   e.preventDefault();
 
@@ -285,24 +311,25 @@ function cutLaneMenu(e, lane, track, actionRows, onClip = true)
   $('cutTime').dispatchEvent(new Event('input'));
 
   if (clip?.auth)
-    return open([['Delete', clip.label, () => cutDeleteAuth(clip.auth)], addHere]);
+    return open([['Delete', clip.label, () => cutDeleteAuth(clip.auth), 'Remove this clip'], addHere]);
 
   if (ev && !cut.seq)
   {
     const i = f.events.indexOf(ev);
 
     if (clip.baked)
-      return open([['Set by a Shoot at or camera mode clip', 'Change that clip', () => {}], addHere]);
+      return open([['Set by a Shoot at or camera mode clip', 'Change that clip', () => {}, 'This event follows that clip and cannot be edited here'], addHere]);
 
     return open([
-      ['Edit…', TL_KIND[ev.type] ?? '', () => selectCutEvent(i)],
+      ['Edit…', TL_KIND[ev.type] ?? '', () => selectCutEvent(i), 'Show this event\'s values'],
       [
         'Delete',
         '',
         () => {
           selectCutEvent(i);
           document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }));
-        }
+        },
+        'Remove this event (Delete key)'
       ],
       addHere
     ]);
@@ -312,11 +339,11 @@ function cutLaneMenu(e, lane, track, actionRows, onClip = true)
     return cutAudioMenu(e.clientX, e.clientY, frame);
 
   if (lane === 'scene')
-    return open([10, 17, 19, 21, 22].map((t) => [TL_KIND[t], '', add(t)]));
+    return open([10, 17, 19, 21, 22].map((t) => kind(t)));
 
   if (lane === 'camera')
   {
-    const rows = [['New shot here', 'From the free view', cutNewShot]];
+    const rows = [['New shot here', 'From the free view', cutNewShot, 'Cut to a new camera at this time']];
     const k = clip?.startEvent?.p[0] ?? f.cameras.findIndex(Boolean);
 
     const mode = (m, a) => {
@@ -325,8 +352,8 @@ function cutLaneMenu(e, lane, track, actionRows, onClip = true)
     };
 
     if (!cut.seq && clip && roots.length)
-      rows.push(...['Follow', 'Aim', 'Ride'].map((m) => [m + '…', 'This shot', pickActor(roots, (a) => mode(m.toLowerCase(), a))]),
-        ['Camera mode off', 'This shot', () => mode('')]);
+      rows.push(...['Follow', 'Aim', 'Ride'].map((m) => [m + '…', 'This shot', pickActor(roots, (a) => mode(m.toLowerCase(), a)), CUT_MODE_TIP[m]]),
+        ['Camera mode off', 'This shot', () => mode(''), 'This shot goes back to its own camera keys']);
 
     return open(rows);
   }
@@ -341,29 +368,33 @@ function cutLaneMenu(e, lane, track, actionRows, onClip = true)
         const at = cutAuthTrack(doc, { actor: a });
 
         at.shots = [...(at.shots ?? []), { target, t: frame / f.frames }];
-      }))
+      })),
+      'The actor fires at another actor at this time'
     ]] : []),
     [
       'Effect…',
       '',
-      () => open(CUT_EFFECTS.map((name, kind) => [
+      () => open(CUT_EFFECTS.map((name, effect) => [
         name,
         '',
         add(5, (p) => {
           p[0] = a;
-          p[2] = kind;
-        })
-      ]))
+          p[2] = effect;
+        }),
+        `${name} at the actor at this time`
+      ])),
+      'An explosion or debris at the actor at this time'
     ],
-    ...[6, 7, 8].map((t) => [TL_KIND[t], '', add(t, (p) => (p[0] = a))]),
-    [TL_KIND[11], '', add(11, (p) => (p[0] = ((p[0] & ~0xffff) | a) >>> 0))],
+    ...[6, 7, 8].map((t) => kind(t, (p) => (p[0] = a))),
+    kind(11, (p) => (p[0] = ((p[0] & ~0xffff) | a) >>> 0)),
     ...(f.actors[a].parent < 0 ? [[
       'Draw route from here',
       '',
       () => {
         setCutTrack({ actor: a });
         $('cutRoute').click();
-      }
+      },
+      'Draw the path this actor flies'
     ]] : [])
   ];
 
@@ -372,7 +403,10 @@ function cutLaneMenu(e, lane, track, actionRows, onClip = true)
   if (a != null)
     return open(actorRows(a));
 
-  open([...actors.map((i) => [cutActorTitle(f.actors, i), 'Its actions', () => open(actorRows(i))]), ...[15, 20, 23].map((t) => [TL_KIND[t], '', add(t)])]);
+  open([
+    ...actors.map((i) => [cutActorTitle(f.actors, i), 'Its actions', () => open(actorRows(i)), 'Actions this actor can take at this time']),
+    ...[15, 20, 23].map((t) => kind(t))
+  ]);
 }
 
 function buildClipLanes(tracks)

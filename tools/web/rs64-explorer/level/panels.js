@@ -234,12 +234,22 @@ function lookPanel(section = null)
       );
     }
 
-    if (shows('sky'))
-      parts.push(lookSection('Clouds', !!clouds, (on) => changeEnv('Clouds', (d) => (on ? (d.clouds = {}) : delete d.clouds))));
+    // Battle above Taloraan (level 10) draws its clouds whatever environment.json says, so there the box is on and cannot be cleared.
+    const ownClouds = lvNum === 10;
 
-    if (clouds && shows('sky'))
+    if (shows('sky'))
     {
-      const pinned = clouds.altitude !== undefined;
+      const head = lookSection('Clouds', !!clouds || ownClouds, (on) => changeEnv('Clouds', (d) => (on ? (d.clouds = {}) : delete d.clouds)));
+
+      if (ownClouds)
+        Object.assign(head.querySelector('input'), { disabled: true, title: 'This level always has its clouds' });
+
+      parts.push(head);
+    }
+
+    if ((clouds || ownClouds) && shows('sky'))
+    {
+      const pinned = clouds?.altitude !== undefined;
       const pin = elem('input', { type: 'checkbox', checked: pinned, title: 'Keep the clouds at one height, for levels with ground. Off, they stay around the player, as on Taloraan' });
 
       pin.onchange = () => setClouds('altitude', pin.checked ? -20 : undefined);
@@ -253,7 +263,7 @@ function lookPanel(section = null)
       if (pinned)
         parts.push(lookSlider('Cloud height', 'Higher is further up', -clouds.altitude, -100, 200, 1, (v) => setClouds('altitude', -v)));
 
-      parts.push(lookColor('Cloud colour', 'Back to the tan Taloraan colour', clouds.tint, [182, 140, 87], (c) => setClouds('tint', c)));
+      parts.push(lookColor('Cloud colour', 'Back to the tan Taloraan colour', clouds?.tint, [182, 140, 87], (c) => setClouds('tint', c)));
     }
 
     if (section)

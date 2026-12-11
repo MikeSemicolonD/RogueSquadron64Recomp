@@ -23,7 +23,7 @@
 <body class="no-rom">
 <aside>
   <header>
-    <div class="titleRow"><h1>RS64 EXPLORER<span class="alphaTag" title="An early version: some things are still rough">Alpha</span></h1><span class="titleBtns"><button id="goalsBtn" class="needs-rom" data-icon="goals" title="Where to start" aria-label="Where to start"></button><button id="audioBtn" hidden title="Mute the sound" aria-label="Mute the sound"></button><button id="themeBtn" title="Switch between the dark and light theme" aria-label="Switch between the dark and light theme">&#9681;</button></span></div>
+    <div class="titleRow"><h1><span class="titleText">RS64 EXPLORER<span class="alphaTag" title="An early version: some things are still rough">Alpha</span></span></h1><span class="titleBtns"><button id="goalsBtn" class="needs-rom" data-icon="goals" title="Where to start" aria-label="Where to start"></button><button id="audioBtn" hidden title="Mute the sound" aria-label="Mute the sound"></button><button id="themeBtn" title="Switch between the dark and light theme" aria-label="Switch between the dark and light theme">&#9681;</button></span></div>
     <a class="toolLink" id="saveEditorLink" href="save-editor/" target="_blank" rel="noopener" title="The save editor, a separate tool (opens in a new tab)">&larr; Save editor</a>
     <button id="btnBack" hidden style="width:100%;margin-bottom:8px"></button>
     <input type="file" id="romfile" accept=".z64,.v64,.n64">
@@ -227,6 +227,7 @@
     <span data-modes="terrain objects events paths">Tab / Shift+Tab</span><span data-modes="terrain objects events paths">next / previous edit mode</span>
     <span id="helpToolKeys" data-modes="objects events paths" data-when="tools"></span><span id="helpToolNames" data-modes="objects events paths" data-when="tools"></span>
     <span data-modes="objects events paths">Shift+click</span><span data-modes="objects events paths">add to or take from the selection</span>
+    <span data-modes="objects events paths">Shift+drag</span><span data-modes="objects events paths">add everything in a box to the selection</span>
     <span data-modes="objects events paths">Double-click</span><span data-modes="objects events paths">a unit or path: select its whole route</span>
     <span data-modes="objects events paths" data-when="axes">X</span><span data-modes="objects events paths" data-when="axes">global / local axes</span>
     <span data-modes="objects events paths" data-when="selected">F</span><span data-modes="objects events paths" data-when="selected">focus on it</span>

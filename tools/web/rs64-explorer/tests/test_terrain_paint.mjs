@@ -263,6 +263,15 @@ if (romPath)
     assert.ok(eisley.height > 2 && eisley.height < 8 && !eisley.sky, JSON.stringify(eisley));
     assert.ok(taloraan.sky && taloraan.height > 0 && taloraan.height < 30, JSON.stringify(taloraan));
     assert.ok((await height('i')).height < eisley.height, 'Hoth flies lower than Mos Eisley');
+
+    // Probe droids (0x0E), the World Devastator (0x37) and the Boss hut (0x48) are off the ground, so they are placed at that height too. A stormtrooper (0x3B) is not.
+    assert.deepEqual([0x0E, 0x37, 0x48, 0x3B].map((kind) => RS64.FLYING_UNITS.has(kind)), [true, true, true, false]);
+
+    // So is scenery that hangs in the air (Taloraan's buoy 0x14, platform and cloud city 0x4B) and every scripted ship (0x21, a yacht)
+    // but the treadwell droid. A building (0x14) is not.
+    const flies = [['b_twp_hi', 0x14], ['b_trp_hi', 0x4B], ['b_tsp_hi', 0x4B], ['v_ya4_hi', 0x21], ['b_dr1_lo', 0x21], ['i_bacta_cvl1', 0x14]];
+
+    assert.deepEqual(flies.map(([model, kind]) => RS64.propFlies(model, kind)), [true, true, true, true, false, false]);
   });
 }
 
