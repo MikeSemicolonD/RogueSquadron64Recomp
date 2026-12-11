@@ -1199,17 +1199,26 @@ public:
         if (menu_cfg.msaa) app->updateMultisampling();
         if (menu_cfg.changed) app->updateUserConfig(menu_cfg.discard_fbs);
 
-        // A mission starts with only its own render targets: the intro's, menus' and hangar's would stay allocated (3.5 GB at MSAA 8X, issue #88).
+        // Missions and the front end each start with only their own render targets: earlier screens' would stay allocated (3.5 GB at MSAA 8X, issue #88).
         static bool s_in_mission = false;
-        const bool in_mission = std::strcmp(rs64_state_current_id(), "mission") == 0;
+        static bool s_in_menu = false;
+        const char* rt_state = rs64_state_current_id();
 
-        if (in_mission && !s_in_mission)
+        // The unknown state between two screens keeps the last one's flags, or menu -> unknown -> menu would release twice.
+        if (std::strcmp(rt_state, "unknown") != 0)
         {
-            app->releaseRenderTargets();
-            fprintf(stderr, "[RT64] mission start: released the earlier screens' render targets\n");
-        }
+            const bool in_mission = std::strcmp(rt_state, "mission") == 0;
+            const bool in_menu = std::strncmp(rt_state, "menu", 4) == 0;
 
-        s_in_mission = in_mission;
+            if ((in_mission && !s_in_mission) || (in_menu && !s_in_menu))
+            {
+                app->releaseRenderTargets();
+                fprintf(stderr, "[RT64] %s: released the earlier screens' render targets\n", rt_state);
+            }
+
+            s_in_mission = in_mission;
+            s_in_menu = in_menu;
+        }
 
         rs64_sound_settings_sync(demo_ram);
         maybe_persist_video_cfg();
