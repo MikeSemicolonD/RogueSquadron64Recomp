@@ -41,8 +41,6 @@ stubs = [
     # Broken cache-flush loop (infinite on hw if a1 != 16); dead code. Stub also
     # avoids the unsupported cache 0x0D at 0x80018EDC during regen.
     "func_80018ED4",
-    # Has a cache instruction; host provides zmemcpy (upstream_compat.cpp).
-    "zmemcpy",
     # RSP microcode blobs — not MIPS code, must not be recompiled
     "gspF3DEXTextStart",
     "gspF3DEXDataStart",
@@ -1024,6 +1022,11 @@ text = '{ rs64_th_buildVisibleTerrainGridAroundCamera_8004395C(rdram, ctx); }'
 func = "projectModelBoundsToScreen"
 before_vram = 0x80065FE4
 text = '{ rs64_th_projectModelBoundsToScreen_80065FE4(rdram, ctx); }'
+
+# zlib's copy runs on the host, which skips copies outside RDRAM (upstream_compat.cpp).
+[[patches.hook]]
+func = "zmemcpy"
+text = '{ if (rs64_th_zmemcpy_entry(rdram, ctx)) return; }'
 
 # A mod's camera_shots.txt replace line swaps the camera the mission script cuts to.
 [[patches.hook]]

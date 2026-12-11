@@ -9,6 +9,15 @@
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+// zmemcpy entry: the host copy replaces the whole body.
+int rs64_th_zmemcpy_entry(uint8_t* rdram, recomp_context* ctx)
+{
+    rs64_zmemcpy_host(rdram, ctx);
+
+    return 1;
+}
+
 // loadDatFile, after the level's opkg and opkg2
 void rs64_th_loadDatFile_800472E8(uint8_t* rdram, recomp_context* ctx)
 {

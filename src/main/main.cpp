@@ -1030,7 +1030,7 @@ int main(int argc, char* argv[])
 
         if (const char* rom_arg = recomp::dbg::env_str("ROGUESQ_ROM"))
         {
-            imported = recomp::select_rom(std::filesystem::u8path(rom_arg), rs_game_id) == recomp::RomValidationError::Good;
+            imported = recomp::select_rom(std::filesystem::path(reinterpret_cast<const char8_t*>(rom_arg)), rs_game_id) == recomp::RomValidationError::Good;
 
             fprintf(stderr, "[ROM] %s %s\n", imported ? "Imported" : "Rejected", rom_arg);
         }

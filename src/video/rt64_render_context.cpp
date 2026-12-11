@@ -1199,6 +1199,27 @@ public:
         if (menu_cfg.msaa) app->updateMultisampling();
         if (menu_cfg.changed) app->updateUserConfig(menu_cfg.discard_fbs);
 
+        // Missions and the front end each start with only their own render targets: earlier screens' would stay allocated (3.5 GB at MSAA 8X, issue #88).
+        static bool s_in_mission = false;
+        static bool s_in_menu = false;
+        const char* rt_state = rs64_state_current_id();
+
+        // The unknown state between two screens keeps the last one's flags, or menu -> unknown -> menu would release twice.
+        if (std::strcmp(rt_state, "unknown") != 0)
+        {
+            const bool in_mission = std::strcmp(rt_state, "mission") == 0;
+            const bool in_menu = std::strncmp(rt_state, "menu", 4) == 0;
+
+            if ((in_mission && !s_in_mission) || (in_menu && !s_in_menu))
+            {
+                app->releaseRenderTargets();
+                fprintf(stderr, "[RT64] %s: released the earlier screens' render targets\n", rt_state);
+            }
+
+            s_in_mission = in_mission;
+            s_in_menu = in_menu;
+        }
+
         rs64_sound_settings_sync(demo_ram);
         maybe_persist_video_cfg();
 
@@ -1807,17 +1828,26 @@ private:
 
         diag().log_gamestate();
 
-        // ROGUESQ_LOG_GPU_MEM=1: the GPU allocator's per-heap use on every game-state change, to tell level loads from leftovers.
+        // ROGUESQ_LOG_GPU_MEM=1: the GPU allocator's per-heap use on every game-state change, to tell level loads from leftovers, and 30 presents after an MSAA change, once its targets are rebuilt.
         static const bool s_gpu_mem = env_on("ROGUESQ_LOG_GPU_MEM");
         static std::string s_gpu_mem_state;
+        static uint32_t s_gpu_mem_msaa = 0;
+        static int s_gpu_mem_msaa_wait = -1;
         const char* st = rs64_state_current_id();
+        const uint32_t msaa = app->userConfig.msaaSampleCount();
 
-        if (s_gpu_mem && app->device && s_gpu_mem_state != st)
+        if (s_gpu_mem && s_gpu_mem_msaa != 0 && msaa != s_gpu_mem_msaa) s_gpu_mem_msaa_wait = 30;
+
+        s_gpu_mem_msaa = msaa;
+
+        if (s_gpu_mem && app->device && (s_gpu_mem_state != st || s_gpu_mem_msaa_wait == 0))
         {
             s_gpu_mem_state = st;
-            fprintf(stderr, "[gpu-mem] state=%s %s\n", st, app->device->memoryStats().c_str());
+            fprintf(stderr, "[gpu-mem] state=%s msaa=%ux %s\n", st, msaa, app->device->memoryStats().c_str());
             fflush(stderr);
         }
+
+        if (s_gpu_mem_msaa_wait >= 0) --s_gpu_mem_msaa_wait;
     }
 };
 

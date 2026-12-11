@@ -825,6 +825,9 @@ def run(args):
         if wanted(f"memory_level{mem['level']:02d}"):
             memory_run(out, mem["level"], mem["loops"], mem["at"], speed)
 
+        if platform == "windows" and wanted(f"vram_level{mem['level']:02d}"):
+            vram_run(out, mem["level"], speed)
+
     if "camera" in sections:
         cam = m["camera"]
 
@@ -923,6 +926,39 @@ def memory_run(out, level, loops, at, speed):
 
     env = {"ROGUESQ_BOOT_TARGET": f"abort:{level}", "ROGUESQ_NAV_CHAIN": "1", "ROGUESQ_LS_EACH_MISSION": "1"}
     session(out, env, body, speed, os.path.join(out, "memory.rec"))
+
+
+def vram_run(out, level, speed):
+    """One launch at MSAA 8X from the boot through `level` and back to SELECT LEVEL, recording the GPU memory allocated as the mission ends into vram_level<id>/vram.json.
+    A growth check can't see targets kept for every screen the session drew (bounded, 3.5 GB at 8X by the first mission, issue #88), so this one measures size."""
+
+    target = os.path.join(out, f"vram_level{level:02d}")
+
+    def body(game):
+
+        enter(game, target)
+
+        # Each wait is capped at 120 s, so it waits again while the run is still on its way.
+        for _ in range(10):
+            try:
+                game.wait_log(r"\[nav\] abort complete", 120, from_start=True)
+                break
+            except Exception as e:
+                if "no log line matched" not in str(e):
+                    raise
+
+        with open(game.log_path, "rb") as f:
+            lines = f.read().decode("utf-8", "replace").splitlines()
+
+        mission_end = [re.search(r"local blocks=\S+ allocs=\d+/([\d.]+)MB", line) for line in lines if "[gpu-mem] state=menu.results" in line]
+
+        if not mission_end or mission_end[0] is None:
+            raise RuntimeError("no [gpu-mem] line at the results screen")
+
+        with open(os.path.join(target, "vram.json"), "w") as f:
+            json.dump({"msaa": 8, "missionEndMB": float(mission_end[0].group(1))}, f, indent=1)
+
+    session(out, {"ROGUESQ_BOOT_TARGET": f"abort:{level}", "ROGUESQ_LOG_GPU_MEM": "1"}, body, speed, settings={"antialiasing": 8})
 
 
 def memory_growth(samples):
@@ -1125,6 +1161,8 @@ PERF_SLOWER = 0.15
 NEW_SHOT = "new, not in the baseline"
 # A memory run whose private bytes grow by more than this per replay of its level (the median, memory_growth) fails.
 MEMORY_GROWTH_MB = 16
+# A VRAM run whose GPU memory at the end of its mission (MSAA 8X, 1280x720) is over this fails: about 1200 MB, and 3100 MB with earlier screens' targets kept.
+VRAM_MISSION_MB = 1500
 # A craft's chase camera fails when its mean distance in a phase at any frame rate differs from the 30 fps run's by more than this fraction.
 CAMERA_SPREAD = 0.05
 
@@ -1267,6 +1305,16 @@ def compare_rows(baseline, tag, platform):
 
         was = f"{before:+.1f} -> " if before is not None else ""
         rows.append((f"{rel} ({was}{after:+.1f} MB/loop)", None, [f"grows {after:.1f} MB per loop"] if after > MEMORY_GROWTH_MB else []))
+
+    for root, _, files in os.walk(cur):
+        if "vram.json" not in files:
+            continue
+
+        rel = os.path.relpath(os.path.join(root, "vram.json"), cur)
+        after = load_json(os.path.join(cur, rel))["missionEndMB"]
+        base_path = os.path.join(base, rel)
+        was = f"{load_json(base_path)['missionEndMB']:.0f} -> " if os.path.exists(base_path) else ""
+        rows.append((f"{rel} ({was}{after:.0f} MB at MSAA 8X)", None, [f"{after:.0f} MB, over {VRAM_MISSION_MB} MB"] if after > VRAM_MISSION_MB else []))
 
     # The chase camera is judged within the current run: each frame rate against the 30 fps run of the same craft.
     for root, _, files in os.walk(cur):

@@ -104,6 +104,7 @@ void rs64_th_linkDirectionalTrailSegments_8005B418(uint8_t* rdram, recomp_contex
 void rs64_th_buildVisibleTerrainGridAroundCamera_8004395C(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_projectModelBoundsToScreen_80065FE4(uint8_t* rdram, recomp_context* ctx);
 int rs64_th_projectModelBoundsToScreen_entry(uint8_t* rdram, recomp_context* ctx);
+int rs64_th_zmemcpy_entry(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_timeSnapshotFiller_8000BF40(uint8_t* rdram, recomp_context* ctx);
 int rs64_fixed_step(void);
 void rs64_th_updateHangarBayScene_800AD68C(uint8_t* rdram, recomp_context* ctx);
@@ -589,6 +590,7 @@ void rs64_rules_mission_end(void);
 void rs64_hook_event(uint32_t hook, uint8_t* rdram, recomp_context* ctx, uint32_t a0, uint32_t a1, uint32_t a2);
 void rs64_host_frame(uint8_t* rdram, recomp_context* ctx, uint32_t fb);
 void rs64_load_level_packages(uint8_t*, recomp_context*);
+void rs64_zmemcpy_host(uint8_t*, recomp_context*);
 void rs64_sound_settings_loaded(uint8_t*);
 void rs64_th_applyAccountUnlocksToSettings_8006E198(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_loadDatFile_800472E8(uint8_t* rdram, recomp_context* ctx);

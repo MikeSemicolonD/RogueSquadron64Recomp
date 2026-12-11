@@ -156,10 +156,9 @@ static void rs64_os_initialize(uint8_t* rdram)
 extern "C" void __osInitialize_common_recomp(uint8_t* rdram, recomp_context*) { rs64_os_initialize(rdram); }
 extern "C" void osInitialize_recomp(uint8_t* rdram, recomp_context*) { rs64_os_initialize(rdram); }
 
-// zmemcpy is stubbed in rogue_squadron.toml (its MIPS body has a `cache` instruction N64Recomp
-// cannot recompile). Without a body zlib's inflate_flush copied nothing. Byte copy through the
-// XOR-3 swizzle; full gpr values so MEM_* sign-extension arithmetic stays correct.
-extern "C" void zmemcpy(uint8_t* rdram, recomp_context* ctx)
+// zmemcpy's body, run from its entry hook in rogue_squadron.toml: a byte copy through the XOR-3 swizzle that skips copies outside RDRAM;
+// full gpr values so MEM_* sign-extension arithmetic stays correct.
+extern "C" void rs64_zmemcpy_host(uint8_t* rdram, recomp_context* ctx)
 {
 
     uint64_t dest_full = (uint64_t)ctx->r4;

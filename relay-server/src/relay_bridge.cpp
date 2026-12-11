@@ -1,13 +1,6 @@
 #include "relay_bridge.h"
 #include <enet6/enet.h>
 
-#ifdef _WIN32
-#include <ws2tcpip.h>
-#else
-#include <netinet/in.h>
-#include <sys/socket.h>
-#endif
-
 #include <chrono>
 #include <cstdio>
 #include <thread>
@@ -22,19 +15,12 @@ ENetSocket sock(intptr_t s)
     return (ENetSocket)s;
 }
 
-// enet6's enet_socket_get_address leaves getsockname's length unset on Windows.
 uint16_t bound_port(ENetSocket s)
 {
 
-    sockaddr_in6 a = {};
-    socklen_t len = sizeof a;
+    ENetAddress a;
 
-    if (getsockname(s, (sockaddr*)&a, &len) != 0)
-    {
-        return 0;
-    }
-
-    return ntohs(a.sin6_port);
+    return enet_socket_get_address(s, &a) == 0 ? a.port : 0;
 }
 
 }
