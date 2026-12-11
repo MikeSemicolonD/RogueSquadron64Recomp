@@ -975,6 +975,39 @@ void apply_fullscreen_if_requested() {
 #endif
 }
 
+static std::atomic<uint32_t> g_text_input_users{0};
+
+void request_text_input(TextInputUser user, bool on) {
+
+    const uint32_t bit = static_cast<uint32_t>(user);
+
+    if (on) {
+        g_text_input_users.fetch_or(bit);
+    } else {
+        g_text_input_users.fetch_and(~bit);
+    }
+}
+
+void apply_text_input_if_requested() {
+
+    // Off to match create_gfx, which stops the text input SDL starts by default.
+    static bool s_applied = false;
+    const bool want = g_text_input_users.load() != 0;
+
+    if (want == s_applied)
+    {
+        return;
+    }
+
+    s_applied = want;
+
+    if (want) {
+        SDL_StartTextInput();
+    } else {
+        SDL_StopTextInput();
+    }
+}
+
 // While the lobby address is typed on a phone, slide the picture up just enough that the highlighted entry clears the on-screen keyboard.
 static void update_keyboard_shift() {
 
