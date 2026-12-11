@@ -121,19 +121,15 @@ void ach_publish()
 uint8_t* s_ach_rdram = nullptr;
 bool s_chicken_sent = false;
 
-// The state a mission start is judged on: passcodes, settings, mod level, co-op and the enabled mods that stop achievements counting.
+// The state a mission start is judged on: passcodes, settings, mod level and the enabled mods that stop achievements counting.
 rs64::ach::BlockInput ach_gather(uint8_t* rdram)
 {
-
-    // The multiplayer mod's mp_lobby_state: 3 = connected (LobbyState in net_core.h).
-    constexpr int kLobbyConnected = 3;
 
     rs64::ach::BlockInput in;
 
     in.passcodes0 = *(uint32_t*)(rdram + 0x130B58);
     in.settings_flags = *(uint32_t*)(rdram + 0x130B4C);
     in.mod_level = rs64_mod_levels_playing() != 0;
-    in.coop = rs64::host::flag("mp_lobby_state") == kLobbyConnected || rs64::host::flag("ghost_mode") != 0;
 
     for (const auto& d : recomp::mods::get_all_mod_details("rs64"))
     {

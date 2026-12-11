@@ -7,7 +7,7 @@ using namespace rs64::ach;
 int main()
 {
 
-    const BlockInput clean{ 0, 0, { "display-settings", "multiplayer_native", "retroachievements" }, false, false };
+    const BlockInput clean{ 0, 0, { "display-settings", "multiplayer_native", "retroachievements" }, false };
 
     // allowed_clean
     CHECK(block_reason(clean).empty());
@@ -55,10 +55,10 @@ int main()
     in.mod_level = true;
     CHECK(block_reason(in) == "mod level");
 
-    // coop
+    // coop: the multiplayer mods alone, as in a co-op session, still count
     in = clean;
-    in.coop = true;
-    CHECK(block_reason(in) == "co-op");
+    in.enabled_mods = { "multiplayer_native", "steam-relay" };
+    CHECK(block_reason(in).empty());
 
     // cleared_next_mission: the reason is per input, a clean mission after a blocked one is allowed
     in = clean;
@@ -66,15 +66,19 @@ int main()
     CHECK(!block_reason(in).empty());
     CHECK(block_reason(clean).empty());
 
-    // light_only: a mod of light presets only counts, anything that adds content does not
-    CHECK(light_only({ "mod.json", "roguesq_lights.json" }));
-    CHECK(light_only({ "mod.json", "roguesq_lights.json", "thumb.png", "CREDITS.txt", "LICENSE.txt" }));
-    CHECK(!light_only({ "mod.json" }));
-    CHECK(!light_only({ "mod.json", "roguesq_lights.json", "ships.json" }));
-    CHECK(!light_only({ "mod.json", "roguesq_lights.json", "levels.json" }));
-    CHECK(!light_only({ "mod.json", "roguesq_lights.json", "assets/" }));
-    CHECK(!light_only({ "mod.json", "roguesq_lights.json", "lights.dll" }));
-    CHECK(!light_only({}));
+    // looks_only: a mod of light presets or a language (lang/) only counts, anything that adds content does not
+    CHECK(looks_only({ "mod.json", "roguesq_lights.json" }));
+    CHECK(looks_only({ "mod.json", "roguesq_lights.json", "thumb.png", "CREDITS.txt", "LICENSE.txt" }));
+    CHECK(looks_only({ "mod.json", "lang/" }));
+    CHECK(looks_only({ "mod.json", "lang/", "roguesq_lights.json", "thumb.png" }));
+    CHECK(!looks_only({ "mod.json" }));
+    CHECK(!looks_only({ "mod.json", "roguesq_lights.json", "ships.json" }));
+    CHECK(!looks_only({ "mod.json", "roguesq_lights.json", "levels.json" }));
+    CHECK(!looks_only({ "mod.json", "roguesq_lights.json", "assets/" }));
+    CHECK(!looks_only({ "mod.json", "roguesq_lights.json", "lights.dll" }));
+    CHECK(!looks_only({ "mod.json", "lang/", "assets/" }));
+    CHECK(!looks_only({ "mod.json", "lang/", "lang_mod.nrm" }));
+    CHECK(!looks_only({}));
 
     // session marks stick and keep the first reason
     CHECK(session_reason().empty());

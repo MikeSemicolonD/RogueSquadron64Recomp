@@ -13,15 +13,14 @@ struct BlockInput {
     uint32_t settings_flags = 0;
     std::vector<std::string> enabled_mods;
     bool mod_level = false;
-    bool coop = false;
 };
 
 // "" when achievements count, else a short reason for the log.
 std::string block_reason(const BlockInput& in);
 bool mod_allowed(const std::string& id);
 
-// files: a mod folder's entries (a subfolder ends in /). True when it only brings light presets.
-bool light_only(const std::vector<std::string>& files);
+// files: a mod folder's entries (a subfolder ends in /). True when it only brings light presets or a language (lang/).
+bool looks_only(const std::vector<std::string>& files);
 
 // Whether the mod at folder (librecomp's get_mod_filename) leaves achievements counting while it is on.
 bool mod_counts(const std::string& id, const std::filesystem::path& folder);

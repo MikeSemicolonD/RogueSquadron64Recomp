@@ -55,7 +55,7 @@ The in-game MODS list opens a page per mod with its name, `version`, `authors` a
 
 The `retroachievements` mod runs the game's [RetroAchievements](https://retroachievements.org) set in softcore. It works on Windows, Linux, macOS and Android, but not in the browser. On Linux and macOS it uses the system's libcurl, and without libcurl achievements stay offline. Players sign in under MAIN MENU > ACHIEVEMENTS > ACCOUNT. The password is sent once and never saved. The login token is kept in `mod_data/retroachievements/login.json` in the game's config folder, next to the badges the mod downloads. Treat that file like a password and don't share it.
 
-Achievements count in a mission only when every enabled mod is on the allowed list in `src/game/achievements_block.cpp` or holds nothing but light presets (`roguesq_lights.json`, plus `mod.json`, `thumb.png`, `CREDITS.txt` or `LICENSE.txt`). Any other mod stops them counting while it is on, and so do mod levels, co-op, the IGIVEUP and TOUGHGUY passcodes, god mode, recording replays, boot targets and debug cheats. The log line `[ach] blocked: <reason>` names the cause.
+Achievements count in a mission only when every enabled mod is on the allowed list in `src/game/achievements_block.cpp` or holds nothing but light presets (`roguesq_lights.json`) or a language (a `lang/` folder, see [modding-languages.md](modding-languages.md)), besides `mod.json`, `thumb.png`, `CREDITS.txt` and `LICENSE.txt`. Any other mod stops them counting while it is on, and so do mod levels, the IGIVEUP and TOUGHGUY passcodes, god mode, recording replays, boot targets and debug cheats. The log line `[ach] blocked: <reason>` names the cause.
 
 ## Asset mods
 
