@@ -254,14 +254,12 @@ export const RECIPES = {
       const raised = await label();
 
       await page.screenshot({ path: join(projects, 'eisley-flyer.png') });
-      await page.keyboard.up('Shift');
       console.log('  height', first, '->', raised);
       assert.match(first ?? '', /^5\.6 above ground$/);
       assert.ok(parseFloat(raised) > 6.5, 'Shift + move up raised it');
 
       const before = (await tool('rs64_level_objects', { type: 0 })).items.length;
 
-      await page.keyboard.down('Shift');
       await page.mouse.click(x + 2, y - 40);
       await page.keyboard.up('Shift');
       await page.waitForTimeout(2000);

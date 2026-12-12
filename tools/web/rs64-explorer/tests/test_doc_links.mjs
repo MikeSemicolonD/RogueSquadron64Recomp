@@ -2,7 +2,7 @@
 // Every link between the modding docs (docs/wiki and docs/guides) names a page that exists and, after #, one of its headings.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { repo } from './page.mjs';
+import { headingSlug, repo } from './page.mjs';
 
 const DIRS = ['docs/wiki', 'docs/guides'].map((d) => join(repo, d));
 
@@ -12,13 +12,11 @@ if (!DIRS.every(existsSync))
   process.exit(0);
 }
 
-// GitHub's heading anchors: lower case, punctuation dropped, spaces to dashes.
-const slug = (h) => h.trim().toLowerCase().replace(/[^\p{L}\p{N} _-]/gu, '').replace(/ /g, '-');
 const headings = new Map();
 
 const anchorsOf = (file) => {
   if (!headings.has(file))
-    headings.set(file, new Set(readFileSync(file, 'utf8').split('\n').filter((l) => /^#{1,6} /.test(l)).map((l) => slug(l.replace(/^#+ /, '')))));
+    headings.set(file, new Set(readFileSync(file, 'utf8').split('\n').filter((l) => /^#{1,6} /.test(l)).map((l) => headingSlug(l.replace(/^#+ /, '')))));
 
   return headings.get(file);
 };

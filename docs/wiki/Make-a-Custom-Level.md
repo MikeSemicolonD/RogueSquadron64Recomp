@@ -84,7 +84,7 @@ To make the player land too, look at the outpost spot, add a **Reach an area** o
 [desert-hunt.zip](files/desert-hunt.zip) is Desert Hunt as exported, plus `desert_hunt.rec`, a recorded run that downs the three TIEs.
 
 1. Unzip it into the game's `mods` folder and check it's on in the **Mods** window (**F6**).
-2. Play it from **SELECT LEVEL**, or open the Explorer's export next to yours to compare.
+2. Play it from **SELECT LEVEL**.
 3. To watch the recorded run, start the game from its folder with:
 
    ```sh

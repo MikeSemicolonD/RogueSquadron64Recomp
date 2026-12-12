@@ -15,6 +15,9 @@ export const arg = (name, fallback) => {
   return i > 0 ? process.argv[i + 1] : fallback;
 };
 
+// GitHub's heading anchors: lower case, punctuation dropped, spaces to dashes.
+export const headingSlug = (h) => h.trim().toLowerCase().replace(/[^\p{L}\p{N} _-]/gu, '').replace(/ /g, '-');
+
 // The first build folder holding the ROM, or build/Debug's path when none does.
 export const defaultRom = () => ['build/Debug', 'build/Release'].map((d) => join(repo, d, 'rogue_squadron.z64')).find(existsSync) ?? join(repo, 'build/Debug/rogue_squadron.z64');
 

@@ -1103,7 +1103,7 @@ function levelCutscenes(dir)
 {
   const ml = modLevelOf(dir);
   const n = parseInt(dir.split('/lv_')[1], 36);
-  const kinds = [['intro', 'Intro'], ['extro', 'Extro'], ['special', 'Ending ceremony']];
+  const kinds = [['intro', 'Intro'], ['extro', 'Ending'], ['special', 'Medal ceremony']];
 
   return kinds.map(([kind, label]) => [ml ? `data/cuts/${ml.folder}_${kind}` : `data/cuts/id${n}_${kind}`, label])
     .filter(([path]) => (ml || n <= 15 || n === 19) && rom.assets.has(path));

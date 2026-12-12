@@ -883,7 +883,7 @@ async function menuInspector(menu, doc, b, groups, langMenu)
     const cur = b[kf] ?? '';
     const custom = cur !== '' && !builtins.includes(cur) && !fromMods.some((e) => e.name === cur);
     const modOpts = fromMods.length ? [elem('optgroup', { label: 'From installed mods' }, ...fromMods.map((e) => new Option(`${e.label} (${e.mod})`, e.name)))] : [];
-    const pick = elem('select', { title: tip }, new Option('(none chosen)', ''), ...builtins.map((k) => new Option(k, k)), ...modOpts, new Option('Custom...', '+'));
+    const pick = elem('select', { title: tip }, new Option('(none chosen)', ''), ...builtins.map((k) => new Option(k, k)), ...modOpts, new Option('Custom…', '+'));
 
     pick.value = custom ? '+' : cur;
 

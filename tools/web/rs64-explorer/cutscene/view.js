@@ -1347,6 +1347,19 @@ function stopCutAudio() {
     cut.sources = [];
 }
 
+// Keeps a cutscene rebuilt while paused silent. The rebuild resumed the audio, and a suspend before that resume is done leaves the context
+// "running" with its clock stopped, so the next Play would not move.
+async function holdCutAudio()
+{
+  await audioCtx?.resume();
+
+  if (!cut || cut.playing)
+    return;
+
+  stopCutAudio();
+  await audioCtx?.suspend();
+}
+
 // (Re)starts every cutscene sound from second T of the cutscene.
 function startCutAudio(T) {
   if (!cut || !audioCtx)
@@ -2428,14 +2441,13 @@ async function reopenCutsceneNow()
 
   cut.t = t;
   $('cutTime').value = t;
-  startCutAudio(cut.data.realAt(t * cut.data.frames));
 
   if (playing)
-    return;
+    return startCutAudio(cut.data.realAt(t * cut.data.frames));
 
   cut.playing = false;
   syncCutPlay();
-  await audioCtx?.suspend();
+  holdCutAudio();
 }
 
 // ---- Opening crawls as cutscenes (runModelViewerLoop 0x800C9BF0), in game space (y down, the camera looks +z) under the cutscene root's

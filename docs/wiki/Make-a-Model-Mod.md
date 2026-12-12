@@ -18,7 +18,7 @@ Right-clicking a placed object in a level opens it here, and **Back** returns.
 1. Right-click a textured part.
 2. **Download texture PNG**.
 3. Paint over it, keeping its size.
-4. Right-click the part again, **Replace texture from image…**.
+4. On the same card, **Replace texture from image…**. If you closed it, right-click the part again.
 
 ![Right-clicking the X-wing opens a card with Replace texture from image](images/model-texture-card.png)
 

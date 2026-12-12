@@ -5,7 +5,7 @@ Edit a level's intro and ending, and a chapter's opening crawl.
 ## Open a cutscene
 
 1. In **Levels**, pick a level.
-2. Pick from **Cutscene**: intro, ending, medal ceremony, opening crawl or a mid-mission sequence.
+2. Pick one from **Cutscene**: the level's intro, ending, medal ceremony (Defection at Corellia), opening crawl or mid-mission sequences.
 3. It plays with voices, music, sound and fog; the checkboxes under the timeline turn each off. **Camera** off lets you fly freely.
 
 **Player craft** swaps the intro's ship; **Medal tier** picks the ceremony.
@@ -84,7 +84,7 @@ To track it, pick the camera and click **Aim**.
 
 Chapter and custom levels have **Opening crawl** in the Cutscene list:
 
-- Write the **chapter line**, **title** and **story text**; a blank line starts a paragraph. Unsupported characters are left out.
+- Write the **Chapter** line, the **Title** and the story **Text**; a blank line starts a paragraph. Unsupported characters are left out.
 - Pick the **planet**, or right-click the backdrop to use your own image.
 - With the pencil on, **Camera** poses the camera; drag the fly-by ships' route points.
 

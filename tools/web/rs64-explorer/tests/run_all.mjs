@@ -19,6 +19,8 @@ const TESTS = [
   { file: 'test_rules_script.mjs', rom: 'none' },
   { file: 'test_names.mjs', rom: 'none' },
   { file: 'test_doc_links.mjs', rom: 'none' },
+  { file: 'test_doc_labels.mjs', rom: 'none' },
+  { file: 'test_e2e_docs.mjs', rom: 'none', args: ['--check'] },
   { file: 'test_terrain_paint.mjs', rom: 'optional' },
   { file: 'test_arrows.mjs', rom: 'need' },
   { file: 'test_audio.mjs', rom: 'need' },

@@ -368,7 +368,7 @@ async function showCrawl(which, keep = null)
 
   // A rebuild after an edit keeps a paused crawl silent (as reopenCutscene does for a cutscene).
   if (!cut.playing)
-    audioCtx?.suspend();
+    holdCutAudio();
 
   crawlAttach();
   openCrawlPanel(ctx);

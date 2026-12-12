@@ -156,7 +156,10 @@ function renderAddList()
       el.append(elem('div', { className: 'addGroup' }, elem('b', { textContent: group }), rows));
     }
 
-    const row = elem('button', { className: 'addRow' + (placing === e.key ? ' active' : ''), title: e.tip ?? '' });
+    const row = elem('button', {
+      className: 'addRow' + (placing === e.key ? ' active' : ''),
+      title: [e.tip, e.foreign && 'From another level'].filter(Boolean).join('. ')
+    });
 
     const thumb = enemyThumbs.get(e.key);
 
@@ -266,6 +269,10 @@ function placingPath(e)
 {
   if (!placingPathKind())
     return null;
+
+  // While Shift sets the height the unit stays where it is, so a path the cursor crosses does not take it.
+  if (flyShift)
+    return placePathItem();
 
   let o = pick(e, visibleMarkers().filter((m) => m.userData.item && isFlightPath(m.userData.item)))?.object;
 
