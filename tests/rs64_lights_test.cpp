@@ -423,6 +423,18 @@ static void testTerrainMapKey() {
     CHECK(a != terrainMapKey(tiles, 3, table, sizeof(table), 0x802F3CF4u, 3, 1));
 }
 
+// The opening crawl draws no terrain and keeps the last mission's map pointers over reused memory: the map is read once for the new level, then left alone.
+static void testTerrainMapRead() {
+    const TerrainSource mission{ 0x80250000u, 0x8025CD6Cu, (94u << 16) | 94u, 4 };
+    TerrainSource crawl = mission;
+    crawl.level = 5;
+    CHECK(terrainMapRead(true, true, mission, mission));
+    CHECK(!terrainMapRead(false, true, mission, mission));
+    CHECK(terrainMapRead(false, true, crawl, mission));
+    CHECK(!terrainMapRead(false, true, crawl, crawl));
+    CHECK(terrainMapRead(false, false, crawl, crawl));
+}
+
 static void testSolveTerrainOriginWithPrevious() {
     TerrainMap m;
     m.width = 72;
@@ -1715,6 +1727,7 @@ int main() {
     testTerrainInstanceTransform();
     testNoteTerrainTransform();
     testTerrainMapKey();
+    testTerrainMapRead();
     testSolveTerrainOriginWithPrevious();
     testSceneCaptureEnabled();
     testSceneWanted();
