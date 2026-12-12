@@ -1255,7 +1255,8 @@ public:
 
         RT64::GetShaderCompileStatus(pending, compiled, draws_wait);
 
-        if ((pending != 0) || (compiled == 0))
+        // With ray tracing saved as on, its shaders build from startup too.
+        if ((pending != 0) || (compiled == 0) || app->shaderLibrary->rs64Traced->busy())
         {
             return;
         }
