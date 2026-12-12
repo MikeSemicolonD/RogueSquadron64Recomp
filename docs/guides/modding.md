@@ -312,7 +312,7 @@ A pack is a `.rtz` file, a `.zip` or a folder, with `rt64.json` at its top level
 RogueSquadron64Recomp.exe --texture-pack my-pack.rtz
 ```
 
-To use it every time, add `--texture-pack my-pack.rtz` to the game's shortcut or launcher arguments. The log says `[RT64] texture pack 'my-pack.rtz' load OK` when the pack was found. One pack loads at a time this way.
+To use it every time, add `--texture-pack my-pack.rtz` to the game's shortcut. In [RecompLauncher](https://recomplauncher.com), pick the pack under *Add-ons* in the game's setup instead. The log says `[RT64] texture pack 'my-pack.rtz' load OK` when the pack was found. One pack loads at a time this way.
 
 ### Making a pack
 
