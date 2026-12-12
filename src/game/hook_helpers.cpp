@@ -31,6 +31,7 @@
 #include "game/upstream_compat.h"   // rs64_fb_guards_mask
 #include "game/game_state.h"
 #include "game/game_rate.h"
+#include "game/nav_sequencer.h"
 #include "host_api/host_api.h"
 #include "lockstep/lockstep_core.h"
 #include "game/mod_content/asset_overrides.h"
@@ -1396,7 +1397,15 @@ extern "C" int rs64_fixed_step(void)
 
     static const bool s_on = env_on("ROGUESQ_FIXED_STEP");
 
-    return (s_on || ultramodern::get_speed() != 1.0) ? 1 : 0;
+    if (ultramodern::get_speed() != 1.0)
+    {
+        return 1;
+    }
+
+    // Menus a boot target is only passing through follow real time, or they crawl whenever they draw slower than the paced rate.
+    const bool passing_menus = s_on && rs64_nav_active() && std::strncmp(rs64_state_current_id(), "menu.", 5) == 0;
+
+    return (s_on && !passing_menus) ? 1 : 0;
 }
 
 // Mission logic rate from ROGUESQ_GAME_HZ, VR or the TARGET FPS setting.

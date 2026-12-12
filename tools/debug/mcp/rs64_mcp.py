@@ -612,7 +612,9 @@ class Game:
             game_env["ROGUESQ_HLE_DEV_MODE"] = "1"
 
         # Game time steps one frame per frame, so a cutscene, menu or mission frame number is the same picture on every launch; env ROGUESQ_FIXED_STEP=0 plays on real time.
-        game_env["ROGUESQ_FIXED_STEP"] = "1"
+        # A recording with no boot target is flown by hand from the menus, so it plays on real time.
+        by_hand = bool(record) and "ROGUESQ_BOOT_TARGET" not in (env or {})
+        game_env["ROGUESQ_FIXED_STEP"] = "0" if by_hand else "1"
         # One line per destroyed unit, for the kills tool.
         game_env.setdefault("ROGUESQ_LOG_KILLS", "1")
         if platform == "windows" and os.path.isfile(RENDERDOC_DLL):
