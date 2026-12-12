@@ -15,6 +15,7 @@ Rules come first; the Reference section at the end links the docs. Some tools cu
 Task guides live in `.claude/skills/<name>/SKILL.md`. Agents without skill support should read the matching file before working in that area:
 
 - `roguesquadron-debug` — crash/hang triage, toml hooks, perception-free validation
+- `roguesquadron-bug-hunt` — the user flies to a bug and pauses on it, recorded for replay
 - `roguesquadron-menu-drive` — scripted menu input to reach a specific screen
 - `roguesquadron-frame-interpolation` — 60+ Hz jitter, matrix and sprite ids
 - `roguesquadron-raytracing` — RT lights, presets, the explorer Lights panel
