@@ -26,6 +26,20 @@ const page = await explorer.open({
     p.on('pageerror', (e) => errors.push(e.message));
     p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
     p.on('dialog', (d) => (dialogs.push(d.message()), d.accept()));
+
+    // Counts the small buffers the graphics device really makes, each of which costs 64 KB on Direct3D.
+    return p.addInitScript(() => {
+      const make = window.GPUDevice?.prototype.createBuffer;
+
+      window.smallBuffers = 0;
+
+      if (make)
+        GPUDevice.prototype.createBuffer = function (d) {
+          window.smallBuffers += d.size <= 256 ? 1 : 0;
+
+          return make.call(this, d);
+        };
+    });
   }
 });
 
@@ -105,6 +119,35 @@ await check('level_edit_modes', async () => {
 
   await page.evaluate(() => setEditMode(null));
 }, 2000);
+
+// Every edit rebuilds the level, so the old one has to go: kept levels would add about 35 MB of page memory each.
+await check('level_rebuilds_free_memory', async () => {
+  const devtools = await page.context().newCDPSession(page);
+
+  const rebuild = async (times) => {
+    for (let i = 0; i < times; i++)
+    {
+      await page.evaluate(() => reloadLevel(selected));
+      await page.waitForTimeout(400);
+    }
+
+    await devtools.send('HeapProfiler.collectGarbage');
+
+    return (await devtools.send('Runtime.getHeapUsage')).backingStorageSize / 1e6;
+  };
+
+  const before = await rebuild(2);
+  const after = await rebuild(5);
+
+  await devtools.detach();
+  assert.ok(after - before < 40, `5 rebuilds kept ${Math.round(after - before)} MB`);
+}, 2000);
+
+await check('small_buffers_are_shared', async () => {
+  const n = await page.evaluate(() => window.smallBuffers);
+
+  assert.ok(n < 1500, `${n} buffers of 256 bytes or less`);
+});
 
 // The axis window moves by its grip (double-click puts it back); the controls list starts behind a help button, opens and hides again.
 await check('movable_axes_and_hidable_help', async () => {
@@ -1322,6 +1365,14 @@ await check('level_delete', async () => {
 
 await check('model', () => open('model', 'data/imp_stuff/atst'), 100);
 await check('cutscene', () => open('cutscene', 'data/cuts/id0_intro'), 100);
+
+// The cutscene's songs are rendered by workers that each copy the sound bank.
+await check('music_workers_are_let_go', async () => {
+  for (let i = 0; i < 40 && page.workers().length; i++)
+    await page.waitForTimeout(500);
+
+  assert.equal(page.workers().length, 0, 'workers still running 20 s later');
+});
 
 // A level's cutscene fills below the sky's horizon with the level view's colour, not black; the fog distance's reset shows off 1x and puts it back.
 // The view timeline draws the shot before a cutscene's first cut, as the edit timeline and playback have it.

@@ -723,6 +723,8 @@ function musicWorkerMain() {
 
 let musicPool = null;
 let musicJob = 0;
+let musicSongs = 0;
+let musicIdle = null;
 
 function musicWorkers() {
   if (musicPool)
@@ -743,6 +745,23 @@ function musicWorkers() {
   return musicPool;
 }
 
+// Each worker holds its own copy of the sound bank (about 600 MB for all eight), so they go once no song has needed them for a moment.
+function musicSongDone()
+{
+  musicSongs--;
+  clearTimeout(musicIdle);
+
+  musicIdle = setTimeout(() => {
+    if (musicSongs || !musicPool?.length)
+      return;
+
+    for (const w of musicPool)
+      w.terminate();
+
+    musicPool = null;
+  }, 3000);
+}
+
 // Every track rendered alone, spread over the workers (a queue: each worker takes the next track when done), or on the page without workers.
 async function renderSongStems(ctx, song, songId, onProgress) {
   const ws = musicWorkers();
@@ -760,6 +779,8 @@ async function renderSongStems(ctx, song, songId, onProgress) {
   }
 
   const queue = [...all];
+
+  musicSongs++;
 
   await Promise.all(ws.map((w) => (async () => {
     if (w.ctxFor !== ctx)
@@ -788,7 +809,7 @@ async function renderSongStems(ctx, song, songId, onProgress) {
 
       onProgress?.(out.length / all.length);
     }
-  })()));
+  })())).finally(musicSongDone);
 
   return out;
 }

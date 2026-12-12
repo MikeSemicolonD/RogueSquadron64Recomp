@@ -367,8 +367,74 @@ const icon = (t) => iconImg('markers/' + t.icon, '#' + t.color.toString(16).padS
 const canvas = $('view');
 const renderer = new THREE.WebGPURenderer({ canvas, antialias: true });
 
+// Three gives every drawn object several small uniform buffers of its own, and Direct3D rounds each one up to 64 KB: a level came to over half a gigabyte.
+// Here they are slots in shared 1 MB buffers. Three drops its buffers without destroying them, so a slot is free again once its stand-in is collected.
+function shareUniformBuffers(device)
+{
+  if (!device)
+    return;
+
+  const PAGE = 1 << 20;
+  const align = Math.max(256, device.limits.minUniformBufferOffsetAlignment);
+  const usage = window.GPUBufferUsage.UNIFORM | window.GPUBufferUsage.COPY_DST;
+  const slots = new WeakSet();
+  const free = new Map();
+  const dropped = new FinalizationRegistry((s) => (free.get(s.room) ?? free.set(s.room, []).get(s.room)).push(s));
+  const createBuffer = device.createBuffer.bind(device);
+  const createBindGroup = device.createBindGroup.bind(device);
+  const writeBuffer = device.queue.writeBuffer.bind(device.queue);
+  let page = null;
+  let used = 0;
+
+  const take = (room) => {
+    const old = free.get(room)?.pop();
+
+    // A new buffer starts as zeros, and three counts on it.
+    if (old)
+    {
+      writeBuffer(old.buffer, old.offset, new Uint8Array(room));
+
+      return old;
+    }
+
+    if (!page || used + room > PAGE)
+    {
+      page = createBuffer({ label: 'shared uniforms', size: PAGE, usage });
+      used = 0;
+    }
+
+    used += room;
+
+    return { buffer: page, offset: used - room, room };
+  };
+
+  device.createBuffer = (d) => {
+    if (d.usage !== usage || d.mappedAtCreation || d.size > 16384)
+      return createBuffer(d);
+
+    const at = take(Math.ceil(d.size / align) * align);
+    const slot = { at, size: d.size };
+
+    slots.add(slot);
+    dropped.register(slot, at);
+
+    return slot;
+  };
+
+  device.createBindGroup = (d) => createBindGroup({
+    ...d,
+    entries: d.entries.map((e) => {
+      const slot = e.resource?.buffer;
+
+      return slots.has(slot) ? { ...e, resource: { buffer: slot.at.buffer, offset: slot.at.offset, size: slot.size } } : e;
+    })
+  });
+
+  device.queue.writeBuffer = (b, offset, ...data) => (slots.has(b) ? writeBuffer(b.at.buffer, b.at.offset + offset, ...data) : writeBuffer(b, offset, ...data));
+}
+
 // Not awaited at top level, so the ROM picker is live immediately; loading waits on it instead.
-const ready = renderer.init();
+const ready = renderer.init().then(() => shareUniformBuffers(renderer.backend.device));
 
 // The N64 lights and blends straight in display space; skipping sRGB conversion keeps translucent glass/light shafts as faint as in-game.
 THREE.ColorManagement.enabled = false;
@@ -2705,6 +2771,10 @@ function setRoot(obj) {
     root.traverse((o) => {
       if ((o.isMesh || o.isLine) && !o.userData.shared && !Object.values(GEO).includes(o.geometry))
         o.geometry.dispose();
+
+      // The renderer keeps what it drew, with its mesh, until the material is disposed; a material still in use is just set up again.
+      for (const m of [o.material ?? []].flat())
+        m.dispose();
     });
   }
 

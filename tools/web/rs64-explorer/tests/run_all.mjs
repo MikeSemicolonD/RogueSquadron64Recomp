@@ -1,6 +1,6 @@
 // node tools/web/rs64-explorer/tests/run_all.mjs [--rom <rom.z64>] [--no-rom] [--no-browser] [--browser <channel>] [--serial]
 // Runs every RS64 Explorer test. Without a ROM (none given and none in build/Debug or build/Release) the tests that need one are skipped.
-// The tests run all at once (each browser test starts its own browser and server); --serial runs them in turn, to read a failure on its own.
+// The tests run all at once, but the browser ones two at a time (each starts its own browser, up to 6 GB); --serial runs them in turn, to read a failure on its own.
 // Each test's output is printed whole when it ends, with its time.
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -65,9 +65,10 @@ const run = (t) => new Promise((done) => {
   });
 });
 
+// Runs the list in turn, taking each test off it, so several lanes can share one list.
 const lane = async (list) => {
-  for (const t of list)
-    await run(t);
+  while (list.length)
+    await run(list.shift());
 };
 
 const todo = TESTS.filter((t) => {
@@ -85,7 +86,11 @@ const todo = TESTS.filter((t) => {
 if (argv.includes('--serial'))
   await lane(todo);
 else
-  await Promise.all(todo.map(run));
+{
+  const browsers = todo.filter((t) => t.browser);
+
+  await Promise.all([lane(browsers), lane(browsers), ...todo.filter((t) => !t.browser).map(run)]);
+}
 
 console.log(`${counts.passed} passed, ${counts.failed} failed, ${counts.skipped} skipped (${((Date.now() - started) / 1000).toFixed(0)} s)`);
 process.exit(counts.failed ? 1 : 0);
