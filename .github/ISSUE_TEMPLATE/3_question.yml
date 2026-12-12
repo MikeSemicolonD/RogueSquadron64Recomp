@@ -1,6 +1,6 @@
 name: Question
 description: Ask how to set up, run, build or mod the game.
-labels: ["question"]
+labels: ["Question"]
 body:
   - type: markdown
     attributes:

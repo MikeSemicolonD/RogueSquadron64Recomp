@@ -1,6 +1,6 @@
 name: Feature request
 description: A new option, enhancement, mod hook or tool.
-labels: ["enhancement"]
+labels: ["Enhancement"]
 body:
   - type: dropdown
     id: kind
