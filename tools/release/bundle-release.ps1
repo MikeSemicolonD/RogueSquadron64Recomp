@@ -99,8 +99,9 @@ foreach ($target in $Only) {
             "linux-x64" {
                 $file = Join-Path $out "RogueSquadron64Recomp-linux-x64-$Version.tar.xz"
                 $wslOut = (wsl.exe -d $WslDistro -e wslpath -a ($file -replace '\\', '/')).Trim()
+                # The smoke test configures this build with RS64_MCP=ON, and that sticks: AUTO keeps the bridge out, as on Windows.
                 $script = 'set -e; cd "$(wslpath -a ''' + ($repo -replace '\\', '/') + ''')"; ' +
-                    'cmake -S . -B "$HOME/rs64-build-release" -G Ninja -DCMAKE_BUILD_TYPE=Release -DRS64_OPENXR=ON; ' +
+                    'cmake -S . -B "$HOME/rs64-build-release" -G Ninja -DCMAKE_BUILD_TYPE=Release -DRS64_OPENXR=ON -DRS64_MCP=AUTO; ' +
                     'cmake --build "$HOME/rs64-build-release" --target RogueSquadron64Recomp -j"$(nproc)"; ' +
                     "bash tools/release/package-linux.sh '$wslOut' `"`$HOME/rs64-build-release`"; " +
                     "bash tools/release/linux/make-appimage.sh '$wslOut' x86_64 '$($wslOut.Substring(0, $wslOut.LastIndexOf('/')))/RogueSquadron64Recomp-$Version-x86_64.AppImage'; " +

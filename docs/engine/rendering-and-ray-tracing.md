@@ -46,7 +46,7 @@ The [roguesquadron-raytracing skill](../../.claude/skills/roguesquadron-raytraci
 | Terrain drawing | See [Terrain renderers](#terrain-renderers) |
 | What is drawn at all, culls, matrices | Game code through `rogue_squadron.toml` hooks; far-away objects are covered under [Far-distance objects](#far-distance-objects) |
 | Smoothness at 60 Hz and above | Matrix and sprite ids in the F5 GBI; see the [roguesquadron-frame-interpolation skill](../../.claude/skills/roguesquadron-frame-interpolation/SKILL.md) |
-| A texture's pixels (no code) | A texture pack (F4 toggles replacement) or an asset mod: [modding.md](../guides/modding.md) |
+| A texture's pixels (no code) | A texture pack (F4 toggles replacement) or an asset mod: [modding.md](../guides/modding.md#texture-packs) |
 
 ### Terrain renderers
 

@@ -42,7 +42,7 @@ In the panel:
 Under **More**:
 
 - **Entry song plays** ends the entry song after some seconds (the earlier song returns) or some repeats (**Then** plays next).
-- **Fades** set the seconds to fade the old song out and the new one in, separately for entering and leaving.
+- **Enter fades** and **Leave fades** set the seconds to fade the old song out and the new one in.
 - **Re-entry delay** makes the region wait after the player leaves before it responds again.
 - **Works for** removes the region after the player has left it that many times.
 - **Cancels running timers** stops another region's **Entry song plays** timer on entering.

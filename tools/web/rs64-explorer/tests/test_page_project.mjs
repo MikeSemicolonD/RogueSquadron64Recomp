@@ -2,7 +2,7 @@
 // A saved project reopens to the same export: each case makes one kind of edit, saves the project, opens it in a fresh page and exports
 // again, then undoes every step there, which must leave nothing to export.
 import assert from 'node:assert/strict';
-import { acceptDialog, arg, launchExplorer, roundTrip, tool } from './page.mjs';
+import { acceptDialog, arg, launchExplorer, roundTrip, tool, settle } from './page.mjs';
 
 const romPath = process.argv[2];
 
@@ -102,7 +102,7 @@ async function runCase(c)
 
   const open = async (kind, id) => {
     await tool(page, 'rs64_open', { kind, id });
-    await page.waitForTimeout(1500);
+    await settle(page);
   };
 
   try {

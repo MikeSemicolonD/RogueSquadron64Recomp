@@ -2149,6 +2149,14 @@ int capture_poll(rs64::input::Source* out)
 
     lk.unlock();
 
+    if (s_cap.filter.lever && have)
+    {
+        *out = got;
+        s_cap.active = false;
+
+        return 1;
+    }
+
     if (!s_cap.pending)
     {
         s_cap.pending = have;

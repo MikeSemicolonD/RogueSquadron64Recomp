@@ -41,6 +41,8 @@ void rs64_controls_wheel(int steps);
 // The scrolling list page on screen (CONTROLLER SETTINGS, LANGUAGE, MODS, a mod's text), any thread: its menu id, length, rows shown, first row,
 // and for text the scrolled area's top and bottom on the 320x240 screen (0 for rows); returns 0 when none.
 int rs64_list_view(int* menu, int* total, int* visible, int* top, int* y0, int* y1);
+// Any thread: the width of the text field at a front-end entry of the shown page, its center in x (menu units); 0 when the entry is not a field.
+int rs64_menu_input_box(int slot, int* x);
 // SDL thread: the first row the list's scrollbar was dragged to, applied by the next menu pass.
 void rs64_list_scroll_to(int top);
 }

@@ -167,7 +167,14 @@ std::string ctl_row_text(uint8_t* rdram, int r)
     if (r == s_ctl.flash_row && SDL_GetTicks() < s_ctl.flash_until) return s_ctl.flash;
 
     // A whole-row prompt, so the binding columns only have to fit binding names.
-    if (r == s_ctl.capturing) return std::string(row.action) + ": " + (s_ctl.dev == ri::Device::Keyboard ? "PRESS A KEY" : "PRESS A BUTTON");
+    if (r == s_ctl.capturing)
+    {
+        const char* prompt = s_ctl.dev == ri::Device::Keyboard ? "PRESS A KEY" : "PRESS A BUTTON";
+
+        if (row.target == ri::Target::Throttle) prompt = "PUSH THE LEVER FORWARD";
+
+        return std::string(row.action) + ": " + prompt;
+    }
 
     std::lock_guard<std::mutex> lk(rs64::app::g_bindings_mtx);
     const auto width = [rdram](const std::string& s) { return text_advance(rdram, kCtlGroup, s); };
@@ -389,7 +396,7 @@ void controls_poll_hold(uint8_t* rdram)
     if (!rs64::app::capture_device_present(s_ctl.dev)) return;
 
     s_ctl.capturing = r;
-    rs64::app::capture_begin({ false, s_ctl.dev, true });
+    rs64::app::capture_begin({ false, s_ctl.dev, true, s_ctl.rows[r].target == ri::Target::Throttle });
     s_ctl.dirty = kCtlAllRows;
 }
 

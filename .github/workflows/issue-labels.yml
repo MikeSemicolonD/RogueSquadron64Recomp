@@ -36,6 +36,10 @@ jobs:
             if (/^### Question\s/m.test(body))
               add.push('question');
 
+            // Every bug form has this heading, even with its Issue type left blank; the title catches bugs filed under the other forms.
+            if (/^### Steps to reproduce\s/m.test(body) || /\b(bugs?|crash(es|ed|ing)?)\b/i.test(context.payload.issue.title))
+              add.push('Bug');
+
             if (add.length) {
               await github.rest.issues.addLabels({
                 ...context.repo,

@@ -9,6 +9,8 @@
 #include "json/json.hpp"
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -60,6 +62,7 @@ constexpr uint32_t kWarningId = 101000001u;
 const rs64_host_api* g_api = nullptr;
 rc_client_t* g_client = nullptr;
 uint8_t* g_rdram = nullptr;
+int g_stack_delta = 0;
 
 // ROGUESQ_RA_SHOW_BLOCKED: a trigger that does not count still shows its banner (it still submits nothing).
 bool g_show_blocked = false;
@@ -111,10 +114,21 @@ uint32_t RC_CCONV read_memory(uint32_t address, uint8_t* buffer, uint32_t num_by
 
     if (!g_rdram) return 0;
 
+    // The boot worker's stack block in a HIGH RESOLUTION boot: sets read a return address from it, and a low resolution boot puts it g_stack_delta away.
+    constexpr uint32_t kWorkerStackLo = 0x163E00;
+    constexpr uint32_t kWorkerStackHi = 0x166030;
+
     uint32_t i = 0;
 
     // Raw host order (each word byte-swapped), as N64 emulators expose RDRAM and as N64 sets are written.
-    for (; i < num_bytes && address + i < kRdramSize; ++i) buffer[i] = g_rdram[address + i];
+    for (; i < num_bytes && address + i < kRdramSize; ++i)
+    {
+        uint32_t a = address + i;
+
+        if (a >= kWorkerStackLo && a < kWorkerStackHi) a += (uint32_t)g_stack_delta;
+
+        buffer[i] = a < kRdramSize ? g_rdram[a] : 0;
+    }
 
     return i;
 }
@@ -126,6 +140,15 @@ void RC_CCONV server_call(const rc_api_request_t* request, rc_client_server_call
     const std::string type = request->content_type ? request->content_type : "";
 
     rs64::ra::http_request(request->url, body, type, [callback, callback_data](int status, std::string reply) {
+        static const bool s_trace = [] {
+
+            const char* t = std::getenv("ROGUESQ_LOG_RA");
+
+            return t && *t && *t != '0';
+        }();
+
+        if (s_trace && reply.find("\"MemAddr\"") != std::string::npos) fprintf(stderr, "[ra] set: %s\n", reply.c_str());
+
         post([callback, callback_data, status, reply = std::move(reply)] {
             rc_api_server_response_t r{};
 
@@ -338,27 +361,30 @@ void RC_CCONV on_event(const rc_client_event_t* e, rc_client_t* client)
     if (e->type == RC_CLIENT_EVENT_RECONNECTED) g_api->log("[ra] back online: pending unlocks sent");
 }
 
-int on_frame(uint32_t, uint8_t* rdram, void*, void*)
+// rc_client_idle about once a second while no achievement is checked.
+constexpr int kIdleFrames = 30;
+
+// rc_client runs on the logic thread's frames and, while none run, on the retrace thread.
+std::mutex g_rc_mtx;
+std::atomic<uint32_t> g_logic_frames{ 0 };
+
+// Once per game frame, after its logic: the set reads memory the frame finished writing, as an emulator reads it between frames.
+// The retrace thread runs alongside the logic and would see a frame half written.
+void logic_frame(uint8_t* rdram)
 {
 
-    // rc_client_idle about once a second while paused.
-    constexpr int kIdleFrames = 30;
-
-    static bool s_started = false;
     static rs64::ra::Tick s_tick;
     static int s_idle = 0;
     static int s_blocked = -1;
 
+    std::lock_guard<std::mutex> lk(g_rc_mtx);
+
+    g_logic_frames.fetch_add(1);
     g_rdram = rdram;
-
-    if (!s_started) {
-        s_started = true;
-        start();
-    }
-
+    g_stack_delta = g_api->get_flag("worker_stack_delta");
     drain();
 
-    if (rc_client_get_load_game_state(g_client) != RC_CLIENT_LOAD_GAME_STATE_DONE) return RS64_HOOK_CONTINUE;
+    if (rc_client_get_load_game_state(g_client) != RC_CLIENT_LOAD_GAME_STATE_DONE) return;
 
     const int blocked = g_api->get_flag("achievements_blocked") ? 1 : 0;
 
@@ -375,10 +401,53 @@ int on_frame(uint32_t, uint8_t* rdram, void*, void*)
             rc_client_idle(g_client);
         }
 
-        return RS64_HOOK_CONTINUE;
+        return;
     }
 
     if (s_tick.step(g_api->frame_seconds())) rc_client_do_frame(g_client);
+}
+
+int on_logic_frame(uint32_t, uint8_t* rdram, void*, void*)
+{
+
+    logic_frame(rdram);
+
+    return RS64_HOOK_CONTINUE;
+}
+
+// Each retrace: the sign-in at boot, then server replies and the session kept alive through stretches with no logic frame (cutscenes, loading).
+int on_frame(uint32_t, uint8_t* rdram, void*, void*)
+{
+
+    static bool s_started = false;
+    static int s_idle = 0;
+    static uint32_t s_seen = 0;
+
+    if (!s_started) {
+        std::lock_guard<std::mutex> lk(g_rc_mtx);
+
+        g_rdram = rdram;
+        s_started = true;
+        start();
+    }
+
+    if (++s_idle < kIdleFrames)
+    {
+        return RS64_HOOK_CONTINUE;
+    }
+
+    s_idle = 0;
+
+    const uint32_t frames = g_logic_frames.load();
+
+    if (frames == s_seen) {
+        std::lock_guard<std::mutex> lk(g_rc_mtx);
+
+        drain();
+        rc_client_idle(g_client);
+    }
+
+    s_seen = frames;
 
     return RS64_HOOK_CONTINUE;
 }
@@ -393,6 +462,10 @@ constexpr uint32_t kPressedWord = 0x8013A960u;
 constexpr uint32_t kConfirmBits = 0x9000u;
 constexpr int kSwallowFrames = 15;
 
+// The ACCOUNT page's rows (roguesq_menu.json) and the menu cursor's byte.
+constexpr int kUserRow = 0, kPassRow = 1, kSignRow = 2;
+constexpr uint32_t kCursor = 0x800CE7C4u;
+
 struct Row {
     std::string title;
     std::string description;
@@ -406,6 +479,9 @@ int g_picked = -1;
 
 // 1 = typing the username, 2 = the password.
 int g_typing = 0;
+
+// The field Enter was pressed in, for the game thread.
+std::atomic<int> g_entered{0};
 std::string g_user_in;
 std::string g_pass_in;
 bool g_text_on = false;
@@ -524,10 +600,14 @@ const char* page_text(void*)
     return text(b, "< " + std::to_string(g_page + 1) + word(" OF ", " VON ", " SUR ") + std::to_string(page_count()) + " >");
 }
 
-// The menu font has no asterisk, so a password shows as dots (the host makes the '.' glyph).
+// A field's text with a blinking caret (the host makes the '|' and '.' glyphs); the menu font has no asterisk, so a password shows as dots. A space keeps an empty one blank.
 std::string typed(const std::string& v, bool hide, bool typing)
 {
-    return (hide ? std::string(v.size(), '.') : upper(v)) + (typing ? "_" : "");
+
+    const bool caret = typing && (std::chrono::steady_clock::now().time_since_epoch() / std::chrono::milliseconds(500)) % 2 == 0;
+    const std::string t = (hide ? std::string(v.size(), '.') : upper(v)) + (caret ? "|" : "");
+
+    return t.empty() ? " " : t;
 }
 
 void type_key(const char* utf8, int key)
@@ -543,7 +623,19 @@ void type_key(const char* utf8, int key)
     }
 
     if (key == '\b' && !field.empty()) field.pop_back();
-    if (key == '\r') g_typing = 0;
+    if (key == '\r') g_entered = g_typing;
+}
+
+void sign_in_or_out();
+
+void type_in(int field)
+{
+
+    // Signed in, the page only signs out.
+    if (rc_client_get_user_info(g_client)) return;
+
+    g_typing = field;
+    g_type_guard = kSwallowFrames;
 }
 
 // The typed rows take the pad while typing; the keyboard is on exactly then, and Return (bound to A) is swallowed after.
@@ -551,8 +643,21 @@ int menu_pad(uint32_t, uint8_t* rdram, void*, void*)
 {
 
     uint32_t& pressed = *(uint32_t*)(rdram + (kPressedWord - 0x80000000u));
+    uint8_t& cursor = rdram[(kCursor - 0x80000000u) ^ 3];
+    const int entered = g_entered.exchange(0);
 
     if (g_typing && !g_api->get_flag("menu_page_shown")) g_typing = 0;
+
+    // Enter goes on from the username to the password, and from there signs in.
+    if (g_typing && entered == 1)
+    {
+        cursor = kPassRow;
+        type_in(2);
+    } else if (g_typing && entered == 2) {
+        cursor = kSignRow;
+        g_typing = 0;
+        sign_in_or_out();
+    }
 
     if (g_typing && !g_text_on)
     {
@@ -582,7 +687,15 @@ int menu_pad(uint32_t, uint8_t* rdram, void*, void*)
         return RS64_HOOK_CONTINUE;
     }
 
-    if (pressed & kConfirmBits) g_typing = 0;
+    if (pressed & kConfirmBits)
+    {
+        const bool same = cursor == (g_typing == 1 ? kUserRow : kPassRow);
+
+        g_typing = 0;
+
+        // A click on another row ends the typing and works that row.
+        if (!same) return RS64_HOOK_CONTINUE;
+    }
 
     pressed = 0;
 
@@ -639,12 +752,10 @@ void register_pages()
         refresh_rows();
     }, nullptr);
     g_api->add_action("ra_user_edit", [](void*) {
-        g_typing = 1;
-        g_type_guard = kSwallowFrames;
+        type_in(1);
     }, nullptr);
     g_api->add_action("ra_pass_edit", [](void*) {
-        g_typing = 2;
-        g_type_guard = kSwallowFrames;
+        type_in(2);
     }, nullptr);
     g_api->add_action("ra_sign", [](void*) { sign_in_or_out(); }, nullptr);
 
@@ -665,11 +776,12 @@ void register_pages()
     }, nullptr);
     g_api->add_text_source("ra_user_label", [](void*) -> const char* {
         static std::string b;
-        return text(b, "USERNAME  " + typed(g_user_in, false, g_typing == 1));
+        const rc_client_user_t* user = rc_client_get_user_info(g_client);
+        return text(b, typed(user ? user->display_name : g_user_in, false, g_typing == 1));
     }, nullptr);
     g_api->add_text_source("ra_pass_label", [](void*) -> const char* {
         static std::string b;
-        return text(b, "PASSWORD  " + typed(g_pass_in, true, g_typing == 2));
+        return text(b, typed(g_pass_in, true, g_typing == 2));
     }, nullptr);
     g_api->add_text_source("ra_sign_label", [](void*) -> const char* {
         return rc_client_get_user_info(g_client) ? "SIGN OUT" : "SIGN IN";
@@ -756,6 +868,7 @@ MOD_EXPORT void rs64_mod_init(uint8_t*, recomp_context* ctx)
     rs64::ra::http_set_java_vm(api->get_service("android.jvm"));
 
     api->add_hook(RS64_HOOK_FRAME, on_frame, nullptr);
+    api->add_hook(RS64_HOOK_LOGIC_FRAME, on_logic_frame, nullptr);
     register_pages();
     ctx->r2 = 0;
 }

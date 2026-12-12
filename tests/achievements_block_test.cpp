@@ -42,7 +42,7 @@ int main()
     CHECK(block_reason(in) == "mod invincibility");
 
     // every whitelisted id passes
-    for (const char* id : { "display-settings", "controls-menu", "gyro-toggle", "quit-prompt", "touch-layout", "discord-status", "lang-ja", "exhaust-color", "larger_object_pool", "atst_crosshair", "long_tow_cable", "multiplayer_native", "steam-relay", "retroachievements" })
+    for (const char* id : { "display-settings", "controls-menu", "gyro-toggle", "quit-prompt", "touch-layout", "discord-status", "lang-ja", "exhaust-color", "larger_object_pool", "atst_crosshair", "long_tow_cable", "multiplayer_native", "steam-relay", "retroachievements", "extra-menu", "skip-options", "fullscreen-toggle", "ray-tracing" })
     {
         CHECK(mod_allowed(id));
     }

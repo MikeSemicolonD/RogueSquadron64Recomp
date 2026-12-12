@@ -2,8 +2,6 @@
   "de": {
     "ACHIEVEMENTS": "ERFOLGE",
     "ACCOUNT": "KONTO",
-    "USERNAME  ": "BENUTZERNAME  ",
-    "PASSWORD  ": "PASSWORT  ",
     "USERNAME": "BENUTZERNAME",
     "PASSWORD": "PASSWORT",
     "SIGN IN": "ANMELDEN",
@@ -20,8 +18,6 @@
   "fr": {
     "ACHIEVEMENTS": "SUCCES",
     "ACCOUNT": "COMPTE",
-    "USERNAME  ": "NOM  ",
-    "PASSWORD  ": "MOT DE PASSE  ",
     "USERNAME": "NOM",
     "PASSWORD": "MOT DE PASSE",
     "SIGN IN": "CONNEXION",

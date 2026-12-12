@@ -54,7 +54,7 @@ struct Button {
     // Submenu: the opened page's title (default = label)
     std::string title;
 
-    // Submenu: the page title's y offset (gCurrentMenuData+0x52, title slot 9)
+    // Submenu: the page title's y offset (gCurrentMenuData+0x52, title slot 9); 0 = title_offset
     int title_y = 0;
 
     // Submenu: action fired when its page is left (its "action" fires on open)
@@ -65,6 +65,9 @@ struct Button {
 
     // Page entry: live text source; the drawn label follows it every frame
     std::string label_src;
+
+    // Page action: a text field this wide, centered at x: its text is drawn in a box, from the left.
+    int input = 0;
 
     // Page label: small white text at y (default under the title), not an entry; one a page.
     bool note = false;
@@ -264,6 +267,9 @@ struct SlotBinding {
     std::string label_src, live_text;
     uint32_t live_buf = 0;
 
+    // Text field: its box's center and width (0 = not a field).
+    int input_x = 0, input_w = 0;
+
     // Text slider bar layout, for click-to-position.
     std::string bar_label, bar_filled, bar_empty;
     int bar_width = 10;
@@ -320,7 +326,7 @@ constexpr const char* kModsPage = "mods";
 constexpr const char* kModPage = "mod";
 constexpr const char* kModSettingsPage = "mod_settings";
 constexpr const char* kModTextPage = "mod_text";
-constexpr int kModsTopY = -136;
+constexpr int kModsTopY = -146;
 
 // The small white text line under a page title (the MODS description, a page's note): hatten13, text group 8, slot 1.
 constexpr uint32_t kModsDescFont = 8, kModsDescFontSlot = 1;

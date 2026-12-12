@@ -86,6 +86,9 @@ case "$name" in
         [ -x "$tree/run.sh" ] && [ -x "$tree/RogueSquadron64Recomp" ] && [ -x "$tree/install-desktop.sh" ] && pass "executable-bits" || fail "executable-bits"
         file "$tree/rs64recomp.png" | grep -q "256 x 256" && pass "icon" || fail "icon"
         [ -n "$(ls -A "$tree/mods" 2>/dev/null)" ] && pass "mods ($(ls "$tree/mods" | wc -l))" || fail "mods" "none bundled"
+        # A reused build folder keeps mods that were dropped from platforms.json, and an unlisted mod that starts on blocks achievements.
+        unlisted="$(comm -23 <(ls "$tree/mods" | sort) <(python3 -I -c 'import json, sys; print("\n".join(json.load(open(sys.argv[1]))["desktop"]))' "$REPO/mods/platforms.json" | sort) | tr '\n' ' ')"
+        [ -z "$unlisted" ] && pass "mods-listed" || fail "mods-listed" "not in platforms.json: $unlisted"
         check_no_rom "$tree"
         (cd "$tree" && LD_LIBRARY_PATH="$tree/lib" $qemu ./RogueSquadron64Recomp --help > "$work/help.txt" 2>&1)
         grep -q "^Options:" "$work/help.txt" && pass "help" || fail "help" "$(head -1 "$work/help.txt")"

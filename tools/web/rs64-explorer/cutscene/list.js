@@ -16,7 +16,7 @@ function fillCutPick(dir)
   const n = parseInt(dir.split('/lv_')[1], 36);
   const files = [];
 
-  for (const [kind, label] of [['intro', 'Intro'], ['extro', 'Extro'], ['special', 'Ending ceremony']])
+  for (const [kind, label] of [['intro', 'Intro'], ['extro', 'Ending'], ['special', 'Medal ceremony']])
   {
     const path = ml ? `data/cuts/${ml.folder}_${kind}` : `data/cuts/id${n}_${kind}`;
 

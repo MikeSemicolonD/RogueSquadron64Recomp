@@ -2,7 +2,7 @@
 // Every edit tool keeps DESIGN.md's safe-editing rules: one undo step, a view that matches the bytes, and undo / redo that restore them exactly.
 // Gizmo and timeline drags are not covered here; gesture tests go in test_smoke_ui.mjs.
 import assert from 'node:assert/strict';
-import { arg, launchExplorer, tool } from './page.mjs';
+import { arg, launchExplorer, tool, settle } from './page.mjs';
 
 const romPath = process.argv[2];
 
@@ -67,7 +67,7 @@ const inputs = () => page.evaluate(() => Object.fromEntries([...document.querySe
 
 const open = async (kind, id) => {
   await t('rs64_open', { kind, id });
-  await page.waitForTimeout(1500);
+  await settle(page);
 
   if (kind === 'cutscene')
     await t('rs64_cutscene_play', { action: 'pause' });
@@ -80,6 +80,21 @@ const differ = (a, b) => {
     return null;
   } catch (e) {
     return e.message.split('\n').slice(0, 12).join(' | ');
+  }
+};
+
+// How the reads differ from what they should be, or null. Panels catch up a moment after an undo, so they get 4 s to.
+const readsDiffer = async (list, want) => {
+  const end = Date.now() + 4000;
+
+  for (;;)
+  {
+    const why = differ(await reads(list), want);
+
+    if (!why || Date.now() > end)
+      return why;
+
+    await page.waitForTimeout(100);
   }
 };
 
@@ -439,7 +454,7 @@ const CASES = [
     args: async () => {
       await open('cutscene', 'data/cuts/id0_intro');
       await levelUnits(true);
-      await page.waitForTimeout(2000);
+      await settle(page);
 
       const tie = await page.evaluate(() => cutLevelHolders().map((o) => o.userData).find((u) => cutTableNameFor(u.source.id) != null)?.placedItem);
 
@@ -466,7 +481,14 @@ const CASES = [
     name: 'lights_set_preset with a cutscene open',
     edit: 'rs64_lights_set_preset',
     read: [['rs64_lights', {}]],
-    args: async () => (await open('cutscene', 'data/cuts/id0_intro'), { name: 'edit_test', preset })
+
+    // From the Menus tab: an undo has to refresh the cutscene, not the menu left behind it.
+    args: async () => {
+      await open('menu', 'options');
+      await open('cutscene', 'data/cuts/id0_intro');
+
+      return { name: 'edit_test', preset };
+    }
   },
   {
     name: 'mod_level_new',
@@ -478,7 +500,7 @@ const CASES = [
     name: 'mod_level_set',
     edit: 'rs64_mod_level_set',
     read: [['rs64_mod_level_get', {}], ['rs64_export_plan', {}]],
-    args: async () => (await t('rs64_mod_level_new', { from: LV0, title: 'Edit Test', blank: true }), await page.waitForTimeout(1500), { set: { description: 'Edit test.' } })
+    args: async () => (await t('rs64_mod_level_new', { from: LV0, title: 'Edit Test', blank: true }), await settle(page), { set: { description: 'Edit test.' } })
   },
   { name: 'new_ship', edit: 'rs64_new_ship', read: [['rs64_export_plan', {}]], args: async () => ({ craft: 'xwing', name: 'Edit Ship' }) },
   { name: 'place_ship', edit: 'rs64_place_ship', read: [['rs64_export_plan', {}]], args: async () => ({ ship: await newShip(), x: 0, z: 0 }) }
@@ -504,7 +526,7 @@ async function runCase(c)
     const preRead = await reads(c.read);
 
     await (typeof c.edit === 'function' ? c.edit(args) : t(c.edit, args));
-    await page.waitForTimeout(500);
+    await settle(page);
 
     const post = await snap();
     const postRead = await reads(c.read);
@@ -522,9 +544,9 @@ async function runCase(c)
       return expectWhy;
 
     await page.evaluate(() => refreshView());
-    await page.waitForTimeout(500);
+    await settle(page);
 
-    const viewWhy = differ(await reads(c.read), postRead);
+    const viewWhy = await readsDiffer(c.read, postRead);
 
     if (viewWhy)
       return `view: a read after refreshView differs: ${viewWhy}`;
@@ -539,7 +561,7 @@ async function runCase(c)
       return null;
 
     await t('rs64_history', { action: 'undo' });
-    await page.waitForTimeout(500);
+    await settle(page);
 
     const undone = await snap();
     const wrong = Object.keys(post.crc).filter((p) => undone.crc[p] !== (pre.crc[p] ?? post.orig[p]));
@@ -552,20 +574,20 @@ async function runCase(c)
     if (dirtyWhy)
       return `undo: unsaved paths differ: ${dirtyWhy}`;
 
-    const undoWhy = differ(await reads(c.read), preRead);
+    const undoWhy = await readsDiffer(c.read, preRead);
 
     if (undoWhy)
       return `undo: a read differs from before the edit: ${undoWhy}`;
 
     await t('rs64_history', { action: 'redo' });
-    await page.waitForTimeout(500);
+    await settle(page);
 
     const redoCrcWhy = differ((await snap()).crc, post.crc);
 
     if (redoCrcWhy)
       return `redo: bytes differ from after the edit: ${redoCrcWhy}`;
 
-    const redoWhy = differ(await reads(c.read), postRead);
+    const redoWhy = await readsDiffer(c.read, postRead);
 
     return redoWhy ? `redo: a read differs from after the edit: ${redoWhy}` : null;
   } catch (e) {
@@ -578,7 +600,10 @@ async function runCase(c)
   }
 }
 
-for (const c of CASES.filter((x) => !only.length || only.includes(x.name)))
+// --shard 1/2 runs the first of two halves, for run_all.mjs to run side by side.
+const [shard, shards] = arg('--shard', '1/1').split('/').map(Number);
+
+for (const c of CASES.filter((x, i) => i % shards === shard - 1 && (!only.length || only.includes(x.name))))
   report(c.name, await runCase(c));
 
 await explorer.close();

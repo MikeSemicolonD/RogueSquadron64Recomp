@@ -77,7 +77,7 @@ A static recompilation of **Star Wars: Rogue Squadron** (USA v1.0) for the N64 b
 - **Widescreen:** extends the screen (and camera FOV) beyond the old 4:3 aspect ratio.
 - **Longer draw distance:** see much farther away by up to 8x the original, set with the DRAW DISTANCE slider in Display Settings. [Has some caveats](#draw-distance-caveats).
 - **Frame Interpolation:** smooths the game's native ~30 fps to match your monitor's refresh rate.
-- **Support for Texture packs:** RT64 texture-replacement packs load at startup.
+- **Support for Texture packs:** RT64 texture-replacement packs load at startup ([how to use or make one](docs/guides/modding.md#texture-packs)).
 - **Ray Tracing Support:** reflections, shadows, dynamic lights from lasers and explosions, and light shafts through fog. [Has some caveats](#ray-tracing-caveats).
 - **60+ FPS:** run the game beyond the original's *near* 30 FPS limitations and use Vulkan to take it even higher.
 - **VR Support:** completely immerse yourself in the game, viewing it like never before using OpenXR.
@@ -189,11 +189,11 @@ Actions are for the game's default **Luke** controller setting. The other contro
 - **DualSense Adaptive Trigger Support:** Ship speed affects the resistance of the Thrust & Brake triggers. Brake trigger becomes *resistive* if the speed is beyond cruising speed. Thrust trigger becomes *resistive* if at cruise speed or less.
 
 > [!TIP]
-> When binding the throttle, move the lever to the opposite position, click **Rebind** on 'Throttle', then push/pull it forward/back.
+> To bind a throttle, pull the lever all the way back, click **Rebind** next to **THROTTLE**, then push it all the way forward.
 >
-> Twist grip or rudder pedals can do one of two things depending on how you bind them. Bind them to **StickLeft/StickRight** and they'll add to `stick X` since inputs on the same stick direction add together.
+> Twist grip or rudder pedals can do one of two things depending on how you bind them. Bind them to **TURN LEFT/TURN RIGHT** and they'll add to `stick X` since inputs on the same stick direction add together.
 >
-> Bind them to **RollLeft/RollRight** and they'll give a dedicated roll axis. Hold the 'Roll' button then twist to roll.
+> Bind them to **ROLL LEFT/ROLL RIGHT** and they'll give a dedicated roll axis. Hold the **ROLL** button then twist to roll.
 
 #### Function Hotkeys
 
@@ -580,6 +580,7 @@ Here's a list of MCPs that could be useful for this project:
 - [rs64-mcp](docs/engine/rt64-mcp.md): lets an agent launch the recomp, pause on an exact frame, and inspect draws, textures, framebuffers, RDRAM, take screenshots, and many more. Built into Debug by default. For Release, configure with `-DRS64_MCP=ON` or run the VS Code task "Build: RogueSquadron64Recomp (Release, MCP)"
 - [renderdoc](https://github.com/Linkingooo/renderdoc-mcp): Requires [RenderDoc source code](https://github.com/baldurk/renderdoc) and [Python 3.11](https://www.python.org/downloads/) to compile the `renderdoc.pyd` that this MCP needs; the `.pyd` loads only in the Python version it was built with, so the MCP server must run on that same 3.11
 - [windows-screenshot-mcp-server](https://github.com/MikeSemicolonD/windows-screenshot-mcp-server): Requires [Go 1.25.2](https://go.dev/dl/)
+- [playwright](https://playwright.dev/): used to setup and perform e2e tests for any web/browser pages and tools.
 
 > [!CAUTION]
 > Screenshot usage using `windows-screenshot-mcp-server` or `rs64-mcp` can be finicky.

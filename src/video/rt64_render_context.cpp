@@ -111,6 +111,17 @@ static std::atomic<RT64::Application*> g_rt64_app{nullptr};
 static constexpr const char* kLightsFile = "roguesq_lights.json";
 static constexpr uint32_t kTaloraanLevel = 10;
 
+// SDL hands the command line over as UTF-8. A variable set outside the game is in the system's encoding, which UTF-8 decoding rejects by throwing.
+static std::filesystem::path path_from_env(const char* value)
+{
+
+    try {
+        return std::filesystem::path(reinterpret_cast<const char8_t*>(value));
+    } catch (const std::system_error&) {
+        return std::filesystem::path(value);
+    }
+}
+
 // The HDR swap chain asked for (a RenderSwapChainColorSpace): scRGB on Windows, HDR10 elsewhere.
 static int preferred_hdr_space()
 {
@@ -1050,7 +1061,7 @@ public:
                 if (app->textureCache)
                 {
                     std::vector<RT64::ReplacementDirectory> dirs;
-                    dirs.emplace_back(std::filesystem::path(tp));
+                    dirs.emplace_back(path_from_env(tp));
 
                     bool ok = app->textureCache->loadReplacementDirectories(dirs);
                     app->textureCache->textureMap.replacementMapEnabled = ok;
@@ -1063,8 +1074,8 @@ public:
             // ROGUESQ_TEXTURE_DUMP_DIR=<dir>: start RT64's texture dumper at boot (the inspector's "Start dumping textures").
             if (const char* dd = env_str("ROGUESQ_TEXTURE_DUMP_DIR")) {
                 if (app->state) {
-                    std::filesystem::create_directories(dd);
-                    app->state->dumpingTexturesDirectory = std::filesystem::path(dd);
+                    app->state->dumpingTexturesDirectory = path_from_env(dd);
+                    std::filesystem::create_directories(app->state->dumpingTexturesDirectory);
 
                     fprintf(stderr, "[RT64] dumping textures to '%s'\n", dd);
                     fflush(stderr);
@@ -1255,7 +1266,8 @@ public:
 
         RT64::GetShaderCompileStatus(pending, compiled, draws_wait);
 
-        if ((pending != 0) || (compiled == 0))
+        // With ray tracing saved as on, its shaders build from startup too.
+        if ((pending != 0) || (compiled == 0) || app->shaderLibrary->rs64Traced->busy())
         {
             return;
         }

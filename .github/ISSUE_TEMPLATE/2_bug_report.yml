@@ -1,6 +1,6 @@
 name: Bug report
 description: A crash, hang, rendering, audio, input or gameplay problem.
-labels: ["bug"]
+labels: ["Bug"]
 body:
   - type: markdown
     attributes:

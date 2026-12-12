@@ -137,6 +137,9 @@ static const CliFlag kCliFlags[] = {
     {"vr",               "ROGUESQ_VR",               CliFlag::Bool,  "1", "0", "play in a VR headset (OpenXR builds)"},
     {"preset",           "ROGUESQ_VIDEO_CONFIG",     CliFlag::Value, "",  "",  "display settings from a video preset (low | medium | high | ultra | original | vr) or a settings file; changes save there"},
     {"draw-distance",    "ROGUESQ_DRAW_DIST",        CliFlag::Value, "",  "",  "draw distance multiplier, 0.25-8 (e.g. 1.5; capped at 1.3 with legacy terrain)"},
+    {"texture-pack",     "ROGUESQ_TEXTURE_PACK",     CliFlag::Value, "",  "",  "load a texture pack: a folder, .zip or .rtz with rt64.json in it"},
+    {"texture-dump",     "ROGUESQ_TEXTURE_DUMP_DIR", CliFlag::Value, "",  "",  "save every texture the game loads to <folder>, for making a texture pack (also turns on the F1 inspector)"},
+    {"texture-dump-dir", "ROGUESQ_TEXTURE_DUMP_DIR", CliFlag::Value, "",  "",  "same as --texture-dump"},
     {"force-level",      "ROGUESQ_FORCE_LEVEL",      CliFlag::Value, "",  "",  "missions you launch from the menus are level N (0-18)"},
     {"force-craft",      "ROGUESQ_FORCE_CRAFT",      CliFlag::Value, "",  "",  "missions you launch from the menus use craft N (0-8)"},
 

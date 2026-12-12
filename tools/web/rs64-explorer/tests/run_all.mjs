@@ -13,19 +13,22 @@ const repo = join(here, '../../../..');
 const argv = process.argv.slice(2);
 const arg = (name, fallback) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : fallback);
 
-// romFlag: the test takes the ROM as --rom <path> instead of as its first argument.
+// romFlag: the test takes the ROM as --rom <path> instead of as its first argument. romFirst: it takes args after the ROM.
 const TESTS = [
   { file: 'test_lights.mjs', rom: 'none' },
   { file: 'test_rules_script.mjs', rom: 'none' },
   { file: 'test_names.mjs', rom: 'none' },
   { file: 'test_doc_links.mjs', rom: 'none' },
+  { file: 'test_doc_labels.mjs', rom: 'none' },
+  { file: 'test_e2e_docs.mjs', rom: 'none', args: ['--check'] },
   { file: 'test_terrain_paint.mjs', rom: 'optional' },
   { file: 'test_arrows.mjs', rom: 'need' },
   { file: 'test_audio.mjs', rom: 'need' },
   { file: 'test_modexport.mjs', rom: 'need' },
   { file: 'test_stock_rules.mjs', rom: 'need' },
   { file: 'test_smoke_ui.mjs', rom: 'need', browser: true },
-  { file: 'test_page_edits.mjs', rom: 'need', browser: true },
+  { file: 'test_page_edits.mjs', rom: 'need', browser: true, args: ['--shard', '1/2'], romFirst: true },
+  { file: 'test_page_edits.mjs', rom: 'need', browser: true, args: ['--shard', '2/2'], romFirst: true },
   { file: 'test_page_project.mjs', rom: 'need', browser: true },
   { file: 'wiki_shots.mjs', rom: 'need', browser: true, romFlag: true, args: ['--out', join(tmpdir(), 'rs64-wiki-shots')] },
   { file: 'jsfmt.mjs', rom: 'none', args: ['--check'] }
@@ -45,7 +48,7 @@ if (rom && !existsSync(rom))
 
 const run = (t) => new Promise((done) => {
   const romArgs = t.rom !== 'none' && rom ? (t.romFlag ? ['--rom', rom] : [rom]) : [];
-  const args = [...(t.args ?? []), ...romArgs, ...(t.browser && browser ? ['--browser', browser] : [])];
+  const args = [...(t.romFirst ? [...romArgs, ...t.args] : [...(t.args ?? []), ...romArgs]), ...(t.browser && browser ? ['--browser', browser] : [])];
   const child = spawn(process.execPath, [join(here, t.file), ...args], { cwd: repo });
   const out = [];
   const t0 = Date.now();

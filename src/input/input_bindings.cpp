@@ -1143,6 +1143,8 @@ bool capture_accepts(const CaptureFilter& f, const Source& s)
 
     if (s.kind == SourceKind::None || s.kind == SourceKind::MouseAxis) return false;
 
+    if (f.lever && s.kind != SourceKind::JoyAxis && s.kind != SourceKind::PadAxis) return false;
+
     // A combo's held input comes from the same device.
     if ((s.with.kind != SourceKind::None) && (s.with.kind == SourceKind::MouseAxis || device_of(held_source(s.with)) != device_of(s))) return false;
 

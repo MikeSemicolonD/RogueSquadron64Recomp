@@ -124,6 +124,7 @@ void rs64_th_submitGfxFrame_entry(uint8_t* rdram, recomp_context* ctx)
 
     rs64_pause_frame_point();
     rs64_rate_submit(rdram);
+    rs64_hook_event(RS64_HOOK_LOGIC_FRAME, rdram, ctx, 0, 0, 0);
 }
 
 // runMenuModelViewerScreen 0x800C29F8
@@ -1310,6 +1311,12 @@ int rs64_th_menuOverlayInit_entry(uint8_t* rdram, recomp_context* ctx)
     rs64_ships_menu((int)ctx->r5);
 
     return 0;
+}
+
+// mainBootstrapWorker entry
+void rs64_th_mainBootstrapWorker_entry(uint8_t* rdram, recomp_context* ctx)
+{
+    rs64_worker_stack_entry((uint32_t)ctx->r29);
 }
 
 // musyxKeyOnVoice entry

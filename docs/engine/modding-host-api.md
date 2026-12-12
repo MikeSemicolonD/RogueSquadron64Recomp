@@ -15,7 +15,7 @@ cmake -S mods/native-demo -B mods/native-demo/build
 cmake --build mods/native-demo/build
 ```
 
-The DLL lands beside `mod.json`. Copy the folder into the game's `mods/` directory, enable **Native Demo** in the Mods window (it is off by default), and open MAIN MENU > NATIVE DEMO: the label reads `DEMO FRAMES n` and counts up. The log shows `[native-demo] host API v13 taken` and `[host] mod native-demo took the host API (...)`.
+The DLL lands beside `mod.json`. Copy the folder into the game's `mods/` directory, enable **Native Demo** in the Mods window (it is off by default), and open MAIN MENU > NATIVE DEMO: the label reads `DEMO FRAMES n` and counts up. The log shows `[native-demo] host API v14 taken` and `[host] mod native-demo took the host API (...)`.
 
 How [native_demo.cpp](../../mods/native-demo/native_demo.cpp) works:
 
@@ -223,6 +223,7 @@ The host raises these from inside its own code, on the game thread, with a copy 
 | `RS64_HOOK_PATH_POINT` (49) | An NPC reached a path event | `a0` = the event's DAT record, `a1` = its name |
 | `RS64_HOOK_OBJECTIVE_STATE` (50) | An objective of a mod level with its own `objectives` was completed or failed | `a0` = the objective, 1-4, `a1` = 1 done / 0 failed |
 | `RS64_HOOK_MISSION_READY` (51) | The first mission frame, once the level's objects are loaded | none; `object_by_name` works from here, while `RS64_HOOK_MISSION_INIT` runs before the level loads |
+| `RS64_HOOK_LOGIC_FRAME` (61) | v14. Every game frame in any state, on the thread that ran the frame's logic, once it is done (`submitGfxFrame`). Read game state that must be whole here: `RS64_HOOK_FRAME` runs on the retrace thread while the logic may be partway through a frame | none |
 
 `RS64_HOOK_COUNT` is an end marker that grows as ids are added; mods must not rely on its value.
 

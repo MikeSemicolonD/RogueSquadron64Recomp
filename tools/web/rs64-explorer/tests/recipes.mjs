@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { settle } from './page.mjs';
 
 // Pictures a recipe takes for a look go beside the exports, in the gitignored projects folder.
 const projects = join(dirname(fileURLToPath(import.meta.url)), 'projects');
@@ -15,14 +16,14 @@ export async function makeRecipe(r, tool, page)
   if (r.stock)
   {
     await tool('rs64_open', { kind: 'level', id: r.stock });
-    await page.waitForTimeout(3000);
+    await settle(page);
     await r.edit(tool, page);
 
     return;
   }
 
   await tool('rs64_mod_level_new', { from: r.from, title: r.title, blank: !r.flying });
-  await page.waitForTimeout(3000);
+  await settle(page);
 
   if (r.copy)
     return;
@@ -57,6 +58,17 @@ async function valley(tool, sx, sz)
     await tool('rs64_terrain_brush', s);
 }
 
+// The Skybox button, then a mission's sky.
+async function pickSky(page, mission)
+{
+  await page.click('#skyPick');
+  await page.getByRole('button', { name: `${mission}'s sky` }).click({ timeout: 60000 });
+  await settle(page);
+}
+
+// Why a position is further than reach from where it should be, or null.
+const near = (at, want, reach) => (Math.hypot(...at.map((v, i) => v - want[i])) <= reach ? null : `at ${at}, not ${want}`);
+
 export const RECIPES = {
   'walker-valley': {
     from: 'data/level/lv_k',
@@ -88,6 +100,65 @@ export const RECIPES = {
 
   'nonnah-copy': { from: 'data/level/lv_2', title: 'Nonnah Copy', flying: true, copy: true },
 
+  // Raid on Sullust's sky picked for Mos Eisley, with the Skybox button.
+  'sky-stock': {
+    stock: 'data/level/lv_0',
+    edit: (tool, page) => pickSky(page, 'Raid on Sullust'),
+    expect: { log: [/\[levels\] level\/sky_0_HOB -> level\/lv_0\/sky_HOB/] }
+  },
+
+  // The same pick in a mod level, which gets sky files of its own.
+  'sky-mod': {
+    from: 'data/level/lv_0',
+    title: 'Sky Copy',
+    description: 'Fly under another sky.',
+    flying: true,
+    shape: (tool, sx, sz, page) => pickSky(page, 'Raid on Sullust'),
+    expect: { log: [/\[levels\] level\/sky_0_HOB -> level\/sky_copy\/sky_HOB/] }
+  },
+
+  // A vaporator moved and its neighbour deleted. A rule destroys the moved one, so the game's kill line says where it stood.
+  'objects': {
+    stock: 'data/level/lv_0',
+    edit: async (tool) => {
+      const units = async () => (await tool('rs64_level_objects', { type: 0, limit: 2000 })).items;
+      const { index } = (await units()).find((u) => u.name === 'Vaporator_08');
+
+      await tool('rs64_level_delete_object', { type: 0, index });
+      await tool('rs64_level_set_object', { type: 0, index: (await units()).find((u) => u.name === 'Vaporator_09').index, pos: [40, -1.3, 20] });
+      await tool('rs64_rules_set', { rules: [{ when: 'after', seconds: 2, actions: [{ do: 'destroy', unit: 'Vaporator_09' }] }] });
+
+      assert.ok(!(await units()).some((u) => u.name === 'Vaporator_08'), 'the deleted one is gone');
+    },
+    expect: {
+      kills: ['Vaporator_09'],
+      check: (at) => near(at.Vaporator_09, [40, -1.3, 20], 1)
+    }
+  },
+
+  // A TIE fighter on a straight path along X, destroyed on the way: it left the path's start and stayed on its line.
+  'paths': {
+    stock: 'data/level/lv_0',
+    edit: async (tool) => {
+      const { added } = await tool('rs64_level_add_enemy', { sub: 12, pos: [30, -14, 60] });
+
+      const paths = async () => (await tool('rs64_level_objects', { type: 3, limit: 2000 })).items;
+      const stock = new Set((await paths()).map((p) => p.name));
+
+      await tool('rs64_level_rename_object', { type: 0, index: added.index, name: 'path_tie' });
+      await tool('rs64_level_set_link', { type: 0, index: added.index, link: 'path', value: '__new' });
+
+      const path = (await paths()).find((p) => !stock.has(p.name));
+
+      await tool('rs64_level_set_path_points', { type: 3, index: path.index, points: [20, 30, 100, 110].map((x) => [x, -14, 60]) });
+      await tool('rs64_rules_set', { rules: [{ when: 'after', seconds: 5, actions: [{ do: 'destroy', unit: 'path_tie' }] }] });
+    },
+    expect: {
+      kills: ['path_tie'],
+      check: ({ path_tie: [x, y, z] }) => (x > 35 && x < 100 && Math.abs(y + 14) < 2 && Math.abs(z - 60) < 2 ? null : `path_tie was destroyed at ${[x, y, z]}, off its path`)
+    }
+  },
+
   // Mos Eisley ground painted with The Battle of Hoth's snow: a texture added from another level through the paint panel, tile paint and
   // Soft paint with it. The level keeps its own _TEX and _PAINT.
   'eisley-snow': {
@@ -101,7 +172,7 @@ export const RECIPES = {
       await page.click('[data-sculpt=paint]');
       await page.selectOption('#sculptTexFrom', 'data/level/lv_i');
       await page.locator('#sculptPalette canvas').first().click();
-      await page.waitForTimeout(1500);
+      await settle(page);
 
       const s = await page.evaluate(() => ({ dir: sculpt.dir, tex: sculpt.tex, ids: sculpt.texIds.length }));
 
@@ -141,7 +212,7 @@ export const RECIPES = {
 
       await page.locator('.searchPick input[placeholder="Path"]').first().click();
       await page.locator('.pickMenu button', { hasText: 'Copy from another level' }).first().click();
-      await page.waitForTimeout(1500);
+      await settle(page);
 
       // Typed key by key: fill sets the value without the key events a handler can cancel.
       await page.locator('.pathCopy input').pressSequentially('hoth');
@@ -151,7 +222,7 @@ export const RECIPES = {
       console.log('  paths for "hoth":', shown.length, shown[0]);
       assert.ok(shown.length && shown.every((t) => /hoth/i.test(t)), 'only Hoth paths are left');
       await page.selectOption('.pathCopy select', { label: shown[0] });
-      await page.waitForTimeout(1500);
+      await settle(page);
 
       const links = await tool('rs64_level_links', { type: added.type, index: added.index });
 
@@ -217,7 +288,7 @@ export const RECIPES = {
       await box.fill(before.replace(/\n *voice 5\n/, '\n'));
       await box.dispatchEvent('input');
       await box.blur();
-      await page.waitForTimeout(1500);
+      await settle(page);
 
       const rules = await tool('rs64_rules_get', {});
 
@@ -254,17 +325,15 @@ export const RECIPES = {
       const raised = await label();
 
       await page.screenshot({ path: join(projects, 'eisley-flyer.png') });
-      await page.keyboard.up('Shift');
       console.log('  height', first, '->', raised);
       assert.match(first ?? '', /^5\.6 above ground$/);
       assert.ok(parseFloat(raised) > 6.5, 'Shift + move up raised it');
 
       const before = (await tool('rs64_level_objects', { type: 0 })).items.length;
 
-      await page.keyboard.down('Shift');
       await page.mouse.click(x + 2, y - 40);
       await page.keyboard.up('Shift');
-      await page.waitForTimeout(2000);
+      await settle(page);
 
       const units = (await tool('rs64_level_objects', { type: 0 })).items;
       const tie = units.at(-1);
@@ -311,7 +380,7 @@ export const RECIPES = {
 
       await page.waitForTimeout(800);
       await page.locator('button', { hasText: 'Create wave' }).first().click();
-      await page.waitForTimeout(1500);
+      await settle(page);
 
       const sides = await page.evaluate(async (n) => {
         const dv = await rom.read(selected + '/dat');
@@ -389,7 +458,7 @@ export const RECIPES = {
 
       assert.equal(await side.inputValue(), '1', 'a stock TIE is imperial');
       await side.selectOption('0');
-      await page.waitForTimeout(1200);
+      await settle(page);
 
       const after = await page.evaluate(async (n) => {
         const dv = await rom.read(selected + '/dat');
@@ -418,7 +487,7 @@ export const RECIPES = {
 
       console.log('   attack order goes after', await goes.inputValue());
       await goes.selectOption('4');
-      await page.waitForTimeout(1200);
+      await settle(page);
 
       const cat = await page.evaluate(async (i) => {
         const dv = await rom.read(selected + '/dat');
@@ -507,7 +576,7 @@ export const RECIPES = {
       await page.click('[data-mode="terrain"]');
       await page.waitForFunction(() => !!sculpt?.grid, null, { timeout: 30000 });
       await page.evaluate(() => growMapSides({ dir: sculpt.dir, w: sculpt.grid.w, h: sculpt.grid.h, level: lightsLevel?.level, add: [0, 56, 0, 56] }));
-      await page.waitForTimeout(2000);
+      await settle(page);
       assert.equal(await page.evaluate(() => sculpt?.grid?.w), 128, 'the editor reloaded at the new size');
       await tool('rs64_level_set_object', { type: 0, index: 0, pos: [200, -20, 40] });
     }
@@ -541,7 +610,7 @@ export const RECIPES = {
       await page.click('[data-mode="terrain"]');
       await page.waitForFunction(() => !!sculpt?.grid, null, { timeout: 30000 });
       await page.evaluate(() => growMapSides({ dir: sculpt.dir, w: sculpt.grid.w, h: sculpt.grid.h, level: lightsLevel?.level, add: [8, 8, 8, 8] }));
-      await page.waitForTimeout(2000);
+      await settle(page);
 
       const after = await page.evaluate(async () => {
         const dat = parseDAT(await rom.read('data/level/lv_1/dat')).items;
@@ -593,7 +662,7 @@ export const RECIPES = {
         await tool('rs64_open', { kind: 'model', id, ...(object == null ? {} : { object }) });
         await page.click('#btnImport');
         await page.click('dialog[open] button:text-is("Import")');
-        await page.waitForTimeout(3000);
+        await settle(page);
 
         const after = await page.evaluate((p) => rom.read(p).then((d) => d.byteLength), id + '_HOB');
 
@@ -627,7 +696,7 @@ export const RECIPES = {
         console.log('  ship', JSON.stringify(ship));
         await page.click('#btnImport');
         await page.click('dialog[open] button:text-is("Import")');
-        await page.waitForTimeout(3000);
+        await settle(page);
       }
 
       const ships = await page.evaluate(() => rom.read('mod/ships.json').then((d) => JSON.parse(new TextDecoder().decode(d)).ships));
@@ -728,7 +797,7 @@ export const RECIPES = {
 
       await page.click('#btnImport');
       await page.click('dialog[open] button:text-is("Import")');
-      await page.waitForTimeout(3000);
+      await settle(page);
       await page.click('#btnPlaceShip');
       await page.waitForSelector('dialog[open] canvas');
       await page.click('dialog[open] button:text-is("Cancel")');

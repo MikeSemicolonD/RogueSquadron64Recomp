@@ -162,7 +162,7 @@ int main() {
         List d;
 
         d.mods.push_back({ "d", "D", "Replaces the Controller Settings preset screen with a list of actions", true, false });
-        CHECK(row_text(m) == "A VERY LONG M...\tOFF");
+        CHECK(row_text(m) == "A VERY LONG MOD NAME...\tOFF");
         CHECK(row_text(n) == "CAF\tON");
         CHECK(row_text(j) == "JAPANESE\tON");
         CHECK(row_text(s) == "DISPLAY SETTINGS\tON");
@@ -174,7 +174,7 @@ int main() {
         // The game's words come in already in its own text (no filtering): German ON / OFF.
         Words de{ "AN", "AUS", "FEHLER", "KEINE MODS INSTALLIERT" };
 
-        CHECK(row_text(m, de) == "A VERY LONG M...\tAUS");
+        CHECK(row_text(m, de) == "A VERY LONG MOD NAME...\tAUS");
         CHECK(description_text(List{}, de) == "KEINE MODS INSTALLIERT");
 
         // fit_text: the longest start that fits (with "..."), here one width unit per character.

@@ -163,6 +163,10 @@ constexpr uint32_t kPlayerSize = 0x2A0u;
 constexpr uint32_t kNumLives = 0x80130B10u;
 constexpr uint32_t kRumbleNextHandle = 0x80110744u;
 
+// One medal byte per story level (0 none, 3 gold).
+constexpr uint32_t kMedals = 0x80130B1Cu;
+constexpr uint32_t kStoryLevels = 19;
+
 struct FreshStart {
     bool taken = false;
     std::vector<uint8_t> player;
@@ -488,6 +492,11 @@ extern "C" void rs64_ls_on_mission_init(uint8_t* rdram, recomp_context*)
         dump_game_heap(rdram, s.missions, h.level, -1);
         fresh_start(rdram, entry > 0);
         apply_session(rdram, h);
+
+        // The level's medal starts cleared, so the debrief awards it again (achievement tests).
+        static const bool s_clear_medal = recomp::dbg::env_on("ROGUESQ_LS_CLEAR_MEDAL");
+
+        if (s_clear_medal && h.level < kStoryLevels) wb(rdram, kMedals + h.level, 0);
 
         // Widescreen and DRAW DISTANCE change the object culls; the first entry's were set at launch, before the level loads. A live recording's
         // also change its gameplay, so it always takes the recorded ones.

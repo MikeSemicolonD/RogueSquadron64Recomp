@@ -1,7 +1,8 @@
 // node tools/web/rs64-explorer/tests/test_e2e_recipes.mjs <rom.z64> [--browser <channel>] [--only <recipe,...>] [--platform windows|linux]
 // Every recipe in recipes.mjs, made in the RS64 Explorer, exported, installed into a copy of the game and played (US v1.0 ROM, a Release
 // build). Each file the export holds must show in the game's log as used, the mission must start, and nothing may fault or be skipped.
-// A recipe's expect adds to that: log (patterns the run must show) and play (the boot target and what marks it started).
+// A recipe's expect adds to that: log (patterns the run must show), kills (units that must be destroyed) and check (given where each of
+// those was, by name, it says what is wrong, or null). Its play gives the boot target and what marks it started.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { arg, exportMod, launchExplorer, tool } from './page.mjs';
@@ -83,7 +84,8 @@ function target(r, files)
   return { args: ['--boot-target', `level:${n}`], started: [new RegExp(`\\[nav\\] level target=${n} reached`), MISSION] };
 }
 
-async function runRecipe(name, r)
+// The recipe made and exported: { zip, files }, or { why } it failed.
+async function makeZip(name, r)
 {
 
   const errors = [];
@@ -102,31 +104,52 @@ async function runRecipe(name, r)
     const zip = await exportMod(page);
 
     if (errors.length)
-      return `page error: ${errors[0]}`;
+      return { why: `page error: ${errors[0]}` };
 
-    const files = await RS64.zipUnpack(new Uint8Array(zip));
-    const { args, started } = r.play ?? target(r, files);
-    const want = [...usedLines(files), ...started, ...(r.expect?.log ?? [])];
-
-    stageGame();
-    await installMod(zip);
-
-    const run = await play(`recipe ${name}`, { args, until: started, linger: 10 });
-
-    return judge(run, want);
+    return { zip, files: await RS64.zipUnpack(new Uint8Array(zip)) };
+  } catch (e) {
+    return { why: e.message.split('\n')[0] };
   } finally {
     await page.close();
   }
 }
 
+async function playRecipe(name, r, { why, zip, files })
+{
+
+  if (why)
+    return why;
+
+  const { args, started } = r.play ?? target(r, files);
+  const kills = (r.expect?.kills ?? []).map((n) => new RegExp(`^\\[kill\\] \\S+ (${esc(n)}) .* at (\\S+)$`));
+  const want = [...usedLines(files), ...started, ...kills, ...(r.expect?.log ?? [])];
+
+  stageGame();
+  await installMod(zip);
+
+  const run = await play(`recipe ${name}`, { args, until: [...started, ...kills], linger: 4 });
+  const at = () => Object.fromEntries(kills.map((re) => re.exec(run.lines.find((l) => re.test(l)))).map(([, n, pos]) => [n, pos.split(',').map(Number)]));
+
+  return judge(run, want) ?? r.expect?.check?.(at()) ?? null;
+}
+
 let failed = 0;
 
-for (const [name, r] of Object.entries(RECIPES).filter(([n]) => !only.length || only.includes(n)))
+const todo = Object.entries(RECIPES).filter(([n]) => !only.length || only.includes(n));
+
+// The next recipe is made in the Explorer while this one plays.
+const make = (entry) => entry && makeZip(...entry).catch((e) => ({ why: e.message }));
+let next = make(todo[0]);
+
+for (const [i, [name, r]] of todo.entries())
 {
+  const made = await next;
   let why;
 
+  next = make(todo[i + 1]);
+
   try {
-    why = await runRecipe(name, r);
+    why = await playRecipe(name, r, made);
   } catch (e) {
     why = e.message.split('\n')[0];
   }

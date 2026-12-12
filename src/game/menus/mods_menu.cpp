@@ -40,19 +40,16 @@ constexpr int kModsRows = 5;
 constexpr bool kModsFolder = true;
 #endif
 
-// Rows sit below the page title, a little smaller than the menu text so a 16-letter name clears the ON/OFF column.
-constexpr int kModsTitleY = 2;
-
-// The description sits under the title, the rows below it.
+// The description sits under the page title and the rows below it, a little smaller than the menu text so a 24-letter name clears the ON/OFF column.
 constexpr int kModsRowsY = kModsTopY + 54;
 constexpr float kModsRowScale = 0.8f;
 
 // The description is white text in the front end's small font (hatten13, text group 8), in the slot the volume slider uses for OFF (the front
 // end draws it on every menu page; SELECT GAME and the slider lay their own text in it): up to kModsDescLines lines of kModsDescWidth font pixels.
 constexpr int kModsDescLines = 3, kModsDescWidth = 340, kModsDescGap = 5;
-constexpr uint16_t kModsTabStop = 250, kModsEndStop = 340;
+constexpr uint16_t kModsTabStop = 370, kModsEndStop = 460;
 
-// A mod's page and its SETTINGS have wider rows than the list (a 14-letter name, "< 12 OF 14 >" or a 9-letter value between arrows); the game
+// A mod's page and its SETTINGS have a wider value column than the list (a 14-letter name, "< 12 OF 14 >" or a 9-letter value between arrows); the game
 // centres each row by its end stop, so they still line up. A tap on a value left of kSetValueSplit across the row steps it down, right of it up.
 constexpr uint16_t kSetTabStop = 260, kSetEndStop = 450;
 constexpr float kSetValueSplit = 0.76f;
@@ -68,7 +65,7 @@ constexpr const char* kModTextFiles[2] = { "CREDITS.txt", "LICENSE.txt" };
 // The text page shows kTextLines lines of the file in the description slot from kModsTopY. Where those lines land on the 320x240 screen
 // (measured): the first line's top and the pitch, for the scrollbar's track.
 constexpr int kTextLines = 13;
-constexpr float kTextTop240 = 47.0f, kTextPitch240 = 9.4f;
+constexpr float kTextTop240 = 41.5f, kTextPitch240 = 9.4f;
 
 
 mp::Words mods_words()
@@ -296,9 +293,8 @@ std::string mods_back_text()
     return t;
 }
 
-// Slot i at absolute y: the game places entry i at list_base + 36 i - 18 count + offset.
 int16_t mods_offset(int16_t base, int count, int i, int y) {
-    return (int16_t)(y - base - 36 * i + 18 * count);
+    return (int16_t)rs64::menu::row_offset(base, count, i, y);
 }
 
 int mods_install(uint8_t* rdram, uint8_t parent)
@@ -371,9 +367,9 @@ int mods_install(uint8_t* rdram, uint8_t parent)
 
     std::memcpy(&row_sc, &kModsRowScale, 4);
 
-    // The game titles sit at y 10 on an 8-entry page and move 18 per entry fewer; MODS sits 8 higher, at any entry count. A mod's own title override still wins.
+    // A mod's own title override still wins.
     wr_w(rdram, GCMD_OFF + 0x00, (int32_t)alloc_str(rdram, mods_text("title", "MODS", "MODS", "MODS")));
-    wr_h(rdram, GCMD_OFF + 0x52, (int16_t)(kModsTitleY + 18 * (count - PAGE_ROWS)));
+    wr_h(rdram, GCMD_OFF + 0x52, (int16_t)rs64::menu::title_offset(base, count));
     apply_title(rdram, kModsPage);
 
     const uint8_t mod_page = page_id(kModPage);
@@ -385,7 +381,7 @@ int mods_install(uint8_t* rdram, uint8_t parent)
         if (!s_mods.bufs[i]) return -1;
 
         write_live(rdram, s_mods.bufs[i], mods_slot_text(i));
-        write_slot(rdram, i, Slot{ (int32_t)s_mods.bufs[i], SUBTYPE_SUBMENU, mod_page, (int16_t)kCtlX, mods_offset(base, count, i, kModsRowsY + kCtlPitch * i), row_sc });
+        write_slot(rdram, i, Slot{ (int32_t)s_mods.bufs[i], SUBTYPE_SUBMENU, mod_page, 0, mods_offset(base, count, i, kModsRowsY + kCtlPitch * i), row_sc });
     }
 
     int y = kModsRowsY + kCtlPitch * kModsRows + 2 * kCtlBackGap;
@@ -395,7 +391,6 @@ int mods_install(uint8_t* rdram, uint8_t parent)
         const std::string folder = mods_text("folder", "OPEN MODS FOLDER", "MOD-ORDNER \303\226FFNEN", "OUVRIR LE DOSSIER DES MODS");
 
         write_slot(rdram, s_mods.folder_slot, Slot{ (int32_t)alloc_str(rdram, folder), SUBTYPE_HOST, 0, 0, mods_offset(base, count, s_mods.folder_slot, y), sc });
-        y += kCtlPitch + 2 * kCtlBackGap;
     }
 
     s_mods.back_buf = live_buffer(rdram, "mods#back");
@@ -403,7 +398,7 @@ int mods_install(uint8_t* rdram, uint8_t parent)
     if (!s_mods.back_buf) return -1;
 
     write_live(rdram, s_mods.back_buf, mods_back_text());
-    write_slot(rdram, s_mods.back_slot, Slot{ (int32_t)s_mods.back_buf, SUBTYPE_SUBMENU, parent, 0, mods_offset(base, count, s_mods.back_slot, y), sc });
+    write_slot(rdram, s_mods.back_slot, Slot{ (int32_t)s_mods.back_buf, SUBTYPE_SUBMENU, parent, 0, mods_offset(base, count, s_mods.back_slot, rs64::menu::kPageBackY), sc });
     s_slot[s_mods.back_slot].sound = kSfxBack;
     wr_b(rdram, GCMD_OFF + 0x95, (uint8_t)count);
     wr_b(rdram, GCMD_OFF + 0x94, (uint8_t)cursor);
@@ -469,7 +464,7 @@ int mod_page_install(uint8_t* rdram, uint8_t parent)
     s_mods_tab = 0;
 
     wr_w(rdram, GCMD_OFF + 0x00, (int32_t)alloc_str(rdram, mp::menu_upper(m.name, 24)));
-    wr_h(rdram, GCMD_OFF + 0x52, (int16_t)(kModsTitleY + 18 * (count - PAGE_ROWS)));
+    wr_h(rdram, GCMD_OFF + 0x52, (int16_t)rs64::menu::title_offset(base, count));
 
     for (int i = 0; i < kModRows; ++i)
     {
@@ -483,12 +478,16 @@ int mod_page_install(uint8_t* rdram, uint8_t parent)
 
     int y = kModRowsY + kCtlPitch * kModRows + 2 * kCtlBackGap;
 
+    // SETTINGS, CREDITS and LICENSE share the space above BACK.
+    const int extras = s_modp.back_slot - kModRows;
+    const int pitch = extras ? std::min(kCtlPitch + kCtlBackGap, (rs64::menu::kPageBackY - y) / extras) : 0;
+
     if (s_modp.settings_slot >= 0)
     {
         const std::string label = mods_text("settings", "SETTINGS", "EINSTELLUNGEN", "REGLAGES");
 
         write_slot(rdram, s_modp.settings_slot, Slot{ (int32_t)alloc_str(rdram, label), SUBTYPE_SUBMENU, page_id(kModSettingsPage), 0, mods_offset(base, count, s_modp.settings_slot, y), 0x3F800000 });
-        y += kCtlPitch + kCtlBackGap;
+        y += pitch;
     }
 
     for (int w = 0; w < 2; ++w)
@@ -498,7 +497,7 @@ int mod_page_install(uint8_t* rdram, uint8_t parent)
         if (slot < 0) continue;
 
         write_slot(rdram, slot, Slot{ (int32_t)alloc_str(rdram, mod_text_title(w)), SUBTYPE_SUBMENU, text_page, 0, mods_offset(base, count, slot, y), 0x3F800000 });
-        y += kCtlPitch + kCtlBackGap;
+        y += pitch;
     }
 
     s_modp.back_buf = live_buffer(rdram, "mod#back");
@@ -509,7 +508,7 @@ int mod_page_install(uint8_t* rdram, uint8_t parent)
 
     s_mods.restart_shown = mp::needs_restart(s_mods_start, s_mods.list);
     write_live(rdram, s_modp.back_buf, mods_back_text());
-    write_slot(rdram, back, Slot{ (int32_t)s_modp.back_buf, SUBTYPE_SUBMENU, parent, 0, mods_offset(base, count, back, y + (back > kModRows ? kCtlBackGap : 0)), 0x3F800000 });
+    write_slot(rdram, back, Slot{ (int32_t)s_modp.back_buf, SUBTYPE_SUBMENU, parent, 0, mods_offset(base, count, back, rs64::menu::kPageBackY), 0x3F800000 });
     s_slot[back].sound = kSfxBack;
     wr_b(rdram, GCMD_OFF + 0x95, (uint8_t)count);
     wr_b(rdram, GCMD_OFF + 0x94, (uint8_t)std::min(s_modp.return_slot, back));
@@ -988,11 +987,10 @@ int mod_text_install(uint8_t* rdram, uint8_t parent)
     s_modp.shown = false;
 
     const int16_t base = rd_h(rdram, GCMD_OFF + 0x96);
-    const int back_y = kModsTopY + 17 * kTextLines + 2 * kCtlBackGap;
 
     wr_w(rdram, GCMD_OFF + 0x00, (int32_t)alloc_str(rdram, mod_text_title(which)));
-    wr_h(rdram, GCMD_OFF + 0x52, (int16_t)(kModsTitleY + 18 * (1 - PAGE_ROWS)));
-    write_slot(rdram, 0, Slot{ (int32_t)alloc_str(rdram, back_text()), SUBTYPE_SUBMENU, parent, 0, mods_offset(base, 1, 0, back_y), 0x3F800000 });
+    wr_h(rdram, GCMD_OFF + 0x52, (int16_t)rs64::menu::title_offset(base, 1));
+    write_slot(rdram, 0, Slot{ (int32_t)alloc_str(rdram, back_text()), SUBTYPE_SUBMENU, parent, 0, mods_offset(base, 1, 0, rs64::menu::kPageBackY), 0x3F800000 });
     s_slot[0].sound = kSfxBack;
     wr_b(rdram, GCMD_OFF + 0x95, 1);
     wr_b(rdram, GCMD_OFF + 0x94, 0);
@@ -1151,7 +1149,7 @@ int mod_settings_install(uint8_t* rdram, uint8_t parent)
     std::memcpy(&row_sc, &kModsRowScale, 4);
 
     wr_w(rdram, GCMD_OFF + 0x00, (int32_t)alloc_str(rdram, mods_text("settings", "SETTINGS", "EINSTELLUNGEN", "REGLAGES")));
-    wr_h(rdram, GCMD_OFF + 0x52, (int16_t)(kModsTitleY + 18 * (count - PAGE_ROWS)));
+    wr_h(rdram, GCMD_OFF + 0x52, (int16_t)rs64::menu::title_offset(base, count));
 
     for (int i = 0; i < s_set.rows; ++i)
     {
@@ -1163,9 +1161,7 @@ int mod_settings_install(uint8_t* rdram, uint8_t parent)
         write_slot(rdram, i, Slot{ (int32_t)s_set.bufs[i], SUBTYPE_HOST, 0, (int16_t)kCtlX, mods_offset(base, count, i, kModsRowsY + kCtlPitch * i), row_sc });
     }
 
-    const int back_y = kModsRowsY + kCtlPitch * s_set.rows + 2 * kCtlBackGap;
-
-    write_slot(rdram, s_set.rows, Slot{ (int32_t)alloc_str(rdram, back_text()), SUBTYPE_SUBMENU, parent, 0, mods_offset(base, count, s_set.rows, back_y), 0x3F800000 });
+    write_slot(rdram, s_set.rows, Slot{ (int32_t)alloc_str(rdram, back_text()), SUBTYPE_SUBMENU, parent, 0, mods_offset(base, count, s_set.rows, rs64::menu::kPageBackY), 0x3F800000 });
     s_slot[s_set.rows].sound = kSfxBack;
     wr_b(rdram, GCMD_OFF + 0x95, (uint8_t)count);
     wr_b(rdram, GCMD_OFF + 0x94, 0);

@@ -44,7 +44,7 @@ struct List {
     int visible = 1;
 };
 
-constexpr int kNameMax = 16;
+constexpr int kNameMax = 24;
 constexpr int kDescMax = 200;
 
 inline void fit_window(List& l, int visible)

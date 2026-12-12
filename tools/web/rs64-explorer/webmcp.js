@@ -302,6 +302,7 @@ const WEBMCP_TOOLS = [
         if (!rom.assets.has(id) || !MCP_CUTSCENE.test(id))
           throw new Error(`No cutscene ${id}: use rs64_list with kind cutscenes`);
 
+        setMode('levels');
         await showCutscene(id);
 
         if (!cutEditing)

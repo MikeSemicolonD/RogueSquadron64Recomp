@@ -155,17 +155,17 @@ void show_menu_lock(uint8_t* rdram, bool lock)
 }
 
 // The italic menu font ("italic35") lacks '.', a period-wide blank ('`', status_dots padding) and a caret ('|'): the '&', '"' and '/' slots (no language's text uses them; German needs the umlauts) become them, cut from the font's own
-// ':' (lower dot; blank) and '!' (its stem). Glyphs are D_80128F08 entries (0x24: W @8, size @0xC, data @0x10, name @0x14 = "F" char "A"); the font's charset and widths share the index.
+// ':' (lower dot; blank) and '!' (its box, for the caret). Glyphs are D_80128F08 entries (0x24: W @8, size @0xC, data @0x10, name @0x14 = "F" char "A"); the font's charset and widths share the index.
 void ensure_menu_period(uint8_t* rdram)
 {
 
     restore_made_glyphs(rdram);
 
-    enum Rows { kLastRun, kNone, kAllButLastRun, kUpArrow, kDownArrow, kLock };
+    enum Rows { kLastRun, kNone, kCaretBar, kUpArrow, kDownArrow, kLock };
     struct Glyph { int slot; uint8_t from; uint8_t to; uint8_t src; int src_slot; Rows rows; };
 
     // ';' and '_' (not in the letter wheels' alphabet) become the Controls list's scroll arrows '^' and '#', blank-wide so a row keeps its width; '}' becomes a padlock '$' in its own box (multiplayer's locked games).
-    static const Glyph kGlyphs[] = {{40, '&', '.', ':', 36, kLastRun}, {41, '"', '`', ':', 36, kNone}, {39, '/', '|', '!', 44, kAllButLastRun},
+    static const Glyph kGlyphs[] = {{40, '&', '.', ':', 36, kLastRun}, {41, '"', '`', ':', 36, kNone}, {39, '/', '|', '!', 44, kCaretBar},
                                     {35, ';', '^', ':', 36, kUpArrow}, {37, '_', '#', ':', 36, kDownArrow}, {50, '}', '$', '}', 50, kLock}};
     constexpr int kCount = (int)(sizeof(kGlyphs) / sizeof(kGlyphs[0]));
 
@@ -288,6 +288,30 @@ void ensure_menu_period(uint8_t* rdram)
             }
         }
 
+        // A full-height bar leaning with the italics, from the source's first lit row to its last.
+        if (mode == kCaretBar)
+        {
+            const int w = rd_h(rdram, src_rec[k] + 0x08);
+            int top = 0;
+
+            while (top < last && !row_lit(top)) ++top;
+
+            const int thick = std::max(2, w / 5), lean = std::max(0, w - thick) / 3;
+            auto lit = [&](int x, int y) {
+
+                const int left = y >= top && y <= last && last > top ? lean + lean * (last - y) / (last - top) : w;
+
+                return x >= left && x < left + thick;
+            };
+
+            for (uint32_t i = 0; i < size; ++i)
+            {
+                const int y = (int)(i / stride), j = (int)(i % stride);
+                const uint8_t v = (uint8_t)((lit(2 * j, y) ? 0xF0 : 0) | (lit(2 * j + 1, y) ? 0x0F : 0));
+                wr_b(rdram, dst + y * stride + ((y & 1) && stride >= 8 ? (j ^ 4) : j), v);
+            }
+        }
+
         // A padlock over the brace's lit rows: a shackle (an inverted U of stroke t) on the top 45%, a solid body with a keyhole below.
         if (mode == kLock)
         {
@@ -327,10 +351,10 @@ void ensure_menu_period(uint8_t* rdram)
             s_lock_glyph.shown = true;
         }
 
-        for (uint32_t i = 0; i < size && mode != kUpArrow && mode != kDownArrow && mode != kLock; ++i)
+        for (uint32_t i = 0; i < size && mode != kUpArrow && mode != kDownArrow && mode != kCaretBar && mode != kLock; ++i)
         {
             const int y = (int)(i / stride);
-            const bool keep = kGlyphs[k].rows == kLastRun ? (y >= first && y <= last) : kGlyphs[k].rows == kAllButLastRun ? (y < first) : false;
+            const bool keep = mode == kLastRun && y >= first && y <= last;
             wr_b(rdram, dst + i, keep ? rd_b(rdram, src + i) : 0);
         }
 

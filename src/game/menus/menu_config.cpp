@@ -287,6 +287,7 @@ void parse_button(const nlohmann::json& e, const std::string& mod_id, std::vecto
     b.right_action = v("right_action", std::string{});
     b.label_src = v("label_src", std::string{});
     b.note = b.type == BType::Label && v("note", false);
+    b.input = b.type == BType::Action ? v("input", 0) : 0;
     b.transition = v("transition", std::string{});
     b.exit_when = v("exit_when", std::string{});
     b.smin  = v("min",  b.smin);
@@ -1987,6 +1988,29 @@ void rebuild_frontend_menu(uint8_t* rdram, uint8_t menu_id)
         else if (it.slot.y == 0) it.slot.y = native_y;
     }
 
+    // GAME SETTINGS with its entries moved to pages is shorter than the game's own: laid out as a page, BACK in its place and the spacer above it gone.
+    const bool own_entries = std::any_of(items.begin(), items.end(), [](const Item& i) { return !i.is_native; });
+
+    if (menu_id == MENU_GAME_SETTINGS && own_entries && items.back().is_native && items.back().slot.sub == SUBTYPE_BACK)
+    {
+        while (items.size() > 2 && items[items.size() - 2].is_spacer) items.erase(items.end() - 2);
+
+        const int count = (int)items.size();
+        const int16_t base = rd_h(rdram, GCMD_OFF + 0x96);
+        const rs64::menu::PageFit fit = rs64::menu::fit_page(36 * (count - 2), false);
+
+        for (int i = 0; i < count - 1; ++i)
+        {
+            items[i].slot.y = (int16_t)(items[i].slot.y + rs64::menu::row_offset(base, count, i, fit.first + (int)(36 * i * fit.scale)));
+        }
+
+        // The game sets its own BACK this much lower afterwards.
+        constexpr int kGameBackGap = 18;
+
+        items.back().slot.y = (int16_t)rs64::menu::row_offset(base, count, count - 1, rs64::menu::kPageBackY - kGameBackGap);
+        wr_h(rdram, GCMD_OFF + 0x52, (int16_t)rs64::menu::title_offset(base, count));
+    }
+
     // write back
     for (int i = 0; i < MAX_ENTRIES; ++i) s_slot[i] = {};
 
@@ -2115,6 +2139,83 @@ const SndSlider* snd_slider_for_slot(int slot) {
     return nullptr;
 }
 
+// Text fields: the tab stop their rows end at and its RDRAM copy, which text group 5 reads at each layout. Ending every row at one stop (as the list
+// pages do) keeps its width, so the game, which centers an entry, never moves the text as it is typed.
+constexpr int kFieldPad = 10;
+int s_field_stop = 0;
+uint32_t s_field_stops = 0;
+
+float slot_scale(uint8_t* rdram, int slot)
+{
+
+    float scale = 1.0f;
+
+    std::memcpy(&scale, rdram + GCMD_OFF + kRowScale + slot * 4, 4);
+
+    return scale;
+}
+
+// A text field's row, from its box's left edge; the start of the text is cut while it is wider than the box.
+std::string place_input(uint8_t* rdram, int slot, const SlotBinding& s, std::string t)
+{
+
+    // An entry's text element holds 34 glyphs; more spill into the next entry's.
+    constexpr size_t kGlyphs = 31;
+    const float scale = slot_scale(rdram, slot);
+    const int room = (int)((s.input_w - 2 * kFieldPad) / scale);
+    const int row = std::max(s_field_stop, room) + text_advance(rdram, 5, "`");
+
+    while (t.size() > kGlyphs || (t.size() > 1 && text_advance(rdram, 5, t) >= room)) t.erase(0, 1);
+
+    wr_h(rdram, GCMD_OFF + kRowPos + slot * 4, (int16_t)(s.input_x - s.input_w / 2 + kFieldPad + (int)(row * scale / 2)));
+
+    return t + kCtlRowEnd;
+}
+
+// Each front-end pass: the fields' tab stop on entering a page with fields, the game's own stops on leaving it.
+void inputs_pass(uint8_t* rdram, recomp_context* ctx)
+{
+
+    int stop = 0;
+
+    if (page_name(rd_b(rdram, GCMD_OFF + 0x04)))
+    {
+        for (int i = 0; i < MAX_ENTRIES; ++i)
+        {
+            if (s_slot[i].set && s_slot[i].input_w > 0) stop = std::max(stop, (int)((s_slot[i].input_w - 2 * kFieldPad) / slot_scale(rdram, i)));
+        }
+    }
+
+    if (stop == s_field_stop) return;
+
+    if (stop == 0)
+    {
+        rs64::mips::mips_call(rdram, ctx, 0x80063EC0u, {5u});
+        s_field_stop = 0;
+
+        return;
+    }
+
+    if (!s_field_stops)
+    {
+        void* p = recomp::alloc(rdram, 2);
+
+        if (!p) return;
+
+        s_field_stops = (uint32_t)((uint8_t*)p - rdram) + 0x80000000u;
+    }
+
+    wr_h(rdram, s_field_stops - 0x80000000u, (int16_t)stop);
+    rs64::mips::mips_call(rdram, ctx, 0x80063E98u, {5u, s_field_stops, 1u});
+    s_field_stop = stop;
+
+    // The next frame lays the rows out again on the new stop.
+    for (SlotBinding& s : s_slot)
+    {
+        if (s.input_w > 0) s.live_text.clear();
+    }
+}
+
 // Build a custom mod page (menu id 13+): title from the opening submenu button, entries from buttons whose menu == the page name, plus a Back to the parent (slot reserved, capped at MAX_ENTRIES).
 int build_mod_page(uint8_t* rdram, const std::string& page, uint8_t parent)
 {
@@ -2129,17 +2230,15 @@ int build_mod_page(uint8_t* rdram, const std::string& page, uint8_t parent)
     const int32_t sc = 0x3F800000;
 
     std::string title = page;
+    int title_y = 0;
 
     for (const auto& b : config().buttons)
         if (b.page == page && b.menu != page) {
             title = b.title.empty() ? b.label : b.title;
 
-            if (b.title_y != 0) wr_h(rdram, GCMD_OFF + 0x52, (int16_t)b.title_y);
+            title_y = b.title_y;
             break;
         }
-
-    wr_w(rdram, GCMD_OFF + 0x00, (int32_t)alloc_str(rdram, title));
-    apply_title(rdram, page);
 
     std::vector<const Button*> lines;
 
@@ -2189,15 +2288,33 @@ int build_mod_page(uint8_t* rdram, const std::string& page, uint8_t parent)
     for (size_t v = 0; v < lines.size(); ++v)
         if (lines[v]->type == BType::Label) slot_of[v] = next++;
 
-    int gap = 0;
-    int line = -1, line_gap = 0;
+    const int count = (int)lines.size() + 1;
+    const int16_t base = rd_h(rdram, GCMD_OFF + 0x96);
 
-    // The game centres a list on its entry count; gaps would push it down, so every line moves up by half of them.
-    int lift = 0;
+    wr_w(rdram, GCMD_OFF + 0x00, (int32_t)alloc_str(rdram, title));
+    wr_h(rdram, GCMD_OFF + 0x52, (int16_t)(title_y ? title_y : rs64::menu::title_offset(base, count)));
+    apply_title(rdram, page);
 
-    for (const Button* b : lines) lift += b->gap_after;
+    // Each entry's line top below the first line's; the last line's gap_after has no line to push down.
+    std::vector<int> top_of(lines.size());
+    int top = 0, gap = 0;
 
-    lift /= 2;
+    for (size_t v = 0; v < lines.size(); ++v)
+    {
+        const bool same_row = v > 0 && !lines[v]->row.empty() && lines[v - 1]->row == lines[v]->row;
+
+        if (v > 0 && !same_row) {
+            top += 36 + gap;
+            gap = 0;
+        }
+
+        top_of[v] = top;
+        gap += lines[v]->gap_after;
+    }
+
+    const rs64::menu::PageFit fit = rs64::menu::fit_page(top, s_note.has_value());
+    int line = -1;
+
     s_page_rows = false;
 
     for (int i = 0; i < MAX_ENTRIES; ++i) s_slot_line[i] = -1;
@@ -2208,10 +2325,7 @@ int build_mod_page(uint8_t* rdram, const std::string& page, uint8_t parent)
         const int j = slot_of[v];
         const bool same_row = !b.row.empty() && v > 0 && lines[v - 1]->row == b.row;
 
-        if (!same_row) {
-            ++line;
-            line_gap = gap;
-        }
+        if (!same_row) ++line;
 
         s_page_rows = s_page_rows || same_row;
 
@@ -2261,13 +2375,13 @@ int build_mod_page(uint8_t* rdram, const std::string& page, uint8_t parent)
         const uint8_t native = frontend_menu_id(b.page);
         const int32_t target = native != MENU_NONE ? (int32_t)native : (int32_t)page_id(b.page);
         const int32_t param = language_pick ? std::atoi(b.transition.c_str() + 9) : opener ? target : (b.type != BType::Label && selfsub) ? (int32_t)self_id : 0;
-        int32_t scale_bits = sc;
+        const float scale = b.scale * fit.scale;
+        int32_t scale_bits = 0;
 
-        if (b.scale != 1.0f) std::memcpy(&scale_bits, &b.scale, 4);
+        std::memcpy(&scale_bits, &scale, 4);
 
-        const int y = 36 * (line - j) + line_gap + b.y - lift;
+        const int y = rs64::menu::row_offset(base, count, j, fit.first + (int)(top_of[v] * fit.scale)) + b.y;
         write_slot(rdram, j, Slot{ (int32_t)lbl, sub, param, (int16_t)b.x, (int16_t)y, scale_bits });
-        gap += b.gap_after;
         s_slot[j] = { true, b.type, b.behavior, b.confirm, fns.action, fns.toggle_get, fns.toggle_set,
                       b.smin, b.smax, b.sstep, b.label_on, b.label_off };
         set_bar_layout(&s_slot[j], b);
@@ -2288,18 +2402,24 @@ int build_mod_page(uint8_t* rdram, const std::string& page, uint8_t parent)
             s_slot[j].live_text = text;
             s_slot[j].live_buf = live;
         }
+
+        if (live && b.input > 0) {
+            s_slot[j].input_x = b.x;
+            s_slot[j].input_w = b.input;
+            write_live(rdram, live, place_input(rdram, j, s_slot[j], text));
+        }
     }
 
     s_slot_line[back_slot] = line + 1;
-    const int back_y = 36 * (line + 1 - back_slot) + gap - lift;
+    const int back_y = rs64::menu::row_offset(base, count, back_slot, rs64::menu::kPageBackY);
     write_slot(rdram, back_slot, Slot{ (int32_t)alloc_str(rdram, back_text()), SUBTYPE_SUBMENU, parent, 0, (int16_t)back_y, sc });
     s_slot[back_slot].sound = kSfxBack;
-    wr_b(rdram, GCMD_OFF + 0x95, (uint8_t)(lines.size() + 1));
+    wr_b(rdram, GCMD_OFF + 0x95, (uint8_t)count);
 
     // The B button returns to gCurrentMenuData+0x05; a page goes back where BACK does.
     wr_b(rdram, GCMD_OFF + 0x05, parent);
 
-    return (int)lines.size() + 1;
+    return count;
 }
 
 // ---- LANGUAGE page with more languages than it has rows: the language slots scroll through every language ----
@@ -2469,6 +2589,22 @@ void publish_list_view(uint8_t* rdram)
     const uint64_t ys = (uint64_t)(v.y0 & 0xFF) << 48 | (uint64_t)(v.y1 & 0xFF) << 40;
 
     s_list_view.store(shown ? menu << 56 | ys | (uint64_t)(v.total & 0xFFFF) << 24 | (uint64_t)(v.visible & 0xFF) << 16 | (uint64_t)(v.top & 0xFFFF) : 0);
+}
+
+// The shown page's text field boxes by entry, for other threads: center x << 16 | width (0 = not a field).
+std::atomic<uint32_t> s_input_box[MAX_ENTRIES];
+
+void publish_input_boxes(uint8_t* rdram)
+{
+
+    const bool page = page_name(rd_b(rdram, GCMD_OFF + 0x04)) != nullptr;
+
+    for (int i = 0; i < MAX_ENTRIES; ++i)
+    {
+        const bool field = page && s_slot[i].set && s_slot[i].input_w > 0;
+
+        s_input_box[i].store(field ? (uint32_t)(uint16_t)(int16_t)s_slot[i].input_x << 16 | (uint32_t)(uint16_t)s_slot[i].input_w : 0);
+    }
 }
 
 } // namespace rs64::menucfg
@@ -2864,6 +3000,16 @@ extern "C" int rs64_list_view(int* menu, int* total, int* visible, int* top, int
     return v != 0;
 }
 
+extern "C" int rs64_menu_input_box(int slot, int* x)
+{
+
+    const uint32_t v = slot >= 0 && slot < MAX_ENTRIES ? s_input_box[slot].load() : 0;
+
+    *x = (int16_t)(v >> 16);
+
+    return (int)(v & 0xFFFF);
+}
+
 extern "C" void rs64_list_scroll_to(int top) {
     s_list_scroll_req.store(top);
 }
@@ -2892,6 +3038,7 @@ extern "C" void rs64_menu_pass(uint8_t* rdram, recomp_context* ctx)
         page_row_nav(rdram);
     }
 
+    inputs_pass(rdram, ctx);
     controls_pass(rdram, ctx);
     mods_pass(rdram, ctx);
     languages_pass(rdram, ctx);
@@ -3049,6 +3196,7 @@ extern "C" void rs64_menu_frame(uint8_t* rdram, recomp_context* ctx)
     mods_frame(rdram, ctx);
     languages_frame(rdram, ctx);
     publish_list_view(rdram);
+    publish_input_boxes(rdram);
     note_frame(rdram, ctx);
 
     bool lock_shown = false;
@@ -3077,8 +3225,8 @@ extern "C" void rs64_menu_frame(uint8_t* rdram, recomp_context* ctx)
 
             if (t.empty() || t == b.live_text) continue;
 
-            write_live(rdram, b.live_buf, t);
             b.live_text = t;
+            write_live(rdram, b.live_buf, b.input_w ? place_input(rdram, i, b, t) : t);
             mask |= 1u << i;
         }
 

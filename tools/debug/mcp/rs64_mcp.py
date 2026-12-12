@@ -1214,7 +1214,7 @@ class CurrentGame:
         return getattr(self._games[name], attr)
 
 
-def launch_instance(games, name, config="Debug", env=None, args=None, timeout_s=60, record=None, settings=None, coop=None):
+def launch_instance(games, name, config="Debug", env=None, args=None, timeout_s=60, record=None, settings=None, coop=None, skip_intro=None):
     """Launch games[name]. While another instance runs it gets its own game folder and must use the same build config; coop adds coop_env's variables under env."""
     game = games.setdefault(name, Game())
     game.name = name
@@ -1228,6 +1228,8 @@ def launch_instance(games, name, config="Debug", env=None, args=None, timeout_s=
     game_env.update(env or {})
     game.coop = coop
     game.mp_port = int(game_env.get("ROGUESQ_MP_PORT", 0)) if coop else 0
+    if skip_intro is not None:
+        game_env["ROGUESQ_SKIP_INTRO"] = str(int(skip_intro))
     return game.launch(config, game_env, args, timeout_s, record, settings, isolate=bool(others))
 
 
@@ -1667,9 +1669,9 @@ def serve():
         return register
 
     @tool()
-    def launch(config: str = "Debug", env: dict | None = None, args: list[str] | None = None, timeout_s: float = 60, record: str | None = None, settings: dict | None = None, coop: str | None = None) -> dict:
-        """Launch the game (cwd = build/<config>, RenderDoc injected, muted, dev mode) and connect to its MCP bridge. env adds ROGUESQ_* variables, e.g. {"ROGUESQ_BOOT_TARGET": "level:0"}. record=<path.rec> records the next mission's input (including press) as a replayable recording (ROGUESQ_LS_RECORD; needs a level boot target). settings are roguesq_video.json keys merged over the player's file for this run only, e.g. {"antialiasing": 4, "graphicsAPI": "vulkan", "rayTracing": {"lights": false}}; the game reads and saves a copy in the session folder, so set_config and in-game changes never reach the player's file. A second instance (instance="p2") launched while another runs gets its own copy of the game folder (saves, configs, mods) and must use the same config. coop="host" / "join" pairs instances in scripted co-op on this machine (join needs a running host instance); wait_log("\\[ghost\\] peer in mission") on both before pausing either, since a hold during the mission-start handshake drops the other to solo after 10 s."""
-        return launch_instance(games, current.name, config, env, args, timeout_s, record, settings, coop)
+    def launch(config: str = "Debug", env: dict | None = None, args: list[str] | None = None, timeout_s: float = 60, record: str | None = None, settings: dict | None = None, coop: str | None = None, skip_intro: bool | None = None) -> dict:
+        """Launch the game (cwd = build/<config>, RenderDoc injected, muted, dev mode) and connect to its MCP bridge. env adds ROGUESQ_* variables, e.g. {"ROGUESQ_BOOT_TARGET": "level:0"}. record=<path.rec> records the next mission's input (including press) as a replayable recording (ROGUESQ_LS_RECORD; needs a level boot target). settings are roguesq_video.json keys merged over the player's file for this run only, e.g. {"antialiasing": 4, "graphicsAPI": "vulkan", "rayTracing": {"lights": false}}; the game reads and saves a copy in the session folder, so set_config and in-game changes never reach the player's file. skip_intro=true starts at the main menu, past the logos, intro and title, and false plays them; by default a ROGUESQ_BOOT_TARGET other than cutscene: and demo: skips them. A second instance (instance="p2") launched while another runs gets its own copy of the game folder (saves, configs, mods) and must use the same config. coop="host" / "join" pairs instances in scripted co-op on this machine (join needs a running host instance); wait_log("\\[ghost\\] peer in mission") on both before pausing either, since a hold during the mission-start handshake drops the other to solo after 10 s."""
+        return launch_instance(games, current.name, config, env, args, timeout_s, record, settings, coop, skip_intro)
 
     @tool()
     def attach(port: int = DEFAULT_BRIDGE_PORT) -> dict:

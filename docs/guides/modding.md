@@ -86,8 +86,8 @@ The easiest way to make one is the RS64 Explorer (`tools/web/rs64-explorer`), wh
 
 1. Make your changes:
    - **Textures:** right-click a textured face and pick *Replace texture from image…*
-   - **Object placement:** in a level, right-click a placed object or marker and edit its *Placement* (position, rotation, scale or zone size). Objects can also be duplicated or deleted, except ones the mission script refers to.
-   - **Terrain:** tick *Edit terrain* to sculpt and repaint the ground (placed objects follow it), or import a grey heightmap PNG. Raising or lowering past the level's height range grows it, and the whole level's ground then moves in coarser height steps.
+   - **Object placement:** in a level, click the pencil, pick an object or marker and drag it or set its values in the panel. Objects can also be duplicated or deleted, except ones the mission script refers to.
+   - **Terrain:** click the pencil and pick *Terrain* mode to sculpt and repaint the ground (placed objects follow it), or import a grey heightmap PNG. Raising or lowering past the level's height range grows it, and the whole level's ground then moves in coarser height steps.
    - **Models:** on a player craft, enemy or building in the Models tab, pick *Import model (.glb)…*. A craft's engines, glows and canopy stay; the model's textures take the model's own texture slots, largest first, and a building whose textures others in its level share keeps its colours only.
 2. Click *Export mod* and extract the zip into `mods/`. With more than one kind of change (Levels, Models, Audio, UI, Fonts), it asks how to split them: one mod per kind, groups you name (*+ Group*, then move changes into them), or all in one. Changes that need each other, such as a level and the custom ship it places, always export together, and the dialog says so. The groups are saved with the project.
 
@@ -299,6 +299,78 @@ In the explorer, rules are attached to the object they are about: select an area
 Anything the rules cannot say goes in a native mod, which can add its own actions, checks and `custom` events ([Level rules actions](../engine/modding-host-api.md#level-rules-actions)), and run any rules action or read and set rule variables from its own code. A code mod (`.nrm`) can do the same through the `rs64_run_rule_line`, `rs64_rule_var_*` and `rs64_fire_rule_event` exports.
 
 The [exhaust-color](../../mods/exhaust-color/) mod is a different approach: it recolors every craft's exhaust from the player's ROM at startup, driven by a config option.
+
+## Texture packs
+
+A texture pack replaces the game's textures with higher-resolution or redrawn ones. It is separate from the mods above: it does not go in `mods/` or show in the MODS list.
+
+### Using a pack
+
+A pack is a `.rtz` file, a `.zip` or a folder, with `rt64.json` at its top level. Put it next to the game executable and start the game with its name:
+
+```bash
+RogueSquadron64Recomp.exe --texture-pack my-pack.rtz
+```
+
+To use it every time, add `--texture-pack my-pack.rtz` to the game's shortcut. In [RecompLauncher](https://recomplauncher.com), pick the pack under *Add-ons* in the game's setup instead. The log says `[RT64] texture pack 'my-pack.rtz' load OK` when the pack was found. One pack loads at a time this way.
+
+### Making a pack
+
+To change a few textures on a model, an [asset mod](#asset-mods) is easier. For a pack:
+
+1. Make a folder for the pack and put your PNG or DDS images in it. PNG is easiest to start with, and [a large pack should end up as DDS](#retexturing-the-whole-game).
+2. Start the game with `--hle-dev-mode`, which turns on RT64's inspector. It is off by default in release builds.
+3. Press **F1**, open the *Textures* tab, click *Load directory* and pick the folder.
+4. Pause on a frame that shows the texture, right-click it, expand its tile and click *Replace*. Pick your image from the pack's folder.
+5. Click *Save directory* in the *Textures* tab. This writes `rt64.json`.
+
+**F4** turns the replacements on and off to compare them with the originals.
+
+[RT64's texture pack guide](../../lib/rt64/TEXTURE-PACKS.md) covers the `rt64.json` format, DDS conversion and packing the folder into a `.rtz` to share.
+
+#### Image sizes
+
+- Scale both sides of a texture by the same whole number, such as 2x or 4x, and keep every detail in the same place.
+- The game often stores a texture in a larger area, usually 16, 32, 64, 128 or 256 pixels a side, and shows only part of it. A pack image has to cover the stored size. For a 48x24 texture stored as 64x32, a 2x image is 128x64 with the picture in the top left 96x48. Fill the rest by repeating its last row and column.
+- The stored size is the `width` and `height` in the `.tile.json` next to the texture in a [dump](#dumping-textures).
+- Many textures are grayscale, with brightness also used as transparency (`"fmt": 4` in the `.tile.json`). Give those an alpha channel equal to the gray value.
+
+#### Dumping textures
+
+To map many textures at once, dump them as you play. This works in release builds and also turns on the inspector (**F1**):
+
+```bash
+RogueSquadron64Recomp.exe --texture-dump my-dump
+```
+
+Every texture the game loads is saved to that folder, so play through the levels you want to cover. If the inspector is already on, *Start dumping textures* in its *Textures* tab does the same. The files are raw texture data, not images: [RT64's `texture_hasher`](../../lib/rt64/TEXTURE-PACKS.md#generating-hashes) turns them into an `rt64.json`.
+
+#### Retexturing the whole game
+
+Work in PNG, then convert the finished images to DDS before you share the pack. PNG is fine for testing or a few small textures, but a full pack of them loads slowly and can fill the graphics card's memory.
+
+| Format | Video memory for a 1024x1024 image | Use it for |
+| --- | --- | --- |
+| PNG | About 4 MB | Editing and testing |
+| DDS (BC7) | About 1 MB, or 1.3 MB with mipmaps | The pack you share |
+
+1. Convert each PNG to a DDS with the same name, in **BC7** format with **mipmaps**, using [Texconv](https://github.com/Microsoft/DirectXTex/wiki/Texconv) or [Compressonator](https://gpuopen.com/compressonator/). Mipmaps are smaller copies of the image that stop it shimmering in the distance. `rt64.json` needs no changes, because the game uses the DDS when both files are there.
+2. Run these from the folder that holds your pack, using `texture_packer` from [RT64's texture pack tools](https://github.com/rt64/rt64/releases/tag/texture_pack_tools). The first makes a small preview of every texture to show while the full one loads. The second writes `my-pack.rtz` inside the pack folder, leaving out any PNG that has a DDS.
+
+```bash
+texture_packer my-pack --create-low-mip-cache
+texture_packer my-pack --create-pack
+```
+
+Run both again whenever an image changes. Keep your PNGs, since BC7 loses a little quality each time an image is converted.
+
+One BC7 pack works on every device. The Raspberry Pi, many phones and very old graphics cards can't read BC7, so the game unpacks it for them as it loads. That takes as much memory as PNG, so on those devices an image over 512 pixels is shown at a smaller size, taken from its mipmaps. Without mipmaps it loads at full size.
+
+#### Limits in this game
+
+- Textures the game redraws as it runs, such as the HUD radar, can't be replaced.
+- Ground textures can't be replaced on D3D11 or on small GPUs.
+- Dump textures with this game, not another RT64 build, because some textures get a different hash here.
 
 ## Light mods
 

@@ -138,6 +138,32 @@ runs = [
   { level = 15, craft = 8, cheats = "HALIFAX?" },
 ]
 
+# RetroAchievements: each mission recording (under tools/debug/recordings) replayed with the retroachievements mod signed in, its level's medal cleared first,
+# listing exactly the set's achievements it must trigger once the mission starts. Needs RS64_RA_LOGIN naming a login.json the mod wrote, and skips without one.
+# The Moff Seerdon run ends in a game over, so it must trigger nothing.
+[achievements]
+runs = [
+  { rec = "00-ambush-at-mos-eisley/mos_eisley.rec", expect = ["Most Easy", "Hero of Mos Eisley"] },
+  { rec = "01-rendezvous-on-barkhesh/rendezvous_on_barkhesh_20261120_171418.rec", expect = ["Supply Run"] },
+  { rec = "02-the-search-for-the-nonnah/the_search_for_the_nonnah_20261003_170522.rec", expect = ["Search Complete", "Taking Nonnah This"] },
+  { rec = "03-defection-at-corellia/defection_at_corellia_20261118_191957.rec", expect = ["Crix Madine Joins the Party"] },
+  { rec = "04-liberation-of-gerrard-v/liberation_of_gerrard_v_20261119_170322.rec", expect = ["Stopping the Imperial Thieves", "Independence Day"] },
+  { rec = "05-the-jade-moon/the_jade_moon_20261119_171142.rec", expect = ["Moon Raid", "Full Moon Destruction"] },
+  { rec = "06-imperial-construction-yards/imperial_construction_yards_20261120_170347.rec", expect = ["Construction Destruction"] },
+  { rec = "07-assault-on-kile-ii/assault_on_kile_ii_20261119_194907.rec", expect = ["Bombs Away"] },
+  { rec = "08-rescue-on-kessel/rescue_on_kessel_20261119_194433.rec", expect = ["Wedge Joins the Party", "Commendable Rescue"] },
+  { rec = "09-prisons-of-kessel/prisons_of_kessel_20261119_200534.rec", expect = ["Freedom at Last"] },
+  { rec = "10-battle-above-taloraan/battle_above_taloraan_20261007_134057.rec", expect = ["Noxious Raid"] },
+  { rec = "11-escape-from-fest/escape_from_fest_20261007_134847.rec", expect = ["Don't Trip Up!"] },
+  { rec = "12-blockade-on-chandrila/blockade_on_chandrila_20261007_135613.rec", expect = ["A Run-In With a Moff", "Not Even a Scratch"] },
+  { rec = "13-raid-on-sullust/raid_on_sullust_20261007_140400.rec", expect = ["Burning Revenge"] },
+  { rec = "14-moff-seerdons-revenge/moff_seerdons_revenge_20261007_141118.rec", expect = [] },
+  { rec = "15-the-battle-of-calamari/the_battle_of_calamari_20261121_155913.rec", expect = ["It's a Trap!"] },
+  { rec = "16-beggars-canyon/beggars_canyon_20261119_200217.rec", expect = ["Skyhopper Racing", "Race Against Wedge"] },
+  { rec = "17-the-death-star-trench-run/the_death_star_trench_run_20261119_201651.rec", expect = ["May the Force Be With You"] },
+  { rec = "18-the-battle-of-hoth/the_battle_of_hoth_20261120_165913.rec", expect = ["Thou Hoth Won"] },
+]
+
 # Differences already understood: compare shows a matching problem as known, with its reason, and the row fails only for problems no entry explains.
 # platform: the run it applies to (one name or a list); targets: patterns on the path under the platform folder; problem: a regex over the problem text;
 # when (optional): a regex another problem of the same row must also match, so a picture change alone still fails.
