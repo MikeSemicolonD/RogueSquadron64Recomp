@@ -95,6 +95,10 @@ static void testCutoutShadeAlpha() {
     CHECK(((flags >> 8) & 0xFFu) == 255u);
     CHECK(((flags >> 2) & 0x3Fu) == (206u >> 2));
     CHECK(packCutoutShade(faces, {}, 0, 2) == 0xFFFFFFFCu);
+
+    // A depthless glow has both low bits, which the translucent and sky rays in RS64Trace.hlsli skip, and keeps its shade.
+    CHECK(CutoutGlow == (CutoutTranslucent | CutoutSky));
+    CHECK(((CutoutGlow | flags) & ~3u) == flags);
 }
 
 // The map's water plane normal: map y under a scale, a quarter turn about x (y -> z), and a shear that leaves the plane's directions alone.
