@@ -328,6 +328,13 @@ To change a few textures on a model, an [asset mod](#asset-mods) is easier. For 
 
 [RT64's texture pack guide](../../lib/rt64/TEXTURE-PACKS.md) covers the `rt64.json` format, DDS conversion and packing the folder into a `.rtz` to share.
 
+#### Image sizes
+
+- Scale both sides of a texture by the same whole number, such as 2x or 4x, and keep every detail in the same place.
+- The game often stores a texture in a larger area, usually 16, 32, 64, 128 or 256 pixels a side, and shows only part of it. A pack image has to cover the stored size. For a 48x24 texture stored as 64x32, a 2x image is 128x64 with the picture in the top left 96x48. Fill the rest by repeating its last row and column.
+- The stored size is the `width` and `height` in the `.tile.json` next to the texture in a [dump](#dumping-textures).
+- Many textures are grayscale, with brightness also used as transparency (`"fmt": 4` in the `.tile.json`). Give those an alpha channel equal to the gray value.
+
 #### Dumping textures
 
 To map many textures at once, dump them as you play. This works in release builds and also turns on the inspector (**F1**):
