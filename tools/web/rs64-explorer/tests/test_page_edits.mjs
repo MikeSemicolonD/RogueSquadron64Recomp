@@ -83,6 +83,21 @@ const differ = (a, b) => {
   }
 };
 
+// How the reads differ from what they should be, or null. Panels catch up a moment after an undo, so they get 4 s to.
+const readsDiffer = async (list, want) => {
+  const end = Date.now() + 4000;
+
+  for (;;)
+  {
+    const why = differ(await reads(list), want);
+
+    if (!why || Date.now() > end)
+      return why;
+
+    await page.waitForTimeout(100);
+  }
+};
+
 const LV0 = 'data/level/lv_0';
 const levelRead = [['rs64_level_objects', { limit: 2000 }]];
 
@@ -466,7 +481,14 @@ const CASES = [
     name: 'lights_set_preset with a cutscene open',
     edit: 'rs64_lights_set_preset',
     read: [['rs64_lights', {}]],
-    args: async () => (await open('cutscene', 'data/cuts/id0_intro'), { name: 'edit_test', preset })
+
+    // From the Menus tab: an undo has to refresh the cutscene, not the menu left behind it.
+    args: async () => {
+      await open('menu', 'options');
+      await open('cutscene', 'data/cuts/id0_intro');
+
+      return { name: 'edit_test', preset };
+    }
   },
   {
     name: 'mod_level_new',
@@ -524,7 +546,7 @@ async function runCase(c)
     await page.evaluate(() => refreshView());
     await settle(page);
 
-    const viewWhy = differ(await reads(c.read), postRead);
+    const viewWhy = await readsDiffer(c.read, postRead);
 
     if (viewWhy)
       return `view: a read after refreshView differs: ${viewWhy}`;
@@ -552,7 +574,7 @@ async function runCase(c)
     if (dirtyWhy)
       return `undo: unsaved paths differ: ${dirtyWhy}`;
 
-    const undoWhy = differ(await reads(c.read), preRead);
+    const undoWhy = await readsDiffer(c.read, preRead);
 
     if (undoWhy)
       return `undo: a read differs from before the edit: ${undoWhy}`;
@@ -565,7 +587,7 @@ async function runCase(c)
     if (redoCrcWhy)
       return `redo: bytes differ from after the edit: ${redoCrcWhy}`;
 
-    const redoWhy = differ(await reads(c.read), postRead);
+    const redoWhy = await readsDiffer(c.read, postRead);
 
     return redoWhy ? `redo: a read differs from after the edit: ${redoWhy}` : null;
   } catch (e) {
