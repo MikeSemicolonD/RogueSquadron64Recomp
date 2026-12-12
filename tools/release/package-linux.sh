@@ -112,6 +112,8 @@ cp -r "$repo/licenses" "$stage/licenses"
 cp -r "$repo/video-presets" "$stage/video-presets"
 if [ -d "$BUILD_DIR/mods" ]; then
   cp -r "$BUILD_DIR/mods" "$stage/mods"
+  # The build folder keeps mods that platforms.json no longer lists.
+  cmake -DSRC="$repo/mods" -DDST="$stage/mods" -DPLATFORM=desktop -DCLEAN=ON -DBUILT="$BUILD_DIR/built_mods/Release" -P "$repo/tools/mods/stage_mods.cmake"
   rm -rf "$stage/mods/steam-relay"
   find "$stage/mods" -name '*.so' -exec "$STRIP" --strip-unneeded {} +
 fi
