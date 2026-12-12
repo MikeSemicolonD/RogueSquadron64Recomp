@@ -89,7 +89,7 @@ static float terrain_dist_setting() {
 
 extern "C" int rs64_crawl_playing(void);
 
-// Cutscenes and the opening crawl keep the game's own view distance and fog per shot unless the player opts out (keepCutsceneDrawDistance;
+// Cutscenes, mission camera sequences and the opening crawl keep the game's own view distance and fog per shot unless the player opts out (keepCutsceneDrawDistance;
 // ROGUESQ_CINE_DRAW_DIST=0/1 overrides).
 static bool game_owns_view_setting()
 {
@@ -190,7 +190,7 @@ extern "C" void rs64_level_fog_reach(int reach) {
 }
 
 static bool game_owns_view() {
-    return game_owns_view_setting() && (rs64_state_in_cinematic() || rs64_crawl_playing());
+    return game_owns_view_setting() && (rs64_state_in_cinematic() || rs64_crawl_playing() || s_mission_camera_running);
 }
 
 extern "C" float rs64_draw_dist(void)
@@ -315,7 +315,7 @@ extern "C" void rs64_set_language(int lang)
     fprintf(stderr, "[lang] language %d chosen in the menu\n", lang);
 }
 
-// ROGUESQ_LOG_FOG=1: level, far-range base D and its bounds, fog start/end/color the game set, cutscene flag and our multipliers, on change.
+// ROGUESQ_LOG_FOG=1: recording frame, level, far-range base D and its bounds, fog start/end/color the game set, cutscene flag and our multipliers, on change.
 extern "C" void rs64_fog_probe(uint8_t* rdram)
 {
 
@@ -325,7 +325,7 @@ extern "C" void rs64_fog_probe(uint8_t* rdram)
 
     const uint32_t level = rw(rdram, 0x80130B70u);
     const uint32_t rgb = (rb(rdram, 0x8011A873u) << 16) | (rb(rdram, 0x8011A874u) << 8) | rb(rdram, 0x8011A875u);
-    const int cine = rs64_state_in_cinematic();
+    const int cine = rs64_state_in_cinematic() || s_mission_camera_running;
     const float cur[6] = { rf(rdram, 0x8009DEACu), rf(rdram, 0x80130C54u), rf(rdram, 0x80130C58u), rf(rdram, 0x8011A878u), rf(rdram, 0x8011A87Cu), rs64_draw_dist() * 1000.0f + rs64_terrain_dist() };
     static float s_last[6] = {};
     static uint32_t s_level = ~0u, s_rgb = ~0u;
@@ -338,8 +338,8 @@ extern "C" void rs64_fog_probe(uint8_t* rdram)
     s_rgb = rgb;
     s_cine = cine;
 
-    fprintf(stderr, "[fog] level=%u D=%.3f range=%.2f..%.2f fog=%.1f..%.1f rgb=%06X cine=%d dd=%.2f td=%.2f\n",
-            level, cur[0], cur[1], cur[2], cur[3], cur[4], rgb, cine, rs64_draw_dist(), rs64_terrain_dist());
+    fprintf(stderr, "[fog] frame=%u level=%u D=%.3f range=%.2f..%.2f fog=%.1f..%.1f rgb=%06X cine=%d dd=%.2f td=%.2f\n",
+            rs64_ls_mission_frame(), level, cur[0], cur[1], cur[2], cur[3], cur[4], rgb, cine, rs64_draw_dist(), rs64_terrain_dist());
     fflush(stderr);
 }
 
