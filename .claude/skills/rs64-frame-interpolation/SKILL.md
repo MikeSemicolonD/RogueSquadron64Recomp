@@ -1,5 +1,5 @@
 ---
-name: roguesquadron-frame-interpolation
+name: rs64-frame-interpolation
 description: Use when working on RT64 frame interpolation in RogueSquadron64Recomp - objects jitter, wobble, pulse, smear, flicker or snap at 60/120/144 Hz while the game runs ~30 fps; adding a new geometry path that must interpolate; touching matrixId / TransformGroup / G_EX_ID_* / ROGUESQ_F5_NODE_ID / sprite ids / regrid; or deciding whether interpolation can be enabled by default.
 ---
 

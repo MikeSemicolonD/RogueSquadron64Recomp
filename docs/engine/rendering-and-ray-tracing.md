@@ -34,7 +34,7 @@ What the rays hit is built each frame from the main view's draws plus a static t
 | Colours the reflection and GI rays see | `buildRS64HitColors` in `rt64_framebuffer_renderer_rs64.cpp` |
 | Lights that follow sprites or meshes | `f5_push_light`, `f5_push_sprite_presets`, `f5_push_mesh_presets` in the F5 GBI |
 
-The [roguesquadron-raytracing skill](../../.claude/skills/roguesquadron-raytracing/SKILL.md) covers the light pipeline, coordinate spaces and preset keys in depth.
+The [rs64-raytracing skill](../../.claude/skills/rs64-raytracing/SKILL.md) covers the light pipeline, coordinate spaces and preset keys in depth.
 
 ## How objects render
 
@@ -45,7 +45,7 @@ The [roguesquadron-raytracing skill](../../.claude/skills/roguesquadron-raytraci
 | Model UVs | The `03 82` texcoord scale (DMEM 0x140) handled in `rt64_gbi_f3dfactor5.cpp`; compare against `f5_dl_walk.py --tex` |
 | Terrain drawing | See [Terrain renderers](#terrain-renderers) |
 | What is drawn at all, culls, matrices | Game code through `rogue_squadron.toml` hooks; far-away objects are covered under [Far-distance objects](#far-distance-objects) |
-| Smoothness at 60 Hz and above | Matrix and sprite ids in the F5 GBI; see the [roguesquadron-frame-interpolation skill](../../.claude/skills/roguesquadron-frame-interpolation/SKILL.md) |
+| Smoothness at 60 Hz and above | Matrix and sprite ids in the F5 GBI; see the [rs64-frame-interpolation skill](../../.claude/skills/rs64-frame-interpolation/SKILL.md) |
 | A texture's pixels (no code) | A texture pack (F4 toggles replacement) or an asset mod: [modding.md](../guides/modding.md#texture-packs) |
 
 ### Terrain renderers

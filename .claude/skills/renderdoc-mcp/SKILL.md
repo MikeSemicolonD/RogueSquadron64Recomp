@@ -1,6 +1,6 @@
 ---
 name: renderdoc-mcp
-description: Use the RenderDoc MCP server to GPU-debug RogueSquadron64Recomp render bugs from a captured .rdc frame — when a game object is submitted but NOT appearing (or appears wrong) and you need to see, at the GPU level, whether it rasterized, where its verts landed, what state/shader/texture it used, and which pixels it wrote. Use for ANY "why isn't X rendering / why does X look wrong" question where CPU-side traces (DL walks, RDRAM diffs) already show the geometry reaches RT64 but the pixels are wrong or absent — i.e. the drop is RT64/GPU-side. The decisive move is pixel_history to split "rasterized-but-wrong" from "never-rasterized". Covers: opening a capture, mapping passes, saving/reading render targets (and the RGBA16 white-out gotcha), enumerating draws, reading post-VS clip positions, per-pixel write history, and the F5 pass layout + y-down NDC. Triggers on: RenderDoc, .rdc capture, GPU frame debug, pixel_history, get_post_vs_data, "black sky"/skybox, model texture/UV bug, effect/debris not appearing, "submitted but not rasterized", "rasterized-not-presented vs never-rasterized", open_capture, dumps/RenderDoc. Complements roguesquadron-debug (top-level evidence loop) and rt64-integration (renderer internals); this is the GPU-capture arm. Read AGENTS.md first.
+description: Use the RenderDoc MCP server to GPU-debug RogueSquadron64Recomp render bugs from a captured .rdc frame — when a game object is submitted but NOT appearing (or appears wrong) and you need to see, at the GPU level, whether it rasterized, where its verts landed, what state/shader/texture it used, and which pixels it wrote. Use for ANY "why isn't X rendering / why does X look wrong" question where CPU-side traces (DL walks, RDRAM diffs) already show the geometry reaches RT64 but the pixels are wrong or absent — i.e. the drop is RT64/GPU-side. The decisive move is pixel_history to split "rasterized-but-wrong" from "never-rasterized". Covers: opening a capture, mapping passes, saving/reading render targets (and the RGBA16 white-out gotcha), enumerating draws, reading post-VS clip positions, per-pixel write history, and the F5 pass layout + y-down NDC. Triggers on: RenderDoc, .rdc capture, GPU frame debug, pixel_history, get_post_vs_data, "black sky"/skybox, model texture/UV bug, effect/debris not appearing, "submitted but not rasterized", "rasterized-not-presented vs never-rasterized", open_capture, dumps/RenderDoc. Complements rs64-debug (top-level evidence loop) and rt64-integration (renderer internals); this is the GPU-capture arm. Read AGENTS.md first.
 ---
 
 # RenderDoc MCP — GPU frame debugging for RogueSquadron64Recomp
@@ -9,7 +9,7 @@ Audience: AI agents in this repo. This is the **GPU-side** arm of the evidence l
 CPU-side traces (DL walk, RDRAM golden diff) prove the geometry reaches RT64 but the pixels are absent or
 wrong — the drop is then RT64/GPU-side, and the capture shows *exactly* where. It broke open the skybox
 bug in one session (proved the sky never rasterizes, then localized the cause to culling). Read
-`AGENTS.md` and the `roguesquadron-debug` skill first.
+`AGENTS.md` and the `rs64-debug` skill first.
 
 ## Setup facts (see `reference_renderdoc_mcp_setup_2026_09_14` memory)
 - The server is configured in **user-scope** `~/.claude.json` (`mcpServers.renderdoc`), Python 3.11 host,

@@ -1,5 +1,5 @@
 ---
-name: roguesquadron-bug-hunt
+name: rs64-bug-hunt
 description: Use when the user wants to show a RogueSquadron64Recomp bug in the running game themselves - "let's investigate this glitch", "launch me with a recording on", "I'll fly to it", "I'll take you to the spot", "I'm there" - for graphical, ray-tracing, HUD or gameplay bugs that are easier to fly to than to describe.
 ---
 
@@ -7,7 +7,7 @@ description: Use when the user wants to show a RogueSquadron64Recomp bug in the 
 
 The user plays to the bug with the MCP and RenderDoc attached and a recording running, pauses on it, and says so. The recording then replays to that exact frame, which proves the cause and later the fix without the user flying again.
 
-Tool details: `rs64-mcp-usage`. Captures: `renderdoc-mcp`. Lights and RT passes: `roguesquadron-raytracing`.
+Tool details: `rs64-mcp-usage`. Captures: `renderdoc-mcp`. Lights and RT passes: `rs64-raytracing`.
 
 ## 1. Launch
 
