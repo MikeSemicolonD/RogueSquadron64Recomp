@@ -37,6 +37,7 @@ if (-not $NoLaunch) {
         Set-Location $dir
         & $exe --fake-controller --hide-window `
             --set "ROGUESQ_BOOT_TARGET=level:$lvl" `
+            --set "ROGUESQ_SKIP_INTRO=0" `
             --set "ROGUESQ_DUMP_RDRAM_ON_STATE=$list" `
             --set "ROGUESQ_NO_AUDIO_UCODE=1" *>&1
     } -ArgumentList $exe, (Split-Path $exe), $list, $Level

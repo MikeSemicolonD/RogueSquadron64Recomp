@@ -99,14 +99,23 @@ static bool game_owns_view_setting()
     return (s_env >= 0) ? (s_env != 0) : rs64::video::keep_cutscene_draw_distance();
 }
 
-// Skip Intro: not under a cutscene: boot target, which plays through the boot intro call.
+// Skip Intro: on for a boot target past the intro, or with the player's setting; ROGUESQ_SKIP_INTRO=0/1 overrides. Never under a cutscene: target, which plays through the boot intro call.
 extern "C" int rs64_skip_intro(void)
 {
 
-    static const char* s_env = env_str("ROGUESQ_BOOT_TARGET");
-    static const bool s_target = s_env && std::strncmp(s_env, "cutscene:", 9) == 0;
+    static const std::string s_target = [] {
 
-    return !s_target && rs64::video::skip_intro();
+        const char* target = env_str("ROGUESQ_BOOT_TARGET");
+
+        return std::string(target ? target : "");
+    }();
+
+    static const int s_env = env_int("ROGUESQ_SKIP_INTRO", -1);
+
+    if (s_target.rfind("cutscene:", 0) == 0) return 0;
+    if (s_env >= 0) return s_env != 0;
+
+    return (!s_target.empty() && s_target.rfind("demo:", 0) != 0) || rs64::video::skip_intro();
 }
 
 // The co-op client sets the flag "skip_any_cutscene" so it can follow the host's skip of a scene it has not seen.

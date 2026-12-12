@@ -656,7 +656,10 @@ def cutscene_chain(out, cheats, viewer_path, frames, speed):
         enter(game, os.path.join(out, "cutscene_viewer"))
         parent = viewer_path.split("/")[-2]
         wait_nav(game, rf"\[nav\] menu: selected {re.escape(parent)}$", from_start=True)
-        base = game.call("frame_info")["restarts"].get("cutscene", 0)
+        info = game.call("frame_info")
+
+        # restarts leaves out a clock's first start, so with no cutscene yet (the intro skipped) the first movie would count as 0.
+        base = info["restarts"].get("cutscene", 0) if "cutscene" in info["clocks"] else -1
 
         while True:
             end = None

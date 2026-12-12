@@ -26,7 +26,7 @@ Every tool takes `instance` (default `p1`), the game it acts on. A game launched
 
 | Tool | What it does |
 | --- | --- |
-| `launch` | Start the game (cwd `build/<config>`, RenderDoc injected, muted, dev mode) and connect. `env` adds `ROGUESQ_*` variables; `coop` is `host` or `join`. Refuses while its game is still running. |
+| `launch` | Start the game (cwd `build/<config>`, RenderDoc injected, muted, dev mode) and connect. `env` adds `ROGUESQ_*` variables; `coop` is `host` or `join`. `skip_intro` picks whether the logos, intro and title are left out (default: yes with a boot target other than `cutscene:` and `demo:`). Refuses while its game is still running. |
 | `attach` | Connect to a game the user started (a Debug build serves the bridge on port 47064). Everything but `wait_log` works; `close` only disconnects. |
 | `close` | Kill the game (an attached one is only disconnected). |
 | `status` | `instance`, `running`, `state` (the game state, e.g. `menu.main`, `cutscene`, `attract.demo`), `held`, `pid`, `port`, `exit_code`, `log_path`, `session_dir`. |
