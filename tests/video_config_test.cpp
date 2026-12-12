@@ -380,6 +380,29 @@ static void test_hdr_clamps() {
     rs64::video::set_hdr_boost(0.0f);
 }
 
+static void test_texture_dump_turns_on_inspector() {
+
+    UC uc;
+
+    uc.validate();
+    set_env("ROGUESQ_HLE_DEV_MODE", nullptr);
+    set_env("ROGUESQ_TEXTURE_DUMP_DIR", nullptr);
+    uc.developerMode = false;
+    rs64::video::apply_env_overrides(uc);
+    CHECK(!uc.developerMode);
+
+    set_env("ROGUESQ_TEXTURE_DUMP_DIR", "my-dump");
+    rs64::video::apply_env_overrides(uc);
+    CHECK(uc.developerMode);
+
+    set_env("ROGUESQ_HLE_DEV_MODE", "0");
+    rs64::video::apply_env_overrides(uc);
+    CHECK(!uc.developerMode);
+
+    set_env("ROGUESQ_HLE_DEV_MODE", nullptr);
+    set_env("ROGUESQ_TEXTURE_DUMP_DIR", nullptr);
+}
+
 static void test_hdr_env_override_not_saved() {
 
     UC uc;
@@ -811,6 +834,7 @@ int main() {
     test_hdr_defaults_and_roundtrip();
     test_hdr_clamps();
     test_hdr_env_override_not_saved();
+    test_texture_dump_turns_on_inspector();
     test_keep_cutscene_absent_key_not_migrated();
     test_legacy_terrain_default_and_roundtrip();
     test_terrain_tessellation_default_clamp_and_roundtrip();

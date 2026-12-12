@@ -1366,9 +1366,9 @@ void apply_env_overrides(UC& uc)
         uc.displayBuffering = env_on("ROGUESQ_TRIPLE_BUFFERING") ? UC::DisplayBuffering::Triple : UC::DisplayBuffering::Double;
     }
 
-    // ROGUESQ_HLE_DEV_MODE=1|0: the F1 inspector.
-    if (env_str("ROGUESQ_HLE_DEV_MODE")) {
-        uc.developerMode = env_on("ROGUESQ_HLE_DEV_MODE");
+    // ROGUESQ_HLE_DEV_MODE=1|0: the F1 inspector. A texture dump turns it on unless this says otherwise.
+    if (env_str("ROGUESQ_HLE_DEV_MODE") || env_str("ROGUESQ_TEXTURE_DUMP_DIR")) {
+        uc.developerMode = env_on("ROGUESQ_HLE_DEV_MODE", true);
     }
 
     // ROGUESQ_TEX_FILTER=nearest|linear|aa drives both the VI upscale filter (filtering) and the per-texture sampler (threePointFiltering).

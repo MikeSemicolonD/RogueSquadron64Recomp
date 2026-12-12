@@ -90,7 +90,9 @@ const NOT_FOLLOWED = {
   'docs/guides/co-op-setup.md#forward-the-port-by-hand': 'a router',
   'docs/guides/adding-menus-and-buttons.md#where-menu-files-are-read-from': 'an order, not steps',
   'docs/guides/modding.md#getting-started': 'builds a code mod with MIPS GCC',
-  'docs/guides/modding.md#asset-mods': 'each change in it has its own page'
+  'docs/guides/modding.md#asset-mods': 'each change in it has its own page',
+  'docs/guides/modding.md#making-a-pack': 'done by hand in RT64\'s inspector',
+  'docs/guides/modding.md#retexturing-the-whole-game': 'uses DDS conversion tools'
 };
 
 // What differs between the pages' steps and the ones followed here.
