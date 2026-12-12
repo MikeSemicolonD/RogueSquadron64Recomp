@@ -251,7 +251,8 @@ uint16_t menu_fixed_mask(const RawState& s, bool esc_is_start = false);
 uint16_t menu_buttons(uint16_t bound, uint16_t fixed);
 
 // Which inputs a rebind capture takes: anything (the F6 window), or one device's. Mouse motion never binds. With clear_keys, Delete and Backspace clear the binding instead.
-struct CaptureFilter { bool any = true; Device device = Device::Keyboard; bool clear_keys = false; };
+// lever: axes only, bound as soon as one moves, since a throttle lever stays where it is pushed and never releases.
+struct CaptureFilter { bool any = true; Device device = Device::Keyboard; bool clear_keys = false; bool lever = false; };
 
 bool capture_accepts(const CaptureFilter& f, const Source& s);
 

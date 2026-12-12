@@ -203,6 +203,11 @@ static void controls_menu_checks()
     assert(capture_accepts(af, key(SDL_SCANCODE_G)) && capture_accepts(af, Source{ SourceKind::JoyHat, 0, 1, 0 }));
     assert(!capture_accepts(af, Source{ SourceKind::MouseAxis, 1, -1 }));
 
+    // A throttle capture takes axes only.
+    const CaptureFilter tf{ true, Device::Keyboard, false, true };
+    assert(capture_accepts(tf, Source{ SourceKind::JoyAxis, 2, -1, 0 }) && capture_accepts(tf, Source{ SourceKind::PadAxis, SDL_CONTROLLER_AXIS_TRIGGERRIGHT, 1 }));
+    assert(!capture_accepts(tf, key(SDL_SCANCODE_G)) && !capture_accepts(tf, Source{ SourceKind::JoyButton, 0, 0, 0 }));
+
     // menu_fixed_mask_keyboard: confirm/back/start/arrows act in menus whatever the bindings say.
     uint8_t keys[SDL_NUM_SCANCODES] = {0};
     RawState st;

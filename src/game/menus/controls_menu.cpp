@@ -389,7 +389,7 @@ void controls_poll_hold(uint8_t* rdram)
     if (!rs64::app::capture_device_present(s_ctl.dev)) return;
 
     s_ctl.capturing = r;
-    rs64::app::capture_begin({ false, s_ctl.dev, true });
+    rs64::app::capture_begin({ false, s_ctl.dev, true, s_ctl.rows[r].target == ri::Target::Throttle });
     s_ctl.dirty = kCtlAllRows;
 }
 

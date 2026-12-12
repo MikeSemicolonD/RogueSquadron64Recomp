@@ -35,6 +35,21 @@ using recomp::dbg::env_on;
 using recomp::dbg::env_int;
 
 namespace rs64::app {
+
+// The action the in-game Controls page shows for a target; Start has no row there.
+static const char* action_name(rs64::input::Target t)
+{
+
+    static const std::vector<rs64::input::ControlRow> s_rows = rs64::input::control_rows(rs64::input::Device::Joystick);
+
+    for (const auto& r : s_rows)
+    {
+        if (r.target == t) return r.action;
+    }
+
+    return t == rs64::input::Target::Start ? "PAUSE" : rs64::input::target_label(t);
+}
+
 static void draw_controls_ui()
 {
 
@@ -73,7 +88,7 @@ static void draw_controls_ui()
         if (ImGui::Button("Close")) g_show_controls.store(false);
 
         ImGui::Separator();
-        ImGui::TextWrapped("Click Rebind (replace) or Add, then press a key, gamepad button, mouse button, joystick button or hat, or move a joystick axis. Esc cancels.");
+        ImGui::TextWrapped("To change a control, click Rebind next to it, then press the button or move the stick you want. Add keeps the old one too. Esc cancels.");
 
         std::unique_lock<std::mutex> mouse_lock(g_bindings_mtx);
         ImGui::SliderFloat("Mouse sensitivity", &g_bindings.mouse_sensitivity, 0.005f, 0.30f, "%.3f");
@@ -84,7 +99,7 @@ static void draw_controls_ui()
         ImGui::Checkbox("Invert Y", &g_bindings.mouse_invert_y);
         mouse_lock.unlock();
 
-        ImGui::TextDisabled("Mouse-steering is automatic while the window is focused; F6 or Esc closes this.");
+        ImGui::TextDisabled("F6 or Esc closes this window.");
         bool fs = rs64_get_fullscreen() != 0;
 
         if (ImGui::Checkbox("Fullscreen", &fs)) rs64_set_fullscreen(fs);
@@ -97,9 +112,9 @@ static void draw_controls_ui()
             std::lock_guard<std::mutex> lk(g_bindings_mtx);
             ImGui::Checkbox("Joystick input", &g_bindings.joystick_enabled);
             ImGui::SameLine();
-            ImGui::TextDisabled("(untick to ignore connected joysticks)");
+            ImGui::TextDisabled("(untick to ignore joysticks)");
             ImGui::SliderFloat("Analog stick range", &g_bindings.stick_range, 60.0f, 127.0f, "%.0f");
-            ImGui::TextDisabled("Full gamepad/joystick deflection. The N64 stick reaches ~80 and the game saturates there.");
+            ImGui::SetItemTooltip("How far the stick turns the ship at full tilt. 80 is the N64 stick.");
 
             if (g_bindings.joy_devices.empty()) ImGui::TextDisabled("No joysticks seen yet.");
 
@@ -133,13 +148,23 @@ static void draw_controls_ui()
                 ImGui::PopID();
             }
 
-            const float tp = g_throttle.load();
+            ri::RawState lever;
+            lever.pad = controller;
+            lever.joys = g_joy_by_dev.data();
+            lever.joys_len = (int)g_joy_by_dev.size();
+
+            // Read here: the input poll stops updating g_throttle while this window is open.
+            const float tp = ri::throttle_position(g_bindings, lever);
 
             if (tp >= 0.0f) ImGui::ProgressBar(tp, ImVec2(220, 0), "Throttle");
-            else ImGui::TextDisabled("Throttle: not bound (pull the lever back, click Rebind on Throttle, then push it forward).");
 
-            ImGui::SliderFloat("Cruise at", &g_bindings.throttle_cruise, 0.05f, 0.95f, "%.2f");
-            ImGui::TextDisabled("Lever back = slowest, forward = fastest; the \"Cruise at\" position gives the craft's normal speed.");
+            ImGui::TextUnformatted("To set up a throttle lever:");
+            ImGui::TextUnformatted("  1. Pull the lever all the way back.");
+            ImGui::TextUnformatted("  2. Click Rebind next to THROTTLE in the list below.");
+            ImGui::TextUnformatted("  3. Push the lever all the way forward.");
+
+            ImGui::SliderFloat("Normal speed at", &g_bindings.throttle_cruise, 0.05f, 0.95f, "%.2f");
+            ImGui::SetItemTooltip("Lever position for normal speed. 0 is all the way back, 1 is all the way forward.");
         }
 
         if (ImGui::CollapsingHeader("Rumble"))
@@ -244,32 +269,41 @@ static void draw_controls_ui()
             if (r != 0) capture_target = -1;
         }
 
-        ImGui::BeginChild("binds", ImVec2(0, 0), true);
+        ImGui::BeginChild("binds", ImVec2(0, std::max(ImGui::GetContentRegionAvail().y, 240.0f)), true);
         std::unique_lock<std::mutex> binds_lock(g_bindings_mtx);
 
-        for (int t = 0; t < ri::target_count(); ++t) {
+        const bool table = ImGui::BeginTable("bind_rows", 3, ImGuiTableFlags_RowBg);
+
+        if (table) {
+            ImGui::TableSetupColumn("input", ImGuiTableColumnFlags_WidthFixed);
+            ImGui::TableSetupColumn("bound", ImGuiTableColumnFlags_WidthStretch);
+            ImGui::TableSetupColumn("edit", ImGuiTableColumnFlags_WidthFixed);
+        }
+
+        for (int t = 0; table && t < ri::target_count(); ++t) {
             ImGui::PushID(t);
-            ImGui::Text("%s", ri::target_label((ri::Target)t));
-            ImGui::SameLine(120);
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(action_name((ri::Target)t));
+            ImGui::TableNextColumn();
 
             if (capture_target == t)
             {
-                ImGui::TextColored(ImVec4(1, 1, 0, 1), "[press an input...]");
+                ImGui::TextColored(ImVec4(1, 1, 0, 1), t == (int)ri::Target::Throttle ? "Push the lever forward..." : "Press or move it now...");
             } else {
                 std::string b;
 
-                for (const auto& s : g_bindings.targets[t]) { if (!b.empty()) b += ", "; b += ri::source_label(s); }
+                for (const auto& s : g_bindings.targets[t]) { if (!b.empty()) b += ", "; b += ri::menu_source_name(s); }
 
-                ImGui::TextUnformatted(b.empty() ? "(unbound)" : b.c_str());
+                ImGui::TextWrapped("%s", b.empty() ? "(unbound)" : b.c_str());
             }
 
-            ImGui::SameLine(330);
+            ImGui::TableNextColumn();
 
             if (ImGui::SmallButton("Rebind")) {
                 capture_target = t;
                 capture_append = false;
                 binds_lock.unlock();
-                capture_begin({});
+                capture_begin({ .lever = t == (int)ri::Target::Throttle });
                 binds_lock.lock();
             }
 
@@ -279,7 +313,7 @@ static void draw_controls_ui()
                 capture_target = t;
                 capture_append = true;
                 binds_lock.unlock();
-                capture_begin({});
+                capture_begin({ .lever = t == (int)ri::Target::Throttle });
                 binds_lock.lock();
             }
 
@@ -289,6 +323,8 @@ static void draw_controls_ui()
 
             ImGui::PopID();
         }
+
+        if (table) ImGui::EndTable();
 
         binds_lock.unlock();
         ImGui::EndChild();
@@ -355,6 +391,8 @@ static void draw_mods_ui() {
 
     if (!g_show_controls.load()) return;
 
+    // Right of the Controls window, which opens at 60,60 and is 560 wide.
+    ImGui::SetNextWindowPos(ImVec2(640, 60), ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowSize(ImVec2(460, 380), ImGuiCond_FirstUseEver);
 
     if (ImGui::Begin("Mods"))

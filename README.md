@@ -189,11 +189,11 @@ Actions are for the game's default **Luke** controller setting. The other contro
 - **DualSense Adaptive Trigger Support:** Ship speed affects the resistance of the Thrust & Brake triggers. Brake trigger becomes *resistive* if the speed is beyond cruising speed. Thrust trigger becomes *resistive* if at cruise speed or less.
 
 > [!TIP]
-> When binding the throttle, move the lever to the opposite position, click **Rebind** on 'Throttle', then push/pull it forward/back.
+> To bind a throttle, pull the lever all the way back, click **Rebind** next to **THROTTLE**, then push it all the way forward.
 >
-> Twist grip or rudder pedals can do one of two things depending on how you bind them. Bind them to **StickLeft/StickRight** and they'll add to `stick X` since inputs on the same stick direction add together.
+> Twist grip or rudder pedals can do one of two things depending on how you bind them. Bind them to **TURN LEFT/TURN RIGHT** and they'll add to `stick X` since inputs on the same stick direction add together.
 >
-> Bind them to **RollLeft/RollRight** and they'll give a dedicated roll axis. Hold the 'Roll' button then twist to roll.
+> Bind them to **ROLL LEFT/ROLL RIGHT** and they'll give a dedicated roll axis. Hold the **ROLL** button then twist to roll.
 
 #### Function Hotkeys
 
