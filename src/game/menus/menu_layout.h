@@ -153,4 +153,30 @@ inline std::string condition_key(const std::string& c, const std::string& mod_id
     return c.substr(0, at + 7) + mod_id + ":" + c.substr(at + 7);
 }
 
+// Front-end page layout in the game's menu units (640 x 480, y 0 near the middle): the title and BACK stay where the game's OPTIONS has them.
+inline constexpr int kPageTitleY = 22, kPageBackY = 164;
+
+// Lines of a page between its title (or the note under it) and BACK: span = the last line's top below the first's.
+struct PageFit { int first; float scale; };
+
+// The lines are centered in that space; more than fit are drawn closer and smaller.
+inline PageFit fit_page(int span, bool note)
+{
+
+    const int top = note ? -104 : -144;
+    const int bottom = 122;
+    const float scale = span > bottom - top ? (float)(bottom - top) / (float)span : 1.0f;
+
+    return { (top + bottom - (int)((float)span * scale)) / 2, scale };
+}
+
+// The game draws entry i at list_base + 36 i - 18 count + its y offset, and the title 18 lower per entry fewer than 8: the offsets for an absolute y.
+inline int row_offset(int base, int count, int i, int y) {
+    return y - base - 36 * i + 18 * count;
+}
+
+inline int title_offset(int base, int count) {
+    return kPageTitleY - base + 18 * (count - 8);
+}
+
 } // namespace rs64::menu

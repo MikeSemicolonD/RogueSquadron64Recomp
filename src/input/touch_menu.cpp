@@ -1,5 +1,6 @@
 #include "input/touch_menu.h"
 #include "rs64_toml_hooks.h"
+#include "game/menus/menu_config.h"
 #include "game/menus/menu_layout.h"
 
 #include <algorithm>
@@ -301,6 +302,15 @@ namespace rs64::touch {
             {
                 left = L.center_x + ex0 * L.x_scale;
                 right = L.center_x + ex1 * L.x_scale;
+            }
+
+            int field_x = 0;
+
+            // A text field is its whole box, typed in or empty.
+            if (const int field_w = rs64_menu_input_box(i, &field_x); field_w > 0)
+            {
+                left = L.center_x + (field_x - field_w / 2.0f) * L.x_scale;
+                right = L.center_x + (field_x + field_w / 2.0f) * L.x_scale;
             }
 
             Box b{ i, 0, 0, 0, 0 };

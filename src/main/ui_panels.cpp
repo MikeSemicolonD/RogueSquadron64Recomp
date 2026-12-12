@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <mutex>
@@ -21,6 +22,8 @@
 #include "input/touch_config.h"
 #include "game/banner.h"
 #include "game/game_state.h"
+#include "game/menus/menu_config.h"
+#include "game/upstream_compat.h"
 #include "util/debug_logs.h"
 #include "host_api/host_api.h"
 #include "main/main.h"
@@ -496,6 +499,35 @@ static void draw_touch_glyph(ImDrawList* dl, const rs64::touch::ButtonDef& b, fl
     draw_touch_text(dl, b.label, c, word ? r * 0.55f : r * 1.1f, ink);
 }
 
+// The boxes of a mod page's text fields, the highlighted one in the menu's gold.
+static void draw_menu_fields(ImDrawList* dl, float W, float H)
+{
+
+    uint8_t* r = touch_rdram();
+    std::vector<rs64::touch::Box> boxes;
+    rs64::touch::MenuSnapshot snap{};
+
+    if (!r || !rs64::touch::read_menu(r, &snap, &boxes, W, H))
+    {
+        return;
+    }
+
+    for (const rs64::touch::Box& b : boxes)
+    {
+        int x = 0;
+
+        if (rs64_menu_input_box(b.entry, &x) == 0) continue;
+
+        const bool on = b.entry == snap.current;
+        // The glyphs sit low in an entry's tap box, so the drawn box reaches further down.
+        const ImVec2 p0{ b.x0 * W, b.y0 * H };
+        const ImVec2 p1{ b.x1 * W, (b.y1 + 0.2f * (b.y1 - b.y0)) * H };
+
+        dl->AddRectFilled(p0, p1, IM_COL32(255, 255, 255, on ? 36 : 20));
+        dl->AddRect(p0, p1, on ? IM_COL32(232, 184, 74, 255) : IM_COL32(255, 255, 255, 130), 0.0f, 0, std::max(1.0f, H / 360.0f));
+    }
+}
+
 // Touch controls over the game (or the layout editor); with debug_hitboxes, the menu entries' tap boxes.
 static void draw_touch_overlay()
 {
@@ -564,6 +596,10 @@ static void draw_touch_overlay()
                 dl->AddRect({ b.x0 * W, b.y0 * H }, { b.x1 * W, b.y1 * H }, IM_COL32(0, 255, 0, 255), 0.0f, 0, 2.0f);
             }
         }
+    }
+
+    if (!ds.editing && g_active_overlay == 1) {
+        draw_menu_fields(dl, W, H);
     }
 
     ListBar bar{};

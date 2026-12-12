@@ -115,6 +115,30 @@ int main() {
         CHECK(slider_carry(40.5f, 30, 30.5f, 127.0f) == 30.5f);
     }
 
+    // pages_keep_title_and_back_in_place_and_center_their_lines
+    {
+        using namespace rs64::menu;
+
+        for (int count = 1; count <= kMenuRows; ++count)
+        {
+            CHECK(40 + title_offset(40, count) - 18 * (count - 8) == kPageTitleY);
+            CHECK(40 + 36 * (count - 1) - 18 * count + row_offset(40, count, count - 1, kPageBackY) == kPageBackY);
+        }
+
+        const PageFit one = fit_page(0, false);
+        const PageFit three = fit_page(72, false);
+
+        CHECK(three.scale == 1.0f && three.first + 36 == one.first);
+
+        // Eleven lines (DISPLAY SETTINGS with HDR and more) stay above BACK.
+        for (const bool note : { false, true })
+        {
+            const PageFit full = fit_page(360, note);
+
+            CHECK(full.scale < 1.0f && full.first >= (note ? -104 : -144) && full.first + (int)(360 * full.scale) <= 122);
+        }
+    }
+
     std::printf("menu_layout_test: ok\n");
 
     return 0;

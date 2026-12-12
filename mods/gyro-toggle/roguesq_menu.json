@@ -1,8 +1,8 @@
 {
-  "//": "GYRO STEERING sits on the controls-menu mod's CONTROLS page above its reset, or on Game Settings (front end and pause) when that mod is off. type=toggle binds to the built-in 'gyro' toggle. The pause label is space-padded to line up under the native two-column ON/OFF toggles. See docs/guides/adding-menus-and-buttons.md.",
+  "//": "GYRO STEERING sits on the controls-menu mod's CONTROLS page under RUMBLE, or on Game Settings (front end and pause) when that mod is off. type=toggle binds to the built-in 'gyro' toggle. The pause label is space-padded to line up under the native two-column ON/OFF toggles. See docs/guides/adding-menus-and-buttons.md.",
   "buttons": [
     { "id": "gyro_controls", "menu": "controls", "type": "toggle", "toggle": "gyro",
-      "label_on": { "en": "GYRO STEERING: ON", "de": "GYRO-STEUERUNG: AN", "fr": "GYROSCOPE: OUI" }, "label_off": { "en": "GYRO STEERING: OFF", "de": "GYRO-STEUERUNG: AUS", "fr": "GYROSCOPE: NON" }, "index": 6 },
+      "label_on": { "en": "GYRO STEERING: ON", "de": "GYRO-STEUERUNG: AN", "fr": "GYROSCOPE: OUI" }, "label_off": { "en": "GYRO STEERING: OFF", "de": "GYRO-STEUERUNG: AUS", "fr": "GYROSCOPE: NON" }, "index": 4 },
 
     { "id": "gyro_menu", "menu": "game_settings", "type": "toggle", "toggle": "gyro", "requires": "!mod:controls-menu",
       "label_on": { "en": "GYRO STEERING: ON", "de": "GYRO-STEUERUNG: AN", "fr": "GYROSCOPE: OUI" }, "label_off": { "en": "GYRO STEERING: OFF", "de": "GYRO-STEUERUNG: AUS", "fr": "GYROSCOPE: NON" }, "index": 5 },

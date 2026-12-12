@@ -75,14 +75,15 @@ Page entries also take:
 
 | Field | Meaning |
 | --- | --- |
-| `gap_after` | Extra pixels below the line. On a pause-menu page the last line's gap moves BACK down. |
+| `gap_after` | Extra pixels below the line. On the page's last line it does nothing in the front end, where BACK keeps its place. On a pause-menu page the last line's gap moves BACK down. |
 | `scale` | Text scale (default 1). |
 | `row` | Entries with the same row name share one line, left to right in JSON order. Place them with `x` and put `gap_after` on the last one. Up/down moves by line; left/right moves within the row. |
 | `label_src` | Name of a live text source; the label follows it every frame (see [Live labels](#live-labels)). |
+| `input` | On an `action` with `label_src`: draw the entry as a text field, a box this many units wide centered on `x` (1 unit is 1.25 px of the 640 x 480 screen). The text starts at the left edge, and its start is cut when it gets too long. The mod takes the typing itself (`add_key_handler`, `text_input`) and returns the text so far, with `\|` at its end for the caret. Put a `label` in the same `row` to name the field. Example: the ACCOUNT page in [mods/retroachievements](../../mods/retroachievements/roguesq_menu.json). |
 | `left_action`, `right_action` | On an `action`: actions fired by left / right while the entry is selected (A still fires `action`), for a pager line such as the multiplayer list's `< REFRESH >`. While the line starts with `<`, a tap or click on its left half fires `left_action`. |
 | `note` | On a `label`: draw it as small white text instead of a line, so it does not use one of the page's 12 entries. One a page, its `requires` checked every frame; `y` places it (default under the title). Caps, digits and `:;.,?!-'&()/%` only. |
 
-The button that opens a page can set `title_y`, the page title's y offset.
+In the front end every page has its title near the top and BACK near the bottom, with its lines centered between them. A page with more lines than fit draws them closer and smaller. The button that opens a page can set `title_y` to move the title: the offset counts from a place 18 pixels lower for each entry fewer than 8.
 
 ### Fields per type
 

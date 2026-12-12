@@ -186,7 +186,7 @@ bool list_scrollbar(float w, float h, ListBar* out)
         return false;
     }
 
-    float y0 = 2.0f, y1 = -1.0f, x0 = 0.0f, unused = 0.0f;
+    float y0 = 2.0f, y1 = -1.0f, x0 = 0.0f, right = 0.0f, unused = 0.0f;
 
     if (area1 > area0)
     {
@@ -200,6 +200,7 @@ bool list_scrollbar(float w, float h, ListBar* out)
 
         y0 = std::min(y0, b.y0);
         y1 = std::max(y1, b.y1);
+        right = std::max(right, b.x1);
     }
 
     if (y1 <= y0)
@@ -210,6 +211,11 @@ bool list_scrollbar(float w, float h, ListBar* out)
     const float bar_x = (area1 > area0) ? kTextBarGameX : ((menu == kBindingsMenu) ? kBindingsBarGameX : kBarGameX);
 
     rs64::touch::n64_to_window(bar_x, 0.0f, w, h, &x0, &unused);
+
+    // Clear of wide rows (the MODS list); the bindings list is measured for its own place.
+    if (menu != kBindingsMenu) {
+        x0 = std::max(x0, right + kBarWidth * h / w);
+    }
 
     const float th = std::min(y1 - y0, std::max(kBarMinThumb, (y1 - y0) * visible / total));
     const float t0 = y0 + (y1 - y0 - th) * top / (total - visible);

@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -461,6 +462,10 @@ constexpr uint32_t kPressedWord = 0x8013A960u;
 constexpr uint32_t kConfirmBits = 0x9000u;
 constexpr int kSwallowFrames = 15;
 
+// The ACCOUNT page's rows (roguesq_menu.json) and the menu cursor's byte.
+constexpr int kUserRow = 0, kPassRow = 1, kSignRow = 2;
+constexpr uint32_t kCursor = 0x800CE7C4u;
+
 struct Row {
     std::string title;
     std::string description;
@@ -474,6 +479,9 @@ int g_picked = -1;
 
 // 1 = typing the username, 2 = the password.
 int g_typing = 0;
+
+// The field Enter was pressed in, for the game thread.
+std::atomic<int> g_entered{0};
 std::string g_user_in;
 std::string g_pass_in;
 bool g_text_on = false;
@@ -592,10 +600,14 @@ const char* page_text(void*)
     return text(b, "< " + std::to_string(g_page + 1) + word(" OF ", " VON ", " SUR ") + std::to_string(page_count()) + " >");
 }
 
-// The menu font has no asterisk, so a password shows as dots (the host makes the '.' glyph).
+// A field's text with a blinking caret (the host makes the '|' and '.' glyphs); the menu font has no asterisk, so a password shows as dots. A space keeps an empty one blank.
 std::string typed(const std::string& v, bool hide, bool typing)
 {
-    return (hide ? std::string(v.size(), '.') : upper(v)) + (typing ? "_" : "");
+
+    const bool caret = typing && (std::chrono::steady_clock::now().time_since_epoch() / std::chrono::milliseconds(500)) % 2 == 0;
+    const std::string t = (hide ? std::string(v.size(), '.') : upper(v)) + (caret ? "|" : "");
+
+    return t.empty() ? " " : t;
 }
 
 void type_key(const char* utf8, int key)
@@ -611,7 +623,19 @@ void type_key(const char* utf8, int key)
     }
 
     if (key == '\b' && !field.empty()) field.pop_back();
-    if (key == '\r') g_typing = 0;
+    if (key == '\r') g_entered = g_typing;
+}
+
+void sign_in_or_out();
+
+void type_in(int field)
+{
+
+    // Signed in, the page only signs out.
+    if (rc_client_get_user_info(g_client)) return;
+
+    g_typing = field;
+    g_type_guard = kSwallowFrames;
 }
 
 // The typed rows take the pad while typing; the keyboard is on exactly then, and Return (bound to A) is swallowed after.
@@ -619,8 +643,21 @@ int menu_pad(uint32_t, uint8_t* rdram, void*, void*)
 {
 
     uint32_t& pressed = *(uint32_t*)(rdram + (kPressedWord - 0x80000000u));
+    uint8_t& cursor = rdram[(kCursor - 0x80000000u) ^ 3];
+    const int entered = g_entered.exchange(0);
 
     if (g_typing && !g_api->get_flag("menu_page_shown")) g_typing = 0;
+
+    // Enter goes on from the username to the password, and from there signs in.
+    if (g_typing && entered == 1)
+    {
+        cursor = kPassRow;
+        type_in(2);
+    } else if (g_typing && entered == 2) {
+        cursor = kSignRow;
+        g_typing = 0;
+        sign_in_or_out();
+    }
 
     if (g_typing && !g_text_on)
     {
@@ -650,7 +687,15 @@ int menu_pad(uint32_t, uint8_t* rdram, void*, void*)
         return RS64_HOOK_CONTINUE;
     }
 
-    if (pressed & kConfirmBits) g_typing = 0;
+    if (pressed & kConfirmBits)
+    {
+        const bool same = cursor == (g_typing == 1 ? kUserRow : kPassRow);
+
+        g_typing = 0;
+
+        // A click on another row ends the typing and works that row.
+        if (!same) return RS64_HOOK_CONTINUE;
+    }
 
     pressed = 0;
 
@@ -707,12 +752,10 @@ void register_pages()
         refresh_rows();
     }, nullptr);
     g_api->add_action("ra_user_edit", [](void*) {
-        g_typing = 1;
-        g_type_guard = kSwallowFrames;
+        type_in(1);
     }, nullptr);
     g_api->add_action("ra_pass_edit", [](void*) {
-        g_typing = 2;
-        g_type_guard = kSwallowFrames;
+        type_in(2);
     }, nullptr);
     g_api->add_action("ra_sign", [](void*) { sign_in_or_out(); }, nullptr);
 
@@ -733,11 +776,12 @@ void register_pages()
     }, nullptr);
     g_api->add_text_source("ra_user_label", [](void*) -> const char* {
         static std::string b;
-        return text(b, "USERNAME  " + typed(g_user_in, false, g_typing == 1));
+        const rc_client_user_t* user = rc_client_get_user_info(g_client);
+        return text(b, typed(user ? user->display_name : g_user_in, false, g_typing == 1));
     }, nullptr);
     g_api->add_text_source("ra_pass_label", [](void*) -> const char* {
         static std::string b;
-        return text(b, "PASSWORD  " + typed(g_pass_in, true, g_typing == 2));
+        return text(b, typed(g_pass_in, true, g_typing == 2));
     }, nullptr);
     g_api->add_text_source("ra_sign_label", [](void*) -> const char* {
         return rc_client_get_user_info(g_client) ? "SIGN OUT" : "SIGN IN";

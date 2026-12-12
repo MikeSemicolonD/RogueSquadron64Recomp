@@ -27,6 +27,16 @@ const MENU_PAUSE_NAME_X = 236;
 const MENU_PAUSE_VALUE_X = 378;
 const MENU_LIST_BASE = { main_menu: 165, options: 30, controller_settings: -90 };
 
+// The host's layout of a page (fit_page in menu_layout.h), in pixels down the preview: the lines between title and BACK, under the note if it has one, and BACK.
+const MENU_PAGE_TOP = 96;
+const MENU_PAGE_NOTE_TOP = 136;
+const MENU_PAGE_BOTTOM = 362;
+const MENU_PAGE_BACK = 404;
+const MENU_PAGE_NOTE = 94;
+
+// The title_y that leaves the shown page's title where the host puts it.
+let menuPageTitleY = 0;
+
 // The built-in conditions (button_visible in menu_config.cpp; docs/adding-menus-and-buttons.md "requires"), with what each checks.
 const MENU_CONDITIONS = {
   desktop: 'Only on desktop (Windows, Linux, macOS), not on Android',
@@ -263,31 +273,47 @@ async function showMenu(name)
   const pauseTop = 240 - ((shown.length + 1) * MENU_PAUSE_PITCH) / 2;
 
   // The game draws its own BACK lower than the formula (measured on OPTIONS).
-  // A page is the host's layout (build_page): entries with the same row share a line, each gap_after pushes the lines below it down, the list moves
-  // up by half the gaps, and BACK takes the line after the last with every gap above it.
-  const pageLine = new Map();
+  // A page, and GAME SETTINGS with a mod's entries, is the host's layout (build_mod_page): entries with the same row share a line, each gap_after pushes
+  // the lines below it down, the lines are centered between the title and BACK, and more than fit are drawn closer and smaller.
+  const last = shown[shown.length - 1];
+  const paged = !pause && (page || (name === 'game_settings' && last?.alias === 'back' && shown.some((r) => !r.native)));
+  const pageTop = new Map();
+  let pageScale = 1;
 
-  if (page && !pause)
+  if (paged)
   {
-    let line = -1;
-    let gap = 0;
-    let lineGap = 0;
-    const gaps = shown.reduce((s, r) => s + (r.button?.gap_after ?? 0), 0);
+    const lines = shown.slice(0, -1).filter((r) => !r.button?.note);
 
-    shown.forEach((r, v) => {
-      if (!(r.button?.row && v > 0 && shown[v - 1].button?.row === r.button.row))
+    while (lines.at(-1)?.entry?.spacer)
+      shown.splice(shown.indexOf(lines.pop()), 1);
+
+    let top = 0;
+    let gap = 0;
+
+    lines.forEach((r, v) => {
+      if (v > 0 && !(r.button?.row && lines[v - 1].button?.row === r.button.row))
       {
-        line++;
-        lineGap = gap;
+        top += 36 + gap;
+        gap = 0;
       }
 
-      pageLine.set(r, 36 * line + lineGap - Math.trunc(gaps / 2));
+      pageTop.set(r, top);
       gap += r.button?.gap_after ?? 0;
     });
+
+    const from = shown.some((r) => r.button?.note) ? MENU_PAGE_NOTE_TOP : MENU_PAGE_TOP;
+
+    pageScale = Math.min(1, (MENU_PAGE_BOTTOM - from) / top);
+
+    const first = (from + MENU_PAGE_BOTTOM - top * pageScale) / 2;
+
+    pageTop.forEach((t, r) => pageTop.set(r, first + t * pageScale + (r.button?.y ?? 0)));
+    pageTop.set(last, MENU_PAGE_BACK);
+    menuPageTitleY = 18 * (lines.length + 1 - 8) - 18;
   }
 
   const lineTop = (r) => (pause ? pauseTop + MENU_PAUSE_PITCH * (shown.indexOf(r) + 1)
-    : (page ? 240 + base + pageLine.get(r) - 18 * shown.length + (r.native ? 0 : r.button.y ?? 0)
+    : (paged ? pageTop.get(r) ?? (r.button?.y ? 240 + r.button.y : MENU_PAGE_NOTE)
       : 240 + base + 36 * shown.indexOf(r) - 18 * shown.length + (r.native ? r.y ?? 0 : r.button.y ?? 0) - lift + (r.native && r.alias === 'back' ? native?.backGap ?? MENU_BACK_GAP : 0)));
 
   // A page's title belongs to the button that opens it (title, title_y); a front-end menu's is the file's "titles" entry (label, x, y, which
@@ -296,7 +322,7 @@ async function showMenu(name)
   const editable = page || (!pause && native);
   const shownTitle = own?.label ? menuText(own.label, langMenu) : title;
   const tx = MENU_TITLE_X_SCALE * (own?.x ?? 0);
-  const ty = page ? page.title_y ?? 0 : own?.y ?? MENU_TITLE_Y;
+  const ty = page ? MENU_TITLE_Y + (page.title_y ? page.title_y - menuPageTitleY : 0) : own?.y ?? MENU_TITLE_Y;
   const titleKey = page ? page.id : 'title:' + name;
 
   const titleRow = elem('div', {
@@ -339,9 +365,9 @@ async function showMenu(name)
 
         if (page) {
           return editMenuButton(page.id, (b) => {
-            const v = (b.title_y ?? 0) + dy;
+            const v = (b.title_y || menuPageTitleY) + dy;
 
-            if (v)
+            if (v !== menuPageTitleY)
               b.title_y = v;
             else
               delete b.title_y;
@@ -376,7 +402,7 @@ async function showMenu(name)
     row.append(r.native && r.entry.spacer ? elem('span', {
       className: 'menuGap',
       textContent: pause ? '' : 'gap'
-    }) : await menuLineCanvas(text || ' ', color, style, r.button?.scale ?? 1));
+    }) : await menuLineCanvas(text || ' ', color, style, (r.button?.scale ?? 1) * (pageTop.has(r) && r !== last ? pageScale : 1)));
 
     if (pause && r.native && r.entry.value) {
       const v = await menuLineCanvas(r.entry.value, color, style);
@@ -904,7 +930,7 @@ async function menuInspector(menu, doc, b, groups, langMenu)
       title: 'The page title\'s y offset in pixels (or drag the title in the page\'s preview)'
     });
 
-    Object.assign(ty.dataset, { dragOf: 'title:' + b.id, dragAxis: 'y', dragBase: 0, dragScale: 1 });
+    Object.assign(ty.dataset, { dragOf: 'title:' + b.id, dragAxis: 'y', dragBase: menuPageTitleY, dragScale: 1 });
 
     ty.onchange = () => set('title_y', ty.value === '' || +ty.value === 0 ? '' : +ty.value);
     parts.push(field('Opens page', pg), field('Title Y', ty, 'The page title\'s y offset in pixels (or drag the title in the page\'s preview)'));
