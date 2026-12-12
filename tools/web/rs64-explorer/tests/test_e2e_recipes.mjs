@@ -1,7 +1,8 @@
 // node tools/web/rs64-explorer/tests/test_e2e_recipes.mjs <rom.z64> [--browser <channel>] [--only <recipe,...>] [--platform windows|linux]
 // Every recipe in recipes.mjs, made in the RS64 Explorer, exported, installed into a copy of the game and played (US v1.0 ROM, a Release
 // build). Each file the export holds must show in the game's log as used, the mission must start, and nothing may fault or be skipped.
-// A recipe's expect adds to that: log (patterns the run must show) and play (the boot target and what marks it started).
+// A recipe's expect adds to that: log (patterns the run must show), kills (units that must be destroyed) and check (given where each of
+// those was, by name, it says what is wrong, or null). Its play gives the boot target and what marks it started.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { arg, exportMod, launchExplorer, tool } from './page.mjs';
@@ -120,12 +121,16 @@ async function playRecipe(name, r, { why, zip, files })
     return why;
 
   const { args, started } = r.play ?? target(r, files);
-  const want = [...usedLines(files), ...started, ...(r.expect?.log ?? [])];
+  const kills = (r.expect?.kills ?? []).map((n) => new RegExp(`^\\[kill\\] \\S+ (${esc(n)}) .* at (\\S+)$`));
+  const want = [...usedLines(files), ...started, ...kills, ...(r.expect?.log ?? [])];
 
   stageGame();
   await installMod(zip);
 
-  return judge(await play(`recipe ${name}`, { args, until: started, linger: 4 }), want);
+  const run = await play(`recipe ${name}`, { args, until: [...started, ...kills], linger: 4 });
+  const at = () => Object.fromEntries(kills.map((re) => re.exec(run.lines.find((l) => re.test(l)))).map(([, n, pos]) => [n, pos.split(',').map(Number)]));
+
+  return judge(run, want) ?? r.expect?.check?.(at()) ?? null;
 }
 
 let failed = 0;

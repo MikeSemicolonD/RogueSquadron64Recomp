@@ -58,6 +58,17 @@ async function valley(tool, sx, sz)
     await tool('rs64_terrain_brush', s);
 }
 
+// The Skybox button, then a mission's sky.
+async function pickSky(page, mission)
+{
+  await page.click('#skyPick');
+  await page.getByRole('button', { name: `${mission}'s sky` }).click({ timeout: 60000 });
+  await settle(page);
+}
+
+// Why a position is further than reach from where it should be, or null.
+const near = (at, want, reach) => (Math.hypot(...at.map((v, i) => v - want[i])) <= reach ? null : `at ${at}, not ${want}`);
+
 export const RECIPES = {
   'walker-valley': {
     from: 'data/level/lv_k',
@@ -88,6 +99,65 @@ export const RECIPES = {
   'sullust-copy': { from: 'data/level/lv_d', title: 'Sullust Copy', flying: true, copy: true },
 
   'nonnah-copy': { from: 'data/level/lv_2', title: 'Nonnah Copy', flying: true, copy: true },
+
+  // Raid on Sullust's sky picked for Mos Eisley, with the Skybox button.
+  'sky-stock': {
+    stock: 'data/level/lv_0',
+    edit: (tool, page) => pickSky(page, 'Raid on Sullust'),
+    expect: { log: [/\[levels\] level\/sky_0_HOB -> level\/lv_0\/sky_HOB/] }
+  },
+
+  // The same pick in a mod level, which gets sky files of its own.
+  'sky-mod': {
+    from: 'data/level/lv_0',
+    title: 'Sky Copy',
+    description: 'Fly under another sky.',
+    flying: true,
+    shape: (tool, sx, sz, page) => pickSky(page, 'Raid on Sullust'),
+    expect: { log: [/\[levels\] level\/sky_0_HOB -> level\/sky_copy\/sky_HOB/] }
+  },
+
+  // A vaporator moved and its neighbour deleted. A rule destroys the moved one, so the game's kill line says where it stood.
+  'objects': {
+    stock: 'data/level/lv_0',
+    edit: async (tool) => {
+      const units = async () => (await tool('rs64_level_objects', { type: 0, limit: 2000 })).items;
+      const { index } = (await units()).find((u) => u.name === 'Vaporator_08');
+
+      await tool('rs64_level_delete_object', { type: 0, index });
+      await tool('rs64_level_set_object', { type: 0, index: (await units()).find((u) => u.name === 'Vaporator_09').index, pos: [40, -1.3, 20] });
+      await tool('rs64_rules_set', { rules: [{ when: 'after', seconds: 2, actions: [{ do: 'destroy', unit: 'Vaporator_09' }] }] });
+
+      assert.ok(!(await units()).some((u) => u.name === 'Vaporator_08'), 'the deleted one is gone');
+    },
+    expect: {
+      kills: ['Vaporator_09'],
+      check: (at) => near(at.Vaporator_09, [40, -1.3, 20], 1)
+    }
+  },
+
+  // A TIE fighter on a straight path along X, destroyed on the way: it left the path's start and stayed on its line.
+  'paths': {
+    stock: 'data/level/lv_0',
+    edit: async (tool) => {
+      const { added } = await tool('rs64_level_add_enemy', { sub: 12, pos: [30, -14, 60] });
+
+      const paths = async () => (await tool('rs64_level_objects', { type: 3, limit: 2000 })).items;
+      const stock = new Set((await paths()).map((p) => p.name));
+
+      await tool('rs64_level_rename_object', { type: 0, index: added.index, name: 'path_tie' });
+      await tool('rs64_level_set_link', { type: 0, index: added.index, link: 'path', value: '__new' });
+
+      const path = (await paths()).find((p) => !stock.has(p.name));
+
+      await tool('rs64_level_set_path_points', { type: 3, index: path.index, points: [20, 30, 100, 110].map((x) => [x, -14, 60]) });
+      await tool('rs64_rules_set', { rules: [{ when: 'after', seconds: 5, actions: [{ do: 'destroy', unit: 'path_tie' }] }] });
+    },
+    expect: {
+      kills: ['path_tie'],
+      check: ({ path_tie: [x, y, z] }) => (x > 35 && x < 100 && Math.abs(y + 14) < 2 && Math.abs(z - 60) < 2 ? null : `path_tie was destroyed at ${[x, y, z]}, off its path`)
+    }
+  },
 
   // Mos Eisley ground painted with The Battle of Hoth's snow: a texture added from another level through the paint panel, tile paint and
   // Soft paint with it. The level keeps its own _TEX and _PAINT.
