@@ -580,6 +580,7 @@ Here's a list of MCPs that could be useful for this project:
 - [rs64-mcp](docs/engine/rt64-mcp.md): lets an agent launch the recomp, pause on an exact frame, and inspect draws, textures, framebuffers, RDRAM, take screenshots, and many more. Built into Debug by default. For Release, configure with `-DRS64_MCP=ON` or run the VS Code task "Build: RogueSquadron64Recomp (Release, MCP)"
 - [renderdoc](https://github.com/Linkingooo/renderdoc-mcp): Requires [RenderDoc source code](https://github.com/baldurk/renderdoc) and [Python 3.11](https://www.python.org/downloads/) to compile the `renderdoc.pyd` that this MCP needs; the `.pyd` loads only in the Python version it was built with, so the MCP server must run on that same 3.11
 - [windows-screenshot-mcp-server](https://github.com/MikeSemicolonD/windows-screenshot-mcp-server): Requires [Go 1.25.2](https://go.dev/dl/)
+- [playwright](https://playwright.dev/): used to setup and perform e2e tests for any web/browser pages and tools.
 
 > [!CAUTION]
 > Screenshot usage using `windows-screenshot-mcp-server` or `rs64-mcp` can be finicky.
