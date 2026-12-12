@@ -64,6 +64,47 @@ export async function launchExplorer({ browser: channel = 'msedge' } = {})
   return { browser, url, fileUrl: new URL('../index.html', import.meta.url).href, open, close };
 }
 
+// Waits until the page has stopped changing: what is in the scene and on the GPU, the open view, the edits and the panels' size all the same
+// for a quarter of a second, or ms at most.
+export const settle = (page, ms = 4000) => page.evaluate(async (ms) => {
+  const state = () => {
+    let n = 0;
+
+    scene.traverse(() => n++);
+
+    const { geometries, textures } = renderer.info.memory;
+
+    return [
+      n,
+      root?.uuid,
+      geometries,
+      textures,
+      selected,
+      edits.size,
+      history.at,
+      document.querySelectorAll('*').length,
+      document.body.innerText.length
+    ].join();
+  };
+
+  const end = performance.now() + ms;
+  let was = state();
+  let since = performance.now();
+
+  while (performance.now() - since < 250 && performance.now() < end)
+  {
+    await new Promise((done) => setTimeout(done, 50));
+
+    const now = state();
+
+    if (now !== was)
+    {
+      was = now;
+      since = performance.now();
+    }
+  }
+}, ms);
+
 // Runs one of the page's WebMCP tools (WEBMCP_TOOLS in webmcp.js), as an agent would.
 export async function tool(page, name, args = {})
 {

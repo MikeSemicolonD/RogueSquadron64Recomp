@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { settle } from './page.mjs';
 
 // Pictures a recipe takes for a look go beside the exports, in the gitignored projects folder.
 const projects = join(dirname(fileURLToPath(import.meta.url)), 'projects');
@@ -15,14 +16,14 @@ export async function makeRecipe(r, tool, page)
   if (r.stock)
   {
     await tool('rs64_open', { kind: 'level', id: r.stock });
-    await page.waitForTimeout(3000);
+    await settle(page);
     await r.edit(tool, page);
 
     return;
   }
 
   await tool('rs64_mod_level_new', { from: r.from, title: r.title, blank: !r.flying });
-  await page.waitForTimeout(3000);
+  await settle(page);
 
   if (r.copy)
     return;
@@ -101,7 +102,7 @@ export const RECIPES = {
       await page.click('[data-sculpt=paint]');
       await page.selectOption('#sculptTexFrom', 'data/level/lv_i');
       await page.locator('#sculptPalette canvas').first().click();
-      await page.waitForTimeout(1500);
+      await settle(page);
 
       const s = await page.evaluate(() => ({ dir: sculpt.dir, tex: sculpt.tex, ids: sculpt.texIds.length }));
 
@@ -141,7 +142,7 @@ export const RECIPES = {
 
       await page.locator('.searchPick input[placeholder="Path"]').first().click();
       await page.locator('.pickMenu button', { hasText: 'Copy from another level' }).first().click();
-      await page.waitForTimeout(1500);
+      await settle(page);
 
       // Typed key by key: fill sets the value without the key events a handler can cancel.
       await page.locator('.pathCopy input').pressSequentially('hoth');
@@ -151,7 +152,7 @@ export const RECIPES = {
       console.log('  paths for "hoth":', shown.length, shown[0]);
       assert.ok(shown.length && shown.every((t) => /hoth/i.test(t)), 'only Hoth paths are left');
       await page.selectOption('.pathCopy select', { label: shown[0] });
-      await page.waitForTimeout(1500);
+      await settle(page);
 
       const links = await tool('rs64_level_links', { type: added.type, index: added.index });
 
@@ -217,7 +218,7 @@ export const RECIPES = {
       await box.fill(before.replace(/\n *voice 5\n/, '\n'));
       await box.dispatchEvent('input');
       await box.blur();
-      await page.waitForTimeout(1500);
+      await settle(page);
 
       const rules = await tool('rs64_rules_get', {});
 
@@ -262,7 +263,7 @@ export const RECIPES = {
 
       await page.mouse.click(x + 2, y - 40);
       await page.keyboard.up('Shift');
-      await page.waitForTimeout(2000);
+      await settle(page);
 
       const units = (await tool('rs64_level_objects', { type: 0 })).items;
       const tie = units.at(-1);
@@ -309,7 +310,7 @@ export const RECIPES = {
 
       await page.waitForTimeout(800);
       await page.locator('button', { hasText: 'Create wave' }).first().click();
-      await page.waitForTimeout(1500);
+      await settle(page);
 
       const sides = await page.evaluate(async (n) => {
         const dv = await rom.read(selected + '/dat');
@@ -387,7 +388,7 @@ export const RECIPES = {
 
       assert.equal(await side.inputValue(), '1', 'a stock TIE is imperial');
       await side.selectOption('0');
-      await page.waitForTimeout(1200);
+      await settle(page);
 
       const after = await page.evaluate(async (n) => {
         const dv = await rom.read(selected + '/dat');
@@ -416,7 +417,7 @@ export const RECIPES = {
 
       console.log('   attack order goes after', await goes.inputValue());
       await goes.selectOption('4');
-      await page.waitForTimeout(1200);
+      await settle(page);
 
       const cat = await page.evaluate(async (i) => {
         const dv = await rom.read(selected + '/dat');
@@ -505,7 +506,7 @@ export const RECIPES = {
       await page.click('[data-mode="terrain"]');
       await page.waitForFunction(() => !!sculpt?.grid, null, { timeout: 30000 });
       await page.evaluate(() => growMapSides({ dir: sculpt.dir, w: sculpt.grid.w, h: sculpt.grid.h, level: lightsLevel?.level, add: [0, 56, 0, 56] }));
-      await page.waitForTimeout(2000);
+      await settle(page);
       assert.equal(await page.evaluate(() => sculpt?.grid?.w), 128, 'the editor reloaded at the new size');
       await tool('rs64_level_set_object', { type: 0, index: 0, pos: [200, -20, 40] });
     }
@@ -539,7 +540,7 @@ export const RECIPES = {
       await page.click('[data-mode="terrain"]');
       await page.waitForFunction(() => !!sculpt?.grid, null, { timeout: 30000 });
       await page.evaluate(() => growMapSides({ dir: sculpt.dir, w: sculpt.grid.w, h: sculpt.grid.h, level: lightsLevel?.level, add: [8, 8, 8, 8] }));
-      await page.waitForTimeout(2000);
+      await settle(page);
 
       const after = await page.evaluate(async () => {
         const dat = parseDAT(await rom.read('data/level/lv_1/dat')).items;
@@ -591,7 +592,7 @@ export const RECIPES = {
         await tool('rs64_open', { kind: 'model', id, ...(object == null ? {} : { object }) });
         await page.click('#btnImport');
         await page.click('dialog[open] button:text-is("Import")');
-        await page.waitForTimeout(3000);
+        await settle(page);
 
         const after = await page.evaluate((p) => rom.read(p).then((d) => d.byteLength), id + '_HOB');
 
@@ -625,7 +626,7 @@ export const RECIPES = {
         console.log('  ship', JSON.stringify(ship));
         await page.click('#btnImport');
         await page.click('dialog[open] button:text-is("Import")');
-        await page.waitForTimeout(3000);
+        await settle(page);
       }
 
       const ships = await page.evaluate(() => rom.read('mod/ships.json').then((d) => JSON.parse(new TextDecoder().decode(d)).ships));
@@ -726,7 +727,7 @@ export const RECIPES = {
 
       await page.click('#btnImport');
       await page.click('dialog[open] button:text-is("Import")');
-      await page.waitForTimeout(3000);
+      await settle(page);
       await page.click('#btnPlaceShip');
       await page.waitForSelector('dialog[open] canvas');
       await page.click('dialog[open] button:text-is("Cancel")');

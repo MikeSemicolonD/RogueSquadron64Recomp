@@ -83,7 +83,8 @@ function target(r, files)
   return { args: ['--boot-target', `level:${n}`], started: [new RegExp(`\\[nav\\] level target=${n} reached`), MISSION] };
 }
 
-async function runRecipe(name, r)
+// The recipe made and exported: { zip, files }, or { why } it failed.
+async function makeZip(name, r)
 {
 
   const errors = [];
@@ -102,31 +103,48 @@ async function runRecipe(name, r)
     const zip = await exportMod(page);
 
     if (errors.length)
-      return `page error: ${errors[0]}`;
+      return { why: `page error: ${errors[0]}` };
 
-    const files = await RS64.zipUnpack(new Uint8Array(zip));
-    const { args, started } = r.play ?? target(r, files);
-    const want = [...usedLines(files), ...started, ...(r.expect?.log ?? [])];
-
-    stageGame();
-    await installMod(zip);
-
-    const run = await play(`recipe ${name}`, { args, until: started, linger: 10 });
-
-    return judge(run, want);
+    return { zip, files: await RS64.zipUnpack(new Uint8Array(zip)) };
+  } catch (e) {
+    return { why: e.message.split('\n')[0] };
   } finally {
     await page.close();
   }
 }
 
+async function playRecipe(name, r, { why, zip, files })
+{
+
+  if (why)
+    return why;
+
+  const { args, started } = r.play ?? target(r, files);
+  const want = [...usedLines(files), ...started, ...(r.expect?.log ?? [])];
+
+  stageGame();
+  await installMod(zip);
+
+  return judge(await play(`recipe ${name}`, { args, until: started, linger: 4 }), want);
+}
+
 let failed = 0;
 
-for (const [name, r] of Object.entries(RECIPES).filter(([n]) => !only.length || only.includes(n)))
+const todo = Object.entries(RECIPES).filter(([n]) => !only.length || only.includes(n));
+
+// The next recipe is made in the Explorer while this one plays.
+const make = (entry) => entry && makeZip(...entry).catch((e) => ({ why: e.message }));
+let next = make(todo[0]);
+
+for (const [i, [name, r]] of todo.entries())
 {
+  const made = await next;
   let why;
 
+  next = make(todo[i + 1]);
+
   try {
-    why = await runRecipe(name, r);
+    why = await playRecipe(name, r, made);
   } catch (e) {
     why = e.message.split('\n')[0];
   }

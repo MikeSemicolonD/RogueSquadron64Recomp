@@ -347,7 +347,7 @@ async function playPatched(s, name, asset)
 
   const shown = [new RegExp(`\\[assets\\] \\S+ patches ${asset}\\b`), /\[nav\] step=\d+ state=mission\b/];
 
-  return judge(await play(name, { args: ['--boot-target', 'level:0'], until: shown, linger: 10 }), shown);
+  return judge(await play(name, { args: ['--boot-target', 'level:0'], until: shown, linger: 4 }), shown);
 }
 
 // doc: the page and section followed. steps: that section's numbered list, each step's text and what does it (returning why it failed, if it
@@ -450,7 +450,7 @@ const SCENARIOS = [
 
       const playing = [new RegExp(`\\[levels\\] playing ${level.id}\\b`)];
 
-      return judge(await play('custom level a short hunt on tatooine', { args: ['--boot-target', `level:${level.id}`], until: playing, linger: 20 }), playing);
+      return judge(await play('custom level a short hunt on tatooine', { args: ['--boot-target', `level:${level.id}`], until: playing, linger: 4 }), playing);
     }
   },
   {
@@ -586,7 +586,7 @@ const SCENARIOS = [
 
       const played = [new RegExp(`\\[levels\\] playing ${level.id}\\b`), /\[rules\] \S+: message/, /\[rules\] \S+: spawn/];
 
-      return judge(await play('level hold the bridge', { args: ['--boot-target', `level:${level.id}`], until: played, linger: 10 }), played);
+      return judge(await play('level hold the bridge', { args: ['--boot-target', `level:${level.id}`], until: played, linger: 4 }), played);
     }
   },
   {
@@ -696,7 +696,7 @@ const SCENARIOS = [
 
       const shown = [/\[assets\] \S+ patches cuts\/id0_intro\b/];
 
-      return judge(await play('cutscene an x-wing flies past the camera', { args: ['--boot-target', 'cutscene:0,0'], until: shown, linger: 15 }), shown);
+      return judge(await play('cutscene an x-wing flies past the camera', { args: ['--boot-target', 'cutscene:0,0'], until: shown, linger: 4 }), shown);
     }
   },
   {
@@ -807,7 +807,7 @@ const SCENARIOS = [
       // "A ship flies with its craft's handling, weapons and sounds, and missions show your model": Mos Eisley in it (craft 9, the first new ship).
       const flying = [/\[ships\] \S+: red_wing \("RED WING", flies as craft 0\)/, /\[ships\] red_wing mission/];
 
-      return judge(await play('model add a new ship to the hangar', { args: ['--boot-target', 'level:0,9'], until: flying, linger: 10 }), flying);
+      return judge(await play('model add a new ship to the hangar', { args: ['--boot-target', 'level:0,9'], until: flying, linger: 4 }), flying);
     }
   },
   {
@@ -860,7 +860,7 @@ const SCENARIOS = [
       });
 
       const loaded = [new RegExp(`\\[rules\\] rules-example: ${count} rules for ${level}\\b`)];
-      const run = await play('level rules the example', { args: ['--boot-target', `level:${parseInt(level.slice(3), 36)}`], until: loaded, linger: 10 });
+      const run = await play('level rules the example', { args: ['--boot-target', `level:${parseInt(level.slice(3), 36)}`], until: loaded, linger: 4 });
 
       return judge(run, loaded);
     }
@@ -920,7 +920,7 @@ const SCENARIOS = [
       });
 
       const playing = [/\[levels\] playing stale_patch\b/, /\[nav\] step=\d+ state=mission\b/];
-      const run = await play('mod level stale patch', { args: ['--boot-target', 'level:stale_patch'], until: playing, linger: 15 });
+      const run = await play('mod level stale patch', { args: ['--boot-target', 'level:stale_patch'], until: playing, linger: 4 });
       const refused = /\[assets\] stale-patch: patch for level\/stale_patch\/hmp does not apply/;
 
       if (run.stop.startsWith('fault'))
@@ -949,7 +949,7 @@ const SCENARIOS = [
       for (const id of ['new_level', 'new_level_2', 'new_level_2_2'])
       {
         const playing = [new RegExp(`\\[levels\\] playing ${id}\\b`), /\[nav\] step=\d+ state=mission\b/];
-        const run = await play(`older fan mod ${id}`, { args: ['--boot-target', `level:${id}`], until: playing, linger: 15 });
+        const run = await play(`older fan mod ${id}`, { args: ['--boot-target', `level:${id}`], until: playing, linger: 4 });
         const failed = run.lines.map((l) => /\[assets\] rogueone1: patch for (\S+) does not apply/.exec(l)?.[1]).filter(Boolean);
         const sent = run.lines.find((l) => failed.some((p) => l.endsWith(`-> ${p}`)));
 

@@ -2,7 +2,7 @@
 // Opens one of everything in a real browser: no page or console error, each 3D view draws, and a level still draws after the other views.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { acceptDialog, arg, launchExplorer } from './page.mjs';
+import { acceptDialog, arg, launchExplorer, settle } from './page.mjs';
 
 const romPath = process.argv[2];
 
@@ -92,7 +92,7 @@ const check = async (name, step, floor = 0) => {
 
   try {
     await step();
-    await page.waitForTimeout(2500);
+    await settle(page);
 
     const n = floor ? await colours() : 0;
 
@@ -114,7 +114,7 @@ await check('level_edit_modes', async () => {
 
   for (const m of ['objects', 'events', 'paths', 'terrain']) {
     await page.evaluate((x) => setEditMode(x), m);
-    await page.waitForTimeout(700);
+    await settle(page);
   }
 
   await page.evaluate(() => setEditMode(null));
@@ -188,7 +188,7 @@ await check('add_bar_width', async () => {
     setEditMode('objects');
   });
 
-  await page.waitForTimeout(800);
+  await settle(page);
 
   const width = () => page.evaluate(() => $('addBar').offsetWidth);
   const full = await width();
@@ -250,7 +250,7 @@ await check('placing', async () => {
   const arrow = await page.evaluate(() => !!placeArrow?.parent && placeDrag?.rot?.[1]);
 
   await page.mouse.up();
-  await page.waitForTimeout(2000);
+  await settle(page);
 
   const placedShut = await shut();
 
@@ -284,7 +284,7 @@ await check('placing', async () => {
 // stormtrooper has no path to choose. The placed TIE's own Path box searches too.
 await check('place_flyer_path', async () => {
   await open('level', 'data/level/lv_2');
-  await page.waitForTimeout(2500);
+  await settle(page);
 
   const state = () => page.evaluate(async () => {
     const dv = await rom.read(selected + '/dat');
@@ -377,14 +377,14 @@ await check('place_flyer_path', async () => {
 
     await reselect(0, tie.index);
   }, other);
-  await page.waitForTimeout(800);
+  await settle(page);
 
   const own = page.locator('#editPanel .shotRow .searchPick input').first();
 
   await own.click();
   await own.fill(other);
   await own.press('Enter');
-  await page.waitForTimeout(800);
+  await settle(page);
 
   const after = await state();
 
@@ -861,7 +861,7 @@ await check('route_view', async () => {
   assert.ok(['Spline_AWing01_01', 'Spline_AWing01_02', 'Spline_AWing01_03'].every((n) => awing.pieces.includes(n)), awing.pieces.join());
 
   await open('level', 'data/level/lv_0');
-  await page.waitForTimeout(2500);
+  await settle(page);
 
   const wedge = await chooseRoute('WEDGE_Spline_04');
 
@@ -879,13 +879,13 @@ await check('position_drag', async () => {
   await page.mouse.down();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 - 20, { steps: 5 });
   await page.mouse.up();
-  await page.waitForTimeout(1500);
+  await settle(page);
 
   const after = await pathPoints('WEDGE_Spline_03');
 
   assert.ok(Math.abs(after[0][0] - before[0][0] - 2) < 0.01 && after[0][1] === before[0][1], `${before[0]} -> ${after[0]}`);
   await page.evaluate(() => undoEdit());
-  await page.waitForTimeout(1500);
+  await settle(page);
   assert.deepEqual(await pathPoints('WEDGE_Spline_03'), before, 'one undo puts it back');
 });
 
@@ -1045,7 +1045,7 @@ await check('route_glue', async () => {
 
   assert.ok(lines0.every((l, i) => l.some((v, j) => Math.abs(v - lines1[i][j]) > 0.1)), 'the path and route lines follow during the drag');
   await page.mouse.up();
-  await page.waitForTimeout(1500);
+  await settle(page);
 
   const [a1, b1] = [await pathPoints('WEDGE_Spline_03'), await pathPoints('WEDGE_Spline_04')];
   const d = a1[k].map((v, i) => v - a0[k][i]);
@@ -1054,7 +1054,7 @@ await check('route_glue', async () => {
   assert.ok(Math.hypot(...d) > 0.5 && off(b1[1], b0[1]) < 0.05 && off(b1[0], b0[0]) < 0.05, 'the next piece start followed');
 
   await page.evaluate(() => undoEdit());
-  await page.waitForTimeout(1500);
+  await settle(page);
   assert.deepEqual([await pathPoints('WEDGE_Spline_03'), await pathPoints('WEDGE_Spline_04')], [a0, b0], 'one undo puts both back');
 });
 
@@ -1074,12 +1074,12 @@ await check('route_extend', async () => {
   assert.deepEqual((await chooseRoute(name)).ends, [{ name, events: true }]);
 
   await page.evaluate(() => focusSelected());
-  await page.waitForTimeout(1500);
+  await settle(page);
 
   const plus = await handleAt('+');
 
   await page.mouse.click(plus.x, plus.y);
-  await page.waitForTimeout(2000);
+  await settle(page);
 
   const r = await page.evaluate(async (name) => {
     const dv = await rom.read(selected + '/dat');
@@ -1099,7 +1099,7 @@ await check('route_extend', async () => {
   assert.ok(r.joined < 0.01, 'the new piece starts at the old end');
 
   await page.evaluate(() => undoEdit());
-  await page.waitForTimeout(1500);
+  await settle(page);
   assert.equal(await pathPoints(name + '_02'), undefined, 'undo removes it');
 
   await page.evaluate(async (name) => {
@@ -1227,7 +1227,7 @@ await check('wingman_craft', async () => {
   await page.waitForFunction(() => sel?.it.name === 'WEDGE' && document.querySelector('#selFields select[title="The craft this wingman flies"]')?.value === '2', null, { timeout: 8000 });
   assert.equal(await craft(), 2);
   await page.evaluate(() => undoEdit());
-  await page.waitForTimeout(1500);
+  await settle(page);
   assert.equal(await craft(), 0, 'undo');
   await page.evaluate(() => setEditMode(null));
 });
@@ -1268,7 +1268,7 @@ await check('cutscene_audio_menu_rows', async () => {
 // flying height above it, and Shift + move can take either under the plane.
 await check('sky_level_placing', async () => {
   await open('level', 'data/level/lv_a');
-  await page.waitForTimeout(2500);
+  await settle(page);
 
   const got = await page.evaluate(async () => {
     $('editTab').click();
@@ -1321,7 +1321,7 @@ await check('sky_level_placing', async () => {
 
 // The Delete button on Barkhesh (it has paths nothing names): a unit the mission's script doesn't name, then such a path.
 await open('level', 'data/level/lv_1');
-await page.waitForTimeout(2500);
+await settle(page);
 await check('level_delete', async () => {
   const gone = await page.evaluate(async () => {
     const free = (x) => x.name && !nameUses(romBytes.subarray(0, BLOB_START), x.name, 0, 0);
@@ -1378,7 +1378,7 @@ await check('music_workers_are_let_go', async () => {
 // The view timeline draws the shot before a cutscene's first cut, as the edit timeline and playback have it.
 await check('cutscene_lead_shot', async () => {
   await open('cutscene', 'data/cuts/id1_intro');
-  await page.waitForTimeout(2500);
+  await settle(page);
 
   // The view timeline (the edit one draws clips), with the first cut moved off frame 0 and then put back.
   const bands = await page.evaluate(() => {
@@ -1427,7 +1427,7 @@ await check('cutscene_fill_and_fog_reset', async () => {
 // A right-click on an actor's Action row at 2 s, Effect, Fire explosion: one effect there naming that actor. Its clip's menu deletes it.
 await check('cutscene_lane_menu', async () => {
   await open('cutscene', 'data/cuts/id0_intro');
-  await page.waitForTimeout(2500);
+  await settle(page);
 
   if (!(await page.evaluate(() => cutEditing)))
     await page.click('#cutEdit');
@@ -1475,7 +1475,7 @@ await check('cutscene_lane_menu', async () => {
 
   await page.fill('#cutEvPanel [data-k="1"]', String(low - 3));
   await page.keyboard.press('Tab');
-  await page.waitForTimeout(800);
+  await settle(page);
   assert.deepEqual(await range(), [low, low], 'high typed under low');
 
   const field = await page.locator('#cutEvPanel [data-k="0"]').boundingBox();
@@ -1484,7 +1484,7 @@ await check('cutscene_lane_menu', async () => {
   await page.mouse.down();
   await page.mouse.move(field.x + field.width / 2, field.y + field.height / 2 - 50, { steps: 5 });
   await page.mouse.up();
-  await page.waitForTimeout(800);
+  await settle(page);
   assert.deepEqual(await range(), [low + 10, low + 10], 'low dragged above high');
 
   // The S-foils angle shows as the angle itself, not the stored angle plus 180.
@@ -1497,7 +1497,7 @@ await check('cutscene_lane_menu', async () => {
     assert.equal(+(await page.inputValue('#cutEvPanel [data-k="1"]')), stored - 180, 'the angle field');
     await page.fill('#cutEvPanel [data-k="1"]', '-20');
     await page.keyboard.press('Tab');
-    await page.waitForTimeout(800);
+    await settle(page);
     assert.equal(await foils(), 160, 'an angle of -20 is stored as 160');
   }
 });
@@ -1510,7 +1510,7 @@ await check('cutscene_action_clips', async () => {
   const a = (await add()).actor.index;
 
   await add();
-  await page.waitForTimeout(1500);
+  await settle(page);
 
   const lane = (n) => page.locator('#cutTimeline .tlTrack').nth(n).boundingBox();
   const clipBox = (k) => page.locator(`#cutTimeline .tlClip[data-clip="${k}"]`).boundingBox();
@@ -1534,7 +1534,7 @@ await check('cutscene_action_clips', async () => {
   await page.waitForTimeout(500);
   await pick('Shoot at');
   await page.locator('#cutAddMenu button').first().click();
-  await page.waitForTimeout(1500);
+  await settle(page);
 
   let s = await state();
 
@@ -1547,7 +1547,7 @@ await check('cutscene_action_clips', async () => {
   await page.mouse.down();
   await page.mouse.move(x + (fps / F) * box.width, y, { steps: 8 });
   await page.mouse.up();
-  await page.waitForTimeout(1500);
+  await settle(page);
   s = await state();
   assert.ok(Math.abs(s.shots[0] - 60 - fps) <= 1 && s.fires.includes(s.shots[0]), `moved 1 s with its fire event: ${JSON.stringify(s)}`);
 
@@ -1555,19 +1555,19 @@ await check('cutscene_action_clips', async () => {
 
   await page.mouse.click(moved.x + moved.width / 2, moved.y + moved.height / 2);
   await page.keyboard.press('Delete');
-  await page.waitForTimeout(1500);
+  await settle(page);
   s = await state();
   assert.deepEqual([s.shots, s.fires], [[], []], 'Delete removes the shot and its events');
 
   await page.evaluate(() => undoEdit());
-  await page.waitForTimeout(1500);
+  await settle(page);
   assert.equal((await state()).shots.length, 1, 'undo restores it');
 
   box = await lane(0);
   await page.mouse.click(box.x + (30 / F) * box.width, box.y + 4, { button: 'right' });
   await pick('Follow');
   await page.locator('#cutAddMenu button').first().click();
-  await page.waitForTimeout(1500);
+  await settle(page);
 
   const mode = await page.evaluate(() => cut.clips.findIndex((c) => c.kind === 'mode'));
 
@@ -1591,7 +1591,7 @@ await check('cutscene_voice_from_file', async () => {
 
   await page.evaluate(() => editCutFile('Start from blank', (g) => cutBlank(g, g.length), (doc) => (doc.tracks = {})));
   await page.evaluate(() => cutAddAudioEvent(0, cutVoiceIds()[0], 12 * cut.file.fps));
-  await page.waitForTimeout(2500);
+  await settle(page);
 
   const [before, after] = await energy();
 
@@ -1602,7 +1602,7 @@ await check('cutscene_voice_from_file', async () => {
 await check('cutscene_route_at_eye_height', async () => {
   await page.evaluate(() => cut.playing && $('cutPlay').click());
   await page.selectOption('#cutAddActor', 'pl_crafts/xwing');
-  await page.waitForTimeout(2500);
+  await settle(page);
   await page.click('#cutRoute');
 
   const c = await page.locator('canvas').first().boundingBox();
@@ -1614,7 +1614,7 @@ await check('cutscene_route_at_eye_height', async () => {
   }
 
   await page.keyboard.press('Escape');
-  await page.waitForTimeout(1000);
+  await settle(page);
 
   const r = await page.evaluate(() => {
     root.updateMatrixWorld();
@@ -1668,7 +1668,7 @@ await check('cutscene_mode_trim', async () => {
   await page.locator('#cutAddMenu button', { hasText: 'Follow' }).click();
   await page.waitForTimeout(300);
   await page.locator('#cutAddMenu button').first().click();
-  await page.waitForTimeout(1500);
+  await settle(page);
 
   const before = await t1();
   const k = await page.evaluate(() => cut.clips.findIndex((c) => c.kind === 'mode'));
@@ -1678,13 +1678,13 @@ await check('cutscene_mode_trim', async () => {
   await page.mouse.down();
   await page.mouse.move(h.x + h.width / 2 - (fps / F) * box.width, h.y + h.height / 2, { steps: 8 });
   await page.mouse.up();
-  await page.waitForTimeout(1500);
+  await settle(page);
 
   const after = await t1();
 
   assert.ok(Math.abs(before[0] - after[0] - fps) <= 1, `trimmed 1 s: ${before} -> ${after}`);
   await page.evaluate(() => undoEdit());
-  await page.waitForTimeout(1500);
+  await settle(page);
   assert.deepEqual(await t1(), before, 'undo restores');
 });
 
@@ -1692,7 +1692,7 @@ await check('cutscene_mode_trim', async () => {
 await check('cutscene_add_here_on_clip', async () => {
   // The cutscene was started from blank above, so it gets its own music cue (undone at the end).
   await page.evaluate(() => cutAddEventAt(1, 30));
-  await page.waitForTimeout(1500);
+  await settle(page);
 
   const k = await page.evaluate(() => cut.clips.findIndex((c) => c.lane === 'audio' && c.event?.type === 1));
   const b = await page.locator(`#cutTimeline .tlClip[data-clip="${k}"]`).boundingBox();
@@ -1702,7 +1702,7 @@ await check('cutscene_add_here_on_clip', async () => {
   assert.ok(await page.evaluate(() => !!$('cutAudioMenu')), 'the Audio add menu opens');
   await page.evaluate(() => $('cutAudioMenu').remove());
   await page.evaluate(() => undoEdit());
-  await page.waitForTimeout(1500);
+  await settle(page);
 });
 
 // The Audio lane's sound search finds a sound outside the 102-entry cutscene table, greyed with the reason.
@@ -1786,7 +1786,7 @@ await check('level_after_other_views', () => open('level', 'data/level/lv_0'), 2
 await check('path_users_catalogue', async () => {
   const users = async (lv, path) => {
     await open('level', 'data/level/' + lv);
-    await page.waitForTimeout(2500);
+    await settle(page);
 
     return page.evaluate((n) => root.getObjectByName('markers').children.map((m) => m.userData.item).find((x) => x?.type === 3 && x.name === n)?.users ?? [], path);
   };
@@ -1809,7 +1809,7 @@ await check('paint_added_texture_shows', async () => {
     controls.update();
   });
 
-  await page.waitForTimeout(800);
+  await settle(page);
   await page.click('[data-sculpt=paint]');
 
   // The texture list: the slider sets the swatch size, the list resizes vertically, and hovering a swatch shows it large.
@@ -1825,9 +1825,9 @@ await check('paint_added_texture_shows', async () => {
   assert.equal(await page.$eval('#texZoom', (z) => z.hidden), true, 'it goes when the cursor leaves');
 
   await page.selectOption('#sculptTexFrom', 'data/level/lv_i');
-  await page.waitForTimeout(800);
+  await settle(page);
   await page.locator('#sculptPalette canvas').last().click();
-  await page.waitForTimeout(1500);
+  await settle(page);
 
   const v = await page.locator('#view').boundingBox();
   const before = await page.evaluate(() => [...sculpt.grid.tex]);
@@ -1836,7 +1836,7 @@ await check('paint_added_texture_shows', async () => {
   await page.mouse.down();
   await page.mouse.move(v.x + v.width * 0.5 + 30, v.y + v.height * 0.5, { steps: 4 });
   await page.mouse.up();
-  await page.waitForTimeout(2500);
+  await settle(page);
 
   const got = await page.evaluate((was) => {
     const g = sculpt.grid;
@@ -1981,7 +1981,7 @@ await check('export_mod_details', async () => {
 // The Markers list's Ray-traced lights box hides the light icons while their light keeps shading the preview.
 await check('hide_light_icons', async () => {
   await open('level', 'data/level/lv_3');
-  await page.waitForTimeout(3000);
+  await settle(page);
 
   const state = () => page.evaluate(() => {
     let drawn = 0;
@@ -2012,7 +2012,7 @@ await check('hide_light_icons', async () => {
 // Mos Eisley's Level-wide events: flags only the stock mission reads sit in one closed group under Stock mission, and a search opens it.
 await check('stock_flags_folded', async () => {
   await open('level', 'data/level/lv_0');
-  await page.waitForTimeout(2500);
+  await settle(page);
 
   await page.evaluate(() => {
     $('editTab').click();
@@ -2091,7 +2091,7 @@ await check('lights_list_on_request', async () => {
 // The rules script view underlines a side switch on a unit whose kind keeps its side (a probe droid), and not one on a stormtrooper.
 await check('rules_script_marks', async () => {
   await open('level', 'data/level/lv_0');
-  await page.waitForTimeout(2500);
+  await settle(page);
 
   const [probe, trooper] = await page.evaluate(async () => {
     const items = await levelItems(selected);
@@ -2147,14 +2147,14 @@ await check('level_while_a_model_loads', () => page.evaluate(async () => {
 // Where the axis window was put, whether the controls are hidden and how far the Add bar was narrowed all come back after a reload.
 await check('remembers_placement', async () => {
   await open('level', 'data/level/lv_0');
-  await page.waitForTimeout(2500);
+  await settle(page);
 
   await page.evaluate(() => {
     $('editTab').click();
     setEditMode('objects');
   });
 
-  await page.waitForTimeout(800);
+  await settle(page);
 
   const drag = async (sel, dx, dy) => {
     const b = await page.locator(sel).boundingBox();
@@ -2203,7 +2203,7 @@ await check('open_project_after_project', async () => {
     const p = await explorer.open({ setup: (x) => x.on('dialog', acceptDialog) });
 
     await tool(p, 'rs64_mod_level_new', { from, title: 'My Copy' });
-    await p.waitForTimeout(3000);
+    await settle(p);
 
     await p.evaluate(() => {
       $('editTab').click();
