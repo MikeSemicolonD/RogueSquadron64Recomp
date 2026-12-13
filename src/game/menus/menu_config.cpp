@@ -639,6 +639,7 @@ std::unordered_map<std::string, std::function<void()>>& actions() {
         { "reset_controls", [] { reset_controls(); } },
         { "reset_flight", [] { reset_flight(); } },
         { "open_mods_folder", [] { open_mods_folder(); } },
+        { "install_dropped_mod", mods_install_dropped },
         { "touch_layout", [] { rs64_touch_layout_request(); } },
         { "none", [] {} },
     };
@@ -1401,6 +1402,97 @@ uint8_t s_confirm_return = 0;
 bool s_confirm_shown = false;
 std::string s_confirm_action, s_confirm_prompt;
 recomp_func_t* s_confirm_fn = nullptr;
+
+// A press the host makes itself (a dropped mod): the highlighted entry is pointed at target and A is injected; its confirm opens that page, or the
+// YES / NO prompt when prompt is set. An entry the press never reached is put back after kHostPressFrames passes.
+struct HostPress {
+    int slot = -1;
+    int frames = 0;
+    uint8_t menu = 0;
+    Slot orig{};
+    uint8_t target = 0;
+    std::string prompt, action;
+};
+
+HostPress s_host_press;
+bool s_host_press_lost = false;
+constexpr int kHostPressFrames = 30;
+constexpr uint32_t kPadA = 0x8000u;
+
+bool host_press(uint8_t* rdram, uint8_t target, const std::string& prompt, const std::string& action)
+{
+
+    const int slot = rd_b(rdram, GCMD_OFF + 0x94);
+
+    if (s_host_press.slot >= 0 || s_confirm_state == ConfirmState::Pending || slot >= rd_b(rdram, GCMD_OFF + 0x95))
+    {
+        return false;
+    }
+
+    s_host_press = { slot, 0, rd_b(rdram, GCMD_OFF + 0x04), read_slot(rdram, slot), target, prompt, action };
+
+    Slot s = s_host_press.orig;
+
+    s.sub = SUBTYPE_SUBMENU;
+    s.param = target;
+    write_slot(rdram, slot, s);
+    wr_w(rdram, PAD_PRESSED, (int32_t)((uint32_t)rd_w(rdram, PAD_PRESSED) | kPadA));
+
+    return true;
+}
+
+bool host_press_busy() {
+    return s_host_press.slot >= 0 || s_confirm_state == ConfirmState::Pending;
+}
+
+static void host_press_expire(uint8_t* rdram)
+{
+
+    if (s_host_press.slot < 0 || ++s_host_press.frames <= kHostPressFrames) return;
+
+    if (rd_b(rdram, GCMD_OFF + 0x04) == s_host_press.menu) write_slot(rdram, s_host_press.slot, s_host_press.orig);
+
+    fprintf(stderr, "[menu] host press on entry %d not taken\n", s_host_press.slot);
+
+    s_host_press.slot = -1;
+    s_host_press_lost = true;
+}
+
+bool confirm_prompt_shown() {
+    return s_confirm_state == ConfirmState::Pending && s_confirm_shown;
+}
+
+bool host_press_lost() {
+    return std::exchange(s_host_press_lost, false);
+}
+
+// The confirm of a host press: notes the page's parent, or arms the prompt as a confirm button does.
+static bool host_press_confirm(uint8_t* rdram, int e)
+{
+
+    if (s_host_press.slot < 0 || e != s_host_press.slot) return false;
+
+    const uint8_t menu = rd_b(rdram, GCMD_OFF + 0x04);
+
+    s_host_press.slot = -1;
+
+    if (s_host_press.prompt.empty())
+    {
+        s_page_parent_of[s_host_press.target] = menu;
+
+        return true;
+    }
+
+    s_confirm_state = ConfirmState::Pending;
+    s_confirm_return = menu;
+    s_confirm_menu = s_host_press.target;
+    s_confirm_shown = false;
+    s_confirm_action = s_host_press.action;
+    s_confirm_prompt = s_host_press.prompt;
+    s_confirm_fn = nullptr;
+
+    return true;
+}
 
 // Toggle state / flip for a button, preferring its mod @export over the built-in.
 bool button_toggle_state(uint8_t* rdram, const std::string& key, recomp_func_t* get_fn) {
@@ -2761,6 +2853,8 @@ extern "C" void rs64_menu_confirm_main(uint8_t* rdram)
 
     uint8_t e = rd_b(rdram, GCMD_OFF + 0x94);
 
+    if (host_press_confirm(rdram, e)) return;
+
     if (s_confirm_state == ConfirmState::Pending)
     {
         if (rd_b(rdram, GCMD_OFF + 0x04) != s_confirm_menu || !s_confirm_shown) { s_confirm_state = ConfirmState::None; return; }
@@ -3032,6 +3126,9 @@ extern "C" void rs64_menu_pass(uint8_t* rdram, recomp_context* ctx)
     // Handlers that take the pad (the multiplayer address editor) run before the page's row navigation reads it.
     rs64::host::set_flag("menu_page_shown", page_shown ? 1 : 0);
     rs64::host::dispatch(RS64_HOOK_MENU_PAD, rdram, ctx);
+
+    host_press_expire(rdram);
+    mods_drop_pass(rdram);
 
     if (page_shown) {
         page_side_actions(rdram);

@@ -1045,6 +1045,18 @@ static nlohmann::json mcp_mods(const nlohmann::json& p)
     return { { "mods", list }, { "changed", changed } };
 }
 
+// {"path": "<file>"}: drops the file on the window, as the desktop does.
+static nlohmann::json mcp_drop_file(const nlohmann::json& p)
+{
+
+    SDL_Event ev{};
+
+    ev.type = SDL_DROPFILE;
+    ev.drop.file = SDL_strdup(p.value("path", "").c_str());
+
+    return { { "pushed", SDL_PushEvent(&ev) == 1 } };
+}
+
 // The level's medal thresholds (medal_info: per level bronze, silver, gold records of f32 minutes, then u16 kills, accuracy, friendlies, bonus) and the
 // mission's stats against them as compareStatstoMedalInfo judges them (missionStats 0x80130B78: +0 seconds, +4 shots, +8 hits, +0xC u16 kills, +0xE friendlies, +0xF bonus).
 static nlohmann::json mcp_medals(const nlohmann::json&)
@@ -1157,5 +1169,6 @@ extern "C" void rs64_mcp_register_pause_methods()
     rs64_mcp_register("vr_head", mcp_vr_head);
     rs64_mcp_register("medals", mcp_medals);
     rs64_mcp_register("mods", mcp_mods);
+    rs64_mcp_register("drop_file", mcp_drop_file);
     rs64_mcp_register("achievements", mcp_achievements);
 }

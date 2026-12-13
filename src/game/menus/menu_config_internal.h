@@ -331,6 +331,22 @@ constexpr int kModsTopY = -146;
 // The small white text line under a page title (the MODS description, a page's note): hatten13, text group 8, slot 1.
 constexpr uint32_t kModsDescFont = 8, kModsDescFontSlot = 1;
 
+// Opens page target from the menu on screen as if its highlighted entry were pressed, or with prompt set a YES / NO prompt whose YES fires action;
+// false while another is in flight. host_press_busy: one is in flight or a prompt is up. host_press_lost: once, after one the menu never took.
+bool host_press(uint8_t* rdram, uint8_t target, const std::string& prompt = {}, const std::string& action = {});
+bool host_press_busy();
+bool host_press_lost();
+
+// A YES / NO prompt is drawn in place of the menu it was asked from.
+bool confirm_prompt_shown();
+
+// Menu font 5 text: capitals, digits and spaces.
+std::string menu_font_text(const std::string& s);
+
+// Mods dropped on the window: the main menu opens MODS, which installs them (each menu pass); YES on its replace prompt runs mods_install_dropped.
+void mods_drop_pass(uint8_t* rdram);
+void mods_install_dropped();
+
 bool mods_on_screen(uint8_t* rdram);
 bool mod_text_on_screen(uint8_t* rdram);
 bool mods_view(uint8_t* rdram, ListView* v);

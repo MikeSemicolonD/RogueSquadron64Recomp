@@ -232,6 +232,16 @@ int main() {
         CHECK(!needs_restart(s, l));
     }
 
+    // dropped_mod_install_kinds
+    {
+        CHECK(install_kind(false, true, true, 0) == Install::NotMod);
+        CHECK(install_kind(true, false, false, 0) == Install::New);
+        CHECK(install_kind(true, true, true, 0) == Install::Identical);
+        CHECK(install_kind(true, true, false, 1) == Install::Update);
+        CHECK(install_kind(true, true, false, 0) == Install::Replace);
+        CHECK(install_kind(true, true, false, -1) == Install::Downgrade);
+    }
+
     std::printf("mods_page_test: ok\n");
 
     return 0;

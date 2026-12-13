@@ -24,6 +24,8 @@ Mods go in the `mods/` folder next to the game executable. A mod is either:
 - **a folder** with a `mod.json` manifest (menu, asset and native mods), or
 - **a `.nrm` file** (code mods; the manifest is packed inside).
 
+Players can also drop a `.nrm`, or a `.zip` holding `.nrm` files, on the game window at the main menu or the MODS page. The game installs it on the next start. A mod already installed with a different file asks before replacing it, and an identical copy is skipped. A mod installed as a folder is never replaced this way.
+
 A minimal `mod.json`:
 
 ```json
