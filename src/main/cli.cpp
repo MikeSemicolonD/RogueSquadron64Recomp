@@ -1,4 +1,5 @@
 #include "main/cli.h"
+#include "util/debug_logs.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -151,7 +152,40 @@ static const CliFlag kCliFlags[] = {
     {"record",           "ROGUESQ_LS_RECORD",        CliFlag::Value, "",  "",  "record the next mission's input to <path.rec>, to replay it later"},
     {"replay",           "ROGUESQ_LS_REPLAY",        CliFlag::Value, "",  "",  "play a recording made with --record (start its level with --boot-target)"},
     {"keep-running",     "ROGUESQ_LS_KEEP_RUNNING",  CliFlag::Bool,  "1", "0", "stay on the last screen when a replay ends instead of quitting"},
+    {"log",              "ROGUESQ_LOG_FILE",         CliFlag::Value, "",  "",  "write the game's log to <path>, for attaching to a bug report"},
 };
+
+void open_log_file()
+{
+
+    const char* path = recomp::dbg::env_str("ROGUESQ_LOG_FILE");
+
+    if (!path)
+    {
+        return;
+    }
+
+    // Both streams append to one truncated file, so their lines interleave in order; unbuffered, so a crash loses nothing.
+    std::ofstream truncate(path, std::ios::trunc);
+
+    // A failed freopen closes the stream, so a path that can't be written leaves the log where it was.
+    if (!truncate.is_open())
+    {
+        fprintf(stderr, "[main] can't write the log to %s\n", path);
+
+        return;
+    }
+
+    truncate.close();
+
+    if (!freopen(path, "a", stderr) || !freopen(path, "a", stdout))
+    {
+        return;
+    }
+
+    setvbuf(stderr, nullptr, _IONBF, 0);
+    setvbuf(stdout, nullptr, _IONBF, 0);
+}
 
 static void print_cli_usage()
 {
