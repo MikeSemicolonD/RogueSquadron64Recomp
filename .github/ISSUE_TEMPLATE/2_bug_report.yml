@@ -84,3 +84,9 @@ body:
       label: Logs
       description: Start the game with `--log log.txt`, reproduce the problem, then paste or attach `log.txt` from the game folder. For a crash, mention whether a `dumps/crash-dumps/crash_*.dmp` was written (attach it zipped if you can).
       render: text
+
+  - type: textarea
+    id: recording
+    attributes:
+      label: Recording
+      description: For a problem in a mission, start the game with `--record bug.rec`, go straight into that mission, play until the problem happens, then quit. Zip `bug.rec` and `bug.rec.hash` from the game folder and attach the zip here. It lets us replay your exact run.
