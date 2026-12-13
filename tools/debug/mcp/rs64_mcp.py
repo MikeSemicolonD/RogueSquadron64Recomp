@@ -214,7 +214,7 @@ def game_window(pid):
 
 
 def post_text(pid, text, backspaces=0, delay_ms=350):
-    """Type into the game window without focus: Backspace as WM_KEYDOWN/UP, each character as WM_CHAR (SDL_TEXTINPUT)."""
+    """Type into the game window without focus: Backspace and Enter ("\\n") as WM_KEYDOWN/UP, each other character as WM_CHAR (SDL_TEXTINPUT)."""
     if not WINDOWS:
         raise GameError("type_text runs only on Windows")
 
@@ -228,7 +228,11 @@ def post_text(pid, text, backspaces=0, delay_ms=350):
         user32.PostMessageW(hwnd, 0x101, 0x08, 1 | (0x0E << 16) | (3 << 30))
         time.sleep(delay_ms / 1000)
     for ch in text:
-        user32.PostMessageW(hwnd, 0x102, ord(ch), 1)
+        if ch == "\n":
+            user32.PostMessageW(hwnd, 0x100, 0x0D, 1 | (0x1C << 16))
+            user32.PostMessageW(hwnd, 0x101, 0x0D, 1 | (0x1C << 16) | (3 << 30))
+        else:
+            user32.PostMessageW(hwnd, 0x102, ord(ch), 1)
         time.sleep(delay_ms / 1000)
 
 
@@ -1494,6 +1498,21 @@ def self_test(config="Debug"):
         assert game.call("frame_info")["clocks"]["dl"] > dl
     finally:
         game.close()
+
+    # Enter on PASSCODES must apply the code on ENTER CODE (row 2), not land on the hidden row 1 that opens ELITE ROGUES.
+    game = Game()
+    try:
+        game.launch(config, env={"ROGUESQ_BOOT_TARGET": "menu:OPTIONS/PASSCODES", "ROGUESQ_FIXED_STEP": "0"})
+        game.call("pause_at", {"clock": "menu.passcodes", "frame": 60}, timeout_s=180)
+        game.call("rdram_write", {"addr": 0x80130B58, "hex": "00000000"})
+        game.call("resume")
+        post_text(game.proc.pid, "WOISTHAN\n", 8)
+        time.sleep(1.5)
+        state = game.call("frame_info")["state"]
+        cheats = int(game.call("rdram_read", {"addr": 0x80130B58, "size": 4})["hex"], 16)
+        assert state == "menu.passcodes" and cheats & 0x08000000, (state, hex(cheats))
+    finally:
+        game.close()
     print("self-test OK")
 
 
@@ -1901,7 +1920,7 @@ def serve():
 
     @tool()
     def type_text(text: str, backspaces: int = 0, delay_ms: int = 350) -> dict:
-        """Type on the PASSCODES / ENTER NAME letter wheels as the keyboard does (posted to the window, no focus needed): `backspaces` Backspaces first, then each character. Game must be running, not frozen. Enter adds the wheel letter instead of submitting: to submit, press ddown to ENTER CODE, then a."""
+        """Type on the PASSCODES / ENTER NAME letter wheels as the keyboard does (posted to the window, no focus needed): `backspaces` Backspaces first, then each character. "\\n" is Enter, which on PASSCODES submits the code. Game must be running, not frozen."""
         if not game.alive():
             raise GameError("game not running")
         post_text(game.proc.pid, text, backspaces, delay_ms)
