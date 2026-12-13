@@ -17,6 +17,7 @@ import subprocess
 import sys
 import threading
 import time
+import types
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import tmem_decode  # noqa: E402
@@ -142,6 +143,18 @@ class RamReader:
     @staticmethod
     def ok(p, size=0):
         return 0x80000000 <= p < 0x80800000 - size
+
+    def live_slots(self):
+        """(slot, context) of every allocated NPC slot. A freed slot keeps its old context pointer, so the free list (head 0x80130BB4, next at +4) is skipped."""
+        table = self.u32(0x80130BB0)
+        if not self.ok(table, 0x4000):
+            return []
+        free = set()
+        slot = self.u16(0x80130BB4)
+        while slot != 0xFFFF and slot < 0x800 and slot not in free:
+            free.add(slot)
+            slot = self.u16(table + slot * 8 + 4)
+        return [(s, self.u32(table + s * 8)) for s in range(0x800) if s not in free]
 
 
 @functools.cache
@@ -896,13 +909,11 @@ class Game:
         me = vec(0x80137DC0)
         fwd = vec(0x80137DCC)
         heading = math.atan2(fwd[0], fwd[2])
-        table = u32(0x80130BB0)
         my_slot = u16(0x80137DBA)
         found = []
         walker = None
         seen = set()
-        for slot in range(0x800):
-            ctx = u32(table + slot * 8) if ok(table, 0x4000) else 0
+        for slot, ctx in ram.live_slots():
             if not ok(ctx, 0x40) or ctx in seen:
                 continue
             seen.add(ctx)
@@ -945,12 +956,10 @@ class Game:
         ram = RamReader(self)
         u32, u16, vec, ok = ram.u32, ram.u16, ram.vec, ram.ok
         names = function_names()
-        table = u32(0x80130BB0)
         seen = set()
         counts = {}
         found = []
-        for slot in range(0x800):
-            ctx = u32(table + slot * 8) if ok(table, 0x4000) else 0
+        for slot, ctx in ram.live_slots():
             if not ok(ctx, 0x40) or ctx in seen:
                 continue
             seen.add(ctx)
@@ -1536,6 +1545,20 @@ def self_test_instances():
     join = coop_env("join", {"p1": host})
     assert join["ROGUESQ_MP"] == "join" and join["ROGUESQ_MP_ADDR"] == "127.0.0.1" and join["ROGUESQ_MP_PORT"] == env["ROGUESQ_MP_PORT"], join
     assert join["ROGUESQ_WINDOW_POS"] == "right", join
+
+    # Slots 3 and 5 are free (list 3 -> 5) but keep stale contexts; slot 4 is live.
+    ram = bytearray(0x800000)
+    struct.pack_into(">I", ram, 0x130BB0, 0x80200000)
+    struct.pack_into(">H", ram, 0x130BB4, 3)
+    for slot, ctx, nxt in ((3, 0x80300000, 5), (4, 0x80300040, 0xFFFF), (5, 0x80300080, 0xFFFF)):
+        struct.pack_into(">IH", ram, 0x200000 + slot * 8, ctx, nxt)
+
+    def fake_read(_method, args):
+        at = args["addr"] - 0x80000000
+        return {"hex": bytes(ram[at:at + args["size"]]).hex()}
+
+    live = [(s, c) for s, c in RamReader(types.SimpleNamespace(call=fake_read)).live_slots() if c]
+    assert live == [(4, 0x80300040)], live
 
     print("instance test OK")
 
