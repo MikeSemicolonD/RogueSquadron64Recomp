@@ -34,9 +34,12 @@ static void test_header_roundtrip() {
     CHECK(g.live == 0 && format_header(h).find("live=") == std::string::npos);
     h.live = 1;
     CHECK(parse_header(format_header(h), &g) && g.live == 1 && g.hz == 240);
+    CHECK(g.skip_any == 0 && format_header(h).find("skip_any=") == std::string::npos);
+    h.skip_any = 1;
+    CHECK(parse_header(format_header(h), &g) && g.skip_any == 1 && g.live == 1);
     SessionHeader old;
     CHECK(parse_header("rs64-ls v2\nseed=1\n---\n", &old));
-    CHECK(old.draw_pct == 0 && old.ship.empty() && old.slot == 0 && old.hz == 0 && old.live == 0);
+    CHECK(old.draw_pct == 0 && old.ship.empty() && old.slot == 0 && old.hz == 0 && old.live == 0 && old.skip_any == 0);
 }
 
 static void test_attempt_path() {

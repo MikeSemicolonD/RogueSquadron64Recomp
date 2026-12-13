@@ -35,6 +35,9 @@ struct SessionHeader {
     // 1: recorded with the gameplay widenings of normal play (unit active range, widescreen view tests); 0 = stock (older files).
     uint32_t live = 0;
 
+    // 1: Skip Any Cutscene was on, so the recorded A, B and START presses skipped scenes; 0 = off (older files).
+    uint32_t skip_any = 0;
+
     // The SELECT GAME pilot slot (0x80130B44), part of the settings hash; 0 in files that predate it, the slot replays use.
     uint32_t slot = 0;
 

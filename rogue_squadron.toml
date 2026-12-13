@@ -2961,6 +2961,12 @@ func = "updateEffectObjectOrientationQuat"
 before_vram = 0x8004E1C0
 text = '{ rs64_th_updateEffectObjectOrientationQuat_8004E1C0(rdram, ctx); }'
 
+# A camera shot's next-shot name that is not in the level data (reached when a skip runs the chain out, as after the second walker falls in Defection at Corellia) ends the sequence instead of reading through a null item.
+[[patches.hook]]
+func = "destroyEffectObjectAndAssets"
+before_vram = 0x80052DCC
+text = '{ if (rs64_th_destroyEffectObjectAndAssets_80052DCC(rdram, ctx)) return; }'
+
 # BOOT_TARGET=cutscene:<level>[,<kind>]: the boot intro call cinematicLoopBody(0x13, 2, 0) plays that cutscene instead.
 [[patches.hook]]
 func = "mainGameLoop"

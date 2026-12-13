@@ -302,6 +302,7 @@ void rs64_th_mainGameLoop_8003E0DC(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_cinematicLoopBody_800A615C(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_runModelViewerLoop_800CA4BC(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_updateEffectObjectOrientationQuat_8004E1C0(uint8_t* rdram, recomp_context* ctx);
+int rs64_th_destroyEffectObjectAndAssets_80052DCC(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_mainGameLoop_8003E10C(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_mainGameLoop_8003E114(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_findManifestEntryByName_8000496C(uint8_t* rdram, recomp_context* ctx);

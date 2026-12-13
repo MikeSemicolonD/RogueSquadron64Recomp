@@ -3119,6 +3119,26 @@ void rs64_th_updateEffectObjectOrientationQuat_8004E1C0(uint8_t* rdram, recomp_c
     if (rs64_mission_camera_tick()) MEM_W(0xEC, ctx->r18) = 0;
 }
 
+// destroyEffectObjectAndAssets 0x80052DCC: $v0 is getLevelDatItemByName's next shot. With none, take the function's own no-next-shot exit (L_80052E98) and its epilogue.
+int rs64_th_destroyEffectObjectAndAssets_80052DCC(uint8_t* rdram, recomp_context* ctx)
+{
+
+    if (ctx->r2 != 0)
+    {
+        return 0;
+    }
+
+    MEM_W(-0x3620, (gpr)(int32_t)0x80110000) |= 0x80;
+    ctx->r31 = MEM_W(0x20, ctx->r29);
+    ctx->r19 = MEM_W(0x1C, ctx->r29);
+    ctx->r18 = MEM_W(0x18, ctx->r29);
+    ctx->r17 = MEM_W(0x14, ctx->r29);
+    ctx->r16 = MEM_W(0x10, ctx->r29);
+    ctx->r29 = ADD32(ctx->r29, 0x28);
+
+    return 1;
+}
+
 // mainGameLoop 0x8003E114
 void rs64_th_mainGameLoop_8003E114(uint8_t* rdram, recomp_context* ctx) {
 
