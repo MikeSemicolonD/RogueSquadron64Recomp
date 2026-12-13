@@ -280,7 +280,7 @@ Bindings are saved to `roguesq_input.json` next to the executable.
 
 - With LEGACY TERRAIN on (Display Settings > ADVANCED), the draw distance is capped at `1.3x` for performance reasons.
 
-- Draw distance will change on the fly relative to the intro/outro cutscene being played. Fog works in the same way. This is to maintain the original look/vision for the cutscenes. Mid-game cutscenes however will use the user's set draw distance.
+- Draw distance will change on the fly relative to the intro/outro cutscene being played. Fog works in the same way. This is to maintain the original look/vision for the cutscens. The same holds with mid-game cutscenes. (This can be disabled in the options menu)
 
 ### Game specific Issues
 
@@ -327,7 +327,9 @@ Bindings are saved to `roguesq_input.json` next to the executable.
 
 ### Roadmap
 
-- RS64 Improvements/Fixes
+- RS64 Explorer Improvements/Fixes
+- Recomp fixes for platform issues and edges cases
+- Multiplayer fixes
 
 ## Building
 
