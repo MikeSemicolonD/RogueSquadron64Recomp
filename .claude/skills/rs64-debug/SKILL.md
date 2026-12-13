@@ -35,7 +35,17 @@ ROGUESQ_AUDIO_GAIN=0 ROGUESQ_CINE_FASTFWD=200 ROGUESQ_FORCE_DEMO=<0-5> \
   Pins `demoId` every present so the attract mode loops that demo, skipping the gauntlet.
 - `ROGUESQ_CINE_FASTFWD=200` blasts the intro cinematic. `ROGUESQ_AUDIO_GAIN=0` mutes.
 - Capture stdout/stderr to a FILE (`> run.txt 2>&1`). Bash redirects don't flush before SIGTERM, but a
-  detached run you later stop with `taskkill` flushes fine. In PowerShell use the Start-Job pattern in AGENTS.md.
+  detached run you later stop with `taskkill` flushes fine. In PowerShell use a job:
+  ```powershell
+  $job = Start-Job -ScriptBlock {
+      Set-Location "$using:PWD\build\Debug"
+      & ".\RogueSquadron64Recomp.exe" *>&1
+  }
+  Start-Sleep -Seconds 30
+  Stop-Job $job
+  Receive-Job $job -Keep | Out-File -Encoding utf8 ..\..\dumps\probe_run.txt
+  Remove-Job $job
+  ```
 - **STOP ONLY YOUR OWN GAME, BY PID:** `taskkill //F //PID <pid>` (Git-Bash double-slash). After
   `./exe &` the Windows PID is in `/proc/$!/winpid`. Never use `//IM RogueSquadron64Recomp.exe`: it
   closes the user's own game too. The Claude `TaskStop`/killing the background task does NOT kill the
@@ -92,9 +102,15 @@ the PDB. Do this for EVERY distinct `av_rva` in the run (`grep -oE "av_rva=0x[0-
 - Crash dumps land in `dumps/crash-dumps/crash_*.dmp` (SEH handler / SIGABRT / F12 / dump-game.ps1).
 
 ### Crash-class cheatsheet
-AGENTS.md "When investigating a new crash" lists the AV-address -> bug-class table (small vs huge AV,
-the RT64 assertion classes, `vector subscript out of range`, `Failed to find function`, GBI-not-found).
-Read it before instrumenting.
+The crash message names the bug class (Windows wording; Linux and macOS report a fault through the guest-fault guard):
+
+- `Access violation reading address 0x1F8` (small) — NULL+offset deref, usually `hleGBI->map[opcode]` with NULL `hleGBI`. Guarded.
+- `Access violation reading address 0x1F2_xxxxxxxx` (huge) — stale GPU resource handle; renderer use-after-free.
+- `Assertion failed: ... rt64_gbi_f3d.cpp` — F3D handler hit an unimplemented case. Convert to log+skip.
+- `Assertion failed: ... rt64_native_target.cpp` — RT64 hit an unimplemented readback format. Convert to skip.
+- `vector subscript out of range` — STL bounds check, suppressed via `_CrtSetReportHook`.
+- `[null-call] addr=0x...` / `Failed to find function at 0x...` — recompiled MIPS called an unmapped fn-ptr. Stubbed.
+- `Unable to find a matching GBI in the current database` — unrecognized ucode task; the mid-task NULL guard catches the resulting deref, that geometry doesn't render.
 
 ## Where and how to apply fixes
 
@@ -202,5 +218,13 @@ Capture many frames and count a per-frame quantity (magenta pixels in `ROGUESQ_R
 ## Known dead ends (don't re-derive)
 AGENTS.md "Avoid these dead ends" is authoritative. Session-specific additions: link-time overrides
 of recompiled functions (indirect calls silently missed them; use hooks); blanket CI4 deswizzle by address range (breaks terrain);
-trusting a memorized `av_rva` across a rebuild; and treating a screenshot as a verdict. The KSEG0 pointer
+trusting a memorized `av_rva` across a rebuild; treating a screenshot as a verdict; a Y-flip or component
+swap on model textures (the cause was the missing `03 82` texcoord scale); and a `cv.wait` rewrite of RT64's
+present-queue busy-wait (`advanceToNextPresent`), which regressed the natural-exit rate. The
+`lld-link : warning : found both wmain and main` is benign (SDL2main provides wmain, ours wins).
+
+- **`op_80` as a sub-DL call** — treating its 24-bit w0 as a call target infinite-loops and hangs after ~200 DLs. It's a state/param load.
+- **Re-investigating a "missing state-1 writer" in the 5-slot table at `D_80154620`** — that's the speech/streamed-voice playback slots, not cinematic stages. The demo freeze it seemed to gate was the `bltzal` codegen bug.
+- **Shadowing `osPiStartDma_recomp` in `upstream_compat.cpp` with only the ROM-read branch** — boot needs the SRAM-read path too. Replicate `do_dma` in full or it regresses.
+ The KSEG0 pointer
 guards are a tracked retirement, not cleanup fodder — leave them until the toml+regen migration.
