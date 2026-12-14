@@ -77,7 +77,7 @@ A static recompilation of **Star Wars: Rogue Squadron** (USA v1.0) for the N64 b
 - **Widescreen:** extends the screen (and camera FOV) beyond the old 4:3 aspect ratio.
 - **Longer draw distance:** see much farther away by up to 8x the original, set with the DRAW DISTANCE slider in Display Settings. [Has some caveats](#draw-distance-caveats).
 - **Frame Interpolation:** smooths the game's native ~30 fps to match your monitor's refresh rate.
-- **Support for Texture packs:** RT64 texture-replacement packs load at startup ([how to use or make one](docs/guides/modding.md#texture-packs)).
+- **Support for Texture packs:** pick an RT64 texture-replacement pack in Game Settings ([how to use or make one](docs/guides/modding.md#texture-packs)).
 - **Ray Tracing Support:** reflections, shadows, dynamic lights from lasers and explosions, and light shafts through fog. [Has some caveats](#ray-tracing-caveats).
 - **60+ FPS:** run the game beyond the original's *near* 30 FPS limitations and use Vulkan to take it even higher.
 - **VR Support:** completely immerse yourself in the game, viewing it like never before using OpenXR.

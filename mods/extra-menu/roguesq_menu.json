@@ -4,7 +4,7 @@
     { "id": "extra_open", "menu": "game_settings", "type": "submenu", "page": "extra", "after": "high_resolution",
       "label": { "en": "EXTRA", "de": "EXTRAS", "fr": "EXTRAS" },
       "title": { "en": "EXTRA", "de": "EXTRAS", "fr": "EXTRAS" } },
-    { "id": "extra_pause_open", "menu": "pause_game_settings", "type": "submenu", "page": "extra",
+    { "id": "extra_pause_open", "menu": "pause_game_settings", "type": "submenu", "page": "extra", "before": "back",
       "label": { "en": "EXTRA", "de": "EXTRAS", "fr": "EXTRAS" } },
 
     { "id": "skip_intro", "menu": "extra", "type": "toggle", "toggle": "skip_intro",

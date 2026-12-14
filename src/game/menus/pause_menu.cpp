@@ -64,6 +64,9 @@ constexpr uint8_t  PAUSE_FIRST_PAGE = 4;
 constexpr int      PAUSE_MAX_LINES = 16;
 constexpr int      PAUSE_MAX_GLYPHS = 0x12C;
 
+// The spacer before a page's BACK when its last line has the usual gap_after of 16.
+constexpr uint16_t kPageBackGap = 2;
+
 struct PauseBinding {
     BType type;
     std::string key, label, label_on, label_off;
@@ -399,7 +402,7 @@ void rs64::menucfg::reset_controls()
 namespace {
 
 // A pause menu's natives (the game's array at src) with the mod's buttons for `menu` merged in as on the front end (hide, replace, before / after, order, index),
-// written to its host array. A button without placement goes where the native spacer was (above BACK), or at the end when there is none.
+// written to its host array. A button without placement goes above the native spacer before BACK, or at the end when there is none.
 void merge_pause_menu(uint8_t* rdram, uint32_t src, uint32_t spacer, const std::string& menu, uint8_t self)
 {
 
@@ -422,6 +425,9 @@ void merge_pause_menu(uint8_t* rdram, uint32_t src, uint32_t spacer, const std::
     }
 
     if (spacer_order < 0) spacer_order = k * 10.0;
+
+    // The gap stays just above BACK, under every mod button, so BACK is not one stick tap from the last of them.
+    if (spacer) rows.push_back({ spacer_order + 9.0, spacer, nullptr });
 
     auto native_row = [&](const std::string& name) {
 
@@ -485,7 +491,10 @@ void merge_pause_menu(uint8_t* rdram, uint32_t src, uint32_t spacer, const std::
     {
         if (!rows[i].b)
         {
-            w.add((uint16_t)rd_h(rdram, rows[i].e), (uint16_t)rd_h(rdram, rows[i].e + 2), (uint16_t)rd_h(rdram, rows[i].e + 4), std::string{});
+            // The spacer before BACK is as tall as a mod page's (its text id is the gap height).
+            const uint16_t tid = rows[i].e == spacer ? kPageBackGap : (uint16_t)rd_h(rdram, rows[i].e + 2);
+
+            w.add((uint16_t)rd_h(rdram, rows[i].e), tid, (uint16_t)rd_h(rdram, rows[i].e + 4), std::string{});
             continue;
         }
 

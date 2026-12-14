@@ -49,6 +49,7 @@ extern SDL_Window* g_sdl_window;
 #include "lockstep/lockstep_core.h"    // load_replay: the recording's display settings
 #include "video/rt64_render_context.h"
 #include "video/render_diag.h"
+#include "video/texture_packs.h"
 #include "video/vr_openxr.h"
 #include "input/input_host.h"
 #include "default_lights.h"
@@ -120,6 +121,136 @@ static std::filesystem::path path_from_env(const char* value)
     } catch (const std::system_error&) {
         return std::filesystem::path(value);
     }
+}
+
+// The pack the menu picked, loaded on the graphics thread at the next update_screen (empty path = none).
+static std::mutex s_texture_pack_mutex;
+static std::optional<std::filesystem::path> s_texture_pack_pending;
+static std::filesystem::path s_texture_pack_loaded;
+
+std::filesystem::path rs64_texture_packs_dir()
+{
+    return recomp::mods::get_mods_directory().parent_path() / "texture_packs";
+}
+
+std::vector<std::string> rs64_texture_pack_names()
+{
+
+    std::vector<std::string> names;
+
+    for (const auto& p : rs64::texture_packs::list(rs64_texture_packs_dir())) {
+        names.push_back(rs64::texture_packs::name(p));
+    }
+
+    return names;
+}
+
+std::string rs64_texture_pack_active()
+{
+
+    std::lock_guard lock(s_texture_pack_mutex);
+    const std::filesystem::path& p = s_texture_pack_pending ? *s_texture_pack_pending : s_texture_pack_loaded;
+
+    return p.empty() ? std::string() : rs64::texture_packs::name(p);
+}
+
+void rs64_texture_pack_pick(const std::string& name)
+{
+
+    rs64::video::set_texture_pack(name);
+
+    std::lock_guard lock(s_texture_pack_mutex);
+
+    s_texture_pack_pending = name.empty() ? std::filesystem::path() : rs64_texture_packs_dir() / std::filesystem::u8path(name);
+}
+
+// --texture-pack (a pack, or a folder of packs and --texture-pack-index) for this run, else the saved pick from the texture packs folder.
+static std::filesystem::path startup_texture_pack()
+{
+
+    std::error_code ec;
+
+    std::filesystem::create_directories(rs64_texture_packs_dir(), ec);
+
+    const char* tp = env_str("ROGUESQ_TEXTURE_PACK");
+
+    if (!tp)
+    {
+        const auto packs = rs64::texture_packs::list(rs64_texture_packs_dir());
+        const int i = rs64::texture_packs::choose(packs, rs64::video::texture_pack());
+
+        return i < 0 ? std::filesystem::path() : packs[i];
+    }
+
+    const auto packs = rs64::texture_packs::list(path_from_env(tp));
+    int index = env_int("ROGUESQ_TEXTURE_PACK_INDEX", 0);
+
+    if (packs.empty())
+    {
+        fprintf(stderr, "[RT64] texture pack '%s' load FAILED: no pack there\n", tp);
+
+        return {};
+    }
+
+    if (index < 0 || index >= (int)packs.size())
+    {
+        fprintf(stderr, "[RT64] texture pack index %d is not in '%s' (%d packs), loading the first\n", index, tp, (int)packs.size());
+
+        index = 0;
+    }
+
+    return packs[index];
+}
+
+static void load_texture_pack(RT64::Application* app, const std::filesystem::path& pack)
+{
+
+    if (!app->textureCache)
+    {
+        return;
+    }
+
+    app->textureCache->waitForGPUUploads();
+
+    bool ok = true;
+
+    if (pack.empty()) app->textureCache->clearReplacementDirectories();
+    else ok = app->textureCache->loadReplacementDirectories({ RT64::ReplacementDirectory(pack) });
+
+    app->textureCache->textureMap.replacementMapEnabled = ok && !pack.empty();
+
+    std::lock_guard lock(s_texture_pack_mutex);
+
+    s_texture_pack_loaded = ok ? pack : std::filesystem::path();
+
+    if (pack.empty())
+    {
+        fprintf(stderr, "[RT64] texture pack off\n");
+
+        return;
+    }
+
+    const auto u8 = pack.u8string();
+
+    fprintf(stderr, "[RT64] texture pack '%s' load %s\n", (const char*)u8.c_str(), ok ? "OK" : "FAILED");
+}
+
+static void load_pending_texture_pack(RT64::Application* app)
+{
+
+    std::unique_lock lock(s_texture_pack_mutex);
+
+    if (!s_texture_pack_pending)
+    {
+        return;
+    }
+
+    const std::filesystem::path pack = *s_texture_pack_pending;
+
+    s_texture_pack_pending.reset();
+    lock.unlock();
+
+    load_texture_pack(app, pack);
 }
 
 // The HDR swap chain asked for (a RenderSwapChainColorSpace): scRGB on Windows, HDR10 elsewhere.
@@ -1056,19 +1187,10 @@ public:
                     (int)app->enhancementConfig.textureLOD.scale);
             fflush(stderr);
 
-            // ROGUESQ_TEXTURE_PACK=<dir-or-zip>: RT64 replacement directory (rt64.json + DDS/PNG).
-            if (const char* tp = env_str("ROGUESQ_TEXTURE_PACK")) {
-                if (app->textureCache)
-                {
-                    std::vector<RT64::ReplacementDirectory> dirs;
-                    dirs.emplace_back(path_from_env(tp));
+            const std::filesystem::path pack = startup_texture_pack();
 
-                    bool ok = app->textureCache->loadReplacementDirectories(dirs);
-                    app->textureCache->textureMap.replacementMapEnabled = ok;
-
-                    fprintf(stderr, "[RT64] texture pack '%s' load %s\n", tp, ok ? "OK" : "FAILED");
-                    fflush(stderr);
-                }
+            if (!pack.empty()) {
+                load_texture_pack(app.get(), pack);
             }
 
             // ROGUESQ_TEXTURE_DUMP_DIR=<dir>: start RT64's texture dumper at boot (the inspector's "Start dumping textures").
@@ -1210,6 +1332,8 @@ public:
 
         if (menu_cfg.msaa) app->updateMultisampling();
         if (menu_cfg.changed) app->updateUserConfig(menu_cfg.discard_fbs);
+
+        load_pending_texture_pack(app.get());
 
         // Missions and the front end each start with only their own render targets: earlier screens' would stay allocated (3.5 GB at MSAA 8X, issue #88).
         static bool s_in_mission = false;

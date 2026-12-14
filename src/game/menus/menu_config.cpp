@@ -37,6 +37,8 @@
 #include "game/menus/menu_layout.h"
 #include "game/menus/mods_page.h"
 #include "video/hdr_display.h"
+#include "video/rt64_render_context.h"
+#include "video/texture_packs.h"
 #include "video/video_config.h"
 
 // Menu button system v2: one typed button model { menu, type, behavior, labels, placement } for the front-end and pause menus, driven by mod JSON (docs/guides/adding-menus-and-buttons.md).
@@ -53,6 +55,11 @@
 namespace rs64::menucfg {
 
 constexpr const char* kLanguagesPage = "languages";
+constexpr const char* kTexturePacksPage = "texture_packs";
+constexpr const char* kTexturePacksPausePage = "texture_packs_pause";
+
+// Toggle key of one TEXTURE PACKS row: the prefix and the pack's file name ("" = OFF), on while that pack is the loaded one.
+constexpr std::string_view kTexturePackKey = "texture_pack:";
 
 // A main-menu entry's YES/NO prompt opens as a page, as OPTIONS does; rebuilding the main menu itself replays its logo intro.
 constexpr const char* kConfirmPage = "confirm";
@@ -447,6 +454,68 @@ MenuConfig default_config(int lang) {
     }
 
     m.buttons.push_back(std::move(language));
+
+    // TEXTURE PACKS on Game Settings, when the texture packs folder holds any: OFF, then each pack, the loaded one marked.
+    // In the pause menu it goes above BACK (the extra-menu mod's EXTRA anchors there too and follows it), with dashes as its font has no arrows.
+    const std::vector<std::string> packs = rs64_texture_pack_names();
+
+    if (!packs.empty())
+    {
+        static const char* const kPacksLabel[] = { "TEXTURE PACKS", "TEXTURPAKETE", "PACKS DE TEXTURES", "TEXTURE PACKS", "TEXTURE PACKS" };
+        static const char* const kOffLabel[] = { "OFF", "AUS", "NON", "OFF", "OFF" };
+        const char* const title = kPacksLabel[lang < kTextLanguageCount ? lang : 0];
+
+        struct PacksMenu { const char* menu; const char* id; const char* page; const char* mark_l; const char* mark_r; };
+
+        static const PacksMenu kPacksMenus[] = {
+            { "game_settings", "texture_packs", kTexturePacksPage, "> ", " <" },
+            { "pause_game_settings", "texture_packs_pause", kTexturePacksPausePage, "- ", " -" },
+        };
+
+        for (const PacksMenu& pm : kPacksMenus)
+        {
+            Button open;
+            open.id = pm.id;
+            open.menu = pm.menu;
+            open.type = BType::Submenu;
+            open.page = pm.page;
+            open.label = title;
+            open.title = title;
+
+            if (std::strcmp(pm.menu, "game_settings") == 0) open.after = "high_resolution";
+            else open.before = "back";
+
+            m.buttons.push_back(std::move(open));
+        }
+
+        for (size_t i = 0; i <= packs.size(); ++i)
+        {
+            const std::string file = i == 0 ? std::string() : packs[i - 1];
+            std::string name = i == 0 ? std::string(kOffLabel[lang < kTextLanguageCount ? lang : 0]) : file;
+            const std::string ext = rs64::texture_packs::lower(name.substr(name.size() < 4 ? 0 : name.size() - 4));
+
+            if (ext == ".rtz" || ext == ".zip") name.resize(name.size() - 4);
+
+            // '_' draws as the menu font's scroll arrow.
+            std::replace(name.begin(), name.end(), '_', ' ');
+            name = rs64::mods_page::menu_upper(name, 28);
+
+            for (const PacksMenu& pm : kPacksMenus)
+            {
+                Button e;
+                e.id = std::string(pm.page) + "_" + std::to_string(i);
+                e.menu = pm.page;
+                e.type = BType::Toggle;
+                e.behavior = std::string(kTexturePackKey) + file;
+                e.label_on = pm.mark_l + name + pm.mark_r;
+                e.label_off = name;
+
+                if (i == packs.size()) e.gap_after = 16;
+
+                m.buttons.push_back(std::move(e));
+            }
+        }
+    }
 
     // MODS: the host's mod list (mods_install), on the main menu between OPTIONS and QUIT.
     Button mods;
@@ -933,6 +1002,7 @@ bool toggle_state(const std::string& key) {
     std::string mod, opt;
 
     if (config_key(key, mod, opt)) return config_enum(mod, opt) != 0;
+    if (key.rfind(kTexturePackKey, 0) == 0) return rs64_texture_pack_active() == key.substr(kTexturePackKey.size());
 
     auto it = toggles().find(key);
 
@@ -948,6 +1018,13 @@ void toggle_flip(const std::string& key) {
         const auto* e = o ? std::get_if<recomp::mods::ConfigOptionEnum>(&o->variant) : nullptr;
 
         if (e && !e->options.empty()) recomp::mods::set_mod_config_value(mod, opt, (uint32_t)((config_enum(mod, opt) + 1) % e->options.size()));
+
+        return;
+    }
+
+    if (key.rfind(kTexturePackKey, 0) == 0)
+    {
+        if (!toggle_state(key)) rs64_texture_pack_pick(key.substr(kTexturePackKey.size()));
 
         return;
     }

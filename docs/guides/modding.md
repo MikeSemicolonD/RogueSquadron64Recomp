@@ -308,13 +308,18 @@ A texture pack replaces the game's textures with higher-resolution or redrawn on
 
 ### Using a pack
 
-A pack is a `.rtz` file, a `.zip` or a folder, with `rt64.json` at its top level. Put it next to the game executable and start the game with its name:
+A pack is a `.rtz` file, a `.zip` or a folder, with `rt64.json` at its top level. Put it in the `texture_packs` folder next to `mods`. [RecompLauncher](https://recomplauncher.com) opens it with the *Texture packs* button.
+
+Pick a pack in **GAME SETTINGS > TEXTURE PACKS**, in the main menu or the pause menu. It changes at once and is remembered. The first pack in name order loads until you pick another or OFF. The page shows only when the folder holds a pack. One pack loads at a time.
+
+To load a pack for one run without changing your pick, start the game with it:
 
 ```bash
 RogueSquadron64Recomp.exe --texture-pack my-pack.rtz
+RogueSquadron64Recomp.exe --texture-pack my-packs --texture-pack-index 1
 ```
 
-To use it every time, add `--texture-pack my-pack.rtz` to the game's shortcut. In [RecompLauncher](https://recomplauncher.com), pick the pack under *Add-ons* in the game's setup instead. The log says `[RT64] texture pack 'my-pack.rtz' load OK` when the pack was found. One pack loads at a time this way.
+`--texture-pack` takes a pack or a folder of packs. With a folder it loads the first pack, or the one `--texture-pack-index` names, counting from 0 in name order. The log says `[RT64] texture pack 'my-pack.rtz' load OK` when the pack was found.
 
 ### Making a pack
 

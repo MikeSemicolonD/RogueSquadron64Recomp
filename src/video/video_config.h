@@ -2,6 +2,7 @@
 #define RS64_VIDEO_CONFIG_H
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -134,6 +135,10 @@ std::string language();
 void set_language(const std::string& code);
 // ROGUESQ_LANGUAGE: overrides the live language without touching the saved setting; the next set_language clears it.
 void pin_language(const std::string& code);
+
+// Texture pack ("texturePack" in roguesq_video.json: a pack's file name in the texture packs folder, "" = none; unset = the folder's first pack).
+std::optional<std::string> texture_pack();
+void set_texture_pack(const std::string& name);
 
 // Ray-tracing switches ("rayTracing" in roguesq_video.json: lights, shadows, softShadows, fogShafts; default off, soft on). The stored setting is the
 // player's; setting it also flips the live RT64 switch unless a ROGUESQ_RT_* env var pins that switch.

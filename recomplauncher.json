@@ -11,19 +11,11 @@
       "formats": [{ "type": "file", "extensions": ["z64", "n64", "v64"] }],
       "check": { "ids": ["NRSE"] },
       "dumps": [{ "name": "USA v1.0", "crc32": "83c225cc", "size": 16777216 }]
-    },
-    {
-      "id": "texture_pack",
-      "role": "other",
-      "optional": true,
-      "label": "Texture pack",
-      "help": "Replaces the game's textures. Pick a .rtz or .zip, or a folder with rt64.json in it. F4 switches it on and off in the game.",
-      "formats": [{ "type": "file", "extensions": ["rtz", "zip"] }, { "type": "folder" }]
     }
   ],
   "start": {
     "program": ["RogueSquadron64Recomp.exe", "run.sh"],
-    "args": ["--rom={input:game}", "--texture-pack={input:texture_pack}"]
+    "args": ["--rom={input:game}"]
   },
   "exit_codes": {
     "2": "The game didn't accept its start options. Check the launch options in its settings."
@@ -386,10 +378,12 @@
   "folders": {
     "saves": [{ "path": "{install}/saves" }],
     "mods": [{ "path": "{install}/mods" }],
+    "texture_packs": [{ "path": "{install}/texture_packs" }],
     "logs": [{ "path": "{install}/logs" }]
   },
   "actions": [
     { "id": "open_saves", "label": "Saves", "help": "The folder with your save file.", "open": "saves" },
+    { "id": "open_texture_packs", "label": "Texture packs", "help": "Put .rtz, .zip or pack folders here, then pick one in Game Settings.", "open": "texture_packs" },
     { "id": "open_logs", "label": "Logs", "help": "Logs to attach to a bug report.", "open": "logs" }
   ]
 }

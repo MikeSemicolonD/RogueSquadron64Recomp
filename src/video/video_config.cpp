@@ -383,6 +383,7 @@ std::atomic<int> g_fullscreen_pin{-1};
 std::mutex g_language_mutex;
 std::string g_language;
 std::string g_language_pin;
+std::optional<std::string> g_texture_pack;
 
 // "rayTracing" in roguesq_video.json. The file keeps the player's setting; a set ROGUESQ_RT_* env var only pins the live switch, so test runs never rewrite it.
 const std::pair<const char*, rs64lights::Feature> kRtKeys[] = {
@@ -914,6 +915,22 @@ void pin_language(const std::string& code)
     g_language_pin = code;
 }
 
+std::optional<std::string> texture_pack()
+{
+
+    std::lock_guard lock(g_language_mutex);
+
+    return g_texture_pack;
+}
+
+void set_texture_pack(const std::string& name)
+{
+
+    std::lock_guard lock(g_language_mutex);
+
+    g_texture_pack = name;
+}
+
 std::string config_path()
 {
 
@@ -998,6 +1015,13 @@ void apply_friendly(UC& uc, const json& j)
         std::lock_guard lock(g_language_mutex);
 
         g_language = *v;
+    }
+
+    if (auto v = get<std::string>(j, "texturePack"))
+    {
+        std::lock_guard lock(g_language_mutex);
+
+        g_texture_pack = *v;
     }
 
     if (has("rayTracing") && j["rayTracing"].is_object()) {
@@ -1144,6 +1168,10 @@ json to_friendly(const UC& uc)
         j["language"] = g_language;
     }
 
+    if (g_texture_pack) {
+        j["texturePack"] = *g_texture_pack;
+    }
+
     lock.unlock();
 
     json rt = json::object();
@@ -1260,7 +1288,7 @@ LoadResult load(UC& uc, const std::string& path)
         const json known = to_friendly(uc);
 
         for (const auto& [key, value] : j.items()) {
-            if (!known.contains(key) && key != "supersampling" && key != "language" && key != "widescreen")
+            if (!known.contains(key) && key != "supersampling" && key != "language" && key != "texturePack" && key != "widescreen")
             {
                 fprintf(stderr, "[settings] %s: unknown key \"%s\" ignored\n", path.c_str(), key.c_str());
             }
