@@ -101,21 +101,28 @@ static void testCutoutShadeAlpha() {
     CHECK(((CutoutGlow | flags) & ~3u) == flags);
 }
 
-// Two panels of a dome, the near one listed first: the far one, facing away, must come out first. One side alone keeps its order.
+// Two panels of a dome, the near one listed first: the far one, facing away, must come out first. One call holding both moves its triangles; one call per
+// panel moves the calls, so each panel keeps its own color. One side alone keeps its order.
 static void testFarSideFirst() {
     const float clip[6][3] = { { -1, -1, 10 }, { 1, -1, 10 }, { 0, 1, 10 }, { -1, -1, 20 }, { 1, -1, 20 }, { 0, 1, 20 } };
     const auto at = [&](uint32_t v, float out[3]) {
         std::copy(clip[v], clip[v] + 3, out);
     };
+    const uint32_t oneCall[1] = { 2 };
     uint32_t dome[6] = { 0, 1, 2, 3, 5, 4 };
-    farSideFirst(dome, 2, at);
-    CHECK((dome[0] == 3) && (dome[1] == 5) && (dome[2] == 4) && (dome[3] == 0));
-    farSideFirst(dome, 2, at);
+    std::vector<uint32_t> order = farSideFirst(dome, oneCall, 1, at);
+    CHECK((order.size() == 1) && (dome[0] == 3) && (dome[1] == 5) && (dome[2] == 4) && (dome[3] == 0));
+    farSideFirst(dome, oneCall, 1, at);
     CHECK(dome[0] == 3);
 
+    const uint32_t twoCalls[2] = { 1, 1 };
+    uint32_t panels[6] = { 0, 1, 2, 3, 5, 4 };
+    order = farSideFirst(panels, twoCalls, 2, at);
+    CHECK((order[0] == 1) && (order[1] == 0) && (panels[0] == 0) && (panels[3] == 3));
+
     uint32_t oneSide[6] = { 0, 1, 2, 3, 4, 5 };
-    farSideFirst(oneSide, 2, at);
-    CHECK((oneSide[0] == 0) && (oneSide[3] == 3));
+    order = farSideFirst(oneSide, twoCalls, 2, at);
+    CHECK((order[0] == 0) && (oneSide[0] == 0) && (oneSide[3] == 3));
 }
 
 // The map's water plane normal: map y under a scale, a quarter turn about x (y -> z), and a shear that leaves the plane's directions alone.
