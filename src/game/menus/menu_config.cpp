@@ -2885,6 +2885,17 @@ void texture_packs_pass(uint8_t* rdram, recomp_context* ctx)
     const int want_top = s_list_scroll_req.exchange(-1);
     const int wheel = s_ctl_wheel.exchange(0);
 
+    // A pack added or removed while the page is up (a drop, the folder) changes how many rows it needs: the page reopens itself, once a second at most.
+    static uint32_t s_reopen_ms = 0;
+
+    if (v.visible != std::min(v.total, kPackRows) && !host_press_busy() && SDL_GetTicks() - s_reopen_ms > 1000)
+    {
+        s_reopen_ms = SDL_GetTicks();
+        host_press(rdram, page_id(kTexturePacksPage));
+
+        return;
+    }
+
     if (v.total <= v.visible) return;
 
     if (want_top >= 0) s_pack_top = std::clamp(want_top, 0, v.total - v.visible);

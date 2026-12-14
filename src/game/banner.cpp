@@ -83,9 +83,10 @@ void draw()
     const ImVec2 ts = font->CalcTextSizeA(text_size, FLT_MAX, 0.0f, item->text.c_str());
     const float w = pad + image + (image > 0 ? pad : 0.0f) + ts.x + pad;
     const float h = pad + (image > ts.y ? image : ts.y) + pad;
-    const ImVec2 p0(io.DisplaySize.x * 0.5f - w * 0.5f, text_size);
+    // Hung from the top edge, so a text banner clears the front-end page titles below it.
+    const ImVec2 p0(io.DisplaySize.x * 0.5f - w * 0.5f, 0.0f);
 
-    dl->AddRectFilled(p0, ImVec2(p0.x + w, p0.y + h), IM_COL32(0, 0, 0, 190), pad * 0.5f);
+    dl->AddRectFilled(p0, ImVec2(p0.x + w, p0.y + h), IM_COL32(0, 0, 0, 190), pad * 0.5f, ImDrawFlags_RoundCornersBottom);
 
     const float cell = image / kImageSize;
 

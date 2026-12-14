@@ -129,6 +129,9 @@ static std::mutex s_texture_pack_mutex;
 static std::optional<std::filesystem::path> s_texture_pack_pending;
 static std::filesystem::path s_texture_pack_loaded;
 
+// Dropped packs are copied here first (not a pack, so never listed); a copy cut short by quitting is cleared at the next start.
+static constexpr const char* kPackStaging = ".copying";
+
 std::filesystem::path rs64_texture_packs_dir()
 {
     return recomp::mods::get_mods_directory().parent_path() / "texture_packs";
@@ -185,6 +188,7 @@ static std::filesystem::path startup_texture_pack()
     std::error_code ec;
 
     std::filesystem::create_directories(rs64_texture_packs_dir(), ec);
+    std::filesystem::remove_all(rs64_texture_packs_dir() / kPackStaging, ec);
 
     const char* tp = env_str("ROGUESQ_TEXTURE_PACK");
 
@@ -273,10 +277,90 @@ static std::vector<std::filesystem::path> s_pack_drops;
 static bool s_pack_drop_worker = false;
 
 static constexpr float kPackBannerSeconds = 4.0f;
+static constexpr uint32_t kPackProgressMs = 1000;
 
-static void pack_banner(const std::string& text)
+enum class PackText { Copying, Loaded, Failed, LoadFailed };
+
+// A drop's banner in the game's text language (German, French, else English), then the pack's name.
+static void pack_banner(PackText kind, const std::string& name, float seconds = kPackBannerSeconds)
 {
-    rs64::banner::show(text.c_str(), nullptr, kPackBannerSeconds);
+
+    static const char* const kText[][3] = {
+        { "Copying texture pack", "Texturpaket wird kopiert:", "Copie du pack de textures" },
+        { "Texture pack:", "Texturpaket:", "Pack de textures :" },
+        { "Could not copy texture pack", "Texturpaket nicht kopiert:", "Echec de la copie du pack de textures" },
+        { "Could not load texture pack", "Texturpaket nicht geladen:", "Echec du chargement du pack de textures" },
+    };
+
+    const std::string lang = rs64::video::language();
+    const int l = lang == "de" ? 1 : lang == "fr" ? 2 : 0;
+    const std::string text = std::string(kText[(int)kind][l]) + " " + name;
+
+    rs64::banner::show(text.c_str(), nullptr, seconds);
+}
+
+// Copies src (a file, or a folder and everything in it) to dst in 4 MiB pieces, with a banner each second saying how much is done.
+static void copy_with_progress(const std::filesystem::path& src, const std::filesystem::path& dst, const std::string& name, std::error_code& ec)
+{
+
+    namespace fs = std::filesystem;
+
+    std::vector<std::pair<fs::path, fs::path>> files;
+    uintmax_t total = 0;
+
+    if (fs::is_directory(src, ec))
+    {
+        fs::create_directories(dst, ec);
+
+        for (auto it = fs::recursive_directory_iterator(src, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec))
+        {
+            const fs::path to = dst / fs::relative(it->path(), src, ec);
+
+            if (it->is_directory(ec)) {
+                fs::create_directories(to, ec);
+            } else {
+                files.emplace_back(it->path(), to);
+                total += it->file_size(ec);
+            }
+        }
+    } else {
+        files.emplace_back(src, dst);
+        total = fs::file_size(src, ec);
+    }
+
+    if (ec)
+    {
+        return;
+    }
+
+    std::vector<char> buf(4u << 20);
+    uintmax_t done = 0;
+    uint32_t shown = SDL_GetTicks();
+
+    for (const auto& [from, to] : files)
+    {
+        std::ifstream in(from, std::ios::binary);
+        std::ofstream out(to, std::ios::binary | std::ios::trunc);
+
+        while (in && out)
+        {
+            in.read(buf.data(), (std::streamsize)buf.size());
+            out.write(buf.data(), in.gcount());
+            done += (uintmax_t)in.gcount();
+
+            if (SDL_GetTicks() - shown < kPackProgressMs || total == 0) continue;
+
+            shown = SDL_GetTicks();
+            pack_banner(PackText::Copying, name + " " + std::to_string(done * 100 / total) + "%", kPackProgressMs / 1000.0f);
+        }
+
+        if (!out || in.bad())
+        {
+            ec = std::make_error_code(std::errc::io_error);
+
+            return;
+        }
+    }
 }
 
 // A .zip is a pack when rt64.json sits at its top; only its directory is read, as packs run to gigabytes.
@@ -308,6 +392,22 @@ static bool zip_is_pack(const std::filesystem::path& p)
     return pack;
 }
 
+// Waits up to 10 s for the graphics thread to load the pending pack; false when it has not.
+static bool wait_for_pack_load()
+{
+
+    for (int i = 0; i < 500; ++i)
+    {
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+
+        std::lock_guard lock(s_texture_pack_mutex);
+
+        if (!s_texture_pack_pending) return true;
+    }
+
+    return false;
+}
+
 // Unloads the pack at path (its files are held open) and waits for the graphics thread to let it go.
 static bool unload_texture_pack(const std::filesystem::path& path)
 {
@@ -322,17 +422,7 @@ static bool unload_texture_pack(const std::filesystem::path& path)
     s_texture_pack_pending = std::filesystem::path();
     lock.unlock();
 
-    for (int i = 0; i < 500; ++i)
-    {
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
-        lock.lock();
-
-        if (!s_texture_pack_pending && s_texture_pack_loaded.empty()) return true;
-
-        lock.unlock();
-    }
-
-    return false;
+    return wait_for_pack_load();
 }
 
 static void install_dropped_pack(const std::filesystem::path& src)
@@ -343,16 +433,16 @@ static void install_dropped_pack(const std::filesystem::path& src)
     const std::string name = rs64::texture_packs::name(src);
     const fs::path dir = rs64_texture_packs_dir();
     const fs::path dst = dir / src.filename();
-    const fs::path staging = dir / ".copying";
+    const fs::path staging = dir / kPackStaging;
     std::error_code ec;
 
     // A copy goes to a folder that is not a pack, so the menus never list it half-copied.
     if (!fs::equivalent(src, dst, ec))
     {
-        pack_banner("Copying texture pack " + name);
+        pack_banner(PackText::Copying, name, kPackProgressMs / 1000.0f);
         fs::remove_all(staging, ec);
         fs::create_directories(staging, ec);
-        fs::copy(src, staging / src.filename(), fs::copy_options::recursive, ec);
+        copy_with_progress(src, staging / src.filename(), name, ec);
 
         if (!ec && !unload_texture_pack(dst)) ec = std::make_error_code(std::errc::device_or_resource_busy);
 
@@ -369,7 +459,7 @@ static void install_dropped_pack(const std::filesystem::path& src)
         if (ec)
         {
             fprintf(stderr, "[RT64] texture pack drop '%s' failed: %s\n", name.c_str(), ec.message().c_str());
-            pack_banner("Could not copy texture pack " + name);
+            pack_banner(PackText::Failed, name);
 
             // The pack it was to replace goes back on if it was the one loaded.
             if (rs64::video::texture_pack() == name && fs::exists(dst, ignored)) rs64_texture_pack_pick(name);
@@ -382,7 +472,10 @@ static void install_dropped_pack(const std::filesystem::path& src)
     rs64_texture_pack_pick(name);
 
     fprintf(stderr, "[RT64] texture pack dropped: %s\n", name.c_str());
-    pack_banner("Texture pack: " + name);
+
+    const bool loaded = wait_for_pack_load() && rs64_texture_pack_active() == name;
+
+    pack_banner(loaded ? PackText::Loaded : PackText::LoadFailed, name);
 }
 
 static void install_dropped_packs()
