@@ -45,7 +45,7 @@ extern SDL_Window* g_sdl_window;
 #include "game/hook_helpers.h"         // g_boot_pulse_start, g_current_scene, rs64_cine_iter_get, rs64_neutralize_matpool_cimg
 #include "game/game_state.h"           // rs64_state_poll, rs64_state_current_id
 #include "game/nav_sequencer.h"        // rs64_nav_set_target, rs64_nav_tick
-#include "main/main.h"                // rs64_reloc_guard_tick
+#include "main/main.h"                // rs64_reloc_guard_tick, rs64_ls_present
 #include "lockstep/lockstep_core.h"    // load_replay: the recording's display settings
 #include "video/rt64_render_context.h"
 #include "video/render_diag.h"
@@ -1190,6 +1190,7 @@ public:
         diag().dump_rdram_if_armed();
         diag().watch_rdram();
         rs64_reloc_guard_tick((uint8_t*)app->core.RDRAM);
+        rs64_ls_present((uint8_t*)app->core.RDRAM, g_active_overlay);
         diag().data_bp_tick();
 
         // ROGUESQ_LOG_HEURISTICS=1: firing counts of F5 render heuristics under retirement review.

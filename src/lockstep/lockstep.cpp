@@ -1188,6 +1188,24 @@ extern "C" uint32_t rs64_ls_speech_idle(uint8_t* rdram, uint32_t live) {
     return audio_answer(rdram, live, st().speech, 'P', s_warned);
 }
 
+// A replay whose mission ended before its last frame (it drifted into a game over or an early win) has no mission frames left to play, so it
+// ends once the front end is back instead of leaving the game on the results until something kills it.
+extern "C" void rs64_ls_present(uint8_t* rdram, int overlay)
+{
+
+    State& s = st();
+
+    if (s.mode != Mode::Replay || !s.active || s.resume || overlay != 1 || s.frame >= s.frames.size())
+    {
+        return;
+    }
+
+    char why[96];
+
+    snprintf(why, sizeof why, "the mission ended %zu frames before the recording did", s.frames.size() - s.frame);
+    end_session(rdram, why);
+}
+
 // ROGUESQ_RELOC_GUARD=1: poison the moved per-player ranges at their old addresses and report any write there.
 extern "C" void rs64_reloc_guard_tick(uint8_t* rdram) {
 
