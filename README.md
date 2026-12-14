@@ -328,6 +328,7 @@ Bindings are saved to `roguesq_input.json` next to the executable.
 ### Roadmap
 
 - RS64 Explorer Improvements/Fixes
+  - Support for making racing maps like Beggar's canyon level.
 - Recomp fixes for platform issues and edges cases
 - Multiplayer fixes
 
