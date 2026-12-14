@@ -1179,7 +1179,8 @@ void poll_input()
             menu_wheel_x(e.wheel.x);
             break;
         case SDL_DROPFILE:
-            rs64_mods_dropped(e.drop.file);
+            if (!rs64_texture_pack_dropped(e.drop.file)) rs64_mods_dropped(e.drop.file);
+
             SDL_free(e.drop.file);
             break;
         case SDL_SENSORUPDATE:

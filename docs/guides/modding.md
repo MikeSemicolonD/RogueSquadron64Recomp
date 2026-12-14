@@ -312,6 +312,8 @@ A pack is a `.rtz` file, a `.zip` or a folder, with `rt64.json` at its top level
 
 Pick a pack in **GAME SETTINGS > TEXTURE PACKS**, in the main menu or the pause menu. It changes at once and is remembered. The first pack in name order loads until you pick another or OFF. The page shows only when the folder holds a pack. One pack loads at a time.
 
+You can also drag a pack onto the game window at any time, even mid-mission. The game copies it into `texture_packs` and switches to it. A pack with the same name as one already there replaces it.
+
 To load a pack for one run without changing your pick, start the game with it:
 
 ```bash

@@ -35,6 +35,8 @@ std::vector<std::string> rs64_texture_pack_names();
 std::string rs64_texture_pack_active();
 // Saves the pick ("" = none) and loads it on the next frame.
 void rs64_texture_pack_pick(const std::string& name);
+// SDL thread: a file or folder dropped on the window. A texture pack is copied into the folder (replacing one of its name) and loaded; false = not a pack.
+bool rs64_texture_pack_dropped(const char* utf8_path);
 
 // Android lifecycle: stop presenting before the OS destroys the window, and move RT64's swap chain to the new window on
 // return. resume returns false (and stays suspended) until SDL has a live native window with a size.

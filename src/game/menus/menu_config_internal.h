@@ -361,6 +361,16 @@ void mods_frame(uint8_t* rdram, recomp_context* ctx);
 void mods_draw_desc(uint8_t* rdram, recomp_context* ctx, const std::string& text, int y = kModsTopY);
 
 bool langs_on_screen(uint8_t* rdram);
+bool packs_on_screen(uint8_t* rdram);
+
+// A TEXTURE PACKS page was entered: its rows start around the loaded pack.
+void pack_list_open();
+
+// The pause menu id is the TEXTURE PACKS pause page.
+bool pack_pause_page(uint8_t pause_menu);
+
+// The pause TEXTURE PACKS page's cursor step: entry is the game's new entry (before its wrap) and visible the rows above BACK; returns the entry to keep.
+int pack_pause_step(int entry, int dir, int visible);
 
 // ---- menu_font.cpp ----
 

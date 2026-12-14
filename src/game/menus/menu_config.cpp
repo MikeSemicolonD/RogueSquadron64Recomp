@@ -58,8 +58,12 @@ constexpr const char* kLanguagesPage = "languages";
 constexpr const char* kTexturePacksPage = "texture_packs";
 constexpr const char* kTexturePacksPausePage = "texture_packs_pause";
 
-// Toggle key of one TEXTURE PACKS row: the prefix and the pack's file name ("" = OFF), on while that pack is the loaded one.
-constexpr std::string_view kTexturePackKey = "texture_pack:";
+// TEXTURE PACKS list rows: toggle key and `requires` condition prefixes, then the row on screen. Row k shows list entry s_pack_top + k.
+constexpr std::string_view kPackSlotKey = "texture_pack_slot:";
+constexpr std::string_view kPackRowCond = "texture_pack_row:";
+constexpr int kPackRows = PAGE_ROWS - 1;
+constexpr const char* kPackCountKey = "texture_pack_count";
+int s_pack_top = 0;
 
 // A main-menu entry's YES/NO prompt opens as a page, as OPTIONS does; rebuilding the main menu itself replays its logo intro.
 constexpr const char* kConfirmPage = "confirm";
@@ -455,65 +459,56 @@ MenuConfig default_config(int lang) {
 
     m.buttons.push_back(std::move(language));
 
-    // TEXTURE PACKS on Game Settings, when the texture packs folder holds any: OFF, then each pack, the loaded one marked.
-    // In the pause menu it goes above BACK (the extra-menu mod's EXTRA anchors there too and follows it), with dashes as its font has no arrows.
-    const std::vector<std::string> packs = rs64_texture_pack_names();
+    // TEXTURE PACKS on Game Settings while the folder holds a pack: OFF and every pack, kPackRows at a time, scrolled by texture_packs_pass and rs64_pause_list_step.
+    // The pause page is its own (its font has no arrows) and goes above BACK, where the extra-menu mod's EXTRA anchors too and follows it.
+    static const char* const kPacksLabel[] = { "TEXTURE PACKS", "TEXTURPAKETE", "PACKS DE TEXTURES", "TEXTURE PACKS", "TEXTURE PACKS" };
+    const char* const packs_title = kPacksLabel[lang < kTextLanguageCount ? lang : 0];
 
-    if (!packs.empty())
+    for (const bool pause : { false, true })
     {
-        static const char* const kPacksLabel[] = { "TEXTURE PACKS", "TEXTURPAKETE", "PACKS DE TEXTURES", "TEXTURE PACKS", "TEXTURE PACKS" };
-        static const char* const kOffLabel[] = { "OFF", "AUS", "NON", "OFF", "OFF" };
-        const char* const title = kPacksLabel[lang < kTextLanguageCount ? lang : 0];
+        const std::string page = pause ? kTexturePacksPausePage : kTexturePacksPage;
 
-        struct PacksMenu { const char* menu; const char* id; const char* page; const char* mark_l; const char* mark_r; };
+        Button open;
+        open.id = pause ? "texture_packs_pause" : "texture_packs";
+        open.menu = pause ? "pause_game_settings" : "game_settings";
+        open.type = BType::Submenu;
+        open.page = page;
+        open.label = packs_title;
+        open.title = packs_title;
+        open.requires_conds = { "texture_packs" };
 
-        static const PacksMenu kPacksMenus[] = {
-            { "game_settings", "texture_packs", kTexturePacksPage, "> ", " <" },
-            { "pause_game_settings", "texture_packs_pause", kTexturePacksPausePage, "- ", " -" },
-        };
+        if (pause) open.before = "back";
+        else open.after = "high_resolution";
 
-        for (const PacksMenu& pm : kPacksMenus)
+        m.buttons.push_back(std::move(open));
+
+        for (int k = 0; k < kPackRows; ++k)
         {
-            Button open;
-            open.id = pm.id;
-            open.menu = pm.menu;
-            open.type = BType::Submenu;
-            open.page = pm.page;
-            open.label = title;
-            open.title = title;
+            Button e;
+            e.id = page + "_" + std::to_string(k);
+            e.menu = page;
+            e.type = BType::Toggle;
+            e.behavior = std::string(kPackSlotKey) + std::to_string(k);
+            e.requires_conds = { std::string(kPackRowCond) + std::to_string(k) };
 
-            if (std::strcmp(pm.menu, "game_settings") == 0) open.after = "high_resolution";
-            else open.before = "back";
+            // On a pause page the last row sets the space above BACK, or above the position line when there is one (the front end pins BACK).
+            if (pause && k == kPackRows - 1) e.gap_after = 16;
 
-            m.buttons.push_back(std::move(open));
+            m.buttons.push_back(std::move(e));
         }
 
-        for (size_t i = 0; i <= packs.size(); ++i)
+        // The pause list's position line, drawn but not selectable (the front end has arrows and a scrollbar instead).
+        if (pause)
         {
-            const std::string file = i == 0 ? std::string() : packs[i - 1];
-            std::string name = i == 0 ? std::string(kOffLabel[lang < kTextLanguageCount ? lang : 0]) : file;
-            const std::string ext = rs64::texture_packs::lower(name.substr(name.size() < 4 ? 0 : name.size() - 4));
-
-            if (ext == ".rtz" || ext == ".zip") name.resize(name.size() - 4);
-
-            // '_' draws as the menu font's scroll arrow.
-            std::replace(name.begin(), name.end(), '_', ' ');
-            name = rs64::mods_page::menu_upper(name, 28);
-
-            for (const PacksMenu& pm : kPacksMenus)
-            {
-                Button e;
-                e.id = std::string(pm.page) + "_" + std::to_string(i);
-                e.menu = pm.page;
-                e.type = BType::Toggle;
-                e.behavior = std::string(kTexturePackKey) + file;
-                e.label_on = pm.mark_l + name + pm.mark_r;
-                e.label_off = name;
-
-                if (i == packs.size()) e.gap_after = 16;
-
-                m.buttons.push_back(std::move(e));
-            }
+            Button count;
+            count.id = page + "_count";
+            count.menu = page;
+            count.type = BType::Toggle;
+            count.behavior = kPackCountKey;
+            count.flags = 0x4000;
+            count.requires_conds = { "texture_pack_more" };
+            count.gap_after = 16;
+            m.buttons.push_back(std::move(count));
         }
     }
 
@@ -997,12 +992,138 @@ void fire_action(const std::string& key) {
 
     rs64::host::run_action(key.c_str());
 }
+bool in_pause_menu();
+
+// The TEXTURE PACKS list: OFF ("") then the folder's packs by file name.
+std::vector<std::string> pack_list()
+{
+
+    std::vector<std::string> list = rs64_texture_pack_names();
+
+    list.insert(list.begin(), std::string());
+
+    return list;
+}
+
+// The first list entry shown, kept in range when packs went away.
+int pack_top(int total)
+{
+
+    s_pack_top = std::clamp(s_pack_top, 0, std::max(0, total - kPackRows));
+
+    return s_pack_top;
+}
+
+// A page opens on the rows around the loaded pack.
+void pack_list_open()
+{
+
+    const std::vector<std::string> list = pack_list();
+    const auto it = std::find(list.begin(), list.end(), rs64_texture_pack_active());
+    const int row = it == list.end() ? 0 : (int)(it - list.begin());
+
+    s_pack_top = row - kPackRows + 1;
+    pack_top((int)list.size());
+}
+
+bool pack_pause_page(uint8_t pause_menu) {
+    return pause_menu == pause_page_id(kTexturePacksPausePage);
+}
+
+int pack_pause_step(int entry, int dir, int visible)
+{
+
+    const int total = (int)pack_list().size();
+
+    if (total <= visible)
+    {
+        return entry;
+    }
+
+    const rs64::menu::ScrollPos s = rs64::menu::list_step(entry - dir, pack_top(total), dir, total, visible);
+
+    s_pack_top = s.top;
+
+    return s.sel;
+}
+
+// The list entry on screen row k of a TEXTURE PACKS page, or -1 when the list is shorter.
+int pack_row(const std::vector<std::string>& list, int k)
+{
+
+    const int row = pack_top((int)list.size()) + k;
+
+    return row < (int)list.size() ? row : -1;
+}
+
+// The pause page's line under a list longer than its rows, which rows are shown of how many: "4-10 OF 12" (the pause font has no '/').
+std::string pack_count_text()
+{
+
+    const int total = (int)pack_list().size();
+    const int top = pack_top(total);
+
+    static const char* const kOf[] = { " OF ", " VON ", " SUR ", " OF ", " OF " };
+
+    const char* of = kOf[std::clamp(s_text_language.load(std::memory_order_relaxed), 0, kTextLanguageCount - 1)];
+
+    // Packs are counted, not OFF: list entry i is pack i.
+    return std::to_string(std::max(top, 1)) + "-" + std::to_string(std::min(total, top + kPackRows) - 1) + of + std::to_string(total - 1);
+}
+
+// Row k's label: the pack's name (OFF for none) and the loaded one marked. On the front end the edge rows end in '^' / '#', drawn as arrows
+// (ensure_menu_period), where there are more above or below; the pause font has no arrows, so the loaded pack gets dashes and pack_count_text says where the list is.
+std::string pack_row_text(int k)
+{
+
+    static const char* const kOffLabel[] = { "OFF", "AUS", "NON", "OFF", "OFF" };
+
+    const std::vector<std::string> list = pack_list();
+    const int row = pack_row(list, k);
+
+    if (row < 0)
+    {
+        return {};
+    }
+
+    const bool pause = in_pause_menu();
+    std::string name = row == 0 ? kOffLabel[std::clamp(s_text_language.load(std::memory_order_relaxed), 0, kTextLanguageCount - 1)] : list[row];
+    const std::string ext = rs64::texture_packs::lower(name.substr(name.size() < 4 ? 0 : name.size() - 4));
+
+    if (row > 0 && (ext == ".rtz" || ext == ".zip")) name.resize(name.size() - 4);
+
+    // '_' draws as the menu font's scroll arrow.
+    std::replace(name.begin(), name.end(), '_', ' ');
+    name = rs64::mods_page::menu_upper(name, pause ? 22 : 26);
+
+    const bool on = rs64_texture_pack_active() == list[row];
+    const bool more_above = k == 0 && s_pack_top > 0;
+    const bool more_below = k == kPackRows - 1 && row + 1 < (int)list.size();
+
+    if (pause)
+    {
+        return on ? "- " + name + " -" : name;
+    }
+
+    std::string t = (on ? "> " + name + " <" : name) + " `";
+
+    if (more_above || more_below) t.back() = more_above ? '^' : '#';
+
+    return t;
+}
+
 bool toggle_state(const std::string& key) {
 
     std::string mod, opt;
 
     if (config_key(key, mod, opt)) return config_enum(mod, opt) != 0;
-    if (key.rfind(kTexturePackKey, 0) == 0) return rs64_texture_pack_active() == key.substr(kTexturePackKey.size());
+    if (key.rfind(kPackSlotKey, 0) == 0)
+    {
+        const std::vector<std::string> list = pack_list();
+        const int row = pack_row(list, std::atoi(key.c_str() + kPackSlotKey.size()));
+
+        return row >= 0 && rs64_texture_pack_active() == list[row];
+    }
 
     auto it = toggles().find(key);
 
@@ -1022,9 +1143,12 @@ void toggle_flip(const std::string& key) {
         return;
     }
 
-    if (key.rfind(kTexturePackKey, 0) == 0)
+    if (key.rfind(kPackSlotKey, 0) == 0)
     {
-        if (!toggle_state(key)) rs64_texture_pack_pick(key.substr(kTexturePackKey.size()));
+        const std::vector<std::string> list = pack_list();
+        const int row = pack_row(list, std::atoi(key.c_str() + kPackSlotKey.size()));
+
+        if (row >= 0 && rs64_texture_pack_active() != list[row]) rs64_texture_pack_pick(list[row]);
 
         return;
     }
@@ -1593,6 +1717,9 @@ std::string menu_font_text(const std::string& s) {
 std::string toggle_text(uint8_t* rdram, const std::string& key, recomp_func_t* get_fn, const std::string& label, const std::string& on, const std::string& off)
 {
 
+    if (key.rfind(kPackSlotKey, 0) == 0) return pack_row_text(std::atoi(key.c_str() + kPackSlotKey.size()));
+    if (key == kPackCountKey) return pack_count_text();
+
     std::string mod, opt;
     auto ci = cycles().find(key);
 
@@ -1798,6 +1925,9 @@ bool condition_holds(uint8_t* rdram, const std::string& c, bool pause)
     if (c == "restart_required") return rs64::video::restart_required();
     if (c == "hdr_display") return rs64::video::hdr_display().known ? rs64::video::hdr_display().hdr_on : (rs64lights::hdrConfig().offered.load() != 0);
     if (c == "hdr_custom_white") return rs64::video::hdr_paper_white() != 0.0f;
+    if (c == "texture_packs") return !rs64_texture_pack_names().empty();
+    if (c == "texture_pack_more") return (int)pack_list().size() > kPackRows;
+    if (c.rfind(kPackRowCond, 0) == 0) return pack_row(pack_list(), std::atoi(c.c_str() + kPackRowCond.size())) >= 0;
 
 #if defined(RS64_OPENXR)
     if (c == "openxr") return true;
@@ -2727,6 +2857,55 @@ void languages_pass(uint8_t* rdram, recomp_context* ctx)
     rs64::mips::mips_call(rdram, ctx, 0x80087EE8u, {0x17u, 0x7Fu, 0x40u});
 }
 
+bool packs_on_screen(uint8_t* rdram) {
+    return rd_b(rdram, GCMD_OFF + 0x04) == page_id(kTexturePacksPage);
+}
+
+// The TEXTURE PACKS page's rows on screen (fixed when it opened) over the list now.
+ListView packs_view(uint8_t* rdram)
+{
+
+    int rows = 0;
+
+    while (rows < kPackRows && s_slot[rows].set && s_slot[rows].key.rfind(kPackSlotKey, 0) == 0) ++rows;
+
+    const int total = (int)pack_list().size();
+
+    return { total, rows, pack_top(total) };
+}
+
+// Each front-end pass on TEXTURE PACKS with more packs than rows: up / down (and the wheel, the scrollbar) move through the list as on LANGUAGES.
+// The rows relabel themselves (rs64_menu_frame); only the cursor and the first row shown change here.
+void texture_packs_pass(uint8_t* rdram, recomp_context* ctx)
+{
+
+    if (!packs_on_screen(rdram)) return;
+
+    const ListView v = packs_view(rdram);
+    const int want_top = s_list_scroll_req.exchange(-1);
+    const int wheel = s_ctl_wheel.exchange(0);
+
+    if (v.total <= v.visible) return;
+
+    if (want_top >= 0) s_pack_top = std::clamp(want_top, 0, v.total - v.visible);
+
+    uint32_t p = (uint32_t)rd_w(rdram, PAD_PRESSED);
+
+    if (wheel) p |= wheel > 0 ? kNavUp : kNavDown;
+
+    if (!(p & (kNavUp | kNavDown))) return;
+
+    wr_w(rdram, PAD_PRESSED, (int32_t)(p & ~(kNavUp | kNavDown)));
+
+    const rs64::menu::ScrollPos s = rs64::menu::list_step(rd_b(rdram, GCMD_OFF + 0x94), s_pack_top, (p & kNavUp) ? -1 : 1, v.total, v.visible);
+
+    if (s.sel == rd_b(rdram, GCMD_OFF + 0x94) && s.top == s_pack_top) return;
+
+    s_pack_top = s.top;
+    wr_b(rdram, GCMD_OFF + 0x94, (uint8_t)s.sel);
+    rs64::mips::mips_call(rdram, ctx, 0x80087EE8u, {0x17u, 0x7Fu, 0x40u});
+}
+
 // Each front-end frame: rows the pass rewrote are relaid out in place.
 void languages_frame(uint8_t* rdram, recomp_context* ctx)
 {
@@ -2751,6 +2930,12 @@ void publish_list_view(uint8_t* rdram)
     {
         v = { (int)s_lang.rows.size(), kLangRows, s_lang.pos.top };
         shown = true;
+    }
+
+    if (!shown && packs_on_screen(rdram))
+    {
+        v = packs_view(rdram);
+        shown = v.total > v.visible;
     }
 
     const uint64_t menu = rd_b(rdram, GCMD_OFF + 0x04);
@@ -2861,6 +3046,7 @@ extern "C" int rs64_menu_install_main(uint8_t* rdram)
         if (*page == kModTextPage) return mod_text_install(rdram, page_id(kModPage));
         if (*page == kModSettingsPage) return mod_settings_install(rdram, page_id(kModPage));
         if (*page == kLanguagesPage) return languages_install(rdram, page_parent(menu));
+        if (*page == kTexturePacksPage) pack_list_open();
 
         return build_mod_page(rdram, *page, page_parent(menu));
     }
@@ -3216,6 +3402,7 @@ extern "C" void rs64_menu_pass(uint8_t* rdram, recomp_context* ctx)
     controls_pass(rdram, ctx);
     mods_pass(rdram, ctx);
     languages_pass(rdram, ctx);
+    texture_packs_pass(rdram, ctx);
 
     // The pilot-first page or a page opened from it (multiplayer's JOIN GAME list): the exit condition takes either on to mission select.
     const std::vector<uint8_t> chain = page_chain(menu);

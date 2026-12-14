@@ -1793,6 +1793,17 @@ func = "initOrUpdatePauseScreenDim"
 before_vram = 0x800C27CC
 text = '{ rs64_th_initOrUpdatePauseScreenDim_800C27CC(rdram, ctx); }'
 
+# The cursor's up and down steps ($v0 = the new entry, before the wrap): a scrolling list page moves its rows instead at an edge.
+[[patches.hook]]
+func = "initOrUpdatePauseScreenDim"
+before_vram = 0x800C2844
+text = '{ rs64_th_initOrUpdatePauseScreenDim_800C2844(rdram, ctx); }'
+
+[[patches.hook]]
+func = "initOrUpdatePauseScreenDim"
+before_vram = 0x800C28D0
+text = '{ rs64_th_initOrUpdatePauseScreenDim_800C28D0(rdram, ctx); }'
+
 [[patches.hook]]
 func = "runPauseMenuStateMachine"
 before_vram = 0x800C3418

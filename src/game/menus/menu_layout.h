@@ -131,6 +131,20 @@ inline ScrollPos scroll_step(ScrollPos p, int dir, int total, int visible)
     return p;
 }
 
+// A step from on-screen entry `entry` (BACK is entry `visible`): the entry and top after it, in a ScrollPos whose sel is the entry.
+// The list stops at its ends: wrapping from BACK would jump a long list back to the top.
+inline ScrollPos list_step(int entry, int top, int dir, int total, int visible)
+{
+
+    const int sel = entry >= visible ? total : top + entry;
+
+    if ((dir > 0 && sel == total) || (dir < 0 && sel == 0)) return { entry, top };
+
+    const ScrollPos p = scroll_step({ sel, top }, dir, total, visible);
+
+    return { p.sel == total ? visible : p.sel - p.top, p.top };
+}
+
 // A pause slider's position after a frame's edit, fraction kept: the game steps the loaded byte by 32 * frame time and truncates, which above 30 fps never
 // moves it right. kept is the last result (or < 0), used only while its whole part is still the loaded byte.
 inline float slider_carry(float kept, int loaded, float stepped, float top)

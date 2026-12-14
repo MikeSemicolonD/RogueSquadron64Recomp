@@ -354,12 +354,17 @@ void build_pause_page(uint8_t* rdram, const std::string& page, uint8_t id)
 
     const std::vector<const Button*> lines = pause_lines(rdram, page);
 
-    for (const Button* b : lines) add_pause_button(w, *b, id);
+    // A gap_after is a spacer of about 14 front-end gap units to a spacer unit; the last line's widens the spacer before BACK.
+    for (const Button* b : lines)
+    {
+        add_pause_button(w, *b, id);
+
+        if (b != lines.back() && b->gap_after >= 14) w.add(0x1000, (uint16_t)(b->gap_after / 14), 0, std::string{});
+    }
 
     w.reserve = 0;
     w.reserve_lines = -1;
 
-    // The last line's gap_after widens the spacer before BACK, at about 14 front-end gap units to a spacer unit.
     const int back_gap = lines.empty() ? 0 : lines.back()->gap_after / 14;
 
     w.add(0x1000, (uint16_t)(1 + back_gap), 0, std::string{});
@@ -536,6 +541,13 @@ extern "C" void rs64_pause_install(uint8_t* rdram, recomp_context* ctx)
 
     // The entry under the cursor, to keep it there when a list changes (a requires condition flipped).
     const uint8_t cur = rd_b(rdram, h + 0xD6A);
+
+    static uint8_t s_last_menu = 0xFF;
+
+    if (cur != s_last_menu && pack_pause_page(cur)) pack_list_open();
+
+    s_last_menu = cur;
+
     const int cur_sel = rd_h(rdram, h + 0xD68);
     const bool ours = s_pause_built && pause_rebuilt(cur);
     const uint64_t cur_id = ours ? pause_entry_at(rdram, pause_array_off(cur), cur_sel) : 0;
@@ -628,6 +640,21 @@ extern "C" void rs64_pause_back_end(uint8_t* rdram, unsigned hud)
     wr_b(rdram, h + 0xD6A, parent);
     wr_h(rdram, h + 0xD68, (int16_t)(sel >= 0 ? sel : 0));
     s_back_wait = true;
+}
+
+// The cursor's step in initOrUpdatePauseScreenDim ($s1 = HUD, $s3 = selectable entries, $v0 = the new entry before the wrap): a scrolling list page
+// moves its rows at an edge and keeps the cursor there.
+extern "C" void rs64_pause_list_step(uint8_t* rdram, recomp_context* ctx, int dir)
+{
+
+    const uint32_t h = (uint32_t)ctx->r17 - 0x80000000u;
+
+    if (!pack_pause_page(rd_b(rdram, h + 0xD6A)))
+    {
+        return;
+    }
+
+    ctx->r2 = (gpr)(int32_t)pack_pause_step((int32_t)ctx->r2, dir, (int32_t)ctx->r19 - 1);
 }
 
 // Render hook: the label vaddr for a pause sentinel or one of our link/title entries (by address), or 0 if not ours.

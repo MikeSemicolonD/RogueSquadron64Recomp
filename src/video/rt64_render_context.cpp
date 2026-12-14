@@ -50,6 +50,7 @@ extern SDL_Window* g_sdl_window;
 #include "video/rt64_render_context.h"
 #include "video/render_diag.h"
 #include "video/texture_packs.h"
+#include "game/banner.h"
 #include "video/vr_openxr.h"
 #include "input/input_host.h"
 #include "default_lights.h"
@@ -133,16 +134,29 @@ std::filesystem::path rs64_texture_packs_dir()
     return recomp::mods::get_mods_directory().parent_path() / "texture_packs";
 }
 
+// The folder's pack names, rescanned at most every kPackScanMs (menus ask every frame) or at once after a drop added one.
+static std::mutex s_pack_names_mutex;
+static std::vector<std::string> s_pack_names;
+static uint32_t s_pack_scan_ms = 0;
+static std::atomic<bool> s_pack_names_stale{true};
+static constexpr uint32_t kPackScanMs = 1000;
+
 std::vector<std::string> rs64_texture_pack_names()
 {
 
-    std::vector<std::string> names;
+    const uint32_t now = SDL_GetTicks();
+    std::lock_guard lock(s_pack_names_mutex);
+
+    if (!s_pack_names_stale.exchange(false) && now - s_pack_scan_ms < kPackScanMs) return s_pack_names;
+
+    s_pack_scan_ms = now;
+    s_pack_names.clear();
 
     for (const auto& p : rs64::texture_packs::list(rs64_texture_packs_dir())) {
-        names.push_back(rs64::texture_packs::name(p));
+        s_pack_names.push_back(rs64::texture_packs::name(p));
     }
 
-    return names;
+    return s_pack_names;
 }
 
 std::string rs64_texture_pack_active()
@@ -251,6 +265,174 @@ static void load_pending_texture_pack(RT64::Application* app)
     lock.unlock();
 
     load_texture_pack(app, pack);
+}
+
+// Packs dropped on the window, copied into the texture packs folder one at a time by a worker thread, then loaded.
+static std::mutex s_pack_drop_mutex;
+static std::vector<std::filesystem::path> s_pack_drops;
+static bool s_pack_drop_worker = false;
+
+static constexpr float kPackBannerSeconds = 4.0f;
+
+static void pack_banner(const std::string& text)
+{
+    rs64::banner::show(text.c_str(), nullptr, kPackBannerSeconds);
+}
+
+// A .zip is a pack when rt64.json sits at its top; only its directory is read, as packs run to gigabytes.
+static bool zip_is_pack(const std::filesystem::path& p)
+{
+
+#if defined(_WIN32)
+    FILE* f = _wfopen(p.c_str(), L"rb");
+#else
+    FILE* f = fopen(p.c_str(), "rb");
+#endif
+
+    if (!f)
+    {
+        return false;
+    }
+
+    mz_zip_archive zip{};
+    bool pack = false;
+
+    if (mz_zip_reader_init_cfile(&zip, f, 0, 0))
+    {
+        pack = mz_zip_reader_locate_file(&zip, "rt64.json", nullptr, 0) >= 0;
+        mz_zip_reader_end(&zip);
+    }
+
+    fclose(f);
+
+    return pack;
+}
+
+// Unloads the pack at path (its files are held open) and waits for the graphics thread to let it go.
+static bool unload_texture_pack(const std::filesystem::path& path)
+{
+
+    std::unique_lock lock(s_texture_pack_mutex);
+
+    if (s_texture_pack_loaded != path && s_texture_pack_pending != path)
+    {
+        return true;
+    }
+
+    s_texture_pack_pending = std::filesystem::path();
+    lock.unlock();
+
+    for (int i = 0; i < 500; ++i)
+    {
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        lock.lock();
+
+        if (!s_texture_pack_pending && s_texture_pack_loaded.empty()) return true;
+
+        lock.unlock();
+    }
+
+    return false;
+}
+
+static void install_dropped_pack(const std::filesystem::path& src)
+{
+
+    namespace fs = std::filesystem;
+
+    const std::string name = rs64::texture_packs::name(src);
+    const fs::path dir = rs64_texture_packs_dir();
+    const fs::path dst = dir / src.filename();
+    const fs::path staging = dir / ".copying";
+    std::error_code ec;
+
+    // A copy goes to a folder that is not a pack, so the menus never list it half-copied.
+    if (!fs::equivalent(src, dst, ec))
+    {
+        pack_banner("Copying texture pack " + name);
+        fs::remove_all(staging, ec);
+        fs::create_directories(staging, ec);
+        fs::copy(src, staging / src.filename(), fs::copy_options::recursive, ec);
+
+        if (!ec && !unload_texture_pack(dst)) ec = std::make_error_code(std::errc::device_or_resource_busy);
+
+        if (!ec)
+        {
+            fs::remove_all(dst, ec);
+            fs::rename(staging / src.filename(), dst, ec);
+        }
+
+        std::error_code ignored;
+
+        fs::remove_all(staging, ignored);
+
+        if (ec)
+        {
+            fprintf(stderr, "[RT64] texture pack drop '%s' failed: %s\n", name.c_str(), ec.message().c_str());
+            pack_banner("Could not copy texture pack " + name);
+
+            // The pack it was to replace goes back on if it was the one loaded.
+            if (rs64::video::texture_pack() == name && fs::exists(dst, ignored)) rs64_texture_pack_pick(name);
+
+            return;
+        }
+    }
+
+    s_pack_names_stale = true;
+    rs64_texture_pack_pick(name);
+
+    fprintf(stderr, "[RT64] texture pack dropped: %s\n", name.c_str());
+    pack_banner("Texture pack: " + name);
+}
+
+static void install_dropped_packs()
+{
+
+    for (;;)
+    {
+        std::unique_lock lock(s_pack_drop_mutex);
+
+        if (s_pack_drops.empty())
+        {
+            s_pack_drop_worker = false;
+
+            return;
+        }
+
+        const std::filesystem::path src = s_pack_drops.front();
+
+        s_pack_drops.erase(s_pack_drops.begin());
+        lock.unlock();
+        install_dropped_pack(src);
+    }
+}
+
+bool rs64_texture_pack_dropped(const char* utf8_path)
+{
+
+    const std::filesystem::path p = path_from_env(utf8_path);
+    const std::string ext = rs64::texture_packs::lower(p.extension().string());
+    std::error_code ec;
+
+    const bool pack = std::filesystem::is_directory(p, ec) ? std::filesystem::is_regular_file(p / "rt64.json", ec)
+                    : ext == ".rtz" || (ext == ".zip" && zip_is_pack(p));
+
+    if (!pack)
+    {
+        return false;
+    }
+
+    std::lock_guard lock(s_pack_drop_mutex);
+
+    s_pack_drops.push_back(p);
+
+    if (!s_pack_drop_worker)
+    {
+        s_pack_drop_worker = true;
+        std::thread(install_dropped_packs).detach();
+    }
+
+    return true;
 }
 
 // The HDR swap chain asked for (a RenderSwapChainColorSpace): scRGB on Windows, HDR10 elsewhere.

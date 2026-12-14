@@ -1580,6 +1580,18 @@ void rs64_th_initOrUpdatePauseScreenDim_800C27CC(uint8_t* rdram, recomp_context*
     rs64_pause_slider_store(rdram, ctx);
 }
 
+// initOrUpdatePauseScreenDim 0x800C2844: the cursor steps up
+void rs64_th_initOrUpdatePauseScreenDim_800C2844(uint8_t* rdram, recomp_context* ctx) {
+
+    rs64_pause_list_step(rdram, ctx, -1);
+}
+
+// initOrUpdatePauseScreenDim 0x800C28D0: the cursor steps down
+void rs64_th_initOrUpdatePauseScreenDim_800C28D0(uint8_t* rdram, recomp_context* ctx) {
+
+    rs64_pause_list_step(rdram, ctx, 1);
+}
+
 // runPauseMenuStateMachine 0x800C3418
 void rs64_th_runPauseMenuStateMachine_800C3418(uint8_t* rdram, recomp_context* ctx) {
 

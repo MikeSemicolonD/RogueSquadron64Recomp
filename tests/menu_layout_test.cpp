@@ -47,6 +47,20 @@ int main() {
     // scroll_up_from_first_reaches_back
     CHECK(eq(scroll_step({0, 0}, -1, 22, 7), 22, 0));
 
+    // list_step_scrolls_at_the_edge_rows
+    using rs64::menu::list_step;
+    CHECK(eq(list_step(6, 0, 1, 22, 7), 6, 1));
+    CHECK(eq(list_step(0, 3, -1, 22, 7), 0, 2));
+    CHECK(eq(list_step(2, 3, 1, 22, 7), 3, 3));
+
+    // list_step_reaches_back_from_the_last_row
+    CHECK(eq(list_step(6, 15, 1, 22, 7), 7, 15));
+    CHECK(eq(list_step(7, 15, -1, 22, 7), 6, 15));
+
+    // list_step_stops_at_the_ends
+    CHECK(eq(list_step(7, 15, 1, 22, 7), 7, 15));
+    CHECK(eq(list_step(0, 0, -1, 22, 7), 0, 0));
+
     // scroll_up_from_back_shows_end
     CHECK(eq(scroll_step({22, 0}, -1, 22, 7), 21, 15));
 
