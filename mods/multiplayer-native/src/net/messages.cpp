@@ -68,7 +68,7 @@ uint8_t message_type(const uint8_t* data, size_t n)
         return data[1];
     }
 
-    if (data[0] != kProtocol || data[1] < 1 || data[1] > (uint8_t)Msg::Ship)
+    if (data[0] != kProtocol || data[1] < 1 || data[1] > (uint8_t)Msg::Mods)
     {
         return 0;
     }
@@ -81,6 +81,7 @@ bool handshake_message(uint8_t type)
 
     switch ((Msg)type) {
     case Msg::Hello:
+    case Msg::Mods:
     case Msg::Auth:
     case Msg::Accept:
     case Msg::Bye:
@@ -324,6 +325,34 @@ bool decode_launch(const uint8_t* data, size_t n, std::string* header_text)
     }
 
     *header_text = std::move(s);
+    return true;
+}
+
+std::vector<uint8_t> encode_mods(const std::string& list)
+{
+
+    constexpr size_t kRoom = kMaxPacket - 4 - kSealOverhead;
+    const size_t cut = list.size() <= kRoom ? list.size() : list.rfind('\n', kRoom - 1) + 1;
+    Writer w;
+
+    w.u8(kProtocol);
+    w.u8((uint8_t)Msg::Mods);
+    put_string<uint16_t>(w, list.substr(0, cut), kRoom);
+    return w.b;
+}
+
+bool decode_mods(const uint8_t* data, size_t n, std::string* list)
+{
+
+    Reader r{data, n};
+    std::string s;
+
+    if (!header(r, Msg::Mods) || !take_string<uint16_t>(r, &s, kMaxPacket) || !r.done())
+    {
+        return false;
+    }
+
+    *list = std::move(s);
     return true;
 }
 

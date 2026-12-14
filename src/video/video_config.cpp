@@ -68,6 +68,7 @@ std::atomic<float> g_draw_distance{1.0f};
 std::atomic<bool> g_keep_cutscene{true};
 std::atomic<bool> g_skip_intro{false};
 std::atomic<bool> g_skip_any_cutscene{false};
+std::atomic<int> g_start_view{kStandardView};
 std::atomic<bool> g_discord_status{true};
 std::atomic<float> g_master_volume{100.0f};
 std::atomic<float> g_game_volume[3] = { 100.0f, 100.0f, 100.0f };
@@ -383,6 +384,7 @@ std::atomic<int> g_fullscreen_pin{-1};
 std::mutex g_language_mutex;
 std::string g_language;
 std::string g_language_pin;
+std::optional<std::string> g_texture_pack;
 
 // "rayTracing" in roguesq_video.json. The file keeps the player's setting; a set ROGUESQ_RT_* env var only pins the live switch, so test runs never rewrite it.
 const std::pair<const char*, rs64lights::Feature> kRtKeys[] = {
@@ -505,6 +507,14 @@ bool skip_any_cutscene() {
 
 void set_skip_any_cutscene(bool on) {
     g_skip_any_cutscene.store(on, std::memory_order_relaxed);
+}
+
+int start_view() {
+    return g_start_view.load(std::memory_order_relaxed);
+}
+
+void set_start_view(int view) {
+    g_start_view.store((view >= 0 && view < kViewCount) ? view : kStandardView, std::memory_order_relaxed);
 }
 
 bool discord_status() {
@@ -914,6 +924,22 @@ void pin_language(const std::string& code)
     g_language_pin = code;
 }
 
+std::optional<std::string> texture_pack()
+{
+
+    std::lock_guard lock(g_language_mutex);
+
+    return g_texture_pack;
+}
+
+void set_texture_pack(const std::string& name)
+{
+
+    std::lock_guard lock(g_language_mutex);
+
+    g_texture_pack = name;
+}
+
 std::string config_path()
 {
 
@@ -949,6 +975,7 @@ static void scalar_fields(F&& f)
     f("keepCutsceneDrawDistance", keep_cutscene_draw_distance, set_keep_cutscene_draw_distance);
     f("skipIntro", skip_intro, set_skip_intro);
     f("skipAnyCutscene", skip_any_cutscene, set_skip_any_cutscene);
+    f("startView", start_view, set_start_view);
     f("discordStatus", discord_status, set_discord_status);
     f("masterVolume", master_volume, set_master_volume);
 
@@ -998,6 +1025,13 @@ void apply_friendly(UC& uc, const json& j)
         std::lock_guard lock(g_language_mutex);
 
         g_language = *v;
+    }
+
+    if (auto v = get<std::string>(j, "texturePack"))
+    {
+        std::lock_guard lock(g_language_mutex);
+
+        g_texture_pack = *v;
     }
 
     if (has("rayTracing") && j["rayTracing"].is_object()) {
@@ -1144,6 +1178,10 @@ json to_friendly(const UC& uc)
         j["language"] = g_language;
     }
 
+    if (g_texture_pack) {
+        j["texturePack"] = *g_texture_pack;
+    }
+
     lock.unlock();
 
     json rt = json::object();
@@ -1260,7 +1298,7 @@ LoadResult load(UC& uc, const std::string& path)
         const json known = to_friendly(uc);
 
         for (const auto& [key, value] : j.items()) {
-            if (!known.contains(key) && key != "supersampling" && key != "language" && key != "widescreen")
+            if (!known.contains(key) && key != "supersampling" && key != "language" && key != "texturePack" && key != "widescreen")
             {
                 fprintf(stderr, "[settings] %s: unknown key \"%s\" ignored\n", path.c_str(), key.c_str());
             }

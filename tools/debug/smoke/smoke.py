@@ -30,7 +30,7 @@ from PIL import Image, ImageChops
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "mcp"))
 
-from rs64_mcp import REPO, WINDOWS, Game, GameError, MissionEnded, symbol_table  # noqa: E402
+from rs64_mcp import ANDROID_PACKAGE, REPO, WINDOWS, Game, GameError, MissionEnded, adb, symbol_table  # noqa: E402
 
 BUILDS = os.path.join(REPO, "build")
 STAGE = os.path.join(REPO, "build", "Smoke")
@@ -42,6 +42,7 @@ MOD_IDS = ["display-settings", "controls-menu", "quit-prompt", "larger_object_po
 SECTIONS = ["boot", "levels", "changes", "menus", "pause", "cutscenes", "perf", "memory", "camera", "achievements"]
 RECORDINGS = os.path.join(REPO, "tools", "debug", "recordings")
 RA_MOD = "retroachievements"
+GOLD_MOD = "always_gold"
 
 # Each launch resets the shared staged profile and copies it, so two games launching at once take turns.
 LAUNCH_LOCK = threading.Lock()
@@ -823,8 +824,8 @@ def run(args):
                 if wanted(f"perf_level{level:02d}_{preset}"):
                     perf_run(out, level, preset, p["at"], p["seconds"])
 
-    # shortcut: the host's own game only (GetProcessMemoryInfo or /proc by pid), add adb or ssh readers when another platform needs it.
-    if "memory" in sections and (platform == "windows" or (platform == "linux" and not WINDOWS)):
+    # shortcut: the host's own game or Android (dumpsys), add an ssh reader when the Pi or WSL needs it.
+    if "memory" in sections and (platform in ("windows", "android") or (platform == "linux" and not WINDOWS)):
         mem = m["memory"]
 
         if wanted(f"memory_level{mem['level']:02d}"):
@@ -875,7 +876,8 @@ def report_combos(out):
 
 
 def private_bytes(pid):
-    """The process's committed private memory (PrivateUsage), which RT64's GPU allocations count toward too.
+    """The process's committed private memory (PrivateUsage) less the write-combined pages, which are the GPU driver's own pool: it grows and shrinks by
+    tens of MB between missions on D3D12 and Vulkan alike and would hide a leak. RT64's GPU allocations still count.
     On Linux, resident plus swapped memory (Rss + Swap), which counts the GPU memory the process has mapped."""
 
     if not WINDOWS:
@@ -892,9 +894,15 @@ def private_bytes(pid):
             "PeakWorkingSetSize", "WorkingSetSize", "QuotaPeakPagedPoolUsage", "QuotaPagedPoolUsage", "QuotaPeakNonPagedPoolUsage",
             "QuotaNonPagedPoolUsage", "PagefileUsage", "PeakPagefileUsage", "PrivateUsage")]
 
+    class Region(ctypes.Structure):
+        _fields_ = [("BaseAddress", ctypes.c_void_p), ("AllocationBase", ctypes.c_void_p), ("AllocationProtect", wintypes.DWORD), ("PartitionId", wintypes.WORD),
+                    ("RegionSize", ctypes.c_size_t), ("State", wintypes.DWORD), ("Protect", wintypes.DWORD), ("Type", wintypes.DWORD)]
+
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel32.OpenProcess.restype = wintypes.HANDLE
-    handle = kernel32.OpenProcess(0x1000, False, pid)
+    kernel32.VirtualQueryEx.argtypes = [wintypes.HANDLE, ctypes.c_void_p, ctypes.POINTER(Region), ctypes.c_size_t]
+    kernel32.VirtualQueryEx.restype = ctypes.c_size_t
+    handle = kernel32.OpenProcess(0x400, False, pid)
 
     if not handle:
         raise RuntimeError(f"could not open pid {pid}")
@@ -906,14 +914,71 @@ def private_bytes(pid):
         if not kernel32.K32GetProcessMemoryInfo(wintypes.HANDLE(handle), ctypes.byref(c), c.cb):
             raise RuntimeError(f"GetProcessMemoryInfo failed for pid {pid}")
 
-        return c.PrivateUsage
+        write_combined = 0
+        addr = 0
+        r = Region()
+
+        # MEM_COMMIT, MEM_PRIVATE and PAGE_WRITECOMBINE.
+        while kernel32.VirtualQueryEx(wintypes.HANDLE(handle), ctypes.c_void_p(addr), ctypes.byref(r), ctypes.sizeof(r)):
+            if (r.State == 0x1000) and (r.Type == 0x20000) and (r.Protect & 0x400):
+                write_combined += r.RegionSize
+
+            addr = (r.BaseAddress or 0) + r.RegionSize
+
+        return c.PrivateUsage - write_combined
     finally:
         kernel32.CloseHandle(wintypes.HANDLE(handle))
 
 
+def game_memory(game):
+    """The game's memory in bytes: private_bytes for a game on this machine, the app's total PSS from dumpsys meminfo on Android."""
+
+    if platform != "android":
+        return private_bytes(game.proc.pid)
+
+    m = re.search(r"TOTAL PSS:\s+(\d+)", adb(game.proc.serial, "shell", "dumpsys", "meminfo", ANDROID_PACKAGE).stdout)
+
+    if not m:
+        raise RuntimeError("no TOTAL PSS in dumpsys meminfo")
+
+    return int(m.group(1)) * 1024
+
+
+def gpu_of(log_path):
+    """The graphics API, GPU and driver version the game's [gfx] line names, so a baseline taken on other hardware or another driver is told apart."""
+
+    with open(log_path, "rb") as f:
+        m = re.search(rb'\[gfx\] graphics API: \S+ -> (\S+) \(.*?\), GPU "(.*?)"(?:, driver (0x[0-9a-fA-F]+))?', f.read())
+
+    return {"api": m.group(1).decode(), "gpu": m.group(2).decode("utf-8", "replace"), "driver": m.group(3) and m.group(3).decode()} if m else None
+
+
+def gpu_mem_mb(log_path):
+    """RT64's GPU allocations in MB on the log's last [gpu-mem] line, summed over its local heaps (D3D12 "local blocks=", Vulkan "heapN(local) blocks="), or None."""
+
+    with open(log_path, "rb") as f:
+        lines = re.findall(rb"\[gpu-mem\] state=.*", f.read())
+
+    found = re.findall(rb"local\)? blocks=\S+ allocs=\d+/([\d.]+)MB", lines[-1]) if lines else []
+
+    return sum(float(v) for v in found) if found else None
+
+
+def other_gpu(cur_data, base_data):
+    """The note for a baseline taken with another graphics API, GPU or driver ("" when they match or either run predates the record)."""
+
+    a = base_data.get("gpu")
+    b = cur_data.get("gpu")
+
+    if not a or not b or a == b:
+        return ""
+
+    return f", baseline on {a['gpu']} {a['api']} driver {a['driver']}"
+
+
 def memory_run(out, level, loops, at, speed):
     """One launch that plays `level` `loops` times through the nav chain, reading the game's private bytes on mission frame `at` of each loop into
-    memory_level<id>/memory.json. A leak shows as growth from loop to loop."""
+    memory_level<id>/memory.json. A leak shows as growth from loop to loop. RT64's GPU memory and the GPU and driver are recorded beside them, for information."""
 
     path = os.path.join(out, f"memory_level{level:02d}", "memory.json")
 
@@ -921,21 +986,23 @@ def memory_run(out, level, loops, at, speed):
 
         enter(game, os.path.dirname(path))
         samples = []
+        gpu_mb = []
 
         for i in range(loops):
             game.call("pause_at", {"clock": "ingame", "frame": at, "timeout_s": 240, "next": i > 0}, 255)
-            samples.append(private_bytes(game.proc.pid))
+            samples.append(game_memory(game))
+            gpu_mb.append(gpu_mem_mb(game.log_path))
 
             with open(path, "w") as f:
-                json.dump({"at": at, "private_bytes": samples}, f, indent=1)
+                json.dump({"at": at, "private_bytes": samples, "gpu_mb": gpu_mb, "gpu": gpu_of(game.log_path)}, f, indent=1)
 
-            print(f"memory loop {i + 1}/{loops}: {samples[-1] / 2**20:.0f} MB", flush=True)
+            print(f"memory loop {i + 1}/{loops}: {samples[-1] / 2**20:.0f} MB, GPU {gpu_mb[-1]} MB", flush=True)
             game.call("resume")
 
             if i + 1 < loops:
                 game.call("nav", {"next_level": level})
 
-    env = {"ROGUESQ_BOOT_TARGET": f"abort:{level}", "ROGUESQ_NAV_CHAIN": "1", "ROGUESQ_LS_EACH_MISSION": "1"}
+    env = {"ROGUESQ_BOOT_TARGET": f"abort:{level}", "ROGUESQ_NAV_CHAIN": "1", "ROGUESQ_LS_EACH_MISSION": "1", "ROGUESQ_LOG_GPU_MEM": "1"}
     session(out, env, body, speed, os.path.join(out, "memory.rec"))
 
 
@@ -967,13 +1034,13 @@ def vram_run(out, level, speed):
             raise RuntimeError("no [gpu-mem] line at the results screen")
 
         with open(os.path.join(target, "vram.json"), "w") as f:
-            json.dump({"msaa": 8, "missionEndMB": float(mission_end[0].group(1))}, f, indent=1)
+            json.dump({"msaa": 8, "missionEndMB": float(mission_end[0].group(1)), "gpu": gpu_of(game.log_path)}, f, indent=1)
 
     session(out, {"ROGUESQ_BOOT_TARGET": f"abort:{level}", "ROGUESQ_LOG_GPU_MEM": "1"}, body, speed, settings={"antialiasing": 8})
 
 
 def achievement_folder(run_spec):
-    return "achievements_" + run_spec["rec"].split("/")[0]
+    return "achievements_" + run_spec["rec"].split("/")[0] + ("_gold_save" if run_spec.get("gold_save") else "")
 
 
 def recording_header(path):
@@ -994,26 +1061,30 @@ def recording_header(path):
 
 
 def achievements_run(out, runs, build, speed):
-    """Replays each mission recording with the retroachievements mod signed in and writes the set's achievements it triggers after the mission starts to
-    achievements_<folder>/achievements.json. A replay keeps the mod spectating, so nothing reaches the account."""
+    """Replays each mission recording and writes to achievements_<folder>/achievements.json the RecompLauncher events and speedrun boards the game sends after
+    the mission starts and, with RS64_RA_LOGIN naming a login.json, the RetroAchievements set's triggers. A replay keeps the mod spectating, so nothing reaches the account."""
 
     login = os.environ.get("RS64_RA_LOGIN", "")
-
-    if not os.path.isfile(login):
-        print("achievements: skipped, RS64_RA_LOGIN names no login.json", flush=True)
-
-        return
-
+    ra = os.path.isfile(login)
     mods_json = os.path.join(STAGE, "mods.json")
     login_copy = os.path.join(STAGE, "mod_data", RA_MOD, "login.json")
     mod_dir = os.path.join(STAGE, "mods", RA_MOD)
+    gold_nrm = os.path.join(STAGE, "mods", GOLD_MOD + ".nrm")
 
-    shutil.copytree(os.path.join(BUILDS, build, "mods", RA_MOD), mod_dir)
-    os.makedirs(os.path.dirname(login_copy), exist_ok=True)
-    shutil.copy2(login, login_copy)
+    # Always Gold Medals, so every finished mission also checks its gold achievement.
+    shutil.copy2(os.path.join(BUILDS, build, "mods", GOLD_MOD + ".nrm"), gold_nrm)
+    extra = [GOLD_MOD]
+
+    if ra:
+        shutil.copytree(os.path.join(BUILDS, build, "mods", RA_MOD), mod_dir)
+        os.makedirs(os.path.dirname(login_copy), exist_ok=True)
+        shutil.copy2(login, login_copy)
+        extra.append(RA_MOD)
+    else:
+        print("achievements: RecompLauncher events only, RS64_RA_LOGIN names no login.json", flush=True)
 
     with open(mods_json, "w") as f:
-        json.dump({"enabled_mods": MOD_IDS + [RA_MOD], "mod_order": MOD_IDS + [RA_MOD]}, f, indent=4)
+        json.dump({"enabled_mods": MOD_IDS + extra, "mod_order": MOD_IDS + extra}, f, indent=4)
 
     try:
         for run_spec in runs:
@@ -1021,7 +1092,7 @@ def achievements_run(out, runs, build, speed):
             header = recording_header(path)
             target = os.path.join(out, achievement_folder(run_spec))
 
-            def body(game, target=target, rec=run_spec["rec"]):
+            def body(game, target=target, rec=run_spec["rec"], level=int(header["level"])):
 
                 enter(game, target)
                 game.wait_log(r"\[ls\] replaying", 120, from_start=True)
@@ -1029,6 +1100,10 @@ def achievements_run(out, runs, build, speed):
                 # The active save slot (0x8013A611), as loading the recording's pilot from its slot sets it. This empty profile would otherwise get it at the
                 # debrief, in the frame the medal changes, which the set's gold achievements read as a save load and skip.
                 game.call("rdram_write", {"addr": 0x8013A611, "hex": f"{int(header.get('slot', 0)):02x}"})
+
+                # gold_save: every other story level's medal (0x80130B1C + level) gold, so this debrief lifts the rank through every rank achievement.
+                if run_spec.get("gold_save"):
+                    game.call("rdram_write", {"addr": 0x80130B1C, "hex": "".join("00" if i == level else "03" for i in range(19))})
 
                 # Each wait is capped at 120 s, so it waits again while the mission is still playing.
                 for _ in range(10):
@@ -1049,18 +1124,30 @@ def achievements_run(out, runs, build, speed):
                 found = [re.search(r'\[ra\] (?:trigger|unlocked) "(.*?)"', line) for line in lines[start:]]
                 before = [re.search(r'\[ra\] (?:trigger|unlocked) "(.*?)"', line) for line in lines[:start]]
 
+                # A rank the save already held is sent marked (earlier), so a player who reached it before the achievements existed still gets it.
+                events = [re.search(r"\[launcher\] event=(\S+)( \(earlier\))?$", line) for line in lines[start:]]
+                boards = [re.search(r"\[launcher\] lboard=(\d+):", line) for line in lines[start:]]
+
                 # The medal the debrief awarded (0x80130B1C + level, 3 = gold), so a missing gold achievement shows whether the run earned it.
-                medal = read(game, 0x80130B1C + int(header["level"]), 1)[0]
+                medal = read(game, 0x80130B1C + level, 1)[0]
+                data = {"rec": rec, "level": level, "medal": medal, "launcher": [m.group(1) for m in events if m and not m.group(2)],
+                        "earlier": [m.group(1) for m in events if m and m.group(2)], "boards": [int(m.group(1)) for m in boards if m]}
+
+                if ra:
+                    data.update({"triggered": [m.group(1) for m in found if m], "before": [m.group(1) for m in before if m]})
 
                 with open(os.path.join(target, "achievements.json"), "w") as f:
-                    json.dump({"rec": rec, "medal": medal, "triggered": [m.group(1) for m in found if m], "before": [m.group(1) for m in before if m]}, f, indent=1)
+                    json.dump(data, f, indent=1)
 
             env = {"ROGUESQ_BOOT_TARGET": f"level:{header['level']},{header['craft']}", "ROGUESQ_LS_REPLAY": path, "ROGUESQ_LS_KEEP_RUNNING": "1",
-                   "ROGUESQ_LS_CLEAR_MEDAL": "1", "ROGUESQ_LS_GOD": "0"}
+                   "ROGUESQ_LS_CLEAR_MEDAL": "1", "ROGUESQ_LS_GOD": "0", "ROGUESQ_LOG_LAUNCHER": "1"}
             session(out, env, body, speed)
     finally:
-        os.remove(login_copy)
-        shutil.rmtree(mod_dir, ignore_errors=True)
+        os.remove(gold_nrm)
+
+        if ra:
+            os.remove(login_copy)
+            shutil.rmtree(mod_dir, ignore_errors=True)
 
         with open(mods_json, "w") as f:
             json.dump({"enabled_mods": MOD_IDS, "mod_order": MOD_IDS}, f, indent=4)
@@ -1101,7 +1188,7 @@ def perf_run(out, level, preset, at, seconds):
         times = game.call("frame_times")
 
         with open(os.path.join(game.target_dir, "perf.json"), "w") as f:
-            json.dump({k: times[k] for k in ("present", "renderer_cpu", "renderer_gpu") if k in times}, f, indent=1)
+            json.dump({**{k: times[k] for k in ("present", "renderer_cpu", "renderer_gpu") if k in times}, "gpu": gpu_of(game.log_path)}, f, indent=1)
 
     session(out, {"ROGUESQ_BOOT_TARGET": f"level:{level}", "ROGUESQ_FIXED_STEP": "0"}, body, 1, settings=settings)
 
@@ -1381,15 +1468,19 @@ def compare_rows(baseline, tag, platform):
             continue
 
         rel = os.path.relpath(os.path.join(root, "perf.json"), base)
-        before = load_json(os.path.join(base, rel)).get("present", {}).get("avg")
-        after = load_json(os.path.join(cur, rel)).get("present", {}).get("avg") if os.path.exists(os.path.join(cur, rel)) else None
+        base_data = load_json(os.path.join(base, rel))
+        cur_data = load_json(os.path.join(cur, rel)) if os.path.exists(os.path.join(cur, rel)) else {}
+        before = base_data.get("present", {}).get("avg")
+        after = cur_data.get("present", {}).get("avg")
 
         if not before or not after:
             rows.append((rel, None, ["missing"]))
             continue
 
-        slower = after > before * (1 + PERF_SLOWER)
-        rows.append((f"{rel} ({1000 / before:.0f} -> {1000 / after:.0f} fps)", None, [f"frame time +{after / before - 1:.0%}"] if slower else []))
+        # Frame rates from another GPU or driver are shown, not judged.
+        note = other_gpu(cur_data, base_data)
+        slower = (after > before * (1 + PERF_SLOWER)) and not note
+        rows.append((f"{rel} ({1000 / before:.0f} -> {1000 / after:.0f} fps{note})", None, [f"frame time +{after / before - 1:.0%}"] if slower else []))
 
     # The baseline's growth is shown alongside.
     for root, _, files in os.walk(cur):
@@ -1408,21 +1499,32 @@ def compare_rows(baseline, tag, platform):
             rows.append((rel, None, ["too few loops"]))
             continue
 
+        # RT64's GPU memory growth and a baseline from other hardware are shown for information only.
+        cur_data = load_json(os.path.join(cur, rel))
+        base_data = load_json(os.path.join(base, rel)) if os.path.exists(os.path.join(base, rel)) else {}
+        gpu_mb = [v for v in cur_data.get("gpu_mb", []) if v is not None]
+        gpu_growth = memory_growth([v * 2**20 for v in gpu_mb]) if len(gpu_mb) == len(cur_data["private_bytes"]) else None
+        gpu = f", GPU {gpu_growth:+.1f} MB/loop" if gpu_growth is not None else ""
         was = f"{before:+.1f} -> " if before is not None else ""
-        rows.append((f"{rel} ({was}{after:+.1f} MB/loop)", None, [f"grows {after:.1f} MB per loop"] if after > MEMORY_GROWTH_MB else []))
+        rows.append((f"{rel} ({was}{after:+.1f} MB/loop{gpu}{other_gpu(cur_data, base_data)})", None, [f"grows {after:.1f} MB per loop"] if after > MEMORY_GROWTH_MB else []))
 
     for root, _, files in os.walk(cur):
         if "vram.json" not in files:
             continue
 
         rel = os.path.relpath(os.path.join(root, "vram.json"), cur)
-        after = load_json(os.path.join(cur, rel))["missionEndMB"]
+        cur_data = load_json(os.path.join(cur, rel))
+        after = cur_data["missionEndMB"]
         base_path = os.path.join(base, rel)
-        was = f"{load_json(base_path)['missionEndMB']:.0f} -> " if os.path.exists(base_path) else ""
-        rows.append((f"{rel} ({was}{after:.0f} MB at MSAA 8X)", None, [f"{after:.0f} MB, over {VRAM_MISSION_MB} MB"] if after > VRAM_MISSION_MB else []))
+        base_data = load_json(base_path) if os.path.exists(base_path) else {}
+        was = f"{base_data['missionEndMB']:.0f} -> " if base_data else ""
+        rows.append((f"{rel} ({was}{after:.0f} MB at MSAA 8X{other_gpu(cur_data, base_data)})", None, [f"{after:.0f} MB, over {VRAM_MISSION_MB} MB"] if after > VRAM_MISSION_MB else []))
 
     # Achievements are judged against the manifest's list, not the baseline: a run must trigger exactly those.
     expected = {achievement_folder(r): r["expect"] for r in manifest.get("achievements", {}).get("runs", [])}
+    launcher_list = load_json(os.path.join(REPO, "recompachievements.json"))
+    titles = {a["event"]: a["title"] for a in launcher_list["achievements"]}
+    board_ids = {b["id"] for b in launcher_list["leaderboards"]}
 
     for root, _, files in os.walk(cur):
         if "achievements.json" not in files:
@@ -1430,10 +1532,21 @@ def compare_rows(baseline, tag, platform):
 
         rel = os.path.relpath(os.path.join(root, "achievements.json"), cur)
         data = load_json(os.path.join(cur, rel))
-        got = data["triggered"]
         want = expected.get(os.path.basename(root), [])
-        problems = [f"did not trigger {t}" for t in want if t not in got] + [f"triggered {t}" for t in got if t not in want]
-        rows.append((f"{rel} ({len(got)} triggered, medal {data.get('medal', '?')})", None, problems))
+        got = data.get("triggered")
+        problems = [] if got is None else [f"did not trigger {t}" for t in want if t not in got] + [f"triggered {t}" for t in got if t not in want]
+
+        # RecompLauncher: the same titles from the game's own events, and a finished mission posts its level's speedrun board if the list has one.
+        # A rank the save already held comes marked earlier: it may stand for an expected title but is no surprise when unlisted.
+        sent = [titles.get(e, e) for e in data.get("launcher", [])]
+        earlier = [titles.get(e, e) for e in data.get("earlier", [])]
+        problems += [f"launcher did not get {t}" for t in want if t not in sent + earlier] + [f"launcher got {t}" for t in sent if t not in want]
+        want_boards = [data["level"] + 1] if want and data["level"] + 1 in board_ids else []
+
+        if data.get("boards", []) != want_boards:
+            problems.append(f"launcher boards {data.get('boards', [])}, expected {want_boards}")
+
+        rows.append((f"{rel} ({len(sent)} launcher events, {'-' if got is None else len(got)} triggered, medal {data.get('medal', '?')})", None, problems))
 
     # The chase camera is judged within the current run: each frame rate against the 30 fps run of the same craft.
     for root, _, files in os.walk(cur):
@@ -1650,11 +1763,14 @@ def report_data(cur, base, rows, cur_url, base_url):
 def speed_tables(cur, base):
     """The perf and memory sections as table rows for the report: each preset's frame rate and each memory run's growth, baseline beside current."""
 
-    def present(folder, name):
+    def perf_data(folder, name):
 
         path = os.path.join(folder, name, "perf.json")
 
-        return load_json(path).get("present") if os.path.exists(path) else None
+        return load_json(path) if os.path.exists(path) else {}
+
+    def present(folder, name):
+        return perf_data(folder, name).get("present")
 
     def memory(folder, name):
 
@@ -1670,7 +1786,8 @@ def speed_tables(cur, base):
     for name in names("perf_"):
         a = present(base, name)
         b = present(cur, name)
-        slower = bool(a and b and a.get("avg") and b.get("avg") and b["avg"] > a["avg"] * (1 + PERF_SLOWER))
+        note = other_gpu(perf_data(cur, name), perf_data(base, name))
+        slower = bool(a and b and a.get("avg") and b.get("avg") and b["avg"] > a["avg"] * (1 + PERF_SLOWER)) and not note
         fps = lambda t: round(1000 / t["avg"], 1) if t and t.get("avg") else None
         perf.append({"name": name, "baseFps": fps(a), "fps": fps(b), "baseP99": a and a.get("p99"), "p99": b and b.get("p99"), "failed": slower or not b})
 

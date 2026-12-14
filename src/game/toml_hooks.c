@@ -1277,6 +1277,13 @@ void rs64_th_refreshEffectObjectCamerasAndState_80053090(uint8_t* rdram, recomp_
     }
 }
 
+// initPlayerCraftMovementMode 0x800B3838: the start view (STANDARD, 2) was just stored at $s0 + 0x1C8; STARTING VIEW replaces it.
+void rs64_th_initPlayerCraftMovementMode_800B3838(uint8_t* rdram, recomp_context* ctx)
+{
+
+    rs64_start_view(rdram, ctx);
+}
+
 // spawnScatteredDebrisParticles 0x80052074: the spin-out camera is set (or the cockpit kept); VR swaps in the crash camera.
 void rs64_th_spawnScatteredDebrisParticles_80052074(uint8_t* rdram, recomp_context* ctx)
 {
@@ -1578,6 +1585,18 @@ void rs64_th_initOrUpdatePauseScreenDim_800C2660(uint8_t* rdram, recomp_context*
 void rs64_th_initOrUpdatePauseScreenDim_800C27CC(uint8_t* rdram, recomp_context* ctx) {
 
     rs64_pause_slider_store(rdram, ctx);
+}
+
+// initOrUpdatePauseScreenDim 0x800C2844: the cursor steps up
+void rs64_th_initOrUpdatePauseScreenDim_800C2844(uint8_t* rdram, recomp_context* ctx) {
+
+    rs64_pause_list_step(rdram, ctx, -1);
+}
+
+// initOrUpdatePauseScreenDim 0x800C28D0: the cursor steps down
+void rs64_th_initOrUpdatePauseScreenDim_800C28D0(uint8_t* rdram, recomp_context* ctx) {
+
+    rs64_pause_list_step(rdram, ctx, 1);
 }
 
 // runPauseMenuStateMachine 0x800C3418
@@ -3119,6 +3138,26 @@ void rs64_th_updateEffectObjectOrientationQuat_8004E1C0(uint8_t* rdram, recomp_c
     if (rs64_mission_camera_tick()) MEM_W(0xEC, ctx->r18) = 0;
 }
 
+// destroyEffectObjectAndAssets 0x80052DCC: $v0 is getLevelDatItemByName's next shot. With none, take the function's own no-next-shot exit (L_80052E98) and its epilogue.
+int rs64_th_destroyEffectObjectAndAssets_80052DCC(uint8_t* rdram, recomp_context* ctx)
+{
+
+    if (ctx->r2 != 0)
+    {
+        return 0;
+    }
+
+    MEM_W(-0x3620, (gpr)(int32_t)0x80110000) |= 0x80;
+    ctx->r31 = MEM_W(0x20, ctx->r29);
+    ctx->r19 = MEM_W(0x1C, ctx->r29);
+    ctx->r18 = MEM_W(0x18, ctx->r29);
+    ctx->r17 = MEM_W(0x14, ctx->r29);
+    ctx->r16 = MEM_W(0x10, ctx->r29);
+    ctx->r29 = ADD32(ctx->r29, 0x28);
+
+    return 1;
+}
+
 // mainGameLoop 0x8003E114
 void rs64_th_mainGameLoop_8003E114(uint8_t* rdram, recomp_context* ctx) {
 
@@ -3577,10 +3616,28 @@ void rs64_th_updatePlayerVehicleByControlMode_8004DAE0(uint8_t* rdram, recomp_co
     s_cam_step_owner = 0;
 }
 
-// npcTurretUpdate 0x800C96BC: fire cooldown
+// npcTurretUpdate 0x800C96BC: destruction countdown
 void rs64_th_npcTurretUpdate_800C96BC(uint8_t* rdram, recomp_context* ctx) {
 
     if (!rs64_rate_tick()) ctx->r2 += 1;
+}
+
+// npcGroundTroopUpdate 0x800E830C: $v1 = the shooting keyframe (4 fires)
+void rs64_th_npcGroundTroopUpdate_800E830C(uint8_t* rdram, recomp_context* ctx) {
+
+    if (!rs64_rate_tick()) ctx->r3 = 0;
+}
+
+// tickObjectAnimSubstruct 0x800F0DF0: $f0 = shot timer +0xC after this frame's step
+void rs64_th_tickObjectAnimSubstruct_800F0DF0(uint8_t* rdram, recomp_context* ctx) {
+
+    if (!rs64_rate_tick() && ctx->f0.fl <= 0.0f) ctx->f0.fl = 1e-6f;
+}
+
+// tickObjectAnimSubstruct 0x800F0E30: $f0 = shot delay +0x10 after this frame's step
+void rs64_th_tickObjectAnimSubstruct_800F0E30(uint8_t* rdram, recomp_context* ctx) {
+
+    if (!rs64_rate_tick() && ctx->f0.fl <= 0.0f) ctx->f0.fl = 1e-6f;
 }
 
 // audioCueDispatcherNpcHandler 0x8005CE14: a laser bolt's per-frame lifetime step ($f2 = 0.2)

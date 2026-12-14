@@ -452,7 +452,7 @@ void controls_pass(uint8_t* rdram, recomp_context* ctx)
         if (s_ctl.shown) controls_show_model(rdram, false);
 
         // The MODS, mod text and LANGUAGE pages read the wheel too (their passes run after this one).
-        if (!mods_on_screen(rdram) && !mod_text_on_screen(rdram) && !langs_on_screen(rdram))
+        if (!mods_on_screen(rdram) && !mod_text_on_screen(rdram) && !langs_on_screen(rdram) && !packs_on_screen(rdram))
         {
             s_ctl_wheel.store(0);
             s_list_scroll_req.store(-1);

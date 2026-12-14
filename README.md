@@ -77,7 +77,7 @@ A static recompilation of **Star Wars: Rogue Squadron** (USA v1.0) for the N64 b
 - **Widescreen:** extends the screen (and camera FOV) beyond the old 4:3 aspect ratio.
 - **Longer draw distance:** see much farther away by up to 8x the original, set with the DRAW DISTANCE slider in Display Settings. [Has some caveats](#draw-distance-caveats).
 - **Frame Interpolation:** smooths the game's native ~30 fps to match your monitor's refresh rate.
-- **Support for Texture packs:** RT64 texture-replacement packs load at startup ([how to use or make one](docs/guides/modding.md#texture-packs)).
+- **Support for Texture packs:** pick an RT64 texture-replacement pack in Game Settings or drag one onto the window ([how to use or make one](docs/guides/modding.md#texture-packs)).
 - **Ray Tracing Support:** reflections, shadows, dynamic lights from lasers and explosions, and light shafts through fog. [Has some caveats](#ray-tracing-caveats).
 - **60+ FPS:** run the game beyond the original's *near* 30 FPS limitations and use Vulkan to take it even higher.
 - **VR Support:** completely immerse yourself in the game, viewing it like never before using OpenXR.
@@ -134,6 +134,7 @@ A static recompilation of **Star Wars: Rogue Squadron** (USA v1.0) for the N64 b
   - **Invincibility:** your craft takes no damage. (Off by default)
   - **Always Gold Medals:** every completed mission earns a gold medal. (Off by default)
   - **Any Craft, Any Mission:** fly any ship on any level. (Off by default)
+  - **Infinite Secondary:** secondary weapons never run out. (Off by default)
 
 ## Running
 
@@ -279,7 +280,7 @@ Bindings are saved to `roguesq_input.json` next to the executable.
 
 - With LEGACY TERRAIN on (Display Settings > ADVANCED), the draw distance is capped at `1.3x` for performance reasons.
 
-- Draw distance will change on the fly relative to the intro/outro cutscene being played. Fog works in the same way. This is to maintain the original look/vision for the cutscenes. Mid-game cutscenes however will use the user's set draw distance.
+- Draw distance will change on the fly relative to the intro/outro cutscene being played. Fog works in the same way. This is to maintain the original look/vision for the cutscens. The same holds with mid-game cutscenes. (This can be disabled in the options menu)
 
 ### Game specific Issues
 
@@ -326,7 +327,13 @@ Bindings are saved to `roguesq_input.json` next to the executable.
 
 ### Roadmap
 
-- RS64 Improvements/Fixes
+- RS64 Explorer Improvements/Fixes
+  - Support for making racing maps like Beggar's canyon level.
+  - Progress from Alpha to Beta after tooling/UI has settled
+
+- Misc. Recomp fixes for platform issues and edges cases
+
+- Multiplayer fixes
 
 ## Building
 

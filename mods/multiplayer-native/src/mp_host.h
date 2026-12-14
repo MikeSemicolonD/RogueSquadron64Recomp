@@ -37,6 +37,8 @@ inline void set_clipboard(const char* s) { if (api()->size > offsetof(rs64_host_
 // Game time per mission frame; 1/30 on a host older than v8 (which only runs 30 logic frames a second).
 inline float frame_seconds() { return api()->size > offsetof(rs64_host_api, frame_seconds) ? api()->frame_seconds() : 1.0f / 30.0f; }
 inline void log(const char* line) { api()->log(line); }
+inline const char* gameplay_mods() { return api()->size > offsetof(rs64_host_api, gameplay_mods) ? api()->gameplay_mods() : ""; }
+inline void banner(const char* text, float seconds) { if (api()->size > offsetof(rs64_host_api, banner)) api()->banner(text, nullptr, seconds); }
 inline const void* service(const char* name) { return api()->get_service(name); }
 
 inline void set_flag(const char* name, int value) { api()->set_flag(name, value); }

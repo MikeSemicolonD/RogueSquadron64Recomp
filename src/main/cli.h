@@ -14,6 +14,9 @@ namespace rs64::cli {
 
     void set_env(const char* name, const char* value);
 
+    // --log: sends stdout and stderr to the file ROGUESQ_LOG_FILE names.
+    void open_log_file();
+
     // Registers the rs64recomp: link for this exe, only if the RS64 Explorer has marked its folder.
     void register_play_link();
 

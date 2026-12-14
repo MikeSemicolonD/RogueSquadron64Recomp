@@ -318,6 +318,7 @@ extern "C" int rs64_ghost_puppet(const float seed[9], float dt, float out[12]) {
     }
 
     s.puppet_shown = true;
+    s.puppet_pose = p;
     s.puppet_pos = p.pos;
     s.puppet_up = p.down;
     return 1;

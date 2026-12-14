@@ -44,6 +44,38 @@ static void test_shared_life_outcomes() {
     CHECK(shared_life(2, true) == LifeOutcome::Ignore);
 }
 
+// Forward and down as buildTransformMatrixFromEulerAngles (heading, pitch) then the roll multiply make them.
+static void glider_axes(float h_deg, float p_deg, float r_deg, Vec3* fwd, Vec3* down) {
+    const float k = 3.14159265f / 180.0f;
+    const float sa = std::sin(h_deg * k), ca = std::cos(h_deg * k), sb = std::sin(p_deg * k), cb = std::cos(p_deg * k), sc = std::sin(r_deg * k), cc = std::cos(r_deg * k);
+    *fwd = {-sa * cb, sb, ca * cb};
+    *down = {sc * ca + cc * sa * sb, cc * cb, sc * sa - cc * ca * sb};
+}
+
+static void test_glider_angles_round_trip() {
+    const float cases[][3] = {{30.0f, 10.0f, -20.0f}, {-150.0f, -5.0f, 45.0f}, {-1.57f, 0.0f, 0.968f}, {0.0f, 0.0f, 0.0f}};
+    for (const auto& c : cases) {
+        Vec3 f, d;
+        glider_axes(c[0], c[1], c[2], &f, &d);
+        const GliderAngles g = glider_angles(f, d);
+        CHECK(std::fabs(g.heading - c[0]) < 0.01f && std::fabs(g.pitch - c[1]) < 0.01f && std::fabs(g.roll - c[2]) < 0.01f);
+    }
+    // The spectating client's craft from a live read: heading -180 and roll 124.4 gave forward (0, 0, -1) and down (-0.825, -0.565, 0).
+    const GliderAngles live = glider_angles({-8.7e-8f, 0.0f, -1.0f}, {-0.824865f, -0.56533f, 7.2e-8f});
+    CHECK(std::fabs(std::fabs(live.heading) - 180.0f) < 0.01f && std::fabs(live.pitch) < 0.01f && std::fabs(live.roll - 124.42f) < 0.05f);
+}
+
+static void test_craft_frame_round_trip() {
+    // The camera of a held Beggar's Canyon frame: about 0.94 behind and 0.72 above the T-16.
+    Vec3 f, d;
+    glider_axes(-29.6f, 1.2f, 41.0f, &f, &d);
+    const Vec3 pos = {137.06f, -3.54f, 88.58f}, cam = {137.01f, -3.94f, 87.46f};
+    const Vec3 local = to_craft_frame(cam, pos, f, d);
+    const Vec3 back = from_craft_frame(local, pos, f, d);
+    CHECK(std::fabs(back.x - cam.x) < 1e-3f && std::fabs(back.y - cam.y) < 1e-3f && std::fabs(back.z - cam.z) < 1e-3f);
+    CHECK(to_craft_frame({1.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f}, {1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}).x == 1.0f);
+}
+
 static void test_spectate_pad_keeps_only_start() {
     uint8_t pad[6] = {0xFF, 0xFF, 0x50, 0xB0, 1, 0};
     spectate_pad(pad, 0, 0x2000);
@@ -810,6 +842,8 @@ int main() {
     test_pad2_bytes_idle_when_recording_ends();
     test_shared_life_outcomes();
     test_spectate_pad_keeps_only_start();
+    test_glider_angles_round_trip();
+    test_craft_frame_round_trip();
     test_craft_barrier();
     test_browse_report();
     test_hud_message();

@@ -93,6 +93,7 @@ Inspection tools (`frame_summary`, `list_draws`, `get_draw`, `dump_texture`, `vi
 - `menu()` (also `frame_info`'s `menu`) reports the front-end page: title, entries, cursor row and `path`, the pages from MAIN MENU to it (depth = its length). A page seen earlier in the path cuts it back, as backing out does, and a mission clears it. The host tracks it each present from `gCurrentMenuData` (`track_menu` in `nav_sequencer.cpp`); game state ids name the screen, not its depth.
 - `call("nav", {"menu": "OPTIONS/GAME SETTINGS"})` backs out to the main menu and selects that path. `{"next_level": n}` starts the next mission of a `ROGUESQ_NAV_CHAIN` run, in craft `{"craft": c}` if given.
 - `call("pause_menu", {})` reports the in-mission pause page (0 root, 1 GAME SETTINGS, 2 SOUND SETTINGS, 3 abort confirm, 4+ mod pages, -1 closed) and its cursor. `{"page": n}` or `{"page": "display"}` (a mod page name) moves the open page's cursor onto the entry that opens that page, so a `press` of A and a `step` from a held frame open it on the same frame every run.
+- `call("drop_file", {"path": ...})` drops a file on the game window as the desktop does (a mod drop at the main menu or MODS). It installs into the exe folder's `mods_pending/` and, on the next start, its `mods/`, so remove what a test installs.
 - `set_config` applies Configuration-tab settings as the F1 tab does.
 - `rt_features` flips the RS64 RT passes (a feature pinned by its env var stays put).
 - `render_toggles` sets texture replacement (F4) and ViewRDRAM (F3).

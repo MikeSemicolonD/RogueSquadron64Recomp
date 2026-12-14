@@ -6,7 +6,7 @@
 // A scenario's steps are the page's own numbered list, word for word, each with the code that does it. When a page and the Explorer differ,
 // change whichever leaves the modder better off, then the step here.
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { acceptDialog, arg, exportMod, headingSlug, launchExplorer, repo } from './page.mjs';
@@ -838,6 +838,24 @@ const SCENARIOS = [
         }
       ]
     ]
+  },
+  {
+    name: 'custom level: a replay that runs past the win',
+    doc: 'docs/wiki/Make-a-Custom-Level.md#try-the-example',
+    run: async () => {
+      // The example's run with 3 minutes of input after its win, as a replay that drifted into an early end has: it must quit at the results.
+      const [folder] = await installMod(readFileSync(join(repo, 'docs/wiki/files/desert-hunt.zip')));
+      const text = readFileSync(join(STAGE, 'mods', folder, 'desert_hunt.rec'), 'utf8').replaceAll('\r\n', '\n').trimEnd();
+      const last = +text.split('\n').at(-1).split(' ')[0];
+      const extra = Array.from({ length: 5400 }, (_, i) => `${last + 1 + i} 000000000100 255`);
+
+      writeFileSync(join(STAGE, 'long.rec'), `${text}\n${extra.join('\n')}\n`);
+
+      const ended = [/\[mission\].* win\b/, /^\[ls\] session ended .*: the mission ended 5400 frames before the recording did/];
+      const run = await play('replay past the win', { args: ['--boot-target', 'level:desert_hunt', '--replay', 'long.rec'], until: ended, seconds: 120 });
+
+      return judge(run, ended);
+    }
   },
   {
     name: 'level rules: the example',

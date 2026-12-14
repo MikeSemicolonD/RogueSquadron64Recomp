@@ -1,4 +1,5 @@
 #include "main/cli.h"
+#include "util/debug_logs.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -137,7 +138,8 @@ static const CliFlag kCliFlags[] = {
     {"vr",               "ROGUESQ_VR",               CliFlag::Bool,  "1", "0", "play in a VR headset (OpenXR builds)"},
     {"preset",           "ROGUESQ_VIDEO_CONFIG",     CliFlag::Value, "",  "",  "display settings from a video preset (low | medium | high | ultra | original | vr) or a settings file; changes save there"},
     {"draw-distance",    "ROGUESQ_DRAW_DIST",        CliFlag::Value, "",  "",  "draw distance multiplier, 0.25-8 (e.g. 1.5; capped at 1.3 with legacy terrain)"},
-    {"texture-pack",     "ROGUESQ_TEXTURE_PACK",     CliFlag::Value, "",  "",  "load a texture pack: a folder, .zip or .rtz with rt64.json in it"},
+    {"texture-pack",     "ROGUESQ_TEXTURE_PACK",     CliFlag::Value, "",  "",  "texture pack for this run: a .rtz, .zip or folder with rt64.json in it, or a folder of packs (the first unless --texture-pack-index)"},
+    {"texture-pack-index", "ROGUESQ_TEXTURE_PACK_INDEX", CliFlag::Value, "", "", "which pack in the --texture-pack folder to load, from 0 in name order"},
     {"texture-dump",     "ROGUESQ_TEXTURE_DUMP_DIR", CliFlag::Value, "",  "",  "save every texture the game loads to <folder>, for making a texture pack (also turns on the F1 inspector)"},
     {"texture-dump-dir", "ROGUESQ_TEXTURE_DUMP_DIR", CliFlag::Value, "",  "",  "same as --texture-dump"},
     {"force-level",      "ROGUESQ_FORCE_LEVEL",      CliFlag::Value, "",  "",  "missions you launch from the menus are level N (0-18)"},
@@ -151,7 +153,40 @@ static const CliFlag kCliFlags[] = {
     {"record",           "ROGUESQ_LS_RECORD",        CliFlag::Value, "",  "",  "record the next mission's input to <path.rec>, to replay it later"},
     {"replay",           "ROGUESQ_LS_REPLAY",        CliFlag::Value, "",  "",  "play a recording made with --record (start its level with --boot-target)"},
     {"keep-running",     "ROGUESQ_LS_KEEP_RUNNING",  CliFlag::Bool,  "1", "0", "stay on the last screen when a replay ends instead of quitting"},
+    {"log",              "ROGUESQ_LOG_FILE",         CliFlag::Value, "",  "",  "write the game's log to <path>, for attaching to a bug report"},
 };
+
+void open_log_file()
+{
+
+    const char* path = recomp::dbg::env_str("ROGUESQ_LOG_FILE");
+
+    if (!path)
+    {
+        return;
+    }
+
+    // Both streams append to one truncated file, so their lines interleave in order; unbuffered, so a crash loses nothing.
+    std::ofstream truncate(path, std::ios::trunc);
+
+    // A failed freopen closes the stream, so a path that can't be written leaves the log where it was.
+    if (!truncate.is_open())
+    {
+        fprintf(stderr, "[main] can't write the log to %s\n", path);
+
+        return;
+    }
+
+    truncate.close();
+
+    if (!freopen(path, "a", stderr) || !freopen(path, "a", stdout))
+    {
+        return;
+    }
+
+    setvbuf(stderr, nullptr, _IONBF, 0);
+    setvbuf(stdout, nullptr, _IONBF, 0);
+}
 
 static void print_cli_usage()
 {

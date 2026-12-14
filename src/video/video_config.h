@@ -2,6 +2,7 @@
 #define RS64_VIDEO_CONFIG_H
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -65,6 +66,12 @@ void set_skip_intro(bool on);
 // START skips any cutscene and opening crawl, seen or not ("skipAnyCutscene", default off).
 bool skip_any_cutscene();
 void set_skip_any_cutscene(bool on);
+
+// The flight view a craft starts a mission in ("startView", the game's view index: 0 cockpit, 1 close, 2 standard, 3 far, 4 farthest; default 2).
+constexpr int kStandardView = 2;
+constexpr int kViewCount = 5;
+int start_view();
+void set_start_view(int view);
 
 // Shows the mission and craft on the player's Discord profile while the discord-status mod is on ("discordStatus", default on).
 bool discord_status();
@@ -134,6 +141,10 @@ std::string language();
 void set_language(const std::string& code);
 // ROGUESQ_LANGUAGE: overrides the live language without touching the saved setting; the next set_language clears it.
 void pin_language(const std::string& code);
+
+// Texture pack ("texturePack" in roguesq_video.json: a pack's file name in the texture packs folder, "" = none; unset = the folder's first pack).
+std::optional<std::string> texture_pack();
+void set_texture_pack(const std::string& name);
 
 // Ray-tracing switches ("rayTracing" in roguesq_video.json: lights, shadows, softShadows, fogShafts; default off, soft on). The stored setting is the
 // player's; setting it also flips the live RT64 switch unless a ROGUESQ_RT_* env var pins that switch.

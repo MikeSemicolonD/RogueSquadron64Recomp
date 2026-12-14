@@ -6,7 +6,7 @@ extern "C" {
 #endif
 
 // Bump only when a field is appended to rs64_host_api; existing fields never change.
-#define RS64_HOST_API_VERSION 14
+#define RS64_HOST_API_VERSION 15
 
 // A hook handler returns CONTINUE to fall through to the game's code, RETURN to make the hooked function return now (set ctx->r2 first if it returns a value).
 enum { RS64_HOOK_CONTINUE = 0, RS64_HOOK_RETURN = 1 };
@@ -80,7 +80,7 @@ typedef enum rs64_hook_id {
     RS64_HOOK_NPC_ATST_TICK = 57,        // npcAtStUpdate entry: an NPC AT-ST's update; a0 = its NPC context, a1 = the action (3 = tick), a2 = &dt; RETURN (r2 = 1) skips the update
     RS64_HOOK_ATST_FIRE = 58,            // spawnPlayerAtStCannonFire entry: a walker fires one gun; a0 = the walker's block (+0x30 its model, +0x72 its NPC slot), a1 = the gun (0 its model node "a", else node "b"); RETURN skips the shot
     RS64_HOOK_DAT_SPAWN = 59,            // setupNpcUpdateFunctions entry: a DAT record's unit spawns, at level load or when grid streaming brings it in range (including a destroyed unit's record it queued again); a0 = the record (+0 its type, +6 its NPC slot once spawned); RETURN skips the spawn
-    RS64_HOOK_MISSION_FRAME_CAMERA = 60, // runInMissionFrame 0x800FAAC4: the simulation has run and the cameras are about to read their target nodes (view 0's at *(0x80138D1C), matrix at +0x28); the target may be edited. Never RETURN (mid-function)
+    RS64_HOOK_MISSION_FRAME_CAMERA = 60, // runInMissionFrame 0x800FAAC4: the simulation has run and the views are about to read their camera nodes (view 0's at *(0x80138D1C), matrix at +0x28, the camera's own transform); the node may be edited to move the camera. Never RETURN (mid-function)
     // v14
     RS64_HOOK_LOGIC_FRAME = 61,          // submitGfxFrame entry: once per game frame in every state, on the thread that ran the frame's logic, once it is done. Game state read here is whole; RS64_HOOK_FRAME runs on the retrace thread alongside the logic
     RS64_HOOK_COUNT
@@ -196,6 +196,8 @@ typedef struct rs64_host_api {
     void (*camera_view)(float yaw_degrees, float pitch_degrees, const float offset[3]);
     // v13: a banner at the top of the window: one line of text and the 32x32 image at image_path (a PNG or JPEG file, scaled; NULL or unreadable shows text only) for seconds, after any queued before it. Any thread. 0 queued, -1 for empty text or seconds <= 0.
     int (*banner)(const char* text, const char* image_path, float seconds);
+    // v15: the enabled mods that change what happens in a mission (not display, menu, input, language or light mods), one line each: id, version and display name separated by tabs. Valid until the next call on the same thread.
+    const char* (*gameplay_mods)(void);
 } rs64_host_api;
 
 // Mods dispatch after the built-ins, in mod-load order. During rs64_mod_init `call` and `yield` have no usable game ctx and init runs inside rs64_hook's static initializer (yielding can deadlock other game threads entering rs64_hook): do not use them there (alloc is fine).

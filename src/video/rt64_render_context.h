@@ -4,7 +4,10 @@
 #define RS64_RT64_RENDER_CONTEXT_H
 
 #include <cstdint>
+#include <filesystem>
 #include <memory>
+#include <string>
+#include <vector>
 #include "ultramodern/renderer_context.hpp"
 
 namespace recomp {
@@ -25,6 +28,15 @@ extern "C" void rs64_log_run_summary(void);
 // Hands RT64's light preset library the built-in presets, each enabled mod's roguesq_lights.json in mod order, then the one next to the exe;
 // later files override same-named presets. Call once mods are known (after recomp::start_game).
 void rs64_queue_light_presets();
+
+// The texture packs folder (texture_packs beside mods), the packs in it by file name, and the loaded one's ("" = none).
+std::filesystem::path rs64_texture_packs_dir();
+std::vector<std::string> rs64_texture_pack_names();
+std::string rs64_texture_pack_active();
+// Saves the pick ("" = none) and loads it on the next frame.
+void rs64_texture_pack_pick(const std::string& name);
+// SDL thread: a file or folder dropped on the window. A texture pack is copied into the folder (replacing one of its name) and loaded; false = not a pack.
+bool rs64_texture_pack_dropped(const char* utf8_path);
 
 // Android lifecycle: stop presenting before the OS destroys the window, and move RT64's swap chain to the new window on
 // return. resume returns false (and stays suspended) until SDL has a live native window with a size.

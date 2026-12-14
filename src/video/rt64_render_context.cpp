@@ -45,10 +45,12 @@ extern SDL_Window* g_sdl_window;
 #include "game/hook_helpers.h"         // g_boot_pulse_start, g_current_scene, rs64_cine_iter_get, rs64_neutralize_matpool_cimg
 #include "game/game_state.h"           // rs64_state_poll, rs64_state_current_id
 #include "game/nav_sequencer.h"        // rs64_nav_set_target, rs64_nav_tick
-#include "main/main.h"                // rs64_reloc_guard_tick
+#include "main/main.h"                // rs64_reloc_guard_tick, rs64_ls_present
 #include "lockstep/lockstep_core.h"    // load_replay: the recording's display settings
 #include "video/rt64_render_context.h"
 #include "video/render_diag.h"
+#include "video/texture_packs.h"
+#include "game/banner.h"
 #include "video/vr_openxr.h"
 #include "input/input_host.h"
 #include "default_lights.h"
@@ -120,6 +122,410 @@ static std::filesystem::path path_from_env(const char* value)
     } catch (const std::system_error&) {
         return std::filesystem::path(value);
     }
+}
+
+// The pack the menu picked, loaded on the graphics thread at the next update_screen (empty path = none).
+static std::mutex s_texture_pack_mutex;
+static std::optional<std::filesystem::path> s_texture_pack_pending;
+static std::filesystem::path s_texture_pack_loaded;
+
+// Dropped packs are copied here first (not a pack, so never listed); a copy cut short by quitting is cleared at the next start.
+static constexpr const char* kPackStaging = ".copying";
+
+std::filesystem::path rs64_texture_packs_dir()
+{
+    return recomp::mods::get_mods_directory().parent_path() / "texture_packs";
+}
+
+// The folder's pack names, rescanned at most every kPackScanMs (menus ask every frame) or at once after a drop added one.
+static std::mutex s_pack_names_mutex;
+static std::vector<std::string> s_pack_names;
+static uint32_t s_pack_scan_ms = 0;
+static std::atomic<bool> s_pack_names_stale{true};
+static constexpr uint32_t kPackScanMs = 1000;
+
+std::vector<std::string> rs64_texture_pack_names()
+{
+
+    const uint32_t now = SDL_GetTicks();
+    std::lock_guard lock(s_pack_names_mutex);
+
+    if (!s_pack_names_stale.exchange(false) && now - s_pack_scan_ms < kPackScanMs) return s_pack_names;
+
+    s_pack_scan_ms = now;
+    s_pack_names.clear();
+
+    for (const auto& p : rs64::texture_packs::list(rs64_texture_packs_dir())) {
+        s_pack_names.push_back(rs64::texture_packs::name(p));
+    }
+
+    return s_pack_names;
+}
+
+std::string rs64_texture_pack_active()
+{
+
+    std::lock_guard lock(s_texture_pack_mutex);
+    const std::filesystem::path& p = s_texture_pack_pending ? *s_texture_pack_pending : s_texture_pack_loaded;
+
+    return p.empty() ? std::string() : rs64::texture_packs::name(p);
+}
+
+void rs64_texture_pack_pick(const std::string& name)
+{
+
+    rs64::video::set_texture_pack(name);
+
+    std::lock_guard lock(s_texture_pack_mutex);
+
+    s_texture_pack_pending = name.empty() ? std::filesystem::path() : rs64_texture_packs_dir() / std::filesystem::u8path(name);
+}
+
+// --texture-pack (a pack, or a folder of packs and --texture-pack-index) for this run, else the saved pick from the texture packs folder.
+static std::filesystem::path startup_texture_pack()
+{
+
+    std::error_code ec;
+
+    std::filesystem::create_directories(rs64_texture_packs_dir(), ec);
+    std::filesystem::remove_all(rs64_texture_packs_dir() / kPackStaging, ec);
+
+    const char* tp = env_str("ROGUESQ_TEXTURE_PACK");
+
+    if (!tp)
+    {
+        const auto packs = rs64::texture_packs::list(rs64_texture_packs_dir());
+        const int i = rs64::texture_packs::choose(packs, rs64::video::texture_pack());
+
+        return i < 0 ? std::filesystem::path() : packs[i];
+    }
+
+    const auto packs = rs64::texture_packs::list(path_from_env(tp));
+    int index = env_int("ROGUESQ_TEXTURE_PACK_INDEX", 0);
+
+    if (packs.empty())
+    {
+        fprintf(stderr, "[RT64] texture pack '%s' load FAILED: no pack there\n", tp);
+
+        return {};
+    }
+
+    if (index < 0 || index >= (int)packs.size())
+    {
+        fprintf(stderr, "[RT64] texture pack index %d is not in '%s' (%d packs), loading the first\n", index, tp, (int)packs.size());
+
+        index = 0;
+    }
+
+    return packs[index];
+}
+
+static void load_texture_pack(RT64::Application* app, const std::filesystem::path& pack)
+{
+
+    if (!app->textureCache)
+    {
+        return;
+    }
+
+    app->textureCache->waitForGPUUploads();
+
+    bool ok = true;
+
+    if (pack.empty()) app->textureCache->clearReplacementDirectories();
+    else ok = app->textureCache->loadReplacementDirectories({ RT64::ReplacementDirectory(pack) });
+
+    app->textureCache->textureMap.replacementMapEnabled = ok && !pack.empty();
+
+    std::lock_guard lock(s_texture_pack_mutex);
+
+    s_texture_pack_loaded = ok ? pack : std::filesystem::path();
+
+    if (pack.empty())
+    {
+        fprintf(stderr, "[RT64] texture pack off\n");
+
+        return;
+    }
+
+    const auto u8 = pack.u8string();
+
+    fprintf(stderr, "[RT64] texture pack '%s' load %s\n", (const char*)u8.c_str(), ok ? "OK" : "FAILED");
+}
+
+static void load_pending_texture_pack(RT64::Application* app)
+{
+
+    std::unique_lock lock(s_texture_pack_mutex);
+
+    if (!s_texture_pack_pending)
+    {
+        return;
+    }
+
+    const std::filesystem::path pack = *s_texture_pack_pending;
+
+    s_texture_pack_pending.reset();
+    lock.unlock();
+
+    load_texture_pack(app, pack);
+}
+
+// Packs dropped on the window, copied into the texture packs folder one at a time by a worker thread, then loaded.
+static std::mutex s_pack_drop_mutex;
+static std::vector<std::filesystem::path> s_pack_drops;
+static bool s_pack_drop_worker = false;
+
+static constexpr float kPackBannerSeconds = 4.0f;
+static constexpr uint32_t kPackProgressMs = 1000;
+
+enum class PackText { Copying, Loaded, Failed, LoadFailed };
+
+// A drop's banner in the game's text language (German, French, else English), then the pack's name.
+static void pack_banner(PackText kind, const std::string& name, float seconds = kPackBannerSeconds)
+{
+
+    static const char* const kText[][3] = {
+        { "Copying texture pack", "Texturpaket wird kopiert:", "Copie du pack de textures" },
+        { "Texture pack:", "Texturpaket:", "Pack de textures :" },
+        { "Could not copy texture pack", "Texturpaket nicht kopiert:", "Echec de la copie du pack de textures" },
+        { "Could not load texture pack", "Texturpaket nicht geladen:", "Echec du chargement du pack de textures" },
+    };
+
+    const std::string lang = rs64::video::language();
+    const int l = lang == "de" ? 1 : lang == "fr" ? 2 : 0;
+    const std::string text = std::string(kText[(int)kind][l]) + " " + name;
+
+    rs64::banner::show(text.c_str(), nullptr, seconds);
+}
+
+// Copies src (a file, or a folder and everything in it) to dst in 4 MiB pieces, with a banner each second saying how much is done.
+static void copy_with_progress(const std::filesystem::path& src, const std::filesystem::path& dst, const std::string& name, std::error_code& ec)
+{
+
+    namespace fs = std::filesystem;
+
+    std::vector<std::pair<fs::path, fs::path>> files;
+    uintmax_t total = 0;
+
+    if (fs::is_directory(src, ec))
+    {
+        fs::create_directories(dst, ec);
+
+        for (auto it = fs::recursive_directory_iterator(src, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec))
+        {
+            const fs::path to = dst / fs::relative(it->path(), src, ec);
+
+            if (it->is_directory(ec)) {
+                fs::create_directories(to, ec);
+            } else {
+                files.emplace_back(it->path(), to);
+                total += it->file_size(ec);
+            }
+        }
+    } else {
+        files.emplace_back(src, dst);
+        total = fs::file_size(src, ec);
+    }
+
+    if (ec)
+    {
+        return;
+    }
+
+    std::vector<char> buf(4u << 20);
+    uintmax_t done = 0;
+    uint32_t shown = SDL_GetTicks();
+
+    for (const auto& [from, to] : files)
+    {
+        std::ifstream in(from, std::ios::binary);
+        std::ofstream out(to, std::ios::binary | std::ios::trunc);
+
+        while (in && out)
+        {
+            in.read(buf.data(), (std::streamsize)buf.size());
+            out.write(buf.data(), in.gcount());
+            done += (uintmax_t)in.gcount();
+
+            if (SDL_GetTicks() - shown < kPackProgressMs || total == 0) continue;
+
+            shown = SDL_GetTicks();
+            pack_banner(PackText::Copying, name + " " + std::to_string(done * 100 / total) + "%", kPackProgressMs / 1000.0f);
+        }
+
+        if (!out || in.bad())
+        {
+            ec = std::make_error_code(std::errc::io_error);
+
+            return;
+        }
+    }
+}
+
+// A .zip is a pack when rt64.json sits at its top; only its directory is read, as packs run to gigabytes.
+static bool zip_is_pack(const std::filesystem::path& p)
+{
+
+#if defined(_WIN32)
+    FILE* f = _wfopen(p.c_str(), L"rb");
+#else
+    FILE* f = fopen(p.c_str(), "rb");
+#endif
+
+    if (!f)
+    {
+        return false;
+    }
+
+    mz_zip_archive zip{};
+    bool pack = false;
+
+    if (mz_zip_reader_init_cfile(&zip, f, 0, 0))
+    {
+        pack = mz_zip_reader_locate_file(&zip, "rt64.json", nullptr, 0) >= 0;
+        mz_zip_reader_end(&zip);
+    }
+
+    fclose(f);
+
+    return pack;
+}
+
+// Waits up to 10 s for the graphics thread to load the pending pack; false when it has not.
+static bool wait_for_pack_load()
+{
+
+    for (int i = 0; i < 500; ++i)
+    {
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+
+        std::lock_guard lock(s_texture_pack_mutex);
+
+        if (!s_texture_pack_pending) return true;
+    }
+
+    return false;
+}
+
+// Unloads the pack at path (its files are held open) and waits for the graphics thread to let it go.
+static bool unload_texture_pack(const std::filesystem::path& path)
+{
+
+    std::unique_lock lock(s_texture_pack_mutex);
+
+    if (s_texture_pack_loaded != path && s_texture_pack_pending != path)
+    {
+        return true;
+    }
+
+    s_texture_pack_pending = std::filesystem::path();
+    lock.unlock();
+
+    return wait_for_pack_load();
+}
+
+static void install_dropped_pack(const std::filesystem::path& src)
+{
+
+    namespace fs = std::filesystem;
+
+    const std::string name = rs64::texture_packs::name(src);
+    const fs::path dir = rs64_texture_packs_dir();
+    const fs::path dst = dir / src.filename();
+    const fs::path staging = dir / kPackStaging;
+    std::error_code ec;
+
+    // A copy goes to a folder that is not a pack, so the menus never list it half-copied.
+    if (!fs::equivalent(src, dst, ec))
+    {
+        pack_banner(PackText::Copying, name, kPackProgressMs / 1000.0f);
+        fs::remove_all(staging, ec);
+        fs::create_directories(staging, ec);
+        copy_with_progress(src, staging / src.filename(), name, ec);
+
+        if (!ec && !unload_texture_pack(dst)) ec = std::make_error_code(std::errc::device_or_resource_busy);
+
+        if (!ec)
+        {
+            fs::remove_all(dst, ec);
+            fs::rename(staging / src.filename(), dst, ec);
+        }
+
+        std::error_code ignored;
+
+        fs::remove_all(staging, ignored);
+
+        if (ec)
+        {
+            fprintf(stderr, "[RT64] texture pack drop '%s' failed: %s\n", name.c_str(), ec.message().c_str());
+            pack_banner(PackText::Failed, name);
+
+            // The pack it was to replace goes back on if it was the one loaded.
+            if (rs64::video::texture_pack() == name && fs::exists(dst, ignored)) rs64_texture_pack_pick(name);
+
+            return;
+        }
+    }
+
+    s_pack_names_stale = true;
+    rs64_texture_pack_pick(name);
+
+    fprintf(stderr, "[RT64] texture pack dropped: %s\n", name.c_str());
+
+    const bool loaded = wait_for_pack_load() && rs64_texture_pack_active() == name;
+
+    pack_banner(loaded ? PackText::Loaded : PackText::LoadFailed, name);
+}
+
+static void install_dropped_packs()
+{
+
+    for (;;)
+    {
+        std::unique_lock lock(s_pack_drop_mutex);
+
+        if (s_pack_drops.empty())
+        {
+            s_pack_drop_worker = false;
+
+            return;
+        }
+
+        const std::filesystem::path src = s_pack_drops.front();
+
+        s_pack_drops.erase(s_pack_drops.begin());
+        lock.unlock();
+        install_dropped_pack(src);
+    }
+}
+
+bool rs64_texture_pack_dropped(const char* utf8_path)
+{
+
+    const std::filesystem::path p = path_from_env(utf8_path);
+    const std::string ext = rs64::texture_packs::lower(p.extension().string());
+    std::error_code ec;
+
+    const bool pack = std::filesystem::is_directory(p, ec) ? std::filesystem::is_regular_file(p / "rt64.json", ec)
+                    : ext == ".rtz" || (ext == ".zip" && zip_is_pack(p));
+
+    if (!pack)
+    {
+        return false;
+    }
+
+    std::lock_guard lock(s_pack_drop_mutex);
+
+    s_pack_drops.push_back(p);
+
+    if (!s_pack_drop_worker)
+    {
+        s_pack_drop_worker = true;
+        std::thread(install_dropped_packs).detach();
+    }
+
+    return true;
 }
 
 // The HDR swap chain asked for (a RenderSwapChainColorSpace): scRGB on Windows, HDR10 elsewhere.
@@ -1056,19 +1462,10 @@ public:
                     (int)app->enhancementConfig.textureLOD.scale);
             fflush(stderr);
 
-            // ROGUESQ_TEXTURE_PACK=<dir-or-zip>: RT64 replacement directory (rt64.json + DDS/PNG).
-            if (const char* tp = env_str("ROGUESQ_TEXTURE_PACK")) {
-                if (app->textureCache)
-                {
-                    std::vector<RT64::ReplacementDirectory> dirs;
-                    dirs.emplace_back(path_from_env(tp));
+            const std::filesystem::path pack = startup_texture_pack();
 
-                    bool ok = app->textureCache->loadReplacementDirectories(dirs);
-                    app->textureCache->textureMap.replacementMapEnabled = ok;
-
-                    fprintf(stderr, "[RT64] texture pack '%s' load %s\n", tp, ok ? "OK" : "FAILED");
-                    fflush(stderr);
-                }
+            if (!pack.empty()) {
+                load_texture_pack(app.get(), pack);
             }
 
             // ROGUESQ_TEXTURE_DUMP_DIR=<dir>: start RT64's texture dumper at boot (the inspector's "Start dumping textures").
@@ -1190,6 +1587,7 @@ public:
         diag().dump_rdram_if_armed();
         diag().watch_rdram();
         rs64_reloc_guard_tick((uint8_t*)app->core.RDRAM);
+        rs64_ls_present((uint8_t*)app->core.RDRAM, g_active_overlay);
         diag().data_bp_tick();
 
         // ROGUESQ_LOG_HEURISTICS=1: firing counts of F5 render heuristics under retirement review.
@@ -1209,6 +1607,8 @@ public:
 
         if (menu_cfg.msaa) app->updateMultisampling();
         if (menu_cfg.changed) app->updateUserConfig(menu_cfg.discard_fbs);
+
+        load_pending_texture_pack(app.get());
 
         // Missions and the front end each start with only their own render targets: earlier screens' would stay allocated (3.5 GB at MSAA 8X, issue #88).
         static bool s_in_mission = false;

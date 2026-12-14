@@ -18,6 +18,7 @@ extern "C" {
     int rs64_atst_head_live(float* x, float* y);
     int rs64_ls_head(int live, float* x, float* y);
     void rs64_reloc_guard_tick(uint8_t* rdram);
+    void rs64_ls_present(uint8_t* rdram, int overlay);
 }
 
 #endif // RS64_MAIN_H

@@ -273,10 +273,11 @@ struct Ghost {
     std::string launch;
     Puppet puppet;
 
-    // When the puppet (or, spectating, this side's craft) samples the other player's stream; the two never run together.
+    // When the puppet (or, spectating, this side's craft) samples the other player's stream; only one of them steps it each frame (out_no_respawn keeps the puppet, and spectating reads its pose).
     rs64::ls::PlayClock play_clock;
     bool puppet_shown = false;
     bool despawned = false;
+    PuppetState puppet_pose{};
     Vec3 puppet_pos{};
     Vec3 puppet_up{0.0f, 1.0f, 0.0f};
     int pending_result = -1;
@@ -321,6 +322,18 @@ struct Ghost {
     // A local death was accepted (requestMissionTransitionMode(1)); next frame, a lower lives byte means a life was actually spent.
     bool life_check = false;
     uint8_t lives_before = 0;
+
+    // Client: its last death spent no life (a level without lives, such as Beggar's Canyon, fails the mission instead).
+    bool died_free = false;
+
+    // Out without a respawn: the crash leaves the camera on the game's death view and no craft to ride the pose, so view 0 gets back its target and craft object from while it was alive (the game keeps the death view while the object is unset) and the puppet stays.
+    bool out_no_respawn = false;
+    uint32_t chase_node = 0;
+    uint32_t chase_object = 0;
+
+    // View 0's node is the camera itself: where it sat from the craft while alive, in the craft's forward, down and right axes (smoothed over turns).
+    Vec3 cam_offset{};
+    bool has_cam_offset = false;
 
     // This player lost the last shared life and spectates: its craft rides on the survivor's pose, cannot steer, fire or die. remote_out: the host's record of the client being out.
     bool out = false;

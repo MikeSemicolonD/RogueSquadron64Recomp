@@ -264,6 +264,10 @@ export function play(name, { args = [], env = {}, until = [], linger = 0, second
         if (FAULTS.test(line))
           return finish(`fault: ${line.slice(0, 200)}`);
 
+        // A replay whose mission ended early: what the run waits for will not come.
+        if (/^\[ls\] session ended .*: the mission ended \d+ frames before/.test(line))
+          return finish(line.slice(0, 200));
+
         for (let i = left.length - 1; i >= 0; i--)
         {
           if (left[i].test(line))

@@ -112,4 +112,9 @@ bool mod_counts(const std::string& id, const std::filesystem::path& folder)
     return looks_only(files);
 }
 
+bool coop_neutral(const std::string& id, const std::filesystem::path& folder)
+{
+    return id != "larger_object_pool" && id != "long_tow_cable" && mod_counts(id, folder);
+}
+
 }

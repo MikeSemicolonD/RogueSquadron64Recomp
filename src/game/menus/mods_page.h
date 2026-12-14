@@ -478,4 +478,19 @@ inline bool needs_restart(const Start& s, const List& l)
     return false;
 }
 
+// A dropped mod against the mods folder: installed = a file with its id is there, version_cmp = the new version against that one's (<0 older).
+enum class Install { New, Identical, Update, Replace, Downgrade, NotMod };
+
+inline Install install_kind(bool is_mod, bool installed, bool identical, int version_cmp)
+{
+
+    if (!is_mod) return Install::NotMod;
+    if (!installed) return Install::New;
+    if (identical) return Install::Identical;
+    if (version_cmp > 0) return Install::Update;
+    if (version_cmp < 0) return Install::Downgrade;
+
+    return Install::Replace;
+}
+
 } // namespace rs64::mods_page

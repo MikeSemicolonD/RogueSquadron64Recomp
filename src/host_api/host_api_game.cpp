@@ -5,6 +5,7 @@
 #include "librecomp/mods.hpp"
 #include "librecomp/overlays.hpp"
 #include "game/banner.h"
+#include "game/achievements_block.h"
 
 #if defined(__ANDROID__)
 #include "main/android_host.h"
@@ -253,6 +254,23 @@ int svc_save_slot()
     return s_pilot_chosen.load() && rdram ? (int)(int8_t)MEM_B(0, (gpr)(int32_t)0x80130B44u) : -1;
 }
 
+const char* svc_gameplay_mods()
+{
+
+    thread_local std::string s_out;
+
+    s_out.clear();
+
+    for (const auto& d : recomp::mods::get_all_mod_details("rs64"))
+    {
+        if (recomp::mods::is_mod_enabled(d.mod_id) && !rs64::ach::coop_neutral(d.mod_id, recomp::mods::get_mod_filename(d.mod_id))) {
+            s_out += d.mod_id + "\t" + d.version.to_string() + "\t" + d.display_name + "\n";
+        }
+    }
+
+    return s_out.c_str();
+}
+
 int pilot_chosen(uint32_t, uint8_t*, void*, void*)
 {
 
@@ -334,6 +352,7 @@ void init_once(uint8_t* rdram) {
     s.spawn_unit = rs64_rules_spawn;
     s.camera_view = rs64_set_mod_camera_view;
     s.banner = rs64::banner::show;
+    s.gameplay_mods = svc_gameplay_mods;
     s_rdram = rdram;
     rs64::host::bind_services(s);
     rs64_register_builtin_hooks();

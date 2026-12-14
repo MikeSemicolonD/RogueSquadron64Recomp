@@ -1061,6 +1061,12 @@ func = "refreshEffectObjectCamerasAndState"
 before_vram = 0x80053090
 text = '{ rs64_th_refreshEffectObjectCamerasAndState_80053090(rdram, ctx); }'
 
+# STARTING VIEW: a craft's first spawn in a mission takes the chosen view where the game sets STANDARD.
+[[patches.hook]]
+func = "initPlayerCraftMovementMode"
+before_vram = 0x800B3838
+text = '{ rs64_th_initPlayerCraftMovementMode_800B3838(rdram, ctx); }'
+
 # VR: a spin-out gets the crash camera (fixed, looking at the craft) instead of an orbit or the spinning cockpit.
 [[patches.hook]]
 func = "spawnScatteredDebrisParticles"
@@ -1792,6 +1798,17 @@ text = '{ rs64_th_initOrUpdatePauseScreenDim_800C2660(rdram, ctx); }'
 func = "initOrUpdatePauseScreenDim"
 before_vram = 0x800C27CC
 text = '{ rs64_th_initOrUpdatePauseScreenDim_800C27CC(rdram, ctx); }'
+
+# The cursor's up and down steps ($v0 = the new entry, before the wrap): a scrolling list page moves its rows instead at an edge.
+[[patches.hook]]
+func = "initOrUpdatePauseScreenDim"
+before_vram = 0x800C2844
+text = '{ rs64_th_initOrUpdatePauseScreenDim_800C2844(rdram, ctx); }'
+
+[[patches.hook]]
+func = "initOrUpdatePauseScreenDim"
+before_vram = 0x800C28D0
+text = '{ rs64_th_initOrUpdatePauseScreenDim_800C28D0(rdram, ctx); }'
 
 [[patches.hook]]
 func = "runPauseMenuStateMachine"
@@ -2961,6 +2978,12 @@ func = "updateEffectObjectOrientationQuat"
 before_vram = 0x8004E1C0
 text = '{ rs64_th_updateEffectObjectOrientationQuat_8004E1C0(rdram, ctx); }'
 
+# A camera shot's next-shot name that is not in the level data (reached when a skip runs the chain out, as after the second walker falls in Defection at Corellia) ends the sequence instead of reading through a null item.
+[[patches.hook]]
+func = "destroyEffectObjectAndAssets"
+before_vram = 0x80052DCC
+text = '{ if (rs64_th_destroyEffectObjectAndAssets_80052DCC(rdram, ctx)) return; }'
+
 # BOOT_TARGET=cutscene:<level>[,<kind>]: the boot intro call cinematicLoopBody(0x13, 2, 0) plays that cutscene instead.
 [[patches.hook]]
 func = "mainGameLoop"
@@ -3298,11 +3321,28 @@ before_vram = 0x8004DAE0
 text = '{ rs64_th_updatePlayerVehicleByControlMode_8004DAE0(rdram, ctx); }'
 
 
-# 60 fps missions: turret fire cooldown counts frames.
+# 60 fps missions: the turret's destruction countdown counts frames.
 [[patches.hook]]
 func = "npcTurretUpdate"
 before_vram = 0x800C96BC
 text = '{ rs64_th_npcTurretUpdate_800C96BC(rdram, ctx); }'
+
+# Above 30 fps: troops fire on every frame their shooting keyframe shows, so allow a shot only on 30 Hz ticks.
+[[patches.hook]]
+func = "npcGroundTroopUpdate"
+before_vram = 0x800E830C
+text = '{ rs64_th_npcGroundTroopUpdate_800E830C(rdram, ctx); }'
+
+# Above 30 fps: enemy weapon timers that run out between 30 Hz ticks wait for the next one, so shot spacing rounds to 30 Hz frames as on the N64.
+[[patches.hook]]
+func = "tickObjectAnimSubstruct"
+before_vram = 0x800F0DF0
+text = '{ rs64_th_tickObjectAnimSubstruct_800F0DF0(rdram, ctx); }'
+
+[[patches.hook]]
+func = "tickObjectAnimSubstruct"
+before_vram = 0x800F0E30
+text = '{ rs64_th_tickObjectAnimSubstruct_800F0E30(rdram, ctx); }'
 
 
 # Above 30 fps: laser bolts lose 0.2 lifetime and count +0xFC down once per frame (their range shrank with the frame rate); movement is already dt-scaled.

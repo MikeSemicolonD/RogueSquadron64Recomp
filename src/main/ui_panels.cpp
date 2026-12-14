@@ -415,6 +415,8 @@ static void draw_mods_ui() {
 
             if (ImGui::Checkbox("##enabled", &enabled)) {
                 recomp::mods::enable_mod(d.mod_id, enabled);
+
+                fprintf(stderr, "[mods] %s %s (panel)%s\n", d.mod_id.c_str(), enabled ? "on" : "off", d.runtime_toggleable ? "" : ", applies after a restart");
             }
 
             ImGui::SameLine();

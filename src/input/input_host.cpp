@@ -1178,6 +1178,11 @@ void poll_input()
             rs64_controls_wheel(e.wheel.y);
             menu_wheel_x(e.wheel.x);
             break;
+        case SDL_DROPFILE:
+            if (!rs64_texture_pack_dropped(e.drop.file)) rs64_mods_dropped(e.drop.file);
+
+            SDL_free(e.drop.file);
+            break;
         case SDL_SENSORUPDATE:
             if (g_gyro_sensor && e.sensor.which == SDL_SensorGetInstanceID(g_gyro_sensor))
             {

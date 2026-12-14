@@ -150,6 +150,15 @@ static void test_hello_roundtrip() {
     std::string ship;
     CHECK(message_type(sb.data(), sb.size()) == (uint8_t)Msg::Ship && decode_ship(sb.data(), sb.size(), &ship) && ship == "red_wing");
     CHECK(!decode_ship(sb.data(), sb.size() - 1, &ship));
+    const std::string line = "larger_object_pool\t1.0.0\tLarger Object Pool\n";
+    const std::vector<uint8_t> mb = encode_mods(line);
+    std::string mods;
+    CHECK(message_type(mb.data(), mb.size()) == (uint8_t)Msg::Mods && decode_mods(mb.data(), mb.size(), &mods) && mods == line);
+    CHECK(!decode_mods(mb.data(), mb.size() - 1, &mods));
+    std::string many;
+    while (many.size() < 2 * kMaxPacket) many += line;
+    const std::vector<uint8_t> cut = encode_mods(many);
+    CHECK(cut.size() <= kMaxPacket && decode_mods(cut.data(), cut.size(), &mods) && !mods.empty() && mods.size() % line.size() == 0);
     const std::vector<uint8_t> stock = encode_ship("");
     CHECK(decode_ship(stock.data(), stock.size(), &ship) && ship.empty());
     // A peer on another protocol still reads as a HELLO, so the lobby can say VERSION MISMATCH.
@@ -241,7 +250,9 @@ static void deliver(Lobby& to, const std::vector<uint8_t>& m, bool sent_pin) {
     Hello h;
     ByeReason why;
     uint32_t frame;
+    std::string mods;
     if (t == (uint8_t)Msg::Hello && decode_hello(m.data(), m.size(), &h)) to.on_hello(h);
+    else if (t == (uint8_t)Msg::Mods && decode_mods(m.data(), m.size(), &mods)) to.on_mods(mods);
     else if (t == (uint8_t)Msg::Auth && decode_auth(m.data(), m.size())) to.on_auth();
     else if (t == (uint8_t)Msg::Accept && decode_accept(m.data(), m.size())) to.on_accept();
     else if (t == (uint8_t)Msg::Pake1 && decode_pake(m.data(), m.size(), Msg::Pake1, point, tag)) to.on_pake1(point);
@@ -498,11 +509,11 @@ static void test_lobby_password_guess_delay() {
     const auto replies = h.take_sends();
     ByeReason why = ByeReason::Finished;
     uint32_t f = 0;
-    CHECK(replies.size() == 2 && decode_bye(replies[1].data(), replies[1].size(), &why, &f) && why == ByeReason::WrongPassword);
+    CHECK(replies.size() == 3 && decode_bye(replies[2].data(), replies[2].size(), &why, &f) && why == ByeReason::WrongPassword);
 }
 
 static void test_handshake_gate() {
-    for (Msg m : {Msg::Hello, Msg::Auth, Msg::Accept, Msg::Bye, Msg::Pake1, Msg::Pake2, Msg::Pake3}) CHECK(handshake_message((uint8_t)m));
+    for (Msg m : {Msg::Hello, Msg::Mods, Msg::Auth, Msg::Accept, Msg::Bye, Msg::Pake1, Msg::Pake2, Msg::Pake3}) CHECK(handshake_message((uint8_t)m));
     for (Msg m : {Msg::State, Msg::Damage, Msg::Pickup, Msg::Trigger, Msg::Upgrades, Msg::TowTrip, Msg::TowSeg, Msg::Launch, Msg::Ready, Msg::Name}) CHECK(!handshake_message((uint8_t)m));
     CHECK(!handshake_message(0));
 }
@@ -538,6 +549,37 @@ static void test_lobby_version_mismatch() {
     CHECK(c.state() == LobbyState::Failed && c.status() == "VERSION MISMATCH");
 }
 
+static void test_mods_differ() {
+    const std::string pool = "larger_object_pool\t1.0.0\tLarger Object Pool\n";
+    const std::string cable = "long_tow_cable\t1.2.1\tLong Tow Cable\n";
+    CHECK(mods_differ("", "") == "");
+    CHECK(mods_differ(pool + cable, cable + pool) == "");
+    CHECK(mods_differ(pool, "") == "Larger Object Pool");
+    CHECK(mods_differ("", cable) == "Long Tow Cable");
+    CHECK(mods_differ(pool + cable, "long_tow_cable\t1.1.0\tLong Tow Cable\n") == "Larger Object Pool, Long Tow Cable");
+    // A line cut short by a peer is ignored.
+    CHECK(mods_differ(pool, pool + "broken") == "");
+}
+
+static void test_lobby_refuses_other_mods() {
+    const std::string pool = "larger_object_pool\t1.0.0\tLarger Object Pool\n";
+    Session same;
+    same.host.set_local_mods(pool);
+    same.client.set_local_mods(pool);
+    same.run(0, "", "");
+    CHECK(same.host.ready() && same.client.ready());
+    Session other;
+    other.host.set_local_mods(pool);
+    other.run(0, "", "");
+    CHECK(!other.host.ready() && other.host.state() == LobbyState::Hosting && other.host.take_kick());
+    CHECK(other.client.state() == LobbyState::Failed && other.client.status() == "MODS DIFFER");
+    // A password game checks the mods before the key exchange.
+    Session locked;
+    locked.client.set_local_mods(pool);
+    locked.run(0, "123456", "123456");
+    CHECK(!locked.host.ready() && !locked.client.ready() && locked.client.status() == "MODS DIFFER");
+}
+
 static void test_lobby_local_build_override() {
     Lobby l;
     l.set_local_build(999);
@@ -562,6 +604,7 @@ static void test_lobby_lost_after_connect() {
     h.host();
     h.on_connected(0);
     h.on_hello(Hello{kProtocol, kBuildId, 1});
+    h.on_mods("");
     h.on_auth();
     CHECK(h.ready());
     h.on_lost();
@@ -1259,6 +1302,8 @@ int main() {
     test_lobby_join_times_out();
     test_lobby_no_hello_after_connect();
     test_lobby_version_mismatch();
+    test_mods_differ();
+    test_lobby_refuses_other_mods();
     test_lobby_password_guess_delay();
     test_handshake_gate();
     test_tow_seg_ok();

@@ -65,6 +65,9 @@ struct State {
     // Replay with ROGUESQ_LS_RECORD also set: replays one file and writes an upgraded copy (inputs replayed, audio answers live).
     bool rerecord = false;
     bool resume = false;
+
+    // The player's Skip Any Cutscene while a replay plays the recorded one; -1 = nothing to give back.
+    int8_t player_skip_any = -1;
     AudioAnswers song;
     AudioAnswers speech;
 
@@ -304,12 +307,25 @@ bool dump_frame(uint32_t frame)
     return range.first >= 0 && (long)frame >= range.first && (long)frame <= range.second;
 }
 
+static void give_back_skip_any(State& s)
+{
+
+    if (s.player_skip_any < 0)
+    {
+        return;
+    }
+
+    rs64::video::set_skip_any_cutscene(s.player_skip_any != 0);
+    s.player_skip_any = -1;
+}
+
 void end_session(uint8_t* rdram, const char* why)
 {
 
     State& s = st();
 
     fprintf(stderr, "[ls] session ended at frame %u: %s\n", s.frame, why);
+    give_back_skip_any(s);
     rs64::crash::log_suppressed();
     close_files();
     s.active = false;
@@ -438,6 +454,7 @@ extern "C" void rs64_ls_on_mission_init(uint8_t* rdram, recomp_context*)
         h.hz = ghost ? 30u : (uint32_t)rs64_logic_hz();
         s.hz = h.hz;
         h.live = ghost ? 0u : 1u;
+        h.skip_any = rs64::video::skip_any_cutscene() ? 1u : 0u;
         s.live = !ghost;
         s.rec = fopen(path.c_str(), "wb");
 
@@ -511,6 +528,11 @@ extern "C" void rs64_ls_on_mission_init(uint8_t* rdram, recomp_context*)
             fprintf(stderr, "[ls] replay display: widescreen=%u draw=%.2f (from the recording)\n", h.widescreen, h.draw_pct / 100.0);
         }
 
+        // The recorded presses skip only the scenes they skipped when recorded, whatever the player's own setting.
+        if (s.player_skip_any < 0) s.player_skip_any = rs64::video::skip_any_cutscene() ? 1 : 0;
+
+        rs64::video::set_skip_any_cutscene(h.skip_any != 0);
+
         if (!h.ship.empty() && !rs64_ships_fly(h.ship.c_str()))
         {
             fprintf(stderr, "[ls] the recording flew ship %s, which no enabled mod has: its template craft is shown\n", h.ship.c_str());
@@ -534,14 +556,19 @@ extern "C" void rs64_ls_on_mission_init(uint8_t* rdram, recomp_context*)
                 return;
             }
 
-            fputs(format_header(h).c_str(), s.rec);
+            // ROGUESQ_LS_RESUME=<frame>: replay only the frames before it, then keep recording live input into the new file (rewind to a checkpoint).
+            const long resume = recomp::dbg::env_int("ROGUESQ_LS_RESUME", -1);
+            const bool resuming = resume >= 0 && (size_t)resume <= s.frames.size();
+            SessionHeader written = h;
+
+            // The live part plays with the player's own Skip Any Cutscene.
+            if (resuming) written.skip_any = (uint32_t)s.player_skip_any;
+
+            fputs(format_header(written).c_str(), s.rec);
             fflush(s.rec);
             s.rerecord = true;
 
-            // ROGUESQ_LS_RESUME=<frame>: replay only the frames before it, then keep recording live input into the new file (rewind to a checkpoint).
-            const long resume = recomp::dbg::env_int("ROGUESQ_LS_RESUME", -1);
-
-            if (resume >= 0 && (size_t)resume <= s.frames.size()) {
+            if (resuming) {
                 s.frames.resize((size_t)resume);
                 for (AudioAnswers* a : {&s.song, &s.speech}) {
                     a->by_frame.erase(a->by_frame.lower_bound((uint32_t)resume), a->by_frame.end());
@@ -929,6 +956,7 @@ extern "C" void rs64_ls_frame_pads(uint8_t* rdram, recomp_context*) {
     {
         s.mode = Mode::Record;
         s.rerecord = false;
+        give_back_skip_any(s);
 
         fprintf(stderr, "[ls] resumed live recording at frame %u\n", s.frame);
     }
@@ -1158,6 +1186,24 @@ extern "C" uint32_t rs64_ls_speech_idle(uint8_t* rdram, uint32_t live) {
     static int s_warned = 0;
 
     return audio_answer(rdram, live, st().speech, 'P', s_warned);
+}
+
+// A replay whose mission ended before its last frame (it drifted into a game over or an early win) has no mission frames left to play, so it
+// ends once the front end is back instead of leaving the game on the results until something kills it.
+extern "C" void rs64_ls_present(uint8_t* rdram, int overlay)
+{
+
+    State& s = st();
+
+    if (s.mode != Mode::Replay || !s.active || s.resume || overlay != 1 || s.frame >= s.frames.size())
+    {
+        return;
+    }
+
+    char why[96];
+
+    snprintf(why, sizeof why, "the mission ended %zu frames before the recording did", s.frames.size() - s.frame);
+    end_session(rdram, why);
 }
 
 // ROGUESQ_RELOC_GUARD=1: poison the moved per-player ranges at their old addresses and report any write there.

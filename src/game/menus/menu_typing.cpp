@@ -134,7 +134,10 @@ extern "C" void rs64_wheel_typed(uint8_t* rdram, recomp_context* ctx)
     wr_w(rdram, pressed, rd_w(rdram, pressed) | (c >= 0 ? 0x8000 : 0x4000));
 }
 
-// PASSCODES row check ($s4 = menu, +0x94 = cursor, the wheel is row 0, ENTER CODE row 1): a typed key moves the cursor to the wheel, as an up/down move would; Enter, once the letters before it are in, selects ENTER CODE and presses A.
+// Row 1 of PASSCODES is a blank row the cursor skips, and A on it opens ELITE ROGUES.
+static constexpr uint8_t kPasscodeEnterRow = 2;
+
+// PASSCODES row check ($s4 = menu, +0x94 = cursor, the wheel is row 0, ENTER CODE row 2): a typed key moves the cursor to the wheel, as an up/down move would; Enter, once the letters before it are in, selects ENTER CODE and presses A.
 extern "C" void rs64_passcode_row(uint8_t* rdram, recomp_context* ctx)
 {
 
@@ -156,7 +159,7 @@ extern "C" void rs64_passcode_row(uint8_t* rdram, recomp_context* ctx)
     if (submit) {
         const uint32_t pressed = 0x8013A960u - 0x80000000u + (uint32_t)(ctx->r30 & 0xFF) * 4;
 
-        wr_b(rdram, menu + 0x94, 1);
+        wr_b(rdram, menu + 0x94, kPasscodeEnterRow);
         wr_w(rdram, pressed, rd_w(rdram, pressed) | 0x8000);
 
         return;

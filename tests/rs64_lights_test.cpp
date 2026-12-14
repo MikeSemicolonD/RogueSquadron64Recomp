@@ -95,6 +95,34 @@ static void testCutoutShadeAlpha() {
     CHECK(((flags >> 8) & 0xFFu) == 255u);
     CHECK(((flags >> 2) & 0x3Fu) == (206u >> 2));
     CHECK(packCutoutShade(faces, {}, 0, 2) == 0xFFFFFFFCu);
+
+    // A depthless glow has both low bits, which the translucent and sky rays in RS64Trace.hlsli skip, and keeps its shade.
+    CHECK(CutoutGlow == (CutoutTranslucent | CutoutSky));
+    CHECK(((CutoutGlow | flags) & ~3u) == flags);
+}
+
+// Two panels of a dome, the near one listed first: the far one, facing away, must come out first. One call holding both moves its triangles; one call per
+// panel moves the calls, so each panel keeps its own color. One side alone keeps its order.
+static void testFarSideFirst() {
+    const float clip[6][3] = { { -1, -1, 10 }, { 1, -1, 10 }, { 0, 1, 10 }, { -1, -1, 20 }, { 1, -1, 20 }, { 0, 1, 20 } };
+    const auto at = [&](uint32_t v, float out[3]) {
+        std::copy(clip[v], clip[v] + 3, out);
+    };
+    const uint32_t oneCall[1] = { 2 };
+    uint32_t dome[6] = { 0, 1, 2, 3, 5, 4 };
+    std::vector<uint32_t> order = farSideFirst(dome, oneCall, 1, at);
+    CHECK((order.size() == 1) && (dome[0] == 3) && (dome[1] == 5) && (dome[2] == 4) && (dome[3] == 0));
+    farSideFirst(dome, oneCall, 1, at);
+    CHECK(dome[0] == 3);
+
+    const uint32_t twoCalls[2] = { 1, 1 };
+    uint32_t panels[6] = { 0, 1, 2, 3, 5, 4 };
+    order = farSideFirst(panels, twoCalls, 2, at);
+    CHECK((order[0] == 1) && (order[1] == 0) && (panels[0] == 0) && (panels[3] == 3));
+
+    uint32_t oneSide[6] = { 0, 1, 2, 3, 4, 5 };
+    order = farSideFirst(oneSide, twoCalls, 2, at);
+    CHECK((order[0] == 0) && (oneSide[0] == 0) && (oneSide[3] == 3));
 }
 
 // The map's water plane normal: map y under a scale, a quarter turn about x (y -> z), and a shear that leaves the plane's directions alone.
@@ -417,6 +445,18 @@ static void testTerrainMapKey() {
     CHECK(a != terrainMapKey(tiles, 3, table, sizeof(table), 0x802F2634u, 3, 1));
     table[40] = 0;
     CHECK(a != terrainMapKey(tiles, 3, table, sizeof(table), 0x802F3CF4u, 3, 1));
+}
+
+// The opening crawl draws no terrain and keeps the last mission's map pointers over reused memory: the map is read once for the new level, then left alone.
+static void testTerrainMapRead() {
+    const TerrainSource mission{ 0x80250000u, 0x8025CD6Cu, (94u << 16) | 94u, 4 };
+    TerrainSource crawl = mission;
+    crawl.level = 5;
+    CHECK(terrainMapRead(true, true, mission, mission));
+    CHECK(!terrainMapRead(false, true, mission, mission));
+    CHECK(terrainMapRead(false, true, crawl, mission));
+    CHECK(!terrainMapRead(false, true, crawl, crawl));
+    CHECK(terrainMapRead(false, false, crawl, crawl));
 }
 
 static void testSolveTerrainOriginWithPrevious() {
@@ -1695,6 +1735,7 @@ int main() {
     testSpriteLight();
     testSpriteLightRadiusCap();
     testCutoutShadeAlpha();
+    testFarSideFirst();
     testAffinePlaneNormalY();
     testSpriteEmission();
     testSameMatrix();
@@ -1711,6 +1752,7 @@ int main() {
     testTerrainInstanceTransform();
     testNoteTerrainTransform();
     testTerrainMapKey();
+    testTerrainMapRead();
     testSolveTerrainOriginWithPrevious();
     testSceneCaptureEnabled();
     testSceneWanted();

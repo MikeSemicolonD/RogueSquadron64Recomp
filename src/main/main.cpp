@@ -40,6 +40,7 @@
 #include "input/touch_menu.h"
 #include "input/touch_config.h"
 #include "game/game_state.h"           // rs64_state_current_id
+#include "game/menus/menu_config.h"
 #include "util/debug_logs.h"
 #include "util/settings_file.h"
 #include "host_api/host_api.h"
@@ -855,6 +856,7 @@ int main(int argc, char* argv[])
         return rc;
     }
 
+    rs64::cli::open_log_file();
     rs64::cli::register_play_link();
 
     // Without the ubershader RT64 queues every shipped shader combination at startup; the render context quits once they are compiled and saved.
@@ -1156,6 +1158,8 @@ int main(int argc, char* argv[])
     }
 
 #endif
+
+    rs64::menucfg::apply_pending_mods();
 
     recomp::start(recomp::Configuration{
         .project_version = { 0, 1, 0 },
