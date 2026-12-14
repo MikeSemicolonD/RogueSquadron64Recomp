@@ -65,6 +65,17 @@ static void test_glider_angles_round_trip() {
     CHECK(std::fabs(std::fabs(live.heading) - 180.0f) < 0.01f && std::fabs(live.pitch) < 0.01f && std::fabs(live.roll - 124.42f) < 0.05f);
 }
 
+static void test_craft_frame_round_trip() {
+    // The camera of a held Beggar's Canyon frame: about 0.94 behind and 0.72 above the T-16.
+    Vec3 f, d;
+    glider_axes(-29.6f, 1.2f, 41.0f, &f, &d);
+    const Vec3 pos = {137.06f, -3.54f, 88.58f}, cam = {137.01f, -3.94f, 87.46f};
+    const Vec3 local = to_craft_frame(cam, pos, f, d);
+    const Vec3 back = from_craft_frame(local, pos, f, d);
+    CHECK(std::fabs(back.x - cam.x) < 1e-3f && std::fabs(back.y - cam.y) < 1e-3f && std::fabs(back.z - cam.z) < 1e-3f);
+    CHECK(to_craft_frame({1.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f}, {1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}).x == 1.0f);
+}
+
 static void test_spectate_pad_keeps_only_start() {
     uint8_t pad[6] = {0xFF, 0xFF, 0x50, 0xB0, 1, 0};
     spectate_pad(pad, 0, 0x2000);
@@ -832,6 +843,7 @@ int main() {
     test_shared_life_outcomes();
     test_spectate_pad_keeps_only_start();
     test_glider_angles_round_trip();
+    test_craft_frame_round_trip();
     test_craft_barrier();
     test_browse_report();
     test_hud_message();

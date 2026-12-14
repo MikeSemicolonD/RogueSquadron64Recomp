@@ -143,6 +143,10 @@ void spectate_pad(uint8_t pad[6], uint16_t survivor_held, uint16_t fire_mask);
 struct GliderAngles { float heading = 0, pitch = 0, roll = 0; };
 GliderAngles glider_angles(const Vec3& fwd, const Vec3& down);
 
+// A point relative to a craft in its own axes (x forward, y down, z right = down x forward), and back to world space.
+Vec3 to_craft_frame(const Vec3& point, const Vec3& pos, const Vec3& fwd, const Vec3& down);
+Vec3 from_craft_frame(const Vec3& local, const Vec3& pos, const Vec3& fwd, const Vec3& down);
+
 // The mission-select state the host reports: state 4 with the result 0xFFFFFE is a back-out (B), reported as browsing (2) so the client never confirms on it.
 int browse_report(int state, uint32_t result);
 

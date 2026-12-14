@@ -331,6 +331,10 @@ struct Ghost {
     uint32_t chase_node = 0;
     uint32_t chase_object = 0;
 
+    // View 0's node is the camera itself: where it sat from the craft while alive, in the craft's forward, down and right axes (smoothed over turns).
+    Vec3 cam_offset{};
+    bool has_cam_offset = false;
+
     // This player lost the last shared life and spectates: its craft rides on the survivor's pose, cannot steer, fire or die. remote_out: the host's record of the client being out.
     bool out = false;
     bool remote_out = false;

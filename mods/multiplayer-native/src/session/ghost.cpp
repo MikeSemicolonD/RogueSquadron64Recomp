@@ -1655,6 +1655,7 @@ extern "C" void rs64_ghost_mission_init(uint8_t* rdram, recomp_context* ctx)
     s.out_no_respawn = false;
     s.chase_node = 0;
     s.chase_object = 0;
+    s.has_cam_offset = false;
     s.out = false;
     s.remote_out = false;
     s.restore_lives = -1;
@@ -2082,6 +2083,14 @@ extern "C" void rs64_ghost_frame(uint8_t* rdram, recomp_context* ctx)
     {
         s.chase_node = rw(rdram, 0x80138D1Cu);
         s.chase_object = rw(rdram, 0x80138D20u);
+
+        // The camera node's position (+0x10) against the craft's (player block 0x80137DC0: pos, fwd +0xC, down +0x18).
+        auto vec = [rdram](uint32_t a) { return Vec3{rf(rdram, a), rf(rdram, a + 4u), rf(rdram, a + 8u)}; };
+        const Vec3 local = to_craft_frame(vec(s.chase_node + 0x10u), vec(0x80137DC0u), vec(0x80137DCCu), vec(0x80137DD8u));
+        const float k = s.has_cam_offset ? 0.05f : 1.0f;
+
+        s.cam_offset = {s.cam_offset.x + (local.x - s.cam_offset.x) * k, s.cam_offset.y + (local.y - s.cam_offset.y) * k, s.cam_offset.z + (local.z - s.cam_offset.z) * k};
+        s.has_cam_offset = true;
     }
 
     // Also through the respawn (mode 1, after the crash): the craft never shows at the checkpoint, and the respawn's camera reset lands on the survivor.
@@ -2295,7 +2304,17 @@ extern "C" void rs64_ghost_spectate_camera(uint8_t* rdram, recomp_context*)
         wf(rdram, m + c * 4 + 0x18, cols[c]->z * len);
     }
 
-    wf(rdram, m + 0x24u, p.pos.x);
-    wf(rdram, m + 0x28u, p.pos.y);
-    wf(rdram, m + 0x2Cu, p.pos.z);
+    // Out without a respawn this node is the camera itself: it goes where the chase camera sat from the craft while this player was alive.
+    const Vec3 at = (s.out_no_respawn && s.has_cam_offset) ? from_craft_frame(s.cam_offset, p.pos, p.fwd, p.down) : p.pos;
+
+    wf(rdram, m + 0x24u, at.x);
+    wf(rdram, m + 0x28u, at.y);
+    wf(rdram, m + 0x2Cu, at.z);
+
+    if (s.out_no_respawn)
+    {
+        wf(rdram, node + 0x10u, at.x);
+        wf(rdram, node + 0x14u, at.y);
+        wf(rdram, node + 0x18u, at.z);
+    }
 }

@@ -668,6 +668,27 @@ GliderAngles glider_angles(const Vec3& fwd, const Vec3& down)
     return {h * kDeg, p * kDeg, std::atan2(v_dot(down, right), v_dot(down, level_down)) * kDeg};
 }
 
+static Vec3 craft_right(const Vec3& fwd, const Vec3& down)
+{
+    return {down.y * fwd.z - down.z * fwd.y, down.z * fwd.x - down.x * fwd.z, down.x * fwd.y - down.y * fwd.x};
+}
+
+Vec3 to_craft_frame(const Vec3& point, const Vec3& pos, const Vec3& fwd, const Vec3& down)
+{
+
+    const Vec3 d = {point.x - pos.x, point.y - pos.y, point.z - pos.z};
+
+    return {v_dot(d, fwd), v_dot(d, down), v_dot(d, craft_right(fwd, down))};
+}
+
+Vec3 from_craft_frame(const Vec3& local, const Vec3& pos, const Vec3& fwd, const Vec3& down)
+{
+
+    const Vec3 r = craft_right(fwd, down);
+
+    return {pos.x + fwd.x * local.x + down.x * local.y + r.x * local.z, pos.y + fwd.y * local.x + down.y * local.y + r.y * local.z, pos.z + fwd.z * local.x + down.z * local.y + r.z * local.z};
+}
+
 void SkipShare::on_remote(uint16_t scene) {
 
     have_ = true;
