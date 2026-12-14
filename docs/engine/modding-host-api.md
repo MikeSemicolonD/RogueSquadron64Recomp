@@ -15,7 +15,7 @@ cmake -S mods/native-demo -B mods/native-demo/build
 cmake --build mods/native-demo/build
 ```
 
-The DLL lands beside `mod.json`. Copy the folder into the game's `mods/` directory, enable **Native Demo** in the Mods window (it is off by default), and open MAIN MENU > NATIVE DEMO: the label reads `DEMO FRAMES n` and counts up. The log shows `[native-demo] host API v14 taken` and `[host] mod native-demo took the host API (...)`.
+The DLL lands beside `mod.json`. Copy the folder into the game's `mods/` directory, enable **Native Demo** in the Mods window (it is off by default), and open MAIN MENU > NATIVE DEMO: the label reads `DEMO FRAMES n` and counts up. The log shows `[native-demo] host API v15 taken` and `[host] mod native-demo took the host API (...)`.
 
 How [native_demo.cpp](../../mods/native-demo/native_demo.cpp) works:
 
@@ -103,6 +103,7 @@ Check `table->size >= sizeof(rs64_host_api)` before using fields, and always ret
 | `spawn_unit(rdram, ctx, template, name, pos)` | v12. Spawns a copy of the level unit named `template` at `pos` (map space, Y down) through the game's own unit spawner, named `name` (`NULL` keeps the template's). The copy has the template's kind, settings and current health, follows the same path if it has one, and counts for objectives when destroyed. It is not one of the level's objects, so `object_by_name` and level rules do not find it; `RS64_HOOK_UNIT_DESTROYED` reports its death with its name. Up to 48 a mission, only in this game (co-op does not share it). Missions only, from a hook. Returns the NPC slot, or -1 no such unit, -2 no mission, -3 no room (48 spawned, or the game's NPC pool is full), -4 not a unit that can be copied, -5 the spawn failed |
 | `camera_view(yaw, pitch, offset)` | v12. Turns and moves what is drawn relative to the game's camera: `yaw` left and `pitch` up in degrees, `offset` in game camera axes and units (x right, y down, z forward); all zero restores the game's view, and it lasts until changed. Only the drawn scene moves: the game still culls and aims from its own camera, so a large turn shows the edge of what it drew, the 2D HUD stays put, and replays stay exact. Ignored while a VR headset or `ROGUESQ_VR_FAKE_YAW` drives the view. Any thread |
 | `banner(text, image_path, seconds)` | v13. Shows one line of `text` at the top of the window for `seconds`, with the 32x32 image at `image_path` (a PNG or JPEG file, scaled to fit; `NULL` or a file that will not load shows the text alone). Banners queue and show one at a time in order, over every screen. Not in the VR headset view. Any thread. 0 queued, -1 for empty text or `seconds` <= 0 |
+| `gameplay_mods()` | v15. The enabled mods that change what happens in a mission, one line each: id, version and display name separated by tabs. Display, menu, input, language and light mods are left out, and so is every mod that leaves achievements counting except Larger Object Pool and Long Tow Cable. Co-op compares the two players' lists. Valid until the next call on the same thread |
 
 ## Services
 

@@ -14,7 +14,7 @@ constexpr uint8_t kProtocol = 1;
 constexpr size_t kMaxPacket = 1200;
 
 // 1 was the lockstep frame packet and 8 a client objective-write event (both retired); keep them unused.
-enum class Msg : uint8_t { Frame = 1, Launch = 2, Bye = 3, State = 4, Result = 5, Presence = 6, Obj = 7, Damage = 9, Life = 10, Mission = 11, Out = 12, Hello = 13, Pick = 14, Ready = 15, Browse = 16, Skip = 17, BriefingDone = 18, Upgrades = 19, Pickup = 20, Trigger = 21, TowTrip = 22, Shot = 23, Auth = 24, Accept = 25, Continue = 26, TowSeg = 27, Pake1 = 28, Pake2 = 29, Pake3 = 30, Name = 31, Hit = 32, Rules = 33, EndClip = 34, Mod = 35, Ship = 36 };
+enum class Msg : uint8_t { Frame = 1, Launch = 2, Bye = 3, State = 4, Result = 5, Presence = 6, Obj = 7, Damage = 9, Life = 10, Mission = 11, Out = 12, Hello = 13, Pick = 14, Ready = 15, Browse = 16, Skip = 17, BriefingDone = 18, Upgrades = 19, Pickup = 20, Trigger = 21, TowTrip = 22, Shot = 23, Auth = 24, Accept = 25, Continue = 26, TowSeg = 27, Pake1 = 28, Pake2 = 29, Pake3 = 30, Name = 31, Hit = 32, Rules = 33, EndClip = 34, Mod = 35, Ship = 36, Mods = 37 };
 enum class ByeReason : uint8_t { Finished = 0, Desync = 1, Quit = 2, Mismatch = 3, WrongPassword = 4 };
 
 std::vector<uint8_t> encode_launch(const std::string& header_text);
@@ -210,6 +210,13 @@ bool decode_ship(const uint8_t* data, size_t n, std::string* id);
 std::vector<uint8_t> encode_name(const char name[3]);
 bool decode_name(const uint8_t* data, size_t n, char name[3]);
 
+// Sent by each side right after its HELLO: its gameplay mods as the host API's gameplay_mods gives them. Whole lines that do not fit are left off.
+std::vector<uint8_t> encode_mods(const std::string& list);
+bool decode_mods(const uint8_t* data, size_t n, std::string* list);
+
+// Two gameplay mod lists (lines of id, version and display name separated by tabs): the display names of the mods only one side has or that differ in version, joined by ", "; "" when they match.
+std::string mods_differ(const std::string& mine, const std::string& theirs);
+
 // The peer's pilot name as text to draw: up to its first NUL, printable characters only ('~' is the game font's line break).
 std::string pilot_name(const char name[3]);
 
@@ -399,6 +406,12 @@ public:
     // Host: the game's password. Client: the one typed for this game. Empty: none.
     void set_password(const std::string& pin) { password_ = pin; }
 
+    // The gameplay mods this side sends after its HELLO.
+    void set_local_mods(const std::string& list) { mods_ = list; }
+
+    // The peer's MODS: the names of the mods that differ, "" when they match. On a mismatch a host refuses the peer and a client fails with MODS DIFFER.
+    std::string on_mods(const std::string& theirs);
+
     // Host: the client's AUTH. False = refused because this game has a password (BYE WrongPassword is queued).
     bool on_auth();
 
@@ -455,6 +468,8 @@ private:
     // The peer's HELLO matched; the password step passed (host: AUTH checked, client: ACCEPT came).
     bool hello_ = false;
     bool auth_ = false;
+    bool mods_ok_ = false;
+    std::string mods_;
     bool pw_fail_ = false;
     std::string password_;
     bool kick_ = false;

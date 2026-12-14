@@ -1,7 +1,8 @@
 # Ghost co-op pair (run-mp.ps1) on every level's solo recording, both sides flying it, then a summary of how each mission ended.
 # Usage: .\tools\debug\lockstep\run-mp-levels.ps1 [-Mode sweep|deaths|complete] [-Levels 0,16] [-Tag mplv] [-Speed 4] [-Binary .\build\Release\RogueSquadron64Recomp.exe]
 #   sweep:    both sides invincible; the host ends the mission (success) when its recording runs out, in case co-op drift kept it from finishing.
-#   deaths:   the host invincible, the client shot down at 20/35/50% of the recording (the host's puppet dies and respawns each time), then the host fails the mission at 65%.
+#   deaths:   the host invincible, the client shot down at 20/35/50% of the recording (the host's puppet dies and respawns each time), then the host fails the mission at 65%;
+#             passes only when each death was ruled on (a life spent, or out on a level without lives), nothing faulted and the client ends on the host's result.
 #   complete: the host replays its recording as a solo replay does and ignores the client's world messages (run-mp.ps1 -HostReplay -HostSolo), the client invincible, no scripted end;
 #             passes only when the host's mission ends in success, so a level that fails shows where the puppet alone still changes the mission.
 # Otherwise a side passes when its mission end reaches a front-end screen; writes logs\mp\<tag>-<mode>-summary.csv and exits 1 if any level fails.
@@ -49,8 +50,17 @@ foreach ($level in $Levels) {
     }
     $ended = Select-String -Path (Join-Path $root "logs\mp\$run\host\run.log") -Pattern "\[ghost\] mission ended: result (\d+)" -ErrorAction SilentlyContinue | Select-Object -Last 1
     $hostResult = if ($ended) { [int]$ended.Matches[0].Groups[1].Value } else { -1 }
+    $clientLog = Join-Path $root "logs\mp\$run\client\run.log"
+    $clientEnded = Select-String -Path $clientLog -Pattern "\[ghost\] mission ended: result (\d+)" -ErrorAction SilentlyContinue | Select-Object -Last 1
+    $clientResult = if ($clientEnded) { [int]$clientEnded.Matches[0].Groups[1].Value } else { -1 }
     $ok =if ($Mode -eq "complete") { $code -ne 2 -and $hostResult -eq 1 -and $end.client -like "menu.*" } else { $code -ne 2 -and $end.host -like "menu.*" -and $end.client -like "menu.*" }
-    $rows += [pscustomobject]@{ level = $level; recording = $rec.Name; host_result = $hostResult; host = $end.host; client = $end.client; result = $(if ($ok) { "ok" } else { "FAIL" }) }
+    # deaths: each client death is ruled on (a life sent to the host, or out on a level without lives, such as Beggar's Canyon) and the client ends on the host's result.
+    if ($Mode -eq "deaths") {
+        $faulted = Select-String -Path (Join-Path $root "logs\mp\$run\*\run.log") -Pattern "SEH caught|Access violation" -Quiet
+        $handled = Select-String -Path $clientLog -Pattern "life lost \(sent to host\)|out, spectating" -Quiet
+        $ok = $ok -and -not $faulted -and $handled -and $clientResult -eq $hostResult
+    }
+    $rows += [pscustomobject]@{ level = $level; recording = $rec.Name; host_result = $hostResult; client_result = $clientResult; host = $end.host; client = $end.client; result = $(if ($ok) { "ok" } else { "FAIL" }) }
 }
 $summary = Join-Path $root "logs\mp\$Tag-$Mode-summary.csv"
 $rows | Export-Csv -NoTypeInformation -Path $summary

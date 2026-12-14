@@ -656,6 +656,18 @@ void spectate_pad(uint8_t pad[6], uint16_t survivor_held, uint16_t fire_mask) {
     pad[3] = 0;
 }
 
+GliderAngles glider_angles(const Vec3& fwd, const Vec3& down)
+{
+
+    constexpr float kDeg = 57.29577951f;
+    const float h = std::atan2(-fwd.x, fwd.z);
+    const float p = std::asin(std::clamp(fwd.y / std::max(std::sqrt(v_dot(fwd, fwd)), 1e-6f), -1.0f, 1.0f));
+    const Vec3 right = {std::cos(h), 0.0f, std::sin(h)};
+    const Vec3 level_down = {std::sin(h) * std::sin(p), std::cos(p), -std::cos(h) * std::sin(p)};
+
+    return {h * kDeg, p * kDeg, std::atan2(v_dot(down, right), v_dot(down, level_down)) * kDeg};
+}
+
 void SkipShare::on_remote(uint16_t scene) {
 
     have_ = true;

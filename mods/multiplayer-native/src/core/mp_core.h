@@ -138,6 +138,11 @@ LifeOutcome shared_life(uint8_t pool, bool player_out);
 // An out player's pad: its own START (byte 0 bit 0x10) and the connected byte stay, plus the survivor's held fire buttons, so the craft fires with them but never steers.
 void spectate_pad(uint8_t pad[6], uint16_t survivor_held, uint16_t fire_mask);
 
+// A glider's angles in degrees for an orientation (player state 0x80137DBC +0xCC heading, +0xD0 pitch, +0xD4 roll): gliders rebuild their matrix from these every frame (updatePlayerCraftPhysics 0x800B34D4).
+// buildTransformMatrixFromEulerAngles (0x800AA570) gives forward (-sin h cos p, sin p, cos h cos p), and the roll turns down toward right (cos h, 0, sin h).
+struct GliderAngles { float heading = 0, pitch = 0, roll = 0; };
+GliderAngles glider_angles(const Vec3& fwd, const Vec3& down);
+
 // The mission-select state the host reports: state 4 with the result 0xFFFFFE is a back-out (B), reported as browsing (2) so the client never confirms on it.
 int browse_report(int state, uint32_t result);
 

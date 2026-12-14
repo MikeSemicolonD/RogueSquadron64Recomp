@@ -80,6 +80,14 @@ int main()
     CHECK(!looks_only({ "mod.json", "lang/", "lang_mod.nrm" }));
     CHECK(!looks_only({}));
 
+    // coop_neutral: the pools both worlds rely on and the mods that block achievements matter, the rest do not
+    CHECK(coop_neutral("lang-ja", ""));
+    CHECK(coop_neutral("multiplayer_native", ""));
+    CHECK(!coop_neutral("larger_object_pool", ""));
+    CHECK(!coop_neutral("long_tow_cable", ""));
+    CHECK(!coop_neutral("invincibility", ""));
+    CHECK(!coop_neutral("walker-valley", ""));
+
     // session marks stick and keep the first reason
     CHECK(session_reason().empty());
     mark_session("replay");

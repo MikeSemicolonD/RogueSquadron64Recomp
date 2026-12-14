@@ -117,6 +117,7 @@ int light_fwd(const char* n, const char* j) { return !n ? -1 : (g_services.light
 int spawn_fwd(uint8_t* r, void* c, const char* t, const char* n, const float* p) { return g_services.spawn_unit && r && c && t && p ? g_services.spawn_unit(r, c, t, n, p) : (t && p ? -2 : -1); }
 void view_fwd(float yaw, float pitch, const float* o) { if (g_services.camera_view) g_services.camera_view(yaw, pitch, o ? o[0] : 0.0f, o ? o[1] : 0.0f, o ? o[2] : 0.0f); }
 int banner_fwd(const char* t, const char* p, float s) { return !t || !*t || !(s > 0) ? -1 : (g_services.banner ? g_services.banner(t, p, s) : 0); }
+const char* mods_fwd() { return g_services.gameplay_mods ? g_services.gameplay_mods() : ""; }
 }
 
 int add_hook(uint32_t hook, rs64_hook_fn fn, void* user) {
@@ -654,6 +655,7 @@ const rs64_host_api* api() {
         key_fwd, data_dir_fwd, slot_fwd,
         light_fwd, spawn_fwd, view_fwd,
         banner_fwd,
+        mods_fwd,
     };
 
     return &table;

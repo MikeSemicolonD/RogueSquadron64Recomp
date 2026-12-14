@@ -213,6 +213,7 @@ void Lobby::reset(LobbyState s, bool host) {
     peer_ = false;
     hello_ = false;
     auth_ = false;
+    mods_ok_ = false;
     pw_fail_ = false;
     started_ms_ = -1;
     connected_ms_ = -1;
@@ -289,6 +290,85 @@ void Lobby::on_connected(uint32_t now_ms) {
 
     memcpy(h.nonce, nonce_, sizeof(nonce_));
     queue(encode_hello(h));
+    queue(encode_mods(mods_));
+}
+
+std::string mods_differ(const std::string& mine, const std::string& theirs)
+{
+
+    using Mods = std::map<std::string, std::pair<std::string, std::string>>;
+
+    const auto parse = [](const std::string& list) {
+
+        Mods out;
+        size_t at = 0;
+
+        while (at < list.size()) {
+            const size_t end = std::min(list.find('\n', at), list.size());
+            const std::string line = list.substr(at, end - at);
+            const size_t t1 = line.find('\t');
+            const size_t t2 = t1 == std::string::npos ? t1 : line.find('\t', t1 + 1);
+
+            if (t2 != std::string::npos) {
+                out[line.substr(0, t1)] = {line.substr(t1 + 1, t2 - t1 - 1), line.substr(t2 + 1)};
+            }
+
+            at = end + 1;
+        }
+
+        return out;
+    };
+
+    const Mods a = parse(mine);
+    const Mods b = parse(theirs);
+    std::string names;
+
+    const auto add = [&names](const std::string& name) {
+        names += (names.empty() ? "" : ", ") + name;
+    };
+
+    for (const auto& [id, mod] : a)
+    {
+        const auto it = b.find(id);
+
+        if (it == b.end() || it->second.first != mod.first) {
+            add(mod.second);
+        }
+    }
+
+    for (const auto& [id, mod] : b)
+    {
+        if (!a.count(id)) {
+            add(mod.second);
+        }
+    }
+
+    return names;
+}
+
+std::string Lobby::on_mods(const std::string& theirs)
+{
+
+    if (!peer_ || (state_ != LobbyState::Hosting && state_ != LobbyState::Joining))
+    {
+        return "";
+    }
+
+    const std::string differ = mods_differ(mods_, theirs);
+
+    if (differ.empty()) {
+        mods_ok_ = true;
+        connect_if_done();
+        return differ;
+    }
+
+    if (host_) {
+        refuse();
+    } else {
+        client_fail("MODS DIFFER", false);
+    }
+
+    return differ;
 }
 
 void Lobby::client_fail(const char* why, bool password)
@@ -382,9 +462,10 @@ void Lobby::on_hello(const Hello& h)
     queue(encode_pake(Msg::Pake1, pake_.point(), nullptr));
 }
 
+// A host connects only once the client's mods matched, so its ACCEPT never reaches a client with other mods.
 void Lobby::connect_if_done() {
 
-    if (hello_ && auth_) {
+    if (hello_ && auth_ && (mods_ok_ || !host_)) {
         state_ = LobbyState::Connected;
     }
 }

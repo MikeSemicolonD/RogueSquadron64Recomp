@@ -128,7 +128,9 @@ struct Side {
             const uint8_t t = message_type(m.data(), m.size());
             uint8_t point[kPakePoint], tag[kPakeTag];
             Hello h;
+            std::string mods;
             if (t == (uint8_t)Msg::Hello && decode_hello(m.data(), m.size(), &h)) lobby.on_hello(h);
+            else if (t == (uint8_t)Msg::Mods && decode_mods(m.data(), m.size(), &mods)) lobby.on_mods(mods);
             else if (t == (uint8_t)Msg::Accept && decode_accept(m.data(), m.size())) lobby.on_accept();
             else if (t == (uint8_t)Msg::Pake1 && decode_pake(m.data(), m.size(), Msg::Pake1, point, tag)) lobby.on_pake1(point);
             else if (t == (uint8_t)Msg::Pake2 && decode_pake(m.data(), m.size(), Msg::Pake2, point, tag)) lobby.on_pake2(point, tag);

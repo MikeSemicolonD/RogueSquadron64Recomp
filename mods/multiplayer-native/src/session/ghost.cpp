@@ -325,6 +325,7 @@ void lobby_poll()
     if (edges.connected)
     {
         s.link.clear_cipher();
+        s.lobby.set_local_mods(rs64::mp::gameplay_mods());
         s.lobby.on_connected(now);
         s.session_ff = s.player == 0 && s.friendly_fire;
     }
@@ -1047,6 +1048,27 @@ void drain()
 
             break;
         }
+        case rs64::net::Msg::Mods: {
+            std::string list;
+
+            if (!rs64::net::decode_mods(m.data(), m.size(), &list))
+            {
+                break;
+            }
+
+            // ROGUESQ_MP_TEST_ANY_MODS: scripted pairs differ on purpose (run-mp.ps1 -HostInvincible).
+            static const bool s_any_mods = recomp::dbg::env_on("ROGUESQ_MP_TEST_ANY_MODS");
+            const std::string differ = s.lobby.on_mods(s_any_mods ? std::string(rs64::mp::gameplay_mods()) : list);
+
+            if (!differ.empty()) {
+                const std::string text = (s.player == 0 ? "Refused a player with other mods: " : "Cannot join, the host has other mods: ") + differ;
+
+                fprintf(stderr, "[lobby] %s\n", text.c_str());
+                rs64::mp::banner(text.c_str(), 8.0f);
+            }
+
+            break;
+        }
         case rs64::net::Msg::Accept:
             if (s.player == 1 && rs64::net::decode_accept(m.data(), m.size())) {
                 s.lobby.on_accept();
@@ -1150,7 +1172,8 @@ void apply_pending_result(uint8_t* rdram) {
     const uint32_t req = rw(rdram, 0x8010C9E0u);
     bool done = false;
 
-    if (r == 1 || r == 2)
+    // An out client whose host has left writes the result directly: from its death state the game may never reach the end mode the request asks for.
+    if ((r == 1 || r == 2) && !(s.out && s.peer_left))
     {
         // Success: request bit 8 (setHudEnableBit8) -> requestMissionTransitionMode(3) -> mode 3 -> requestSpeechResponseMode1 writes 1.
         // Failure: bit 4 (setHudEnableBit4) -> (2) -> mode 4 -> requestSpeechResponseMode2 writes 2. The client's own pending request for the other one is dropped.
@@ -1363,7 +1386,8 @@ extern "C" uint32_t rs64_ghost_block_transition(uint8_t* rdram, uint32_t arg)
 
     Ghost& s = g();
 
-    if (!s.in_session || s.peer_left)
+    // A host that left after sending its result still decides how this mission ends (apply_pending_result lands it).
+    if (!s.in_session || (s.peer_left && (s.host_result < 0 || arg == 1)))
     {
         return 0u;
     }
@@ -1383,6 +1407,7 @@ extern "C" uint32_t rs64_ghost_block_transition(uint8_t* rdram, uint32_t arg)
 
             s.lives_before = lives;
             s.life_check = true;
+            s.died_free = true;
         } else {
             switch (rs64::ls::shared_life(lives, false))
             {
@@ -1428,6 +1453,14 @@ extern "C" uint32_t rs64_ghost_block_transition(uint8_t* rdram, uint32_t arg)
         }
 
         return 0u;
+    }
+
+    // A death that spent no life and then fails the mission (a race): the client is out and spectates until the host's result, as after the last shared life.
+    if (arg == 2 && s.died_free && !s.out && (int)arg != s.allow_transition) {
+        s.out = true;
+        s.out_no_respawn = true;
+
+        fprintf(stderr, "[ghost] died on a level without lives: out, spectating\n");
     }
 
     return (int)arg == s.allow_transition ? 0u : 1u;
@@ -1618,6 +1651,10 @@ extern "C" void rs64_ghost_mission_init(uint8_t* rdram, recomp_context* ctx)
     s.result_sent = false;
     s.resync = false;
     s.life_check = false;
+    s.died_free = false;
+    s.out_no_respawn = false;
+    s.chase_node = 0;
+    s.chase_object = 0;
     s.out = false;
     s.remote_out = false;
     s.restore_lives = -1;
@@ -1769,6 +1806,7 @@ extern "C" void rs64_ghost_frame(uint8_t* rdram, recomp_context* ctx)
         s.life_check = false;
 
         if (rb(rdram, kLives) < s.lives_before && !s.peer_left) {
+            s.died_free = false;
             s.link.send(rs64::net::encode_life_lost(s.mission_id), true);
 
             fprintf(stderr, "[ghost] life lost (sent to host)\n");
@@ -1780,8 +1818,8 @@ extern "C" void rs64_ghost_frame(uint8_t* rdram, recomp_context* ctx)
         s.restore_lives = -1;
     }
 
-    // Spectating with nobody left to watch: the survivor quit, so this side's mission is over too.
-    if (s.out && s.peer_left) {
+    // Spectating with nobody left to watch: the survivor quit, so this side's mission is over too (unless their result already came, which lands here as it would have).
+    if (s.out && s.peer_left && s.host_result < 0) {
         s.out = false;
         game_over(rdram, "the other player left while this one was out");
     }
@@ -1971,7 +2009,7 @@ extern "C" void rs64_ghost_frame(uint8_t* rdram, recomp_context* ctx)
 
     // The other player went down: their puppet takes a lethal hit so the game plays its death, and is removed kPuppetDeathFrames later (or at once when the hit could not land, or they are back up).
     constexpr int kPuppetDeathFrames = 60;
-    const bool gone = !s.remote_in || s.peer_left || s.out;
+    const bool gone = !s.remote_in || s.peer_left || (s.out && !s.out_no_respawn);
 
     if (!s.despawned && !gone && s.remote_down && s.puppet_dying < 0)
     {
@@ -2039,10 +2077,18 @@ extern "C" void rs64_ghost_frame(uint8_t* rdram, recomp_context* ctx)
         }
     }
 
+    // View 0 follows the craft while its object (+0x08) is set; a death moves the target to the death view, then clears the object.
+    if (!s.out && rf(rdram, kPlayerHealth) > 0.0f && rw(rdram, 0x80138D20u) != 0 && (rw(rdram, 0x80138D1Cu) & 0xFF000000u) == 0x80000000u)
+    {
+        s.chase_node = rw(rdram, 0x80138D1Cu);
+        s.chase_object = rw(rdram, 0x80138D20u);
+    }
+
     // Also through the respawn (mode 1, after the crash): the craft never shows at the checkpoint, and the respawn's camera reset lands on the survivor.
     if (s.out && s.puppet.has_target() && !s.remote_down)
     {
-        const PuppetState p = s.puppet.step(s.play_clock.advance(now_s(), dt), dt);
+        const bool puppet_steps = s.out_no_respawn && !s.despawned && s.puppet_shown;
+        const PuppetState p = puppet_steps ? s.puppet_pose : s.puppet.step(s.play_clock.advance(now_s(), dt), dt);
         const Vec3* parts[4] = {&p.pos, &p.fwd, &p.down, &p.vel};
 
         s.spectate_pose = p;
@@ -2062,6 +2108,17 @@ extern "C" void rs64_ghost_frame(uint8_t* rdram, recomp_context* ctx)
             wf(rdram, 0x8013800Cu + c * 4 + 0x00, cols[c]->x);
             wf(rdram, 0x8013800Cu + c * 4 + 0x0C, cols[c]->y);
             wf(rdram, 0x8013800Cu + c * 4 + 0x18, cols[c]->z);
+        }
+
+        // A glider (craft type 3 V-wing or 4 snowspeeder at player state +0xB4) rebuilds that matrix from its own heading, pitch and roll each frame, so they take the pose too.
+        const uint16_t type = rs64::mips::rh(rdram, 0x80137E70u);
+
+        if (type == 3 || type == 4) {
+            const rs64::ls::GliderAngles a = rs64::ls::glider_angles(p.fwd, p.down);
+
+            wf(rdram, 0x80137E88u, a.heading);
+            wf(rdram, 0x80137E8Cu, a.pitch);
+            wf(rdram, 0x80137E90u, a.roll);
         }
 
         ww(rdram, kPlayerHealth, rw(rdram, kPlayerHealth + 4u));
@@ -2207,6 +2264,13 @@ extern "C" void rs64_ghost_spectate_camera(uint8_t* rdram, recomp_context*)
     }
 
     s.spectate_posed = false;
+
+    if (s.out_no_respawn && s.chase_node != 0)
+    {
+        ww(rdram, 0x80138D1Cu, s.chase_node);
+        ww(rdram, 0x80138D20u, s.chase_object);
+        ww(rdram, 0x80138D88u, s.chase_object);
+    }
 
     const uint32_t node = rw(rdram, 0x80138D1Cu);
 
