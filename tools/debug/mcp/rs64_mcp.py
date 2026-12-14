@@ -313,7 +313,9 @@ def capture_window(pid):
 ANDROID_SDK = os.environ.get("ANDROID_SDK_ROOT") or os.environ.get("ANDROID_HOME") or (os.path.join(os.environ.get("LOCALAPPDATA", ""), "Android", "Sdk") if WINDOWS else os.path.expanduser("~/Android/Sdk"))
 ADB = os.path.join(ANDROID_SDK, "platform-tools", "adb" + EXE_SUFFIX)
 ANDROID_PACKAGE = "com.rs64recomp.app"
+# Windows' OpenSSH, or the newer one an update installs under Program Files (System32 then keeps scp.exe but no ssh.exe).
 SSH_EXE = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "OpenSSH", "ssh.exe") if WINDOWS else "ssh"
+SSH_EXE = SSH_EXE if (not WINDOWS) or os.path.isfile(SSH_EXE) else (shutil.which("ssh") or SSH_EXE)
 SCP_EXE = os.path.join(os.path.dirname(SSH_EXE), "scp.exe") if WINDOWS else "scp"
 ANDROID_FILES = f"/sdcard/Android/data/{ANDROID_PACKAGE}/files"
 # The session video settings on the device: read-only to the game, as the shell pushed it.
