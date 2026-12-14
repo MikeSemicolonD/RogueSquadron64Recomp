@@ -491,6 +491,9 @@ void rs64_th_updatePlayerVehicleByControlMode_entry(uint8_t* rdram, recomp_conte
 void rs64_th_updatePlayerVehicleByControlMode_8004D7D8(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_updatePlayerVehicleByControlMode_8004DAE0(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_npcTurretUpdate_800C96BC(uint8_t* rdram, recomp_context* ctx);
+void rs64_th_npcGroundTroopUpdate_800E830C(uint8_t* rdram, recomp_context* ctx);
+void rs64_th_tickObjectAnimSubstruct_800F0DF0(uint8_t* rdram, recomp_context* ctx);
+void rs64_th_tickObjectAnimSubstruct_800F0E30(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_audioCueDispatcherNpcHandler_8005CE14(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_audioCueDispatcherNpcHandler_8005CE24(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_steerOrientationTowardTarget_8005F3D4(uint8_t* rdram, recomp_context* ctx);

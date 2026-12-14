@@ -3597,10 +3597,28 @@ void rs64_th_updatePlayerVehicleByControlMode_8004DAE0(uint8_t* rdram, recomp_co
     s_cam_step_owner = 0;
 }
 
-// npcTurretUpdate 0x800C96BC: fire cooldown
+// npcTurretUpdate 0x800C96BC: destruction countdown
 void rs64_th_npcTurretUpdate_800C96BC(uint8_t* rdram, recomp_context* ctx) {
 
     if (!rs64_rate_tick()) ctx->r2 += 1;
+}
+
+// npcGroundTroopUpdate 0x800E830C: $v1 = the shooting keyframe (4 fires)
+void rs64_th_npcGroundTroopUpdate_800E830C(uint8_t* rdram, recomp_context* ctx) {
+
+    if (!rs64_rate_tick()) ctx->r3 = 0;
+}
+
+// tickObjectAnimSubstruct 0x800F0DF0: $f0 = shot timer +0xC after this frame's step
+void rs64_th_tickObjectAnimSubstruct_800F0DF0(uint8_t* rdram, recomp_context* ctx) {
+
+    if (!rs64_rate_tick() && ctx->f0.fl <= 0.0f) ctx->f0.fl = 1e-6f;
+}
+
+// tickObjectAnimSubstruct 0x800F0E30: $f0 = shot delay +0x10 after this frame's step
+void rs64_th_tickObjectAnimSubstruct_800F0E30(uint8_t* rdram, recomp_context* ctx) {
+
+    if (!rs64_rate_tick() && ctx->f0.fl <= 0.0f) ctx->f0.fl = 1e-6f;
 }
 
 // audioCueDispatcherNpcHandler 0x8005CE14: a laser bolt's per-frame lifetime step ($f2 = 0.2)
