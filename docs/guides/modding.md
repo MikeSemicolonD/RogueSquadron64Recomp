@@ -321,7 +321,7 @@ RogueSquadron64Recomp.exe --texture-pack my-pack.rtz
 RogueSquadron64Recomp.exe --texture-pack my-packs --texture-pack-index 1
 ```
 
-`--texture-pack` takes a pack or a folder of packs. With a folder it loads the first pack, or the one `--texture-pack-index` names, counting from 0 in name order. The log says `[RT64] texture pack 'my-pack.rtz' load OK` when the pack was found.
+`--texture-pack` takes a pack or a folder of packs. With a folder it loads the first pack, or the one `--texture-pack-index` names, counting from 0. Packs count in A-Z order of their file or folder name, extension included and case ignored, so `pack10` comes before `pack2`. Only `.rtz` and `.zip` files and folders with `rt64.json` in them count. The log says `[RT64] texture pack 'my-pack.rtz' load OK` when the pack was found.
 
 ### Making a pack
 
