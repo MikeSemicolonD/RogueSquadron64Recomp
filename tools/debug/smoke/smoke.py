@@ -42,6 +42,7 @@ MOD_IDS = ["display-settings", "controls-menu", "quit-prompt", "larger_object_po
 SECTIONS = ["boot", "levels", "changes", "menus", "pause", "cutscenes", "perf", "memory", "camera", "achievements"]
 RECORDINGS = os.path.join(REPO, "tools", "debug", "recordings")
 RA_MOD = "retroachievements"
+GOLD_MOD = "always_gold"
 
 # Each launch resets the shared staged profile and copies it, so two games launching at once take turns.
 LAUNCH_LOCK = threading.Lock()
@@ -1039,7 +1040,7 @@ def vram_run(out, level, speed):
 
 
 def achievement_folder(run_spec):
-    return "achievements_" + run_spec["rec"].split("/")[0]
+    return "achievements_" + run_spec["rec"].split("/")[0] + ("_gold_save" if run_spec.get("gold_save") else "")
 
 
 def recording_header(path):
@@ -1060,26 +1061,30 @@ def recording_header(path):
 
 
 def achievements_run(out, runs, build, speed):
-    """Replays each mission recording with the retroachievements mod signed in and writes the set's achievements it triggers after the mission starts to
-    achievements_<folder>/achievements.json. A replay keeps the mod spectating, so nothing reaches the account."""
+    """Replays each mission recording and writes to achievements_<folder>/achievements.json the RecompLauncher events and speedrun boards the game sends after
+    the mission starts and, with RS64_RA_LOGIN naming a login.json, the RetroAchievements set's triggers. A replay keeps the mod spectating, so nothing reaches the account."""
 
     login = os.environ.get("RS64_RA_LOGIN", "")
-
-    if not os.path.isfile(login):
-        print("achievements: skipped, RS64_RA_LOGIN names no login.json", flush=True)
-
-        return
-
+    ra = os.path.isfile(login)
     mods_json = os.path.join(STAGE, "mods.json")
     login_copy = os.path.join(STAGE, "mod_data", RA_MOD, "login.json")
     mod_dir = os.path.join(STAGE, "mods", RA_MOD)
+    gold_nrm = os.path.join(STAGE, "mods", GOLD_MOD + ".nrm")
 
-    shutil.copytree(os.path.join(BUILDS, build, "mods", RA_MOD), mod_dir)
-    os.makedirs(os.path.dirname(login_copy), exist_ok=True)
-    shutil.copy2(login, login_copy)
+    # Always Gold Medals, so every finished mission also checks its gold achievement.
+    shutil.copy2(os.path.join(BUILDS, build, "mods", GOLD_MOD + ".nrm"), gold_nrm)
+    extra = [GOLD_MOD]
+
+    if ra:
+        shutil.copytree(os.path.join(BUILDS, build, "mods", RA_MOD), mod_dir)
+        os.makedirs(os.path.dirname(login_copy), exist_ok=True)
+        shutil.copy2(login, login_copy)
+        extra.append(RA_MOD)
+    else:
+        print("achievements: RecompLauncher events only, RS64_RA_LOGIN names no login.json", flush=True)
 
     with open(mods_json, "w") as f:
-        json.dump({"enabled_mods": MOD_IDS + [RA_MOD], "mod_order": MOD_IDS + [RA_MOD]}, f, indent=4)
+        json.dump({"enabled_mods": MOD_IDS + extra, "mod_order": MOD_IDS + extra}, f, indent=4)
 
     try:
         for run_spec in runs:
@@ -1087,7 +1092,7 @@ def achievements_run(out, runs, build, speed):
             header = recording_header(path)
             target = os.path.join(out, achievement_folder(run_spec))
 
-            def body(game, target=target, rec=run_spec["rec"]):
+            def body(game, target=target, rec=run_spec["rec"], level=int(header["level"])):
 
                 enter(game, target)
                 game.wait_log(r"\[ls\] replaying", 120, from_start=True)
@@ -1095,6 +1100,10 @@ def achievements_run(out, runs, build, speed):
                 # The active save slot (0x8013A611), as loading the recording's pilot from its slot sets it. This empty profile would otherwise get it at the
                 # debrief, in the frame the medal changes, which the set's gold achievements read as a save load and skip.
                 game.call("rdram_write", {"addr": 0x8013A611, "hex": f"{int(header.get('slot', 0)):02x}"})
+
+                # gold_save: every other story level's medal (0x80130B1C + level) gold, so this debrief lifts the rank through every rank achievement.
+                if run_spec.get("gold_save"):
+                    game.call("rdram_write", {"addr": 0x80130B1C, "hex": "".join("00" if i == level else "03" for i in range(19))})
 
                 # Each wait is capped at 120 s, so it waits again while the mission is still playing.
                 for _ in range(10):
@@ -1115,18 +1124,30 @@ def achievements_run(out, runs, build, speed):
                 found = [re.search(r'\[ra\] (?:trigger|unlocked) "(.*?)"', line) for line in lines[start:]]
                 before = [re.search(r'\[ra\] (?:trigger|unlocked) "(.*?)"', line) for line in lines[:start]]
 
+                # A rank the save already held is sent marked (earlier), so a player who reached it before the achievements existed still gets it.
+                events = [re.search(r"\[launcher\] event=(\S+)( \(earlier\))?$", line) for line in lines[start:]]
+                boards = [re.search(r"\[launcher\] lboard=(\d+):", line) for line in lines[start:]]
+
                 # The medal the debrief awarded (0x80130B1C + level, 3 = gold), so a missing gold achievement shows whether the run earned it.
-                medal = read(game, 0x80130B1C + int(header["level"]), 1)[0]
+                medal = read(game, 0x80130B1C + level, 1)[0]
+                data = {"rec": rec, "level": level, "medal": medal, "launcher": [m.group(1) for m in events if m and not m.group(2)],
+                        "earlier": [m.group(1) for m in events if m and m.group(2)], "boards": [int(m.group(1)) for m in boards if m]}
+
+                if ra:
+                    data.update({"triggered": [m.group(1) for m in found if m], "before": [m.group(1) for m in before if m]})
 
                 with open(os.path.join(target, "achievements.json"), "w") as f:
-                    json.dump({"rec": rec, "medal": medal, "triggered": [m.group(1) for m in found if m], "before": [m.group(1) for m in before if m]}, f, indent=1)
+                    json.dump(data, f, indent=1)
 
             env = {"ROGUESQ_BOOT_TARGET": f"level:{header['level']},{header['craft']}", "ROGUESQ_LS_REPLAY": path, "ROGUESQ_LS_KEEP_RUNNING": "1",
-                   "ROGUESQ_LS_CLEAR_MEDAL": "1", "ROGUESQ_LS_GOD": "0"}
+                   "ROGUESQ_LS_CLEAR_MEDAL": "1", "ROGUESQ_LS_GOD": "0", "ROGUESQ_LOG_LAUNCHER": "1"}
             session(out, env, body, speed)
     finally:
-        os.remove(login_copy)
-        shutil.rmtree(mod_dir, ignore_errors=True)
+        os.remove(gold_nrm)
+
+        if ra:
+            os.remove(login_copy)
+            shutil.rmtree(mod_dir, ignore_errors=True)
 
         with open(mods_json, "w") as f:
             json.dump({"enabled_mods": MOD_IDS, "mod_order": MOD_IDS}, f, indent=4)
@@ -1501,6 +1522,9 @@ def compare_rows(baseline, tag, platform):
 
     # Achievements are judged against the manifest's list, not the baseline: a run must trigger exactly those.
     expected = {achievement_folder(r): r["expect"] for r in manifest.get("achievements", {}).get("runs", [])}
+    launcher_list = load_json(os.path.join(REPO, "recompachievements.json"))
+    titles = {a["event"]: a["title"] for a in launcher_list["achievements"]}
+    board_ids = {b["id"] for b in launcher_list["leaderboards"]}
 
     for root, _, files in os.walk(cur):
         if "achievements.json" not in files:
@@ -1508,10 +1532,21 @@ def compare_rows(baseline, tag, platform):
 
         rel = os.path.relpath(os.path.join(root, "achievements.json"), cur)
         data = load_json(os.path.join(cur, rel))
-        got = data["triggered"]
         want = expected.get(os.path.basename(root), [])
-        problems = [f"did not trigger {t}" for t in want if t not in got] + [f"triggered {t}" for t in got if t not in want]
-        rows.append((f"{rel} ({len(got)} triggered, medal {data.get('medal', '?')})", None, problems))
+        got = data.get("triggered")
+        problems = [] if got is None else [f"did not trigger {t}" for t in want if t not in got] + [f"triggered {t}" for t in got if t not in want]
+
+        # RecompLauncher: the same titles from the game's own events, and a finished mission posts its level's speedrun board if the list has one.
+        # A rank the save already held comes marked earlier: it may stand for an expected title but is no surprise when unlisted.
+        sent = [titles.get(e, e) for e in data.get("launcher", [])]
+        earlier = [titles.get(e, e) for e in data.get("earlier", [])]
+        problems += [f"launcher did not get {t}" for t in want if t not in sent + earlier] + [f"launcher got {t}" for t in sent if t not in want]
+        want_boards = [data["level"] + 1] if want and data["level"] + 1 in board_ids else []
+
+        if data.get("boards", []) != want_boards:
+            problems.append(f"launcher boards {data.get('boards', [])}, expected {want_boards}")
+
+        rows.append((f"{rel} ({len(sent)} launcher events, {'-' if got is None else len(got)} triggered, medal {data.get('medal', '?')})", None, problems))
 
     # The chase camera is judged within the current run: each frame rate against the 30 fps run of the same craft.
     for root, _, files in os.walk(cur):
