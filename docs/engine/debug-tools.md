@@ -46,16 +46,17 @@ On Windows, `run` also writes the shader combinations every launch drew to `shad
 | `menus` | Each menu path | Over 0.05% of pixels change, or the game state differs |
 | `pause` | Every pause-page setting through each value | As `menus` |
 | `cutscenes` | Cutscene frames | Over 20% of pixels change (water, ground and subtitles follow the voice stream) |
-| `perf` | Each `video-presets/` preset at real speed | Average frame time grows over 15% |
-| `memory` | Private bytes at the same mission frame over six replays of level 3 | Median growth per replay from the third on is over 16 MB |
+| `perf` | Each `video-presets/` preset at real speed | Average frame time grows over 15% on the same GPU and driver |
+| `memory` | The game's memory at the same mission frame over six replays of level 3, not counting the graphics driver's own memory, which rises and falls by itself | Median growth per replay from the third on is over 16 MB |
 | `camera` | Chase-camera distance per craft at each frame rate | Mean distance differs from the 30 fps run by over 5% |
 | `achievements` | The RetroAchievements set's triggers in each mission recording, replayed with the level's medal cleared | A run triggers other achievements than its `expect` list in the manifest |
 
 - `--sections` and `--filter` (folder names, such as `level03`) narrow a run. Images of targets you didn't run show as "not in this run", and `compare` exits non-zero because of them. An image only the current run has shows as "new".
 - A crash, assertion or SEH line in the game log fails its target and leaves `faults.txt`. A target that fails to run leaves `error.txt`.
 - `achievements` signs the retroachievements mod in with the `login.json` that `RS64_RA_LOGIN` names (one the mod wrote after a sign-in) and skips without it. A replay keeps the mod spectating, so nothing reaches the account. It runs on Windows only.
+- `perf`, `memory` and `vram` record the graphics API, GPU and driver version. When the baseline was taken on another, `compare` names it beside the numbers, and a slower `perf` run doesn't fail. `memory` also shows how much RT64's GPU memory grows per replay, for information.
 - `memory` takes the median because level 3 steps up once by about 64 MB, on the third or fourth replay, when the GPU allocator adds a block that it then keeps. A leak grows on every replay.
-- The default platform is the host's own: `windows` on Windows, `linux` on Linux, where it runs `build/Release` natively. From Windows, `--platforms linux,android,pi` runs the WSL build, the installed APK or the Pi over ssh, each configured with the MCP bridge on. `memory` runs only on the host's own game (on Linux it reads resident plus swapped memory from `/proc`), and from Windows `perf` runs on WSL only when named in `--sections`, since its frame rates go through Dozen. On Windows two games, each in its own copy of the game folder, play half the levels at once. The WSL game draws on a hidden Xvfb display (install `xvfb` in WSL), so it never takes focus. Set `RS64_WSL_SHOW=1` to see its window.
+- The default platform is the host's own: `windows` on Windows, `linux` on Linux, where it runs `build/Release` natively. From Windows, `--platforms linux,android,pi` runs the WSL build, the installed APK or the Pi over ssh, each configured with the MCP bridge on. `memory` runs on the host's own game (on Linux it reads resident plus swapped memory from `/proc`) and on Android (the app's total PSS from `dumpsys meminfo`), and from Windows `perf` runs on WSL only when named in `--sections`, since its frame rates go through Dozen. On Windows two games, each in its own copy of the game folder, play half the levels at once. The WSL game draws on a hidden Xvfb display (install `xvfb` in WSL), so it never takes focus. Set `RS64_WSL_SHOW=1` to see its window.
 
 ## Bugs only in Release
 
