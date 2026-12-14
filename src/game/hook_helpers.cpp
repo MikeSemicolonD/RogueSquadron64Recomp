@@ -437,6 +437,24 @@ extern "C" void rs64_vr_death_camera(uint8_t* rdram, recomp_context* ctx)
     mips_call(rdram, ctx, kCrashCamera, { (uint32_t)ctx->r20 });
 }
 
+// STARTING VIEW: $s0 is the player + 4, its view index at +0x1C8. Demos, recordings and replays keep the game's view, VR its own cockpit handling,
+// and the AT-ST level (0x14) has its own view set.
+extern "C" void rs64_start_view(uint8_t* rdram, recomp_context* ctx)
+{
+
+    constexpr uint32_t kCurrentLevel = 0x80130B70u;
+    constexpr uint32_t kAtStLevel = 0x14u;
+
+    const int view = rs64::video::start_view();
+
+    if (view == rs64::video::kStandardView || rs64_vr_active() || rs64_ls_any_session() || rs64::ls::demo_active(rdram) || rw(rdram, kCurrentLevel) == kAtStLevel)
+    {
+        return;
+    }
+
+    ww(rdram, (uint32_t)ctx->r16 + 0x1C8u, (uint32_t)view);
+}
+
 // VR: the head can look anywhere, so the forward view trapezoid becomes a square around the camera cell (cx, cz) reaching as far as the trapezoid did.
 // One corner order always: a thin trapezoid's winding flips (Mos Eisley's intro), and a square copying it reversed binned no cells, so no terrain.
 static void vr_terrain_square(uint8_t* rdram, float cx, float cz)

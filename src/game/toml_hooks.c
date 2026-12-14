@@ -1277,6 +1277,13 @@ void rs64_th_refreshEffectObjectCamerasAndState_80053090(uint8_t* rdram, recomp_
     }
 }
 
+// initPlayerCraftMovementMode 0x800B3838: the start view (STANDARD, 2) was just stored at $s0 + 0x1C8; STARTING VIEW replaces it.
+void rs64_th_initPlayerCraftMovementMode_800B3838(uint8_t* rdram, recomp_context* ctx)
+{
+
+    rs64_start_view(rdram, ctx);
+}
+
 // spawnScatteredDebrisParticles 0x80052074: the spin-out camera is set (or the cockpit kept); VR swaps in the crash camera.
 void rs64_th_spawnScatteredDebrisParticles_80052074(uint8_t* rdram, recomp_context* ctx)
 {

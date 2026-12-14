@@ -1061,6 +1061,12 @@ func = "refreshEffectObjectCamerasAndState"
 before_vram = 0x80053090
 text = '{ rs64_th_refreshEffectObjectCamerasAndState_80053090(rdram, ctx); }'
 
+# STARTING VIEW: a craft's first spawn in a mission takes the chosen view where the game sets STANDARD.
+[[patches.hook]]
+func = "initPlayerCraftMovementMode"
+before_vram = 0x800B3838
+text = '{ rs64_th_initPlayerCraftMovementMode_800B3838(rdram, ctx); }'
+
 # VR: a spin-out gets the crash camera (fixed, looking at the craft) instead of an orbit or the spinning cockpit.
 [[patches.hook]]
 func = "spawnScatteredDebrisParticles"

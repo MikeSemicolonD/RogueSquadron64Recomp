@@ -67,6 +67,12 @@ void set_skip_intro(bool on);
 bool skip_any_cutscene();
 void set_skip_any_cutscene(bool on);
 
+// The flight view a craft starts a mission in ("startView", the game's view index: 0 cockpit, 1 close, 2 standard, 3 far, 4 farthest; default 2).
+constexpr int kStandardView = 2;
+constexpr int kViewCount = 5;
+int start_view();
+void set_start_view(int view);
+
 // Shows the mission and craft on the player's Discord profile while the discord-status mod is on ("discordStatus", default on).
 bool discord_status();
 void set_discord_status(bool on);

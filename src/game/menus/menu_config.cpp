@@ -921,6 +921,22 @@ std::string hud_step_text(int i)
     return (i >= 0 && i < kHudSteps) ? kText[i] : "CUSTOM";
 }
 
+// STARTING VIEW choices as the game's view indices, the game's own STANDARD first.
+constexpr int kStartViewOrder[rs64::video::kViewCount] = { 2, 0, 1, 3, 4 };
+constexpr const char* kStartViewText[rs64::video::kViewCount] = { "STANDARD", "COCKPIT", "CLOSE", "FAR", "FARTHEST" };
+
+int start_view_step()
+{
+
+    const int view = rs64::video::start_view();
+
+    for (int i = 0; i < rs64::video::kViewCount; i++) {
+        if (kStartViewOrder[i] == view) return i;
+    }
+
+    return 0;
+}
+
 std::unordered_map<std::string, CycleImpl>& cycles() {
 
     static std::unordered_map<std::string, CycleImpl> r = {
@@ -936,6 +952,10 @@ std::unordered_map<std::string, CycleImpl>& cycles() {
         { "texture_filter", display_cycle(rs64::video::Display::TextureFilter) },
         { "upscale_filter", display_cycle(rs64::video::Display::UpscaleFilter) },
         { "graphics_api", display_cycle(rs64::video::Display::GraphicsApi) },
+
+        { "start_view", { [] { return start_view_step(); },
+                          [] { rs64::video::set_start_view(kStartViewOrder[(start_view_step() + 1) % rs64::video::kViewCount]); },
+                          [](int i) { return std::string(kStartViewText[i]); } } },
     };
 
     return r;
@@ -1369,6 +1389,7 @@ void reset_flight()
 {
 
     set_flight_flags(0xA3, kFlightDefaults);
+    rs64::video::set_start_view(rs64::video::kStandardView);
 }
 
 uint32_t alloc_str(uint8_t* rdram, const std::string& s)

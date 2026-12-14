@@ -112,6 +112,8 @@ void rs64_th_updateHangarBayScene_800AD72C(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_spawnScatteredDebrisParticles_80052074(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_refreshEffectObjectCamerasAndState_80053090(uint8_t* rdram, recomp_context* ctx);
 void rs64_vr_death_camera(uint8_t* rdram, recomp_context* ctx);
+void rs64_th_initPlayerCraftMovementMode_800B3838(uint8_t* rdram, recomp_context* ctx);
+void rs64_start_view(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_addNpcToVisibilityBucket_8005804C(uint8_t* rdram, recomp_context* ctx);
 void rs64_npc_draw_only_mark(int on);
 int rs64_ls_session(void);

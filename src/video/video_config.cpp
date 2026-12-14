@@ -68,6 +68,7 @@ std::atomic<float> g_draw_distance{1.0f};
 std::atomic<bool> g_keep_cutscene{true};
 std::atomic<bool> g_skip_intro{false};
 std::atomic<bool> g_skip_any_cutscene{false};
+std::atomic<int> g_start_view{kStandardView};
 std::atomic<bool> g_discord_status{true};
 std::atomic<float> g_master_volume{100.0f};
 std::atomic<float> g_game_volume[3] = { 100.0f, 100.0f, 100.0f };
@@ -506,6 +507,14 @@ bool skip_any_cutscene() {
 
 void set_skip_any_cutscene(bool on) {
     g_skip_any_cutscene.store(on, std::memory_order_relaxed);
+}
+
+int start_view() {
+    return g_start_view.load(std::memory_order_relaxed);
+}
+
+void set_start_view(int view) {
+    g_start_view.store((view >= 0 && view < kViewCount) ? view : kStandardView, std::memory_order_relaxed);
 }
 
 bool discord_status() {
@@ -966,6 +975,7 @@ static void scalar_fields(F&& f)
     f("keepCutsceneDrawDistance", keep_cutscene_draw_distance, set_keep_cutscene_draw_distance);
     f("skipIntro", skip_intro, set_skip_intro);
     f("skipAnyCutscene", skip_any_cutscene, set_skip_any_cutscene);
+    f("startView", start_view, set_start_view);
     f("discordStatus", discord_status, set_discord_status);
     f("masterVolume", master_volume, set_master_volume);
 
