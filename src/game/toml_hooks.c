@@ -621,7 +621,7 @@ void rs64_th_transformVec3ToNpcLocalWithScale_8001E168(uint8_t* rdram, recomp_co
 }
 
 // Units out of the active range for 21 frames are destroyed and respawned at their start, a loop the stock far plane hid: their range test
-// widens with the draw distance in normal play, so a unit in view stays where it is.
+// widens with the draw distance in normal play, so a unit in view stays where it is. Units out of view keep the stock range, or the ones left behind fill the object pool.
 static int s_unit_active_range = 0;
 
 // isNpcWithinActiveReferenceRange entry
@@ -637,7 +637,7 @@ void rs64_th_isPointXzWithinRangeOfRef_80047DF0(uint8_t* rdram, recomp_context* 
 
     const float d = rs64_draw_dist();
 
-    if (s_unit_active_range && d > 1.0f && !rs64_ls_session()) ctx->f0.fl *= d * d;
+    if (s_unit_active_range && d > 1.0f && !rs64_ls_session() && rs64_unit_keeps_far_range(rdram, (uint32_t)ctx->r5)) ctx->f0.fl *= d * d;
 
     s_unit_active_range = 0;
 }
@@ -1174,6 +1174,11 @@ void rs64_th_addNpcToVisibilityBucket_8005804C(uint8_t* rdram, recomp_context* c
     }
 
     const int drawn = (ctx->r2 != 0) || (rs64_ls_any_session() && rs64_npc_draw_only_pass(rdram, ctx, s_npc_view_args)) || rs64_npc_box_pass(rdram, ctx, s_npc_view_args);
+
+    if (drawn)
+    {
+        rs64_unit_drawn_note(rdram, s_npc_view_args[2]);
+    }
 
     rs64_pop_note(rdram, ctx, s_npc_view_args[1], s_npc_view_args[2], drawn, s_view_seen, s_view_nx, s_view_ny);
 }
