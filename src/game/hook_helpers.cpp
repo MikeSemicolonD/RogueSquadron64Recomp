@@ -1085,6 +1085,32 @@ extern "C" void rs64_unit_range_note(uint8_t* rdram, uint32_t unit, int in_range
     }
 }
 
+// The mission frame each unit was last drawn, keyed by the unit pointer isNpcWithinActiveReferenceRange tests.
+static std::unordered_map<uint32_t, uint32_t> s_unit_drawn;
+
+extern "C" void rs64_unit_drawn_note(uint8_t* rdram, uint32_t unit)
+{
+
+    s_unit_drawn[unit] = rw(rdram, 0x8013889Cu);
+}
+
+// The draw distance keeps a unit active past the stock range only while it was drawn lately and the object pool (free count 0x80130BC8) has room.
+// Without both, the trench walls left behind on The Death Star Trench Run filled the pool and new laser bolts were evicted as they spawned.
+extern "C" int rs64_unit_keeps_far_range(uint8_t* rdram, uint32_t unit)
+{
+
+    constexpr int32_t kPoolMargin = 24;
+    constexpr uint32_t kDrawnWindow = 30u;
+    const auto it = s_unit_drawn.find(unit);
+
+    if ((int32_t)rw(rdram, 0x80130BC8u) <= kPoolMargin || it == s_unit_drawn.end())
+    {
+        return 0;
+    }
+
+    return (rw(rdram, 0x8013889Cu) - it->second) <= kDrawnWindow;
+}
+
 // Runs addNpcToVisibilityBucket again with the display widening on, for an object the stock test rejected: it joins the draw list and its LOD updates, but the fields game logic reads go back to their stock values.
 static int npc_draw_only_call(uint8_t* rdram, recomp_context* ctx, const uint32_t* args)
 {
