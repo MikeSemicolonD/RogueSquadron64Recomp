@@ -606,7 +606,7 @@ Here's a list of MCPs that could be useful for this project:
 
 ## Contributors / Testers
 
-- **[terminalcommand](https://github.com/terminalcommand)**: Assisted in improving the Linux build process, fixed missing tool calls in the CMakeLists, fixed Wayland crashes on Linux, added borderless fullscreen argument and fixed deadlocks and development tooling for MacOS 26.2.
+- **[terminalcommand](https://github.com/terminalcommand)**: Assisted in improving the Linux build process, fixed missing tool calls in the CMakeLists, fixed Wayland crashes on Linux, added borderless fullscreen argument, fixed deadlocks and development tooling for MacOS 26.2 and fixed MacOS crash issues.
 
 - **[gpeter12](https://github.com/gpeter12)**: Helped to test and verify that the recomp. works on Linux Mint 22.3 - Cinnamon 64-bit in addition to testing and verifying the 'setup.sh' to improve the build process for both developers & non-developers.
 
@@ -619,6 +619,14 @@ Here's a list of MCPs that could be useful for this project:
 - **[straightxedge09](https://github.com/straightxedge09)**: For testing on MacOS and reporting issues related to mod loading.
 
 - **[guy0nAbuffal0](https://github.com/guy0nAbuffal0)**: For reporting and testing a fix for PowerVR that negatively affected Android users.
+
+- **[MichelN86](https://github.com/MichelN86)**: For reporting and testing fixes for RetroAchievements.
+
+- **[hosseakm](https://github.com/hosseakm)**: For reporting, and helping to debug and validate a fix for a startup issue experience by linux users.
+
+- **[Vinnems](https://github.com/Vinnems)**: For reporting anti-aliasing crash issues and a recomp issue in the Death Star Trench level and verifying the fix for both of them.
+
+- **[envyeleven22](https://github.com/envyeleven22)**: For reporting a crash issue related to HOTAS controller rebinding and validated a fix while also giving feedback to improve control rebinds screen.
 
 ## Acknowledgements
 
