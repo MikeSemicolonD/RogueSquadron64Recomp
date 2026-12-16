@@ -268,6 +268,8 @@ Bindings are saved to `roguesq_input.json` next to the executable.
 
 - Stray/odd shadows in places mostly due to terrain or its edge geometry
 
+- Not every object and laser can be lit at once because ray tracing has a light limit. Each kind of light (engine exhausts, explosions, lasers and so on) gets its own reserved share of slots, so a busy battle can't empty lights from the other categories of light. Within each kind the nearest lights come first.
+
 - Shadows popping in and out because of geometry being culled when outside the camera's frustum. (Culling viewports have been increased/offset to alleviate this.)
 
 - Reflections might not look completely accurate because of the nature of Screen Space Reflections
