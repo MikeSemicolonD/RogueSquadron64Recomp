@@ -40,6 +40,24 @@ jobs:
             if (/^### Steps to reproduce\s/m.test(body) || /\b(bugs?|crash(es|ed|ing)?)\b/i.test(context.payload.issue.title))
               add.push('Bug');
 
+            // A release version ("1.0.4", "v1.0.4") that is a tag gets the tag's name as a label, described with its release page; a commit hash or a typo gets none.
+            const version = body.match(/^### Version\s+v?(\d+\.\d+\.\d+)\b/mi);
+            const tag = version ? `v${version[1]}` : null;
+            const tagged = tag && await github.rest.git.getRef({ ...context.repo, ref: `tags/${tag}` }).then(() => true, () => false);
+
+            if (tagged) {
+              if (!labels.some(l => l.name === tag)) {
+                await github.rest.issues.createLabel({
+                  ...context.repo,
+                  name: tag,
+                  color: 'ededed',
+                  description: `https://github.com/${context.repo.owner}/${context.repo.repo}/releases/tag/${tag}`,
+                });
+              }
+
+              add.push(tag);
+            }
+
             if (add.length) {
               await github.rest.issues.addLabels({
                 ...context.repo,
