@@ -4,7 +4,7 @@
   "wikidata": "Q54297",
   "system": "N64",
   "type": "recomp",
-  "toolchain": "N64recomp"
+  "toolchain": "N64recomp",
   "status": "released",
-  "targets": ["Windows", "Linux", "macOS", "Android"],
+  "targets": ["Windows", "Linux", "macOS", "Android"]
 }
