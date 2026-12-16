@@ -1042,7 +1042,14 @@ static nlohmann::json mcp_mods(const nlohmann::json& p)
                          { "runtime_toggleable", d.runtime_toggleable }, { "achievements_ok", rs64::ach::mod_counts(d.mod_id, recomp::mods::get_mod_filename(d.mod_id)) } });
     }
 
-    return { { "mods", list }, { "changed", changed } };
+    nlohmann::json failed = nlohmann::json::array();
+
+    for (const auto& e : recomp::mods::get_mod_open_errors())
+    {
+        failed.push_back({ { "file", e.mod_path.filename().string() }, { "why", recomp::mods::error_to_string(e.error) + (e.error_param.empty() ? "" : ": " + e.error_param) } });
+    }
+
+    return { { "mods", list }, { "failed", failed }, { "changed", changed } };
 }
 
 // {"path": "<file>"}: drops the file on the window, as the desktop does.

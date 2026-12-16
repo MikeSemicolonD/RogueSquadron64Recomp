@@ -121,13 +121,17 @@ A static recompilation of **Star Wars: Rogue Squadron** (USA v1.0) for the N64 b
 - **Mod support:** turn mods on and off in the **Mods** panel of the **F6** window OR the game's built-in Mod menu. (some might require resetting the game)
   - Developers can use [mods/platforms.json](mods/platforms.json) to automatically include mods in builds based on platform.
   - See [docs/guides/modding.md for modding info](docs/guides/modding.md).
-- **Included mods:**
+- **Included mods:** on by default unless marked off.
   - **Display Settings:** 'Display Settings' UI in the main menu under 'Options' -> 'Game Settings' and in the pause menu. Also contains the Ray Tracing and Fullscreen toggle.
   - **Controls Menu:** new Controls UI allowing the adjustment of sensitivity, acceleration, deadzone, rumble and Input Bindings. *All while using in-game UI.*
   - **Multiplayer:** online co-op (see above).
   - **Larger Object Pool:** doubles the number of ships, lasers, and explosions the game can track at once, so busy missions stop resetting pooled objects.
   - **Long Tow Cable:** the snowspeeder's tow cable is long enough to wrap an AT-AT several times.
   - **Quit Prompt:** a prompt in the main menu asking if you want to quit.
+  - **Extra Menu:** an EXTRA page in Game Settings with SKIP INTRO and SKIP ANY CUTSCENE.
+  - **Gyro Steering Toggle:** the GYRO STEERING switch in Flight Settings.
+  - **AT-ST Crosshair:** the AT-ST on the bonus level aims with the ships' crosshair rings.
+  - **Japanese:** the game's text in Japanese, from a Japanese cartridge.
   - **RetroAchievements:** earn the game's [RetroAchievements](https://retroachievements.org) set in softcore, with an ACHIEVEMENTS page on the main menu to sign in and see the list. Cheat, level and ship mods stop achievements counting while they are on ([which mods count](docs/guides/modding.md#mods-and-achievements)).
     - **Recomp Achievements** are separate and built into the game, no mod needed: started from [RecompLauncher](https://recompstore.com), the game sends the same achievements and its speedrun times to the launcher, which shows and keeps them.
   - **Discord Rich Presence:** shows the mission and craft you are flying on your Discord profile while Discord is running.
@@ -135,6 +139,8 @@ A static recompilation of **Star Wars: Rogue Squadron** (USA v1.0) for the N64 b
   - **Always Gold Medals:** every completed mission earns a gold medal. (Off by default)
   - **Any Craft, Any Mission:** fly any ship on any level. (Off by default)
   - **Infinite Secondary:** secondary weapons never run out. (Off by default)
+  - **Extended Laser Range:** laser bolts fly twice as far. (Off by default)
+  - **Steam Relay:** co-op over Steam, desktop only (see above). (Off by default)
 
 ## Running
 

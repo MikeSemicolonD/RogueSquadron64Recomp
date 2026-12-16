@@ -68,6 +68,10 @@ paths = [
   "OPTIONS/GAME SETTINGS/DISPLAY SETTINGS/ADVANCED/UPSCALE FILTER*",
   "OPTIONS/SHOWROOM",
   "OPTIONS/SHOWROOM/#0",
+  "OPTIONS/LANGUAGE",
+  "MODS",
+  # The quit-prompt mod's YES / NO page.
+  "QUIT",
   # Last: BIOGRAPHIES leaves the menus and B does not leave PASSCODES (the wheel takes it).
   "OPTIONS/BIOGRAPHIES",
   "OPTIONS/PASSCODES",
@@ -136,6 +140,42 @@ runs = [
   { level = 15, craft = 6, cheats = "TIEDUP" },
   { level = 16, craft = 7, cheats = "WOMPRAT!", at = 6.0 },
   { level = 15, craft = 8, cheats = "HALIFAX?" },
+]
+
+# A pause slider at each frame rate: one fixed-step launch per rate (interpolation off) pauses `level` on mission second `at`, opens `page` and holds the
+# slider on row `entry` (SOUND SETTINGS: 0 music, 1 effects, 2 speech) left, then right, for `seconds` game seconds each. Compare fails a rate whose
+# values differ from its 30 fps run's by more than SLIDER_SPREAD.
+[sliders]
+level = 0
+at = 5.0
+rates = [30, 60, 240]
+name = "music"
+page = 2
+entry = 0
+seconds = 1.0
+
+# Sound: each run replays a mission recording (under tools/debug/recordings) to mission frame `frame` with the game's mix written to a WAV, and compares
+# how much of it has sound, how loud, and its longest quiet stretch with the baseline's.
+[audio]
+runs = [
+  { name = "beggars_canyon", rec = "16-beggars-canyon/beggars_canyon_20261119_200217.rec", frame = 900 },
+]
+
+# Released mods: every mod the `release` Windows package shipped, all enabled in place of the staged ones, must load and be listed on the MODS page.
+# Move `release` to each new release once it is published. Windows only.
+[old_mods]
+release = "v1.0.4"
+# Mods that release shipped already broken, left out. any_craft.nrm 2.1.0 replaced functions the base game hooks, fixed in 2.1.1.
+skip = ["any_craft.nrm"]
+
+# Every mod the desktop build ships (mods/platforms.json, but Steam Relay), all enabled at once, replaying each mission recording (under tools/debug/recordings)
+# to its end: each mod must load and the mission must play out without a fault. A `gold` run must also end in gold (Always Gold Medals). Extended Laser
+# Range, Infinite Secondary and Long Tow Cable change what the recorded inputs do, so Assault on Kile II and The Battle of Hoth are no longer won.
+[all_mods]
+runs = [
+  { rec = "16-beggars-canyon/beggars_canyon_20261119_200217.rec", gold = true },
+  { rec = "07-assault-on-kile-ii/assault_on_kile_ii_20261119_194907.rec" },
+  { rec = "18-the-battle-of-hoth/the_battle_of_hoth_20261120_165913.rec" },
 ]
 
 # Achievements: each mission recording (under tools/debug/recordings) replayed with its level's medal cleared first, listing exactly the achievements it must

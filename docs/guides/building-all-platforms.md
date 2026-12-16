@@ -2,6 +2,8 @@
 
 What each release target needs installed, and how it is built. Two hosts cover everything: **Windows** (Windows builds, Android) and **Ubuntu 24.04**, native or WSL2 (every Linux build). `tools/release/bundle-release.ps1` (VS Code task **Package: Release bundle**) drives both from Windows and writes the packages to `build/packages/<version>/` (the VS Code task asks for a folder, default your Desktop).
 
+It checks each package as it is made, and a package that fails is marked FAILED in the summary. The checks fail a package that holds a ROM, saves, settings, pending mods, a game built with the MCP bridge, or mods other than the ones `mods/platforms.json` lists for its platform. Linux packages go through `tools/release/linux/test-package.sh`, without its boot and replay steps.
+
 All targets compile the same generated game code, so every host needs the shared inputs first.
 
 ## Targets

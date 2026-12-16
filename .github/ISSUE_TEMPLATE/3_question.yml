@@ -14,12 +14,6 @@ body:
     validations:
       required: true
 
-  - type: textarea
-    id: tried
-    attributes:
-      label: What you've tried
-      description: Anything you've already checked or attempted.
-
   - type: input
     id: version
     attributes:

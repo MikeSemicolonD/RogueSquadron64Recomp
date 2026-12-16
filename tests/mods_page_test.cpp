@@ -190,6 +190,16 @@ int main() {
         CHECK(wrap_text("ONE TWO THREE", chars, 7, 3) == "ONE TWO\nTHREE");
         CHECK(wrap_text("AAAA BBBB CCCC DDDD EEEE", chars, 9, 2) == "AAAA BBBB\nCCCC D...");
         CHECK(wrap_text("ABCDEFGHIJKL MN", chars, 5, 3) == "AB...\nMN");
+
+        // wrap_paragraphs: each source line starts a new line, and all of them share one line budget.
+        auto wrap9 = [&](const std::string& line, int left) { return wrap_text(line, chars, 9, left); };
+
+        CHECK(wrap_paragraphs("", wrap9, 3) == "");
+        CHECK(wrap_paragraphs("ONE\nTWO", wrap9, 3) == "ONE\nTWO");
+        CHECK(wrap_paragraphs("ONE\nTWO\n", wrap9, 3) == "ONE\nTWO");
+        CHECK(wrap_paragraphs("AAAA BBBB CCCC\nDDDD\nEEEE", wrap9, 3) == "AAAA BBBB\nCCCC\nDDDD");
+        CHECK(wrap_paragraphs("AAAA BBBB CCCC DDDD EEEE\nFFFF", wrap9, 2) == "AAAA BBBB\nCCCC D...");
+        CHECK(wrap_paragraphs("ONE\nTWO", wrap9, 0) == "");
     }
 
     // restart_notice_clears_when_back_to_start

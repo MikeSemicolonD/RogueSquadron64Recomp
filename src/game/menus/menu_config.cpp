@@ -65,8 +65,6 @@ constexpr int kPackRows = PAGE_ROWS - 1;
 constexpr const char* kPackCountKey = "texture_pack_count";
 int s_pack_top = 0;
 
-// A main-menu entry's YES/NO prompt opens as a page, as OPTIONS does; rebuilding the main menu itself replays its logo intro.
-constexpr const char* kConfirmPage = "confirm";
 constexpr int STR_CAP = 63;
 
 // The LANGUAGE page's pick: menuControllerInput frees the text, stores the entry's param to gGameSettings+6 and reloads front_TXT (0x800B57F8).
@@ -308,9 +306,18 @@ void parse_button(const nlohmann::json& e, const std::string& mod_id, std::vecto
     b.bar_filled = v("bar_filled", b.bar_filled);
     b.bar_empty  = v("bar_empty",  b.bar_empty);
     b.confirm  = text_field(e, "confirm", lang);
+    b.text     = text_field(e, "text", lang);
     b.label    = text_field(e, "label", lang);
     b.label_on  = text_field(e, "label_on", lang);
     b.label_off = text_field(e, "label_off", lang);
+
+    // A notice is a confirm with no action: its screen shows the title (default its label), its text and BACK.
+    if (t == "notice")
+    {
+        b.notice = true;
+        b.behavior.clear();
+        b.confirm = b.title.empty() ? b.label : b.title;
+    }
 
     if (e.contains("order")) { b.has_order = true; b.order = v("order", 0); }
 
@@ -1616,14 +1623,18 @@ bool inplace_slot(const std::string& alias, int& param, unsigned& off_tid, unsig
     return false;
 }
 
-// A confirm prompt: Pending from the entry's press, shown as YES / NO once s_confirm_menu (the menu it was pressed on, or the confirm page) is built; NO and B lead to s_confirm_return.
+// A confirm prompt: Pending from the entry's press, shown as YES / NO once s_confirm_menu (the confirm page) is built; NO and B lead to s_confirm_return.
 enum class ConfirmState { None, Pending };
 ConfirmState s_confirm_state = ConfirmState::None;
 uint8_t s_confirm_menu = 0;
 uint8_t s_confirm_return = 0;
 bool s_confirm_shown = false;
-std::string s_confirm_action, s_confirm_prompt;
+std::string s_confirm_action, s_confirm_prompt, s_confirm_text;
 recomp_func_t* s_confirm_fn = nullptr;
+
+// The text under a prompt's title, wrapped when its screen is built: a few lines above YES / NO, more on a notice, whose BACK is at the bottom.
+std::string s_confirm_wrapped;
+constexpr int kPromptTextLines = 3, kNoticeTextLines = 12;
 
 // A press the host makes itself (a dropped mod): the highlighted entry is pointed at target and A is injected; its confirm opens that page, or the
 // YES / NO prompt when prompt is set. An entry the press never reached is put back after kHostPressFrames passes.
@@ -1633,7 +1644,7 @@ struct HostPress {
     uint8_t menu = 0;
     Slot orig{};
     uint8_t target = 0;
-    std::string prompt, action;
+    std::string prompt, action, text;
 };
 
 HostPress s_host_press;
@@ -1641,7 +1652,7 @@ bool s_host_press_lost = false;
 constexpr int kHostPressFrames = 30;
 constexpr uint32_t kPadA = 0x8000u;
 
-bool host_press(uint8_t* rdram, uint8_t target, const std::string& prompt, const std::string& action)
+bool host_press(uint8_t* rdram, uint8_t target, const std::string& prompt, const std::string& action, const std::string& text)
 {
 
     const int slot = rd_b(rdram, GCMD_OFF + 0x94);
@@ -1651,7 +1662,7 @@ bool host_press(uint8_t* rdram, uint8_t target, const std::string& prompt, const
         return false;
     }
 
-    s_host_press = { slot, 0, rd_b(rdram, GCMD_OFF + 0x04), read_slot(rdram, slot), target, prompt, action };
+    s_host_press = { slot, 0, rd_b(rdram, GCMD_OFF + 0x04), read_slot(rdram, slot), target, prompt, action, text };
 
     Slot s = s_host_press.orig;
 
@@ -1684,6 +1695,15 @@ bool confirm_prompt_shown() {
     return s_confirm_state == ConfirmState::Pending && s_confirm_shown;
 }
 
+// A confirm prompt with no action is a notice: BACK alone.
+bool confirm_is_notice() {
+    return s_confirm_action.empty() && !s_confirm_fn;
+}
+
+const std::string& confirm_text() {
+    return s_confirm_text;
+}
+
 bool host_press_lost() {
     return std::exchange(s_host_press_lost, false);
 }
@@ -1711,6 +1731,7 @@ static bool host_press_confirm(uint8_t* rdram, int e)
     s_confirm_shown = false;
     s_confirm_action = s_host_press.action;
     s_confirm_prompt = s_host_press.prompt;
+    s_confirm_text = s_host_press.text;
     s_confirm_fn = nullptr;
 
     return true;
@@ -2211,7 +2232,8 @@ void rebuild_frontend_menu(uint8_t* rdram, uint8_t menu_id)
             sub = selfsub ? SUBTYPE_SUBMENU : SUBTYPE_HOST;
             param = selfsub ? (int32_t)menu_id : 0;
 
-            if (!b.confirm.empty() && menu_id == MENU_MAIN) {
+            // Every prompt opens on the confirm page: the game ignores B whose back menu is the menu shown, and a page's title and BACK sit where a page's do.
+            if (!b.confirm.empty()) {
                 param = page_id(kConfirmPage);
             }
 
@@ -2244,6 +2266,7 @@ void rebuild_frontend_menu(uint8_t* rdram, uint8_t menu_id)
                        b.smin, b.smax, b.sstep, b.label_on, b.label_off };
         set_bar_layout(&it.binding, b);
         it.binding.sound = b.sound;
+        it.binding.text = b.text;
         it.id = b.id;
         it.index_seq = b.has_index ? index_seq++ : -1;
         it.index = b.index;
@@ -2694,7 +2717,8 @@ int build_mod_page(uint8_t* rdram, const std::string& page, uint8_t parent)
         const uint8_t sub = native_slider ? SND_SLIDER_SUB : language_pick ? SUBTYPE_LANGUAGE : b.type == BType::Label ? SUBTYPE_LABEL : (selfsub || opener) ? SUBTYPE_SUBMENU : SUBTYPE_HOST;
         const uint8_t native = frontend_menu_id(b.page);
         const int32_t target = native != MENU_NONE ? (int32_t)native : (int32_t)page_id(b.page);
-        const int32_t param = language_pick ? std::atoi(b.transition.c_str() + 9) : opener ? target : (b.type != BType::Label && selfsub) ? (int32_t)self_id : 0;
+        const int32_t reload = !b.confirm.empty() ? (int32_t)page_id(kConfirmPage) : (int32_t)self_id;
+        const int32_t param = language_pick ? std::atoi(b.transition.c_str() + 9) : opener ? target : (b.type != BType::Label && selfsub) ? reload : 0;
         const float scale = b.scale * fit.scale;
         int32_t scale_bits = 0;
 
@@ -2706,6 +2730,7 @@ int build_mod_page(uint8_t* rdram, const std::string& page, uint8_t parent)
                       b.smin, b.smax, b.sstep, b.label_on, b.label_off };
         set_bar_layout(&s_slot[j], b);
         s_slot[j].sound = b.sound;
+        s_slot[j].text = b.text;
         s_slot[j].left_action = b.left_action;
         s_slot[j].right_action = b.right_action;
 
@@ -3024,28 +3049,57 @@ extern "C" int rs64_menu_install_main(uint8_t* rdram)
     const uint8_t menu = rd_b(rdram, GCMD_OFF + 0x04);
 
     // YES/NO confirm screen in place of the menu the entry is on, riding the engine's transitions; YES and NO lead back to that menu.
+    // A host press with no action is a notice: BACK alone.
     if (s_confirm_state == ConfirmState::Pending && menu == s_confirm_menu && !s_confirm_shown)
     {
         const bool page = page_name(menu) != nullptr;
+        const bool notice = confirm_is_notice();
+        const int count = notice ? 1 : 2;
         const int32_t sc = 0x3F800000;
 
         wr_w(rdram, GCMD_OFF + 0x00, (int32_t)alloc_str(rdram, s_confirm_prompt));
-        Slot yes{ (int32_t)alloc_str(rdram, yes_no_text(true)), SUBTYPE_SUBMENU, s_confirm_return, 0, 0, page ? sc : rd_w(rdram, GCMD_OFF + 0x54) };
-        Slot no { (int32_t)alloc_str(rdram, yes_no_text(false)), SUBTYPE_SUBMENU, s_confirm_return, 0, 0, page ? sc : rd_w(rdram, GCMD_OFF + 0x54 + 4) };
+        Slot yes{ (int32_t)alloc_str(rdram, notice ? back_text() : yes_no_text(true)), SUBTYPE_SUBMENU, s_confirm_return, 0, 0, page ? sc : rd_w(rdram, GCMD_OFF + 0x54) };
+
+        // A notice is laid out as the MODS page is: title at the top, the description under it, BACK at the bottom.
+        if (notice && page)
+        {
+            const int16_t base = rd_h(rdram, GCMD_OFF + 0x96);
+
+            wr_h(rdram, GCMD_OFF + 0x52, (int16_t)rs64::menu::title_offset(base, count));
+            yes.y = (int16_t)rs64::menu::row_offset(base, count, 0, rs64::menu::kPageBackY);
+        }
+
         write_slot(rdram, 0, yes);
-        write_slot(rdram, 1, no);
-        s_slot[1].sound = kSfxBack;
-        wr_b(rdram, GCMD_OFF + 0x95, 2);
+
+        if (notice) {
+            s_slot[0].sound = kSfxBack;
+        } else {
+            Slot no{ (int32_t)alloc_str(rdram, yes_no_text(false)), SUBTYPE_SUBMENU, s_confirm_return, 0, 0, page ? sc : rd_w(rdram, GCMD_OFF + 0x54 + 4) };
+
+            write_slot(rdram, 1, no);
+            s_slot[1].sound = kSfxBack;
+        }
+
+        wr_b(rdram, GCMD_OFF + 0x95, (uint8_t)count);
 
         // B on a page's prompt returns to the page, as NO does.
         if (page) wr_b(rdram, GCMD_OFF + 0x05, s_confirm_return);
 
+        // The description font has capitals only.
+        std::string text = s_confirm_text;
+
+        for (char& c : text)
+        {
+            if (c >= 'a' && c <= 'z') c = (char)(c - 'a' + 'A');
+        }
+
+        s_confirm_wrapped = wrap_paragraphs(rdram, text, notice ? kNoticeTextLines : kPromptTextLines);
         s_confirm_shown = true;
         s_page_rows = false;
         s_note.reset();
         s_snd_sliders.clear();
 
-        return page ? 2 : -1;
+        return page ? count : -1;
     }
 
     // Any other build while a prompt is pending (B left it): the prompt is over.
@@ -3156,7 +3210,7 @@ extern "C" void rs64_menu_confirm_main(uint8_t* rdram)
 
         if (e == 0)
         {
-            if (s_confirm_fn) call_export(rdram, s_confirm_fn); else fire_action(s_confirm_action);
+            if (s_confirm_fn) call_export(rdram, s_confirm_fn); else if (!s_confirm_action.empty()) fire_action(s_confirm_action);
 
             s_confirm_state = ConfirmState::None;
         } else if (e == 1) { s_confirm_state = ConfirmState::None; }
@@ -3190,10 +3244,11 @@ extern "C" void rs64_menu_confirm_main(uint8_t* rdram)
     } else if (!b.confirm.empty()) {
         s_confirm_state = ConfirmState::Pending;
         s_confirm_return = rd_b(rdram, GCMD_OFF + 0x04);
-        s_confirm_menu = s_confirm_return == MENU_MAIN ? page_id(kConfirmPage) : s_confirm_return;
+        s_confirm_menu = page_id(kConfirmPage);
         s_confirm_shown = false;
         s_confirm_action = b.key;
         s_confirm_prompt = b.confirm;
+        s_confirm_text = b.text;
         s_confirm_fn = b.action_fn;
     } else {
 
@@ -3561,8 +3616,13 @@ extern "C" unsigned rs64_gof_override(uint8_t* rdram, unsigned textId)
 static void note_frame(uint8_t* rdram, recomp_context* ctx)
 {
 
-    const bool here = s_note.has_value() && rd_b(rdram, GCMD_OFF + 0x04) == s_note_menu && button_visible(rdram, *s_note);
-    std::string t;
+    // A confirm prompt's text takes the slot once the MODS screens have let it go.
+    const bool confirm = confirm_prompt_shown() && !s_confirm_wrapped.empty();
+
+    if (confirm && mods_desc_busy()) return;
+
+    const bool here = !confirm && s_note.has_value() && rd_b(rdram, GCMD_OFF + 0x04) == s_note_menu && button_visible(rdram, *s_note);
+    std::string t = confirm ? s_confirm_wrapped : std::string{};
 
     if (here)
     {
@@ -3570,10 +3630,12 @@ static void note_frame(uint8_t* rdram, recomp_context* ctx)
             if (c == ' ' || font_glyph(rdram, kModsDescFont, c) >= 0) t += c;
     }
 
+    // Back on a MODS screen, which has drawn its own text.
     if (t != s_note_text)
     {
         s_note_text = t;
-        mods_draw_desc(rdram, ctx, t, here && s_note->y ? s_note->y : kModsTopY);
+
+        if (!t.empty() || !mods_desc_busy()) mods_draw_desc(rdram, ctx, t, here && s_note->y ? s_note->y : kModsTopY);
     }
 
     if (!t.empty()) rs64::mips::mips_call(rdram, ctx, 0x80061C74u, {kModsDescFont, kModsDescFontSlot, 0xFEu});

@@ -41,6 +41,12 @@ struct Button {
     // Action: non-empty => YES/NO prompt
     std::string confirm;
 
+    // Small white text under a confirm prompt's title or a notice's.
+    std::string text;
+
+    // "type": "notice": a front-end action whose confirm screen is its title, text and BACK alone.
+    bool notice = false;
+
     // Action label
     std::string label;
 
@@ -263,6 +269,9 @@ struct SlotBinding {
     // Action with transition "account": the page shown after the pilot is chosen, and its exit condition.
     std::string pilot_page, exit_when;
 
+    // Confirm prompt or notice: the white text under its title.
+    std::string text;
+
     // Live label: the entry points at its own RDRAM buffer (never an alloc_str cache entry, which other labels share).
     std::string label_src, live_text;
     uint32_t live_buf = 0;
@@ -326,24 +335,29 @@ constexpr const char* kModsPage = "mods";
 constexpr const char* kModPage = "mod";
 constexpr const char* kModSettingsPage = "mod_settings";
 constexpr const char* kModTextPage = "mod_text";
+
+// A main-menu entry's YES/NO prompt opens as a page, as OPTIONS does; rebuilding the main menu itself replays its logo intro.
+constexpr const char* kConfirmPage = "confirm";
 constexpr int kModsTopY = -146;
 
 // The small white text line under a page title (the MODS description, a page's note): hatten13, text group 8, slot 1.
 constexpr uint32_t kModsDescFont = 8, kModsDescFontSlot = 1;
 
-// Opens page target from the menu on screen as if its highlighted entry were pressed, or with prompt set a YES / NO prompt whose YES fires action;
+// Opens page target from the menu on screen as if its highlighted entry were pressed, or with prompt set a YES / NO prompt whose YES fires action (no action: a notice), text under its title;
 // false while another is in flight. host_press_busy: one is in flight or a prompt is up. host_press_lost: once, after one the menu never took.
-bool host_press(uint8_t* rdram, uint8_t target, const std::string& prompt = {}, const std::string& action = {});
+bool host_press(uint8_t* rdram, uint8_t target, const std::string& prompt = {}, const std::string& action = {}, const std::string& text = {});
 bool host_press_busy();
 bool host_press_lost();
 
-// A YES / NO prompt is drawn in place of the menu it was asked from.
+// A YES / NO prompt is drawn on the confirm page; with no action it is a notice (BACK alone). Its text shows under the title.
 bool confirm_prompt_shown();
+bool confirm_is_notice();
+const std::string& confirm_text();
 
 // Menu font 5 text: capitals, digits and spaces.
 std::string menu_font_text(const std::string& s);
 
-// Mods dropped on the window: the main menu opens MODS, which installs them (each menu pass); YES on its replace prompt runs mods_install_dropped.
+// Mods dropped on the main menu or MODS install there (each menu pass); YES on a replace prompt runs mods_install_dropped.
 void mods_drop_pass(uint8_t* rdram);
 void mods_install_dropped();
 
@@ -359,6 +373,10 @@ bool mods_confirm(uint8_t* rdram, int e);
 void mods_pass(uint8_t* rdram, recomp_context* ctx);
 void mods_frame(uint8_t* rdram, recomp_context* ctx);
 void mods_draw_desc(uint8_t* rdram, recomp_context* ctx, const std::string& text, int y = kModsTopY);
+bool mods_desc_busy();
+
+// Text wrapped to at most lines description lines, each of its own lines starting a new one.
+std::string wrap_paragraphs(uint8_t* rdram, const std::string& s, int lines);
 
 bool langs_on_screen(uint8_t* rdram);
 bool packs_on_screen(uint8_t* rdram);

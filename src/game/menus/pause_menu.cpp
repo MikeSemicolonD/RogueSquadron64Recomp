@@ -197,11 +197,12 @@ std::vector<const Button*> pause_lines(uint8_t* rdram, const std::string& menu)
 
     std::vector<const Button*> lines;
 
+    // A notice is front end only: the pause menu has no confirm screen.
     for (const auto& b : config().buttons)
-        if (b.menu == menu && button_visible(rdram, b, true)) lines.push_back(&b);
+        if (b.menu == menu && !b.notice && button_visible(rdram, b, true)) lines.push_back(&b);
 
     for (const auto& b : config().buttons)
-        if (b.menu == menu && b.has_index && button_visible(rdram, b, true))
+        if (b.menu == menu && !b.notice && b.has_index && button_visible(rdram, b, true))
         {
             const size_t from = (size_t)(std::find(lines.begin(), lines.end(), &b) - lines.begin());
 

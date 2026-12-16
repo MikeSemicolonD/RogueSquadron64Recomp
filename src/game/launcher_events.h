@@ -26,7 +26,7 @@ struct Board {
 // A finished story mission (levels 0-18): its completion, gold (medal 3), craft and time-attack events. seconds is the debrief's whole seconds.
 std::vector<Event> mission_events(int level, int medal, uint32_t seconds, int craft);
 
-// The speedrun board for the level (id = level + 1; none for Barkesh and Fest), the f32 mission clock in seconds as hundredths.
+// The speedrun board for the level (id = level + 1; none for Barkesh and Fest), the f32 mission clock in seconds as milliseconds (the board format is "millisecs").
 std::optional<Board> mission_board(int level, float clock_seconds);
 
 // Every rank event at or below rank_after; those at or below rank_before are earlier.

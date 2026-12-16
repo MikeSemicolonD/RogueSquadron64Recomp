@@ -19,12 +19,7 @@ body:
   - type: textarea
     id: what
     attributes:
-      label: What you want
+      label: Description
       description: What it should do, and why it's worth having.
     validations:
       required: true
-
-  - type: textarea
-    id: alternatives
-    attributes:
-      label: Alternatives considered
