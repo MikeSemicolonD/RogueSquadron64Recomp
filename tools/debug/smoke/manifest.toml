@@ -168,6 +168,16 @@ release = "v1.0.4"
 # Mods that release shipped already broken, left out. any_craft.nrm 2.1.0 replaced functions the base game hooks, fixed in 2.1.1.
 skip = ["any_craft.nrm"]
 
+# Every mod the desktop build ships (mods/platforms.json, but Steam Relay), all enabled at once, replaying each mission recording (under tools/debug/recordings)
+# to its end: each mod must load and the mission must play out without a fault. A `gold` run must also end in gold (Always Gold Medals). Extended Laser
+# Range, Infinite Secondary and Long Tow Cable change what the recorded inputs do, so Assault on Kile II and The Battle of Hoth are no longer won.
+[all_mods]
+runs = [
+  { rec = "16-beggars-canyon/beggars_canyon_20261119_200217.rec", gold = true },
+  { rec = "07-assault-on-kile-ii/assault_on_kile_ii_20261119_194907.rec" },
+  { rec = "18-the-battle-of-hoth/the_battle_of_hoth_20261120_165913.rec" },
+]
+
 # Achievements: each mission recording (under tools/debug/recordings) replayed with its level's medal cleared first, listing exactly the achievements it must
 # unlock once the mission starts, both as RecompLauncher events and, with RS64_RA_LOGIN naming a login.json the mod wrote, as the RetroAchievements set's triggers.
 # Always Gold Medals is on, so every finished mission earns its gold. gold_save makes every other story level gold first, so the debrief reaches every rank.

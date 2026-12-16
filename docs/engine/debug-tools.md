@@ -51,6 +51,7 @@ On Windows, `run` also writes the shader combinations every launch drew to `shad
 | `camera` | Chase-camera distance per craft at each frame rate | Mean distance differs from the 30 fps run by over 5% |
 | `sliders` | A pause slider held left, then right, at each frame rate | Its value after either hold differs from the 30 fps run by more than 1 |
 | `old_mods` | Every mod the last release shipped, all on, in place of the current ones (Windows) | A mod fails to open or load, or is not listed and on in the MODS page |
+| `all_mods` | Every mod the desktop build ships, all on at once, replaying mission recordings | A mod fails to load or is off, the mission faults, or a recording marked `gold` ends without gold |
 | `drops` | Mod files dropped on the window: a new mod, an installed one and a newer build on the main menu, one on MODS, one on OPTIONS (Windows) | The game does not install, report, prompt or ignore each one as it should |
 | `audio` | The game's sound while a mission recording replays | No sound at all, or against the baseline: sound in 10% more or less of the run, 25% louder or quieter, or a quiet stretch 1 s longer |
 | `achievements` | The RecompLauncher events and speedrun board, and the RetroAchievements set's triggers, in each mission recording, replayed with the level's medal cleared | A run sends or triggers other achievements than its `expect` list in the manifest, or a finished mission posts no board for its level |

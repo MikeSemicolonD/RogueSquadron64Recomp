@@ -1,6 +1,6 @@
 """Visual + stat smoke test: every target in manifest.toml captured on exact frames, then compared with a baseline run.
 
-  python tools/debug/smoke/smoke.py run [--tag current] [--sections boot,levels,changes,menus,pause,cutscenes,perf,memory,camera,sliders,old_mods,drops,audio] [--filter level00] [--build Release] [--speed 16] [--platforms windows]
+  python tools/debug/smoke/smoke.py run [--tag current] [--sections boot,levels,changes,menus,pause,cutscenes,perf,memory,camera,sliders,old_mods,all_mods,drops,audio,achievements] [--filter level00] [--build Release] [--speed 16] [--platforms windows]
   python tools/debug/smoke/smoke.py compare [--baseline baseline] [--tag current] [--platforms windows]
   python tools/debug/smoke/smoke.py clean
 
@@ -43,7 +43,7 @@ OUT = os.path.join(REPO, "dumps", "smoke")
 # invincibility: an unflown craft would otherwise crash (the Trench Run walls) and stop the chain on a game over.
 MODS = ["display-settings", "controls-menu", "quit-prompt", "larger_object_pool.nrm", "invincibility.nrm"]
 MOD_IDS = ["display-settings", "controls-menu", "quit-prompt", "larger_object_pool", "invincibility"]
-SECTIONS = ["boot", "levels", "changes", "menus", "pause", "cutscenes", "perf", "memory", "camera", "sliders", "old_mods", "drops", "audio", "achievements"]
+SECTIONS = ["boot", "levels", "changes", "menus", "pause", "cutscenes", "perf", "memory", "camera", "sliders", "old_mods", "all_mods", "drops", "audio", "achievements"]
 RECORDINGS = os.path.join(REPO, "tools", "debug", "recordings")
 RA_MOD = "retroachievements"
 GOLD_MOD = "always_gold"
@@ -607,56 +607,136 @@ def mod_id(path):
         return json.loads(z.read("mod.json"))["id"]
 
 
-def old_mods_run(out, release, skip, speed):
-    """One launch with every mod `release` shipped (but those in `skip`) in place of the staged ones, all enabled: the game must reach the MODS page with each
-    one listed, enabled and opened. Problems go to old_mods_<release>/old_mods.json. The staged mods are put back after."""
+def mods_loaded(game, ids):
+    """Problems with the mods `ids` ({file: id}) as the game sees them: one it could not open, or one not listed and on."""
 
-    target = os.path.join(out, f"old_mods_{release}")
-    old = released_mods(release)
-    ids = {name: mod_id(os.path.join(old, name)) for name in sorted(os.listdir(old)) if name not in skip}
+    listed = game.call("mods")
+    mods = {m["id"]: m for m in listed["mods"]}
+    problems = [f"{f['file']} could not be opened: {f['why']}" for f in listed["failed"]]
+    problems += [f"{name} ({i}) is not listed" for name, i in ids.items() if i not in mods]
+    problems += [f"{name} ({i}) is off" for name, i in ids.items() if i in mods and not mods[i]["enabled"]]
+
+    return problems
+
+
+def load_error(game):
+    """Called from an except block: the mod loader's error, which stops the game at boot with an error box, or the exception being handled re-raised."""
+
+    tail = game.log_tail(60)
+
+    if "Error loading mods:" not in tail:
+        raise
+
+    return tail.rsplit("Error loading mods:", 1)[-1].strip().replace("\n", "; ")
+
+
+def with_mods(src, names, run):
+    """Runs run(ids) with the mods `names` from `src` staged in place of the smoke set, all enabled. The staged mods are put back after."""
+
+    ids = {name: mod_id(os.path.join(src, name)) for name in names}
     staged = os.path.join(STAGE, "mods")
     kept = os.path.join(STAGE, "mods_current")
-
-    def body(game):
-
-        enter(game, target)
-        problems = []
-
-        # A mod that fails to load stops the game at boot with an error box, so the menu never comes.
-        try:
-            wait_nav(game, MENU_DONE, from_start=True)
-        except Exception:
-            tail = game.log_tail(60)
-
-            if "Error loading mods:" not in tail:
-                raise
-
-            problems.append(tail.rsplit("Error loading mods:", 1)[-1].strip().replace("\n", "; "))
-        else:
-            listed = game.call("mods")
-            mods = {m["id"]: m for m in listed["mods"]}
-            problems += [f"{f['file']} could not be opened: {f['why']}" for f in listed["failed"]]
-            problems += [f"{name} ({i}) is not listed" for name, i in ids.items() if i not in mods]
-            problems += [f"{name} ({i}) is off" for name, i in ids.items() if i in mods and not mods[i]["enabled"]]
-
-        with open(os.path.join(target, "old_mods.json"), "w") as f:
-            json.dump({"release": release, "mods": ids, "problems": problems}, f, indent=1)
 
     os.rename(staged, kept)
 
     try:
-        shutil.copytree(old, staged, ignore=lambda d, names: [n for n in names if d == old and n in skip])
+        os.makedirs(staged)
+
+        for name in names:
+            if os.path.isdir(os.path.join(src, name)):
+                shutil.copytree(os.path.join(src, name), os.path.join(staged, name))
+            else:
+                shutil.copy2(os.path.join(src, name), staged)
 
         with open(os.path.join(STAGE, "mods.json"), "w") as f:
             json.dump({"enabled_mods": list(ids.values()), "mod_order": list(ids.values())}, f, indent=4)
 
-        session(out, {"ROGUESQ_BOOT_TARGET": "menu:MODS"}, body, speed)
+        run(ids)
     finally:
         shutil.rmtree(staged, ignore_errors=True)
         os.rename(kept, staged)
 
         with open(os.path.join(STAGE, "mods.json"), "w") as f:
             json.dump({"enabled_mods": MOD_IDS, "mod_order": MOD_IDS}, f, indent=4)
+
+
+def old_mods_run(out, release, skip, speed):
+    """One launch with every mod `release` shipped (but those in `skip`) in place of the staged ones, all enabled: the game must reach the MODS page with each
+    one listed, enabled and opened. Problems go to old_mods_<release>/mod_set.json."""
+
+    target = os.path.join(out, f"old_mods_{release}")
+    old = released_mods(release)
+
+    def run(ids):
+
+        def body(game):
+
+            enter(game, target)
+
+            try:
+                wait_nav(game, MENU_DONE, from_start=True)
+                problems = mods_loaded(game, ids)
+            except Exception:
+                problems = [load_error(game)]
+
+            with open(os.path.join(target, "mod_set.json"), "w") as f:
+                json.dump({"label": f"mods from {release}", "mods": ids, "problems": problems}, f, indent=1)
+
+        session(out, {"ROGUESQ_BOOT_TARGET": "menu:MODS"}, body, speed)
+
+    with_mods(old, [name for name in sorted(os.listdir(old)) if name not in skip], run)
+
+
+def all_mods_run(out, build, runs, speed):
+    """Every mod the desktop build ships, all enabled at once, replaying each mission recording to its end: each mod must load, the mission must
+    play to its end without a fault, and on a `gold` run Always Gold Medals must have awarded gold. Problems go to all_mods_<folder>/mod_set.json."""
+
+    with open(os.path.join(REPO, "mods", "platforms.json"), encoding="utf-8") as f:
+        names = [name for name in json.load(f)["desktop"] if name != "steam-relay"]
+
+    def run(ids):
+
+        for run_spec in runs:
+            path = os.path.join(RECORDINGS, run_spec["rec"])
+            header = recording_header(path)
+            target = os.path.join(out, f"all_mods_{os.path.dirname(run_spec['rec'])}")
+
+            def body(game, target=target, rec=run_spec["rec"], level=int(header["level"]), gold=run_spec.get("gold", False)):
+
+                enter(game, target)
+
+                try:
+                    game.wait_log(r"\[ls\] replaying", 120, from_start=True)
+                except Exception:
+                    problems = [load_error(game)]
+                else:
+                    problems = mods_loaded(game, ids)
+
+                    # Each wait is capped at 120 s, so it waits again while the mission is still playing.
+                    for _ in range(10):
+                        try:
+                            game.wait_log(r"\[ls\] session ended", 120, from_start=True)
+                            break
+                        except Exception as e:
+                            if "no log line matched" not in str(e):
+                                raise
+
+                    # A mission the mods steer off the recording plays on without input and never reaches its debrief.
+                    if gold:
+                        game.call("pause_at", {"clock": "menu.results", "frame": 60, "timeout_s": 120}, 255)
+                        medal = read(game, 0x80130B1C + level, 1)[0]
+
+                        if medal != 3:
+                            problems.append(f"medal {medal} at the debrief, not gold")
+
+                with open(os.path.join(target, "mod_set.json"), "w") as f:
+                    json.dump({"label": f"shipped mods on, {rec}", "mods": ids, "problems": problems}, f, indent=1)
+
+            env = {"ROGUESQ_BOOT_TARGET": f"level:{header['level']},{header['craft']}", "ROGUESQ_LS_REPLAY": path, "ROGUESQ_LS_KEEP_RUNNING": "1",
+                   "ROGUESQ_LS_CLEAR_MEDAL": "1", "ROGUESQ_LS_GOD": "0"}
+            session(out, env, body, speed)
+
+    with_mods(os.path.join(BUILDS, build, "mods"), names, run)
 
 
 def select_pause_page(game, step, page):
@@ -1149,6 +1229,12 @@ def run(args):
 
         if wanted(f"old_mods_{release}"):
             old_mods_run(out, release, m["old_mods"].get("skip", []), speed)
+
+    if "all_mods" in sections:
+        runs = [r for r in m["all_mods"]["runs"] if wanted(f"all_mods_{os.path.dirname(r['rec'])}")]
+
+        if runs:
+            all_mods_run(out, args.build, runs, speed)
 
     # Drops use a build of a mod from the released Windows package, so Windows only.
     if "drops" in sections and platform == "windows" and wanted("drops"):
@@ -1930,9 +2016,9 @@ def compare_rows(baseline, tag, platform):
 
     # Released mods and drops are judged by what the run found, not against the baseline.
     for root, _, files in os.walk(cur):
-        if "old_mods.json" in files:
-            data = load_json(os.path.join(root, "old_mods.json"))
-            rows.append((f"{os.path.relpath(os.path.join(root, 'old_mods.json'), cur)} ({len(data['mods'])} mods from {data['release']})", None, data["problems"]))
+        if "mod_set.json" in files:
+            data = load_json(os.path.join(root, "mod_set.json"))
+            rows.append((f"{os.path.relpath(os.path.join(root, 'mod_set.json'), cur)} ({len(data['mods'])} {data['label']})", None, data["problems"]))
 
         if "drops.json" in files:
             rows.append((os.path.relpath(os.path.join(root, "drops.json"), cur), None, load_json(os.path.join(root, "drops.json"))["problems"]))
