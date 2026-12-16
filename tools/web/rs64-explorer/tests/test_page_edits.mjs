@@ -387,6 +387,14 @@ const CASES = [
     after: () => page.evaluate(() => $('lookPanel').hidden || $('lookClose').click())
   },
   {
+    name: 'level_solid_water_from_look_panel',
+    edit: () => setLook('btnLook', 'label[title^="The player crashes"] input', true),
+    read: [() => page.evaluate(async () => envParse(await virtualText(ENV_PATH('lv_2'))))],
+    args: async () => open('level', 'data/level/lv_2'),
+    expect: ([env]) => (env.solidWater === true ? null : `environment.json: ${JSON.stringify(env)}`),
+    after: () => page.evaluate(() => $('lookPanel').hidden || $('lookClose').click())
+  },
+  {
     name: 'cutscene_fog_reach_from_scene_panel',
     edit: () => setLook('fogMore', 'select', 'stock'),
     read: envRead,

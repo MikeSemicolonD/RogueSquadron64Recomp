@@ -66,6 +66,15 @@ function lookSection(title, on, change)
   return elem('div', { className: 'lookHead' }, elem('b', { textContent: title }), box);
 }
 
+function lookCheck(label, tip, on, change)
+{
+  const box = elem('input', { type: 'checkbox', checked: on });
+
+  box.onchange = () => change(box.checked);
+
+  return elem('label', { title: tip }, label, box);
+}
+
 function lookSlider(label, tip, value, min, max, step, change)
 {
   const input = elem('input', { type: 'range', min, max, step, value });
@@ -164,7 +173,10 @@ function lookPanel(section = null)
         parts.push(
           lookSlider('Water level', 'How high the water comes up the terrain; anything lower becomes water', -water.level, -126, 128, 1, (v) => setWater({ level: -v }, 'Water level')),
           lookSlider('Wave height', 'Stock levels use 2 to 4', water.waves, 0, 12, 1, (v) => setWater({ waves: v }, 'Wave height')),
-          lookSlider('Wave speed', 'Stock levels use 0.5 or 0.75', +water.speed.toFixed(2), 0.1, 2, 0.05, (v) => setWater({ speed: v }, 'Wave speed'))
+          lookSlider('Wave speed', 'Stock levels use 0.5 or 0.75', +water.speed.toFixed(2), 0.1, 2, 0.05, (v) => setWater({ speed: v }, 'Wave speed')),
+          lookCheck('Solid water', 'The player crashes into the water instead of flying under it', doc.solidWater ?? !!modLevelOf(dir), (on) =>
+            changeEnv('Solid water', (d) => (d.solidWater = on === !!modLevelOf(dir) ? undefined : on), false)
+          )
         );
     }
 

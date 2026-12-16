@@ -174,6 +174,7 @@ Fog and clouds are in `assets/level/<folder>/environment.json`, where `<folder>`
 
 - `fog.start`: where fog begins, as a share of the view distance (stock levels use 0.9; the Nonnah 0.3).
 - `fog.reach`: at a longer draw distance, `scale` moves the fog out with it, `thin` keeps the stock fog and thins it out to the new edge, and `stock` holds a solid wall. Left out, `thin` when `start` is under 0.85, otherwise `scale`.
+- `solidWater`: `true` makes the player's craft hit the water like ground instead of flying under it. Left out, it is on for a mod level and off for a stock one. Other units keep the real ground under the water. The *Solid water* box under the water settings sets it.
 - `bounds`: the flight area, as `[min X, max X, min Z, max Z]`: how far in from each map edge, in units (a cell is 2), the craft is turned back. Left out, every side uses the level's own distance from its `player_StartPosition` (0 to 12 on stock levels, 30 on Gerrard V).
 - `clouds`: its presence adds Battle Above Taloraan's cloud sheets. `wind` is `[x, z]` in units per second. `altitude` holds them around one height (Y points down, so above the ground is negative); left out, they stay around the player, which suits a level with no ground. `tint` replaces their tan colour.
 - `cutscenes`: fog for the level's `intro`, `extro` or `special` cutscene, with the same `start`, `reach` and `color` fields as `fog`, for example `"cutscenes": { "intro": { "color": [40, 60, 90] } }`. A field left out keeps the level's.

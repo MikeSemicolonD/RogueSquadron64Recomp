@@ -958,6 +958,63 @@ func = "loadPlayerStartPosition"
 before_vram = 0x800B0060
 text = '{ rs64_th_loadPlayerStartPosition_800B0060(rdram, ctx); }'
 
+# Solid water: whether the map has water, reached only where the game sets the water level from a non-zero start record field.
+[[patches.hook]]
+func = "initGridLayerFromLevelData"
+text = '{ rs64_th_initGridLayerFromLevelData_entry(rdram, ctx); }'
+
+[[patches.hook]]
+func = "initGridLayerFromLevelData"
+before_vram = 0x80045818
+text = '{ rs64_th_initGridLayerFromLevelData_80045818(rdram, ctx); }'
+
+# Solid water: the player craft's collision test, and the ground its hover height follows, are the only calls that see the water as ground.
+[[patches.hook]]
+func = "updatePlayerCraftPhysics"
+before_vram = 0x800B2910
+text = '{ rs64_th_updatePlayerCraftPhysics_800B2910(rdram, ctx); }'
+
+[[patches.hook]]
+func = "updatePlayerCraftPhysics"
+before_vram = 0x800B2918
+text = '{ rs64_th_updatePlayerCraftPhysics_800B2918(rdram, ctx); }'
+
+[[patches.hook]]
+func = "tickCutsceneObject"
+before_vram = 0x800AF38C
+text = '{ rs64_th_tickCutsceneObject_800AF38C(rdram, ctx); }'
+
+[[patches.hook]]
+func = "tickCutsceneObject"
+before_vram = 0x800AF394
+text = '{ rs64_th_tickCutsceneObject_800AF394(rdram, ctx); }'
+
+[[patches.hook]]
+func = "tickCutsceneObject"
+before_vram = 0x800AF428
+text = '{ rs64_th_tickCutsceneObject_800AF428(rdram, ctx); }'
+
+[[patches.hook]]
+func = "tickCutsceneObject"
+before_vram = 0x800AF430
+text = '{ rs64_th_tickCutsceneObject_800AF430(rdram, ctx); }'
+
+# Solid water: the nearest hit fraction (f8) before the hit check, then the hit's out record once the game has filled it.
+[[patches.hook]]
+func = "sampleTerrainAtNpcPosition"
+before_vram = 0x80069830
+text = '{ rs64_th_sampleTerrainAtNpcPosition_80069830(rdram, ctx); }'
+
+[[patches.hook]]
+func = "sampleTerrainAtNpcPosition"
+before_vram = 0x800698B0
+text = '{ rs64_th_sampleTerrainAtNpcPosition_800698B0(rdram, ctx); }'
+
+[[patches.hook]]
+func = "sampleTerrainSurfaceAtWorldXz"
+before_vram = 0x80068A88
+text = '{ rs64_th_sampleTerrainSurfaceAtWorldXz_80068A88(rdram, ctx); }'
+
 # Cloud sheet update: wind and a fixed altitude from a level's environment.json.
 [[patches.hook]]
 func = "updateWalkerParticlePositions"

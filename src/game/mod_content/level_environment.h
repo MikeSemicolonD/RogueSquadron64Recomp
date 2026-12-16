@@ -59,6 +59,9 @@ struct Environment {
     bool hasBounds = false;
     float bounds[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
 
+    // The player's craft crashes into the water and hovers over it: 1 on, 0 off, -1 the default (on for a mod level, off for a stock one).
+    int solidWater = -1;
+
     std::map<std::string, CutsceneFog> cutscenes;
 };
 
@@ -194,7 +197,28 @@ inline Environment parseEnvironment(const std::string& text, std::vector<std::st
         }
     }
 
+    if (doc.contains("solidWater"))
+    {
+        if (doc["solidWater"].is_boolean()) env.solidWater = doc["solidWater"].get<bool>() ? 1 : 0;
+        else errors.push_back("solidWater is not true or false");
+    }
+
     return env;
+}
+
+// A segment from height y0 moving dy (down is positive) against the water at height water: the fraction along it where it reaches the
+// water, or 0 when it starts under the surface and goes deeper, if that comes before best (the nearest ground hit so far), else best.
+inline float waterHitFraction(float y0, float dy, float water, float best)
+{
+
+    const float gap = water - y0;
+
+    if (dy <= 0.0f || gap >= dy)
+    {
+        return best;
+    }
+
+    return std::min(best, std::max(gap, 0.0f) / dy);
 }
 
 inline FogState applyCutsceneFog(FogState level, const CutsceneFog& c)

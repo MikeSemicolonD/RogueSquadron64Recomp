@@ -1093,6 +1093,72 @@ void rs64_th_loadPlayerStartPosition_800B0060(uint8_t* rdram, recomp_context* ct
     rs64_env_flight_bounds(rdram);
 }
 
+// initGridLayerFromLevelData entry
+void rs64_th_initGridLayerFromLevelData_entry(uint8_t* rdram, recomp_context* ctx) {
+
+    rs64_water_level_set(0);
+}
+
+// initGridLayerFromLevelData 0x80045818
+void rs64_th_initGridLayerFromLevelData_80045818(uint8_t* rdram, recomp_context* ctx) {
+
+    rs64_water_level_set(1);
+}
+
+// updatePlayerCraftPhysics 0x800B2910
+void rs64_th_updatePlayerCraftPhysics_800B2910(uint8_t* rdram, recomp_context* ctx) {
+
+    rs64_water_probe(1);
+}
+
+// updatePlayerCraftPhysics 0x800B2918
+void rs64_th_updatePlayerCraftPhysics_800B2918(uint8_t* rdram, recomp_context* ctx) {
+
+    rs64_water_probe(0);
+}
+
+// tickCutsceneObject 0x800AF38C
+void rs64_th_tickCutsceneObject_800AF38C(uint8_t* rdram, recomp_context* ctx) {
+
+    rs64_water_probe(1);
+}
+
+// tickCutsceneObject 0x800AF394
+void rs64_th_tickCutsceneObject_800AF394(uint8_t* rdram, recomp_context* ctx) {
+
+    rs64_water_probe(0);
+}
+
+// tickCutsceneObject 0x800AF428
+void rs64_th_tickCutsceneObject_800AF428(uint8_t* rdram, recomp_context* ctx) {
+
+    rs64_water_probe(1);
+}
+
+// tickCutsceneObject 0x800AF430
+void rs64_th_tickCutsceneObject_800AF430(uint8_t* rdram, recomp_context* ctx) {
+
+    rs64_water_probe(0);
+}
+
+// sampleTerrainAtNpcPosition 0x80069830
+void rs64_th_sampleTerrainAtNpcPosition_80069830(uint8_t* rdram, recomp_context* ctx) {
+
+    rs64_water_swept(rdram, ctx);
+}
+
+// sampleTerrainAtNpcPosition 0x800698B0
+void rs64_th_sampleTerrainAtNpcPosition_800698B0(uint8_t* rdram, recomp_context* ctx) {
+
+    rs64_water_swept_out(rdram, ctx);
+}
+
+// sampleTerrainSurfaceAtWorldXz 0x80068A88
+void rs64_th_sampleTerrainSurfaceAtWorldXz_80068A88(uint8_t* rdram, recomp_context* ctx) {
+
+    rs64_water_ground(rdram, ctx);
+}
+
 // cinematicSplineWalkerNpcHandler 0x8005C2F0
 void rs64_th_cinematicSplineWalkerNpcHandler_8005C2F0(uint8_t* rdram, recomp_context* ctx) {
 

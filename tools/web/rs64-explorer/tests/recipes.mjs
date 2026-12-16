@@ -257,6 +257,30 @@ export const RECIPES = {
     }
   },
 
+  // A blank level whose whole floor is dug deep under a water plane, the player start left up in the air above the water, so a craft that
+  // dives meets the water long before the ground.
+  'water-deep': {
+    from: 'data/level/lv_2',
+    title: 'Water Deep',
+    description: 'Dive into the sea.',
+    shape: async (tool, sx, sz, page) => {
+      const groundAt = async (at) => (await tool('rs64_terrain_get', { points: [at] })).points[0].y;
+      const top = await groundAt([sx, sz]);
+
+      await tool('rs64_terrain_brush', { tool: 'lower', x: sx, z: sz, radius: 400, amount: 40, square: true, hard: true, followObjects: false });
+
+      const floor = await groundAt([sx, sz]);
+      const step = await page.evaluate(() => new DataView(sculpt.base.buffer, sculpt.base.byteOffset).getFloat32(0x10));
+
+      await tool('rs64_level_look_set', { level: 'data/level/water_deep', water: { on: true, level: Math.round((top + 10) / step), waves: 3, speed: 0.5 } });
+
+      const water = (await tool('rs64_level_look_get', { level: 'data/level/water_deep' })).water;
+
+      console.log('  water-deep ground', top, 'floor', floor, 'water', water, 'world', water.level * step);
+      assert.ok(water.on && floor > water.level * step + 15, 'the pit floor lies well below the water');
+    }
+  },
+
   // A stock Mos Eisley mod: an added camera, an enemy on a new edited path that sets off a trigger area (camera shot + message rule),
   // and a start rule playing an imported recording. The game log shows [shots] and [rules] lines when each fires.
   // Defection at Corellia's stock mission changed through the Level-wide events buttons: Remove on the counter 5 rule, Edit on the shuttle cut
