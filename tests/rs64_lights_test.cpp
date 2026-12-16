@@ -125,6 +125,14 @@ static void testFarSideFirst() {
     CHECK((order[0] == 0) && (oneSide[0] == 0) && (oneSide[3] == 3));
 }
 
+// The dome's two draw modes: prim alpha per panel (The Jade Moon) and vertex alpha in one call (CHICKEN). A textured draw in the same mode is not a dome.
+static void testShieldDraw() {
+    CHECK(shieldDraw(0xFCFFFFFFu, 0xFFFE7638u, 0xC8124A50u));
+    CHECK(shieldDraw(0xFCFFFFFFu, 0xFFFE793Cu, 0x00504A50u));
+    CHECK(!shieldDraw(0xFCFFFFFFu, 0xFFFE793Cu, 0xC8124A50u));
+    CHECK(!shieldDraw(0xFC121824u, 0xFF33FFFFu, 0x00504A50u));
+}
+
 // The map's water plane normal: map y under a scale, a quarter turn about x (y -> z), and a shear that leaves the plane's directions alone.
 static void testAffinePlaneNormalY() {
 
@@ -1736,6 +1744,7 @@ int main() {
     testSpriteLightRadiusCap();
     testCutoutShadeAlpha();
     testFarSideFirst();
+    testShieldDraw();
     testAffinePlaneNormalY();
     testSpriteEmission();
     testSameMatrix();
