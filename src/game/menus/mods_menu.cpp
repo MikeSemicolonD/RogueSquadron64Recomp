@@ -171,6 +171,11 @@ bool mods_on_screen(uint8_t* rdram) {
     return s_mods.shown && !confirm_prompt_shown() && rd_b(rdram, GCMD_OFF + 0x04) == page_id(kModsPage);
 }
 
+// The MODS screens still own the description slot: mods_pass clears it when they are left, and they draw it when they open.
+bool mods_desc_busy() {
+    return s_mods.shown || s_modp.shown || s_text.shown;
+}
+
 bool mod_page_on_screen(uint8_t* rdram) {
     return s_modp.shown && rd_b(rdram, GCMD_OFF + 0x04) == page_id(kModPage);
 }
@@ -207,6 +212,15 @@ std::string mod_file_text(const std::string& id, const char* file)
     const std::vector<char> raw = recomp::mods::read_mod_file(id, file, exists);
 
     return exists ? std::string(raw.begin(), raw.end()) : std::string{};
+}
+
+// A mod's "titles" override of the MODS page names the drop result page too.
+std::string mods_title()
+{
+
+    const auto it = config().titles.find(kModsPage);
+
+    return it != config().titles.end() && !it->second.text.empty() ? it->second.text : mods_text("title", "MODS", "MODS", "MODS");
 }
 
 std::string mod_text_title(int which) {
@@ -256,6 +270,11 @@ std::string mods_wrap_desc(uint8_t* rdram, const std::string& text, int lines)
     auto width = [rdram](const std::string& x) { return font_width(rdram, kModsDescFont, x, kModsDescGap); };
 
     return mp::wrap_text(t, width, kModsDescWidth, lines);
+}
+
+// Text wrapped to at most lines description lines, each of its own lines (a dropped mod's result) starting a new one.
+std::string wrap_paragraphs(uint8_t* rdram, const std::string& s, int lines) {
+    return mp::wrap_paragraphs(s, [rdram](const std::string& line, int left) { return mods_wrap_desc(rdram, line, left); }, lines);
 }
 
 // A mod page's text: the version and authors line, then the whole description (or why the mod failed to open).
@@ -392,7 +411,7 @@ int mods_install(uint8_t* rdram, uint8_t parent)
     std::memcpy(&row_sc, &kModsRowScale, 4);
 
     // A mod's own title override still wins.
-    wr_w(rdram, GCMD_OFF + 0x00, (int32_t)alloc_str(rdram, mods_text("title", "MODS", "MODS", "MODS")));
+    wr_w(rdram, GCMD_OFF + 0x00, (int32_t)alloc_str(rdram, mods_title()));
     wr_h(rdram, GCMD_OFF + 0x52, (int16_t)rs64::menu::title_offset(base, count));
     apply_title(rdram, kModsPage);
 
@@ -1309,21 +1328,8 @@ void mods_frame(uint8_t* rdram, recomp_context* ctx)
     // Each dropped mod's result starts a line of its own.
     if (s_mods.desc_dirty && !s_mods_notice.empty())
     {
-        std::string text;
-        int left = kModsDescLines;
-
-        for (size_t at = 0; at <= s_mods_notice.size() && left > 0;)
-        {
-            const size_t end = std::min(s_mods_notice.find('\n', at), s_mods_notice.size());
-            const std::string w = mods_wrap_desc(rdram, s_mods_notice.substr(at, end - at), left);
-
-            text += (text.empty() ? "" : "\n") + w;
-            left -= 1 + (int)std::count(w.begin(), w.end(), '\n');
-            at = end + 1;
-        }
-
         s_mods.desc_dirty = false;
-        mods_draw_desc(rdram, ctx, text);
+        mods_draw_desc(rdram, ctx, wrap_paragraphs(rdram, s_mods_notice, kModsDescLines));
     }
 
     if (s_mods.desc_dirty)
@@ -1376,19 +1382,16 @@ constexpr uint32_t kDropMaxMs = 1000;
 uint32_t s_last_drop_ms = 0;
 constexpr uint32_t kDropBatchMs = 2000;
 
-// Mods taken from drops, installed one at a time on the MODS page; the one its replace prompt asks about; whether MODS was opened for them.
+// Mods taken from drops, installed one at a time on the menu they were dropped on; the one its replace prompt asks about.
 std::vector<ModFile> s_drop_queue;
 ModFile s_drop_asked;
-bool s_drop_opening = false;
-int s_drop_open_passes = 0;
-constexpr int kDropOpenPasses = 240;
 
-// The press a drop made (opening MODS, or a prompt when prompt is set), kept to make again if the menu did not take it.
+// The press a drop made (a replace prompt, or with no action the main menu's result page), kept to make again if the menu did not take it.
 struct DropPress {
     bool open = false;
     int tries = 0;
     uint8_t target = 0;
-    std::string prompt;
+    std::string prompt, action, text;
     bool retry = false;
 };
 
@@ -1396,15 +1399,14 @@ DropPress s_drop_press;
 constexpr int kDropPressTries = 8;
 constexpr const char* kInstallAction = "install_dropped_mod";
 
-void drop_press(uint8_t* rdram, uint8_t target, const std::string& prompt)
+void drop_press(uint8_t* rdram, uint8_t target, const std::string& prompt, const std::string& action, const std::string& text)
 {
 
-    s_drop_press = { true, 0, target, prompt };
-    s_drop_press.retry = !host_press(rdram, target, prompt, prompt.empty() ? "" : kInstallAction);
+    s_drop_press = { true, 0, target, prompt, action, text };
+    s_drop_press.retry = !host_press(rdram, target, prompt, action, text);
 }
 
 constexpr const char* kModExt = ".nrm";
-constexpr size_t kPromptNameMax = 18;
 
 // The running game holds its mod files open, so installs wait here until the next start (apply_pending_mods).
 fs::path pending_dir() {
@@ -1648,12 +1650,10 @@ void install_dropped(uint8_t* rdram, ModFile m)
                            : kind == mp::Install::Downgrade ? mods_text("drop_downgrade", "DOWNGRADE", "AELTERE VERSION", "RETROGRADER")
                            : mods_text("drop_replace", "REPLACE", "ERSETZEN", "REMPLACER");
 
-    std::string name = menu_font_text(m.name);
-
-    if (name.size() > kPromptNameMax) name.resize(kPromptNameMax);
+    const std::string name = m.name;
 
     s_drop_asked = std::move(m);
-    drop_press(rdram, page_id(kModsPage), verb + " " + name + "?");
+    drop_press(rdram, page_id(kConfirmPage), verb + "?", kInstallAction, name);
 }
 
 std::vector<std::pair<std::string, uint32_t>> take_dropped()
@@ -1688,24 +1688,13 @@ void mods_drop_pass(uint8_t* rdram)
         for (auto& m : dropped_mods(fs::path(std::u8string((const char8_t*)path.c_str())))) s_drop_queue.push_back(std::move(m));
     }
 
-    // Kept through the fade to MODS, when the menu id is neither.
-    if (menu != MENU_MAIN && !at_mods && !s_drop_opening)
-    {
-        s_drop_queue.clear();
-        s_drop_press.open = false;
-    }
-
-    // The main menu stays up through its fade-out once the press is taken; still up after kDropOpenPasses, MODS did not open.
-    if (menu == MENU_MAIN && s_drop_opening && ++s_drop_open_passes > kDropOpenPasses)
-    {
-        fprintf(stderr, "[mods] drop: MODS did not open\n");
-
-        s_drop_queue.clear();
-        s_drop_opening = false;
-        s_drop_press.open = false;
-    }
-
     if (host_press_busy()) return;
+
+    if (menu != MENU_MAIN && !at_mods)
+    {
+        s_drop_queue.clear();
+        s_drop_press.open = false;
+    }
 
     // A press the menu was not taking yet (it had just appeared) goes again, up to kDropPressTries times.
     if (s_drop_press.open)
@@ -1715,7 +1704,7 @@ void mods_drop_pass(uint8_t* rdram)
         if (!lost) {
             s_drop_press.open = false;
         } else if (++s_drop_press.tries <= kDropPressTries) {
-            s_drop_press.retry = !host_press(rdram, s_drop_press.target, s_drop_press.prompt, s_drop_press.prompt.empty() ? "" : kInstallAction);
+            s_drop_press.retry = !host_press(rdram, s_drop_press.target, s_drop_press.prompt, s_drop_press.action, s_drop_press.text);
 
             return;
         } else {
@@ -1728,23 +1717,15 @@ void mods_drop_pass(uint8_t* rdram)
         }
     }
 
-    if (s_drop_queue.empty()) return;
-
-    if (menu == MENU_MAIN)
+    // The main menu draws no description text, so a drop there reports on a page of its own.
+    if (s_drop_queue.empty() && menu == MENU_MAIN && !s_mods_notice.empty())
     {
-        if (!s_drop_opening)
-        {
-            s_drop_opening = true;
-            s_drop_open_passes = 0;
-            drop_press(rdram, page_id(kModsPage), "");
-        }
+        drop_press(rdram, page_id(kConfirmPage), mods_title(), "", std::exchange(s_mods_notice, {}));
 
         return;
     }
 
-    s_drop_opening = false;
-
-    if (!mods_on_screen(rdram)) return;
+    if (s_drop_queue.empty() || (menu != MENU_MAIN && !mods_on_screen(rdram))) return;
 
     ModFile m = std::move(s_drop_queue.front());
 

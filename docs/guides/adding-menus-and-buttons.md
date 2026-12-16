@@ -65,7 +65,7 @@ Menu files are layered in this order. A button with the same `id` as an earlier 
 | --- | --- |
 | `id` | Stable identifier. A later button with the same id overrides this one; other buttons can anchor to it. |
 | `menu` | Where the button goes. Front end: `main_menu`, `options`, `game_settings`, `sound_settings`, `controller_settings` (not while the `controls-menu` mod is enabled: its rebind list owns that screen). Pause: `pause`, `pause_game_settings`. Any other name is a custom page (see [Custom pages](#custom-pages)). |
-| `type` | `action`, `toggle`, `cycle`, `slider`, `submenu`, or `label` (a line the cursor skips, such as a status line). |
+| `type` | `action`, `toggle`, `cycle`, `slider`, `submenu`, `label` (a line the cursor skips, such as a status line), or `notice` (opens a page of text). |
 | `requires` | A condition the button needs to show, or a list of them that must all hold, checked each time the menu is built: `desktop` (not Android), `windows`, `front_end` (not in the pause menu, for settings the game only reads at a level load), `ray_query` (the GPU supports ray queries), `expansion_pak`, `frame_interpolation` (it is on), `restart_required` (a setting read only at launch, such as the renderer backend or VR mode, was changed), `hdr_display` (HDR is on for the game's monitor, or the display offers an HDR swap chain where the system does not say), `hdr_custom_white` (HDR brightness is set by hand, not by Windows), `openxr` (the build has VR support), `mod:<mod id>` (that mod is enabled), `config:<mod id>:<option id>` (that mod config option is set: not its first choice, or non-zero; `config:<option id>` names the button's own mod's), or any condition a native mod registers. A leading `!` asks for the opposite (`"!config:my_mod:hard_mode"`). |
 | `x` / `y` | Position offsets for front-end entries. |
 | `sound` | Front end only: the sound played when the button is pressed, in place of the game's: `confirm` (the usual select), `back`, `reject`, `move`, `toggle`, `type`, `delete`, `none`, or an SFX id from 0 to 127. Without it, submenu buttons play `confirm`, in-place toggles `toggle` and actions nothing. A page's BACK and a `confirm` prompt's NO play `back`. |
@@ -87,7 +87,8 @@ In the front end every page has its title near the top and BACK near the bottom,
 
 ### Fields per type
 
-- **`action`**: `action` (a [behavior key](#behavior-keys)), `label`, and optional `confirm`. A non-empty `confirm` shows a YES/NO prompt with that text; YES runs the action.
+- **`action`**: `action` (a [behavior key](#behavior-keys)), `label`, and optional `confirm`. A non-empty `confirm` shows a YES/NO prompt with that text; YES runs the action. Optional `text` shows in small white letters under the question, up to 3 lines.
+- **`notice`**: `label` (the entry's text), optional `title` (the page heading, default `label`) and `text`. Selecting it opens a page with the title at the top, `text` in small white letters under it (wrapped, up to 12 lines, a `\n` starts a new line) and BACK at the bottom. Front end only: the pause menu leaves it out. Example: the ABOUT entry in [tests/mods/menu-probe](../../tests/mods/menu-probe/roguesq_menu.json).
 - **`toggle`**: `toggle` (a behavior key), `label_on`, `label_off`. The label shows the current state; selecting it flips the state. On `game_settings`, a toggle that `replace`s a native entry relabels in place, like the native STEREO/MONO switch (`replace: crosshairs` is the supported slot). On a custom page, toggles, cycles and sliders relabel in place with no menu transition, except a toggle whose key another button names in `requires` (its change adds or removes lines, so the page rebuilds). Toggles in native menus rebuild the menu.
 - **`cycle`**: `cycle` (a behavior key), `label`. The label shows `LABEL: CHOICE`; selecting it steps to the next choice and wraps. Optional `labels` (one per choice, each a string or a language map) replace the built-in choice text, and `label_other` replaces `CUSTOM`, shown when the setting matches no choice.
 - **`slider`**: `slider` (a behavior key), `label` (title), `label_off` / `label_on` (endpoint text, default OFF/MAX), `min` / `max` / `step`. A slider is the game's own volume widget, with its own value that does not affect audio, on a custom page (front end and pause menu) and in `sound_settings`, where it must `replace` a native entry. Up to three per menu get the widget (its value lives in one of the free settings bytes `0x80130B65`-`67`); past that, or with a `confirm`, a slider is a text bar in the label, stepped on select; `bar_width` (cells, default 10), `bar_filled` (default `|`) and `bar_empty` (default a space) shape it.
@@ -95,7 +96,7 @@ In the front end every page has its title near the top and BACK near the bottom,
 
 ### Languages
 
-The game's text comes in English, German and French (OPTIONS > LANGUAGE, or `--language en|de|fr`). Any text field (`label`, `label_on`, `label_off`, `title`, `confirm`, `label_other` and each `labels` entry) can be a map from language code to text instead of a string; a missing language falls back to `en`:
+The game's text comes in English, German and French (OPTIONS > LANGUAGE, or `--language en|de|fr`). Any text field (`label`, `label_on`, `label_off`, `title`, `confirm`, `text`, `label_other` and each `labels` entry) can be a map from language code to text instead of a string; a missing language falls back to `en`:
 
 ```json
 { "id": "fs_menu", "menu": "game_settings", "type": "toggle", "toggle": "fullscreen",
@@ -270,7 +271,7 @@ All arms fall through to a common tail at `0x800BAF64`, which sets `num_menu_ent
 
 `rebuild_frontend_menu()` in `menu_config.cpp` owns the whole list. After the game builds a menu it reads the native entries, merges the menu's mod buttons by `order` / anchor, drops `hide` / `replace`d natives and empty spacer entries (`label_is_empty()`) past 9 lines, then entries past 12, sorts by order, and writes the list back with a new `num_menu_entries`. It runs from the hook on the common tail (`setupMenuData` at `0x800BAF70`, which calls `rs64_menu_install_main`).
 
-A mod button is a synthesized slot. Toggles and confirm actions get a self-targeting sub-type 1 (`unk74` = current menu id), so selecting one re-runs `setupMenuData`. A confirm action on the main menu targets the `confirm` page instead, so its prompt opens like OPTIONS rather than replaying the main menu's logo intro. That is the only way a label re-commits, because the menu measures text once per build, not per frame. Plain actions use sub-type 4, a no-op the confirm intercept owns. Each written slot records a binding in `s_slot[]` for the intercept.
+A mod button is a synthesized slot. Toggles get a self-targeting sub-type 1 (`unk74` = current menu id), so selecting one re-runs `setupMenuData`. Confirm actions and notices target the `confirm` page instead, from every menu and page (see [The YES/NO confirm](#the-yesno-confirm)). That is the only way a label re-commits, because the menu measures text once per build, not per frame. Plain actions use sub-type 4, a no-op the confirm intercept owns. Each written slot records a binding in `s_slot[]` for the intercept.
 
 ### Input and selection: `menuControllerInput` @ `0x800B47D0`
 
@@ -301,8 +302,10 @@ Sub-type 1 (handler `0x800B521C`) stores `unk74[entry]`'s low byte as the target
 
 Because labels are measured once per build, the confirm prompt rides the game's own menu transition:
 
-- A `confirm` entry is a self-targeting sub-type-1 submenu. Selecting it sets `ConfirmState::Pending`; the fade re-runs `setupMenuData`, and the install hook sees Pending and builds a two-entry YES/NO menu in place of the menu or page the entry is on. B leaves the prompt like NO.
+- A `confirm` entry is a sub-type-1 submenu targeting the `confirm` page. Selecting it sets `ConfirmState::Pending`; the fade builds that page, and the install hook sees Pending and builds a two-entry YES/NO menu there, with `back_menu` (+0x05) set to the menu or page the entry is on. B leaves the prompt like NO. The prompt can't be built in place of the menu it was asked from: the game ignores B whose `back_menu` is the menu shown (`menuControllerInput` 0x800B515C), and on the main menu a rebuild replays the logo intro.
 - YES and NO are also self-targeting submenus: YES runs the action and clears the state, NO just clears it. Each transition back redraws the normal labels.
+- A prompt with no action is a notice: BACK alone, at the bottom, with the title at the top as on a page. A `notice` button opens one, and so does the host itself with `host_press` (a dropped mod's result on the main menu, which draws no description text; it takes the MODS page's `titles` override). The host's REPLACE? for a dropped mod is a `host_press` prompt with an action.
+- A prompt's `text` is wrapped once when its screen is built (3 lines above YES/NO, 12 on a notice) and drawn by `note_frame` in the description slot (`mods_draw_desc`, the same slot as a page's note and the MODS description), once the MODS screens have cleared theirs.
 
 This is why a confirm shows the menu-swipe animation between steps. Live labels (`label_src`) avoid a rebuild by relaying out one entry with `0x800C4C8C(&gCurrentMenuData, 1 << entry, 0)` from the `updateMenuPerFrame` hook (`rs64_menu_frame`).
 

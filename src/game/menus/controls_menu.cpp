@@ -34,9 +34,9 @@ namespace ri = rs64::input;
 constexpr const char* kControlsMod = "controls-menu";
 constexpr const char* kControlsPage = "controls";
 
-// Visible list rows, then RESET TO DEFAULTS and BACK in the last two slots.
-constexpr int kCtlRows = PAGE_ROWS - 2;
-constexpr int kCtlResetSlot = kCtlRows, kCtlBackSlot = kCtlRows + 1;
+// Visible list rows, then RESET TO DEFAULTS and BACK in the last two slots, BACK where other pages have it.
+constexpr int kCtlRows = 7;
+constexpr int kCtlResetSlot = kCtlRows, kCtlBackSlot = kCtlRows + 1, kCtlSlots = kCtlRows + 2;
 constexpr int kCtlTopY = -158;
 constexpr uint32_t kCtlFlashMs = 2000, kCtlQuietMs = 250, kCtlHoldMs = 2000;
 constexpr const char* kCtlReset = "RESET TO DEFAULTS";
@@ -226,7 +226,7 @@ std::string ctl_slot_text(uint8_t* rdram, int i)
 
 // Entry offset for a row drawn at absolute y: the game places entry i at list_base + 36*i - 18*count + offset.
 int16_t ctl_offset_y(int16_t base, int i, int y) {
-    return (int16_t)(y - base - 36 * i + 18 * PAGE_ROWS);
+    return (int16_t)(y - base - 36 * i + 18 * kCtlSlots);
 }
 
 // setupMenuData tail on CONTROLLER SETTINGS (natively just BACK): the list rows (live buffers the frame hook relabels), RESET TO DEFAULTS and BACK.
@@ -258,14 +258,14 @@ int controls_install(uint8_t* rdram)
         s_slot[i] = {};
     }
 
-    const int reset_y = kCtlTopY + kCtlPitch * kCtlRows + kCtlBackGap;
+    const int reset_y = rs64::menu::kPageBackY - kCtlPitch - kCtlBackGap;
 
     write_slot(rdram, kCtlResetSlot, Slot{ (int32_t)alloc_str(rdram, kCtlReset), SUBTYPE_HOST, 0, 0, ctl_offset_y(base, kCtlResetSlot, reset_y), kUnitScale });
     s_slot[kCtlResetSlot] = {};
-    back.y = ctl_offset_y(base, kCtlBackSlot, reset_y + kCtlPitch + kCtlBackGap);
+    back.y = ctl_offset_y(base, kCtlBackSlot, rs64::menu::kPageBackY);
     write_slot(rdram, kCtlBackSlot, back);
     s_slot[kCtlBackSlot] = {};
-    wr_b(rdram, GCMD_OFF + 0x95, (uint8_t)PAGE_ROWS);
+    wr_b(rdram, GCMD_OFF + 0x95, (uint8_t)kCtlSlots);
     wr_b(rdram, GCMD_OFF + 0x94, 0);
     controls_show_model(rdram, true);
 
@@ -274,7 +274,7 @@ int controls_install(uint8_t* rdram)
 
     fprintf(stderr, "[controls] list for device %d, %d rows\n", (int)s_ctl.dev, ctl_total());
 
-    return PAGE_ROWS;
+    return kCtlSlots;
 }
 
 bool controls_on_screen(uint8_t* rdram) {

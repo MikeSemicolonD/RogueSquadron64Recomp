@@ -6,6 +6,7 @@
     { "menu": "menu_probe", "type": "toggle", "toggle": "config:speed", "label": "SPEED" },
     { "menu": "menu_probe", "type": "toggle", "toggle": "@probe_toggle", "label_on": "EXPORT: ON", "label_off": "EXPORT: OFF" },
     { "menu": "menu_probe", "type": "action", "action": "@probe_action", "label": "RUN ACTION" },
-    { "menu": "menu_probe", "type": "action", "action": "@probe_action", "label": "ASK FIRST", "confirm": "RUN IT?" }
+    { "menu": "menu_probe", "type": "action", "action": "@probe_action", "label": "ASK FIRST", "confirm": "RUN IT?", "text": "Runs the probe action." },
+    { "menu": "menu_probe", "type": "notice", "label": "ABOUT", "title": "PROBE NOTICE", "text": "A notice page: its title, this text and BACK." }
   ]
 }

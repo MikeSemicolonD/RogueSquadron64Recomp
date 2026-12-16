@@ -341,6 +341,27 @@ std::string wrap_text(const std::string& s, Width width, int max_w, int max_line
     return out;
 }
 
+// Each line of s wrapped by wrap(line, lines_left) and joined by '\n', at most max_lines lines in all.
+template <typename Wrap>
+std::string wrap_paragraphs(const std::string& s, Wrap wrap, int max_lines)
+{
+
+    std::string text;
+    int left = max_lines;
+
+    for (size_t at = 0; at < s.size() && left > 0;)
+    {
+        const size_t end = std::min(s.find('\n', at), s.size());
+        const std::string w = wrap(s.substr(at, end - at), left);
+
+        text += (text.empty() ? "" : "\n") + w;
+        left -= 1 + (int)std::count(w.begin(), w.end(), '\n');
+        at = end + 1;
+    }
+
+    return text;
+}
+
 // A source line this long or longer was hard-wrapped prose: the next line continues its paragraph. Shorter ones (a list of names) stay lines.
 constexpr size_t kReflowMin = 60;
 

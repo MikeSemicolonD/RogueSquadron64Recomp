@@ -82,7 +82,7 @@ Inspection tools (`frame_summary`, `list_draws`, `get_draw`, `dump_texture`, `vi
 
 ## Input
 
-- `press` holds controller-1 buttons or the stick for N display lists (or until `release`), injected where the BOOT_TARGET driver injects, ahead of keyboard and gamepad. From a freeze, `press` then `step N` plays exactly N frames of that input. Menus and levels are still reached with `launch`'s `ROGUESQ_BOOT_TARGET`: the nav sequencer only runs from boot.
+- `press` holds controller-1 buttons or the stick for N display lists (or until `release`), injected where the BOOT_TARGET driver injects, ahead of keyboard and gamepad. From a freeze, `press` then `step N` plays exactly N frames of that input. Reach a menu page with `call("nav", {"menu": ...})` (see [Settings and menus](#settings-and-menus)), not with presses. Levels are still reached with `launch`'s `ROGUESQ_BOOT_TARGET`.
 - `mouse(actions, delay_ms=150)` sends mouse input in client pixels: `move:x:y`, `click:x:y`, `down`/`up` (optional `:x:y`), `rclick`, `wheel:n` (horizontal, + right) and `vwheel:n` (vertical, + up). The bridge pushes the events into SDL's queue with their own mouse id, which the menus accept without window focus, so the real cursor is untouched.
 - `type_text(text, backspaces, delay_ms=350)` types on the PASSCODES and ENTER NAME letter wheels. Each character is posted to the game window as `WM_CHAR` (SDL_TEXTINPUT) and Backspace as a key down/up, so the window needs no focus. The game must be running, not frozen. Enter on PASSCODES submits the code (ENTER CODE); on ENTER NAME it adds the current letter.
 
