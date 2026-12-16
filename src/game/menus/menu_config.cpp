@@ -33,6 +33,7 @@
 #include "recomp.h"   // recomp_context, recomp_func_t (for mod-provided @exports)
 #include "librecomp/addresses.hpp"
 #include "rs64_toml_hooks.h"
+#include "audio/surround.h"
 #include "game/lang/lang.h"
 #include "game/menus/menu_layout.h"
 #include "game/menus/mods_page.h"
@@ -3193,6 +3194,26 @@ extern "C" int rs64_menu_sfx_swap(recomp_context* ctx)
     return 0;
 }
 
+// The game's sound settings word (mono 0x80) and the STEREO row's label textId, which reads SURROUND while that is chosen.
+constexpr uint32_t kSoundWord = 0x130B50;
+constexpr uint32_t kSoundMono = 0x80;
+constexpr unsigned kStereoTid = 0x74;
+
+// A on the STEREO row steps MONO, STEREO, SURROUND. The game flips its mono bit and redraws the row after this, so the bit is set to the opposite of the next mode's.
+static void sound_row_confirm(uint8_t* rdram, uint8_t e)
+{
+
+    using namespace rs64::audio;
+
+    if (rd_b(rdram, GCMD_OFF + 0x04) != MENU_SOUND_SETTINGS || (int)e != snd_alias_slot(rdram, "stereo")) return;
+
+    const uint32_t word = (uint32_t)rd_w(rdram, kSoundWord);
+    const SoundMode next = next_sound_mode(sound_mode((word & kSoundMono) != 0, rs64::video::surround()), kSurroundOutput);
+
+    wr_w(rdram, kSoundWord, (int32_t)((next == SoundMode::Mono) ? (word & ~kSoundMono) : (word | kSoundMono)));
+    rs64::video::set_surround(next == SoundMode::Surround);
+}
+
 extern "C" void rs64_menu_confirm_main(uint8_t* rdram)
 {
 
@@ -3217,6 +3238,8 @@ extern "C" void rs64_menu_confirm_main(uint8_t* rdram)
 
         return;
     }
+
+    sound_row_confirm(rdram, e);
 
     if (controls_confirm(rdram, e)) return;
     if (mods_confirm(rdram, e)) return;
@@ -3591,6 +3614,9 @@ extern "C" int rs64_menu_slider_channel(int slot) {
 // mod slider OFF/MAX endpoints, and in-place game-settings toggle labels.
 extern "C" unsigned rs64_gof_override(uint8_t* rdram, unsigned textId)
 {
+
+    if (textId == kStereoTid && rs64::audio::kSurroundOutput && rs64::video::surround()) return alloc_str(rdram, "SURROUND");
+
     // In-place game_settings toggles: the replaced native toggle's label textIds show
     // the mod's labels, reflecting the mod's own state.
     for (const auto& t : s_inplace_tgls) {

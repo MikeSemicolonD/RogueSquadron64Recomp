@@ -1,5 +1,7 @@
 #include "audio/audio.h"
+#include "audio/surround.h"
 
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cinttypes>
@@ -48,6 +50,55 @@ static unsigned g_rs64_audio_underruns = 0;
 extern RspExitReason factor5_boot (uint8_t* rdram, uint32_t ucode_addr);
 extern RspExitReason musyx_audio  (uint8_t* rdram, uint32_t ucode_addr);
 extern uint8_t dmem[];
+
+namespace rs64::audio {
+    static RearBlocks g_rears;
+    static std::array<int16_t, kSurroundBlock> g_fold_rear{};
+    static bool g_fold_pending = false;
+    static std::atomic<bool> g_surround_active{ false };
+    static std::atomic<const uint8_t*> g_rdram{ nullptr };
+
+    bool surround_active()
+    {
+        return g_surround_active.load(std::memory_order_relaxed);
+    }
+}
+
+// The mixer's rear (S) buffer in DMEM, 192 samples, about to be folded into L/R.
+static constexpr uint32_t kMixRearDmem = 0xCC0;
+
+// The ucode's DMA write of one 768-byte stereo output buffer passes length - 1.
+static constexpr uint32_t kOutputWriteLen = 0x2FF;
+
+void rs64_musyx_surround_fold()
+{
+
+    using namespace rs64::audio;
+
+    for (uint32_t i = 0; i < kSurroundBlock; i++) {
+        const uint32_t a = kMixRearDmem + i * 2;
+
+        g_fold_rear[i] = (int16_t)((dmem[a ^ 3] << 8) | dmem[(a + 1) ^ 3]);
+    }
+
+    g_fold_pending = true;
+
+    // With the rear going to its own speakers, the fold adds nothing to L/R.
+    if (surround_active()) {
+        std::memset(dmem + kMixRearDmem, 0, kSurroundBlock * sizeof(int16_t));
+    }
+}
+
+void rs64_musyx_surround_write(uint32_t dram, uint32_t len)
+{
+
+    using namespace rs64::audio;
+
+    if (g_fold_pending && (len == kOutputWriteLen)) {
+        g_rears.put(dram & 0x00FFFFFFu, g_fold_rear.data());
+        g_fold_pending = false;
+    }
+}
 
 extern "C" uint32_t g_audio_ucode_data_addr;
 extern "C" uint32_t g_audio_ucode_data_size;
@@ -126,6 +177,7 @@ static RspExitReason musyx_audio_runner(uint8_t* rdram, uint32_t ucode_addr)
         if (hitsS || hitsR) s_samp_found = 1;
     }
 
+    g_rdram = rdram;
     std::memset(dmem, 0, 0xFC0);
     uint32_t ud  = g_audio_ucode_data_addr & 0x00FFFFFFu;
     uint32_t uds = g_audio_ucode_data_size;
@@ -701,6 +753,15 @@ static uint32_t audio_sample_rate = 48000;
 // reopening it clicks, in this game's sound and in other programs'. Sound at another rate goes through audio_resampler.
 static uint32_t audio_device_rate = 0;
 
+// Samples per frame the device takes: 2, or 4 for SURROUND (L, R, rear, rear).
+static uint32_t audio_device_channels = 2;
+static bool audio_device_for_surround = false;
+
+static bool wants_surround()
+{
+    return rs64::audio::kSurroundOutput && rs64::video::surround() && rs64::video::stereo();
+}
+
 static void open_audio_device(uint32_t freq);
 
 #if !defined(__EMSCRIPTEN__)
@@ -716,22 +777,26 @@ static void set_resampler(uint32_t freq)
     }
 
     if (freq != audio_device_rate) {
-        audio_resampler = SDL_NewAudioStream(AUDIO_S16SYS, 2, (int)freq, AUDIO_S16SYS, 2, (int)audio_device_rate);
+        const Uint8 ch = (Uint8)audio_device_channels;
+
+        audio_resampler = SDL_NewAudioStream(AUDIO_S16SYS, ch, (int)freq, AUDIO_S16SYS, ch, (int)audio_device_rate);
     }
 }
 
 #endif
 
-// Hands stereo frames at the game's rate to the device.
+// Hands frames of audio_device_channels samples at the game's rate to the device.
 static void queue_device(const int16_t* data, size_t frames)
 {
+
+    const size_t bytes = frames * audio_device_channels * sizeof(int16_t);
 
 #if !defined(__EMSCRIPTEN__)
 
     if (audio_resampler != nullptr) {
         static std::vector<int16_t> s_converted;
 
-        SDL_AudioStreamPut(audio_resampler, data, (int)(frames * 2 * sizeof(int16_t)));
+        SDL_AudioStreamPut(audio_resampler, data, (int)bytes);
 
         const int ready = SDL_AudioStreamAvailable(audio_resampler);
 
@@ -748,7 +813,7 @@ static void queue_device(const int16_t* data, size_t frames)
 
 #endif
 
-    SDL_QueueAudio(audio_device, data, (Uint32)(frames * 2 * sizeof(int16_t)));
+    SDL_QueueAudio(audio_device, data, (Uint32)bytes);
 }
 
 void set_frequency(uint32_t freq)
@@ -818,6 +883,9 @@ static void open_audio_device(uint32_t freq)
     }
 
     audio_sample_rate = freq;
+    rs64::audio::g_surround_active.store(false, std::memory_order_relaxed);
+    audio_device_channels = 2;
+    audio_device_for_surround = wants_surround();
 
     SDL_AudioSpec desired{};
     desired.freq     = (int)freq;
@@ -827,7 +895,26 @@ static void open_audio_device(uint32_t freq)
 
     const char* device = vr_audio_device();
 
-    audio_device = SDL_OpenAudioDevice(device, 0, &desired, nullptr, 0);
+    // A device with fewer than 4 speakers keeps the stereo fold; one with more takes 4.0 and SDL places it.
+    if (audio_device_for_surround) {
+        SDL_AudioSpec obtained{};
+
+        desired.channels = 4;
+        audio_device = SDL_OpenAudioDevice(device, 0, &desired, &obtained, SDL_AUDIO_ALLOW_CHANNELS_CHANGE);
+
+        if (audio_device && (obtained.channels != 4))
+        {
+            SDL_CloseAudioDevice(audio_device);
+            audio_device = 0;
+            desired.channels = (obtained.channels > 4) ? 4 : 2;
+        }
+
+        if (!audio_device) desired.channels = (obtained.channels > 4) ? 4 : 2;
+    }
+
+    if (!audio_device) {
+        audio_device = SDL_OpenAudioDevice(device, 0, &desired, nullptr, 0);
+    }
 
     if (!audio_device && (device != nullptr)) {
         audio_device = SDL_OpenAudioDevice(nullptr, 0, &desired, nullptr, 0);
@@ -841,6 +928,8 @@ static void open_audio_device(uint32_t freq)
     }
 
     audio_device_rate = freq;
+    audio_device_channels = desired.channels;
+    rs64::audio::g_surround_active.store(audio_device_channels == 4, std::memory_order_relaxed);
 
 #if !defined(__EMSCRIPTEN__)
     set_resampler(freq);
@@ -848,7 +937,7 @@ static void open_audio_device(uint32_t freq)
 
     SDL_PauseAudioDevice(audio_device, 0);
 
-    fprintf(stderr, "[Audio] device OPENED freq=%u on %s, %s driver (output path live)\n", freq, (device != nullptr) ? device : "the default output", SDL_GetCurrentAudioDriver());
+    fprintf(stderr, "[Audio] device OPENED freq=%u channels=%u on %s, %s driver (output path live)\n", freq, audio_device_channels, (device != nullptr) ? device : "the default output", SDL_GetCurrentAudioDriver());
     fflush(stderr);
 }
 
@@ -892,6 +981,11 @@ void queue_samples(int16_t* samples, size_t num_samples)
 
 #endif
 
+    // SURROUND chosen or dropped (or MONO set): the device reopens with the other channel count, and the next mixer task folds or not to match.
+    if (audio_device && (wants_surround() != audio_device_for_surround)) {
+        open_audio_device(audio_sample_rate);
+    }
+
     if (audio_device)
     {
         // Underrun gauge: the device queue was already dry when this buffer arrived (audible gap).
@@ -904,8 +998,8 @@ void queue_samples(int16_t* samples, size_t num_samples)
             static std::vector<int16_t> s_pad;
 
             ++g_rs64_audio_underruns;
-            s_pad.assign((size_t)audio_sample_rate * 40 / 1000 * 2, 0);
-            queue_device(s_pad.data(), s_pad.size() / 2);
+            s_pad.assign((size_t)audio_sample_rate * 40 / 1000 * audio_device_channels, 0);
+            queue_device(s_pad.data(), s_pad.size() / audio_device_channels);
         }
 
         // Diagnostic (ROGUESQ_LOG_AUDIO_OUT=1): confirm PCM flows + silence vs content.
@@ -1057,31 +1151,42 @@ void queue_samples(int16_t* samples, size_t num_samples)
         // The game clock can run faster or slower than real time (ROGUESQ_SPEED, the MCP speed tool). The game's demand-paced audio loop has to drain at that
         // rate too, or everything that waits on sound (cutscene speech and music) stays at 1x: SDL gets one stereo frame for every `rate` the game made.
         const double rate = ultramodern::get_speed();
+        const size_t frames = num_bytes / 4;
+        const int16_t* out = samples;
+
+        // SURROUND: the rear block the mixer took out of this buffer goes to both rear speakers.
+        if (audio_device_channels == 4) {
+            static std::vector<int16_t> s_quad;
+            std::array<int16_t, rs64::audio::kSurroundBlock> rear{};
+            const uint8_t* base = rs64::audio::g_rdram;
+            const uint32_t key = (uint32_t)((const uint8_t*)samples - base);
+
+            if ((base == nullptr) || (frames != rs64::audio::kSurroundBlock) || !rs64::audio::g_rears.take(key, rear.data())) {
+                rear.fill(0);
+            }
+
+            for (int16_t& s : rear) {
+                s = (int16_t)((float)s * gain);
+            }
+
+            s_quad.resize(frames * 4);
+            rs64::audio::build_quad(samples, rear.data(), (uint32_t)frames, s_quad.data());
+            out = s_quad.data();
+        }
 
         if (rate != 1.0)
         {
             static double s_owed = 0.0;
             static std::vector<int16_t> s_out;
-            const size_t frames = num_bytes / 4;
 
-            s_out.clear();
+            rs64::audio::speed_frames(out, frames, audio_device_channels, rate, s_owed, s_out);
 
-            for (size_t f = 0; f < frames; ++f) {
-                s_owed += 1.0 / rate;
-
-                while (s_owed >= 1.0) {
-                    s_out.push_back(samples[f * 2]);
-                    s_out.push_back(samples[f * 2 + 1]);
-                    s_owed -= 1.0;
-                }
-            }
-
-            if (!s_out.empty()) queue_device(s_out.data(), s_out.size() / 2);
+            if (!s_out.empty()) queue_device(s_out.data(), s_out.size() / audio_device_channels);
 
             return;
         }
 
-        queue_device(samples, num_bytes / 4);
+        queue_device(out, frames);
     }
 }
 
@@ -1090,8 +1195,8 @@ size_t get_frames_remaining()
 
     if (!audio_device) return 0;
 
-    // Stereo frames queued at the device's rate, counted at the game's.
-    size_t frames = SDL_GetQueuedAudioSize(audio_device) / 4;
+    // Frames queued at the device's rate, counted at the game's.
+    size_t frames = SDL_GetQueuedAudioSize(audio_device) / (audio_device_channels * sizeof(int16_t));
 
     if ((audio_device_rate != 0) && (audio_device_rate != audio_sample_rate)) {
         frames = (size_t)((uint64_t)frames * audio_sample_rate / audio_device_rate);

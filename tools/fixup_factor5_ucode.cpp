@@ -2,6 +2,7 @@
 // Usage: fixup_factor5_ucode <recompiled.c>...
 #include <cctype>
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <iterator>
 #include <set>
@@ -109,6 +110,27 @@ static std::string fixup(const std::string& original) {
                 l = indent_of(l) + "if (r29 != 0) goto L_13EC;  " + unblock + ": r29==0 (null voice) exits instead of spinning */";
                 break;
             }
+        }
+    }
+
+    // 4.0 surround: the host takes the rear (S) block at the fold into L/R, and pairs it with the output buffer at its 768-byte DMA write.
+    const std::string surround = "/* fixup: surround fold hook */";
+    if (musyx && original.find(surround) == std::string::npos) {
+        bool ok = insert_after(lines, "#include \"librecomp/rsp_vu_impl.hpp\"", {
+            "void rs64_musyx_surround_fold();  " + surround,
+            "void rs64_musyx_surround_write(uint32_t dram, uint32_t len);  " + surround,
+        });
+        ok = insert_after(lines, "L_19A4:", {"    rs64_musyx_surround_fold();  " + surround}) && ok;
+        for (size_t i = 0; ok && i < lines.size(); ++i) {
+            if (lines[i] == "    DO_DMA_WRITE(r7);") {
+                lines.insert(lines.begin() + i, "    rs64_musyx_surround_write(r6, r7);  " + surround);
+                break;
+            }
+            if (i + 1 == lines.size()) ok = false;
+        }
+        if (!ok) {
+            std::fprintf(stderr, "fixup_factor5_ucode: surround anchors not found\n");
+            std::exit(1);
         }
     }
 

@@ -89,6 +89,10 @@ bool subtitles();
 void set_subtitles(bool on);
 bool stereo();
 void set_stereo(bool on);
+
+// "surround": SURROUND on the game's STEREO row, 4.0 output with the rear on its own speakers. The game's mono bit still wins.
+bool surround();
+void set_surround(bool on);
 bool sound_settings_saved();
 void set_sound_settings_saved(bool on);
 

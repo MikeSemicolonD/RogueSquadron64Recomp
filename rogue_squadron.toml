@@ -359,6 +359,11 @@ func = "applyAccountUnlocksToSettings"
 before_vram = 0x8006E198
 text = '{ rs64_th_applyAccountUnlocksToSettings_8006E198(rdram, ctx); }'
 
+# Sound Settings RESTORE DEFAULTS (its only caller) also turns SURROUND off, back to the game's STEREO.
+[[patches.hook]]
+func = "resetMixerVolumesAndFlags"
+text = '{ rs64_th_resetMixerVolumesAndFlags_entry(rdram, ctx); }'
+
 # Per-frame loop counter (blocks on the VI retrace queue each iter, so its rate
 # = the real frame rate). Logs first 4 + every 64th iter.
 [[patches.hook]]

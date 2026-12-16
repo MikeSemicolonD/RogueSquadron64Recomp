@@ -31,6 +31,14 @@ void rs64_th_applyAccountUnlocksToSettings_8006E198(uint8_t* rdram, recomp_conte
     rs64_sound_settings_loaded(rdram);
 }
 
+// resetMixerVolumesAndFlags entry
+void rs64_th_resetMixerVolumesAndFlags_entry(uint8_t* rdram, recomp_context* ctx)
+{
+    (void)rdram;
+    (void)ctx;
+    rs64_sound_settings_restored();
+}
+
 // cinematicLoopBody entry
 void rs64_th_cinematicLoopBody_entry(uint8_t* rdram, recomp_context* ctx)
 {

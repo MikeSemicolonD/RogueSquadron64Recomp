@@ -138,7 +138,7 @@ Anchors and `hide` name native entries by alias:
 - `main_menu`: `start`, `options`.
 - `options`: `biographies`, `elite_rogues`, `passcodes`, `game_settings`, `sound_settings`, `controller_settings`, `back`.
 - `game_settings`: `auto_roll`, `auto_level`, `free_camera`, `crosshairs`, `high_resolution`, `restore_defaults`, `back`.
-- `sound_settings` (slider `replace` targets): `music`, `sound_fx`, `speech`, `subtitles`, `stereo`, `restore_defaults`, `back`. A slider takes the place of the entry it replaces (the demo replaces `stereo`).
+- `sound_settings` (slider `replace` targets): `music`, `sound_fx`, `speech`, `subtitles`, `stereo`, `restore_defaults`, `back`. A slider takes the place of the entry it replaces (the demo replaces `stereo`, the row that steps MONO, STEREO and SURROUND).
 - `pause_game_settings`: `auto_roll`, `auto_level`, `free_camera`, `crosshairs`, `displays`, `cockpit`, `back`. A button without placement goes above BACK, where the game leaves a gap.
 - `controller_settings`: `back`. The game draws a controller diagram over this screen, so give new buttons a `y` that keeps them clear of its labels (BACK itself carries `y` 283). The controls-menu mod replaces the screen while it is enabled, and buttons for it don't show then.
 - `pause`: `continue`, `abort_level`, `game_settings`, `sound_settings`. The title and objectives above CONTINUE stay where they are; a button without placement goes at the end.

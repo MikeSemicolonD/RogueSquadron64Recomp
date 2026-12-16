@@ -1746,6 +1746,12 @@ extern "C" void rs64_sound_settings_loaded(uint8_t* rdram)
     s_sound_loaded = true;
 }
 
+// RESTORE DEFAULTS on the Sound Settings page: the game's own reset sets STEREO, and SURROUND goes with it.
+extern "C" void rs64_sound_settings_restored(void)
+{
+    rs64::video::set_surround(false);
+}
+
 // Each present outside attract demos (which swap in their own settings): a change on the game's page goes to roguesq_video.json.
 extern "C" void rs64_sound_settings_sync(const uint8_t* rdram)
 {
