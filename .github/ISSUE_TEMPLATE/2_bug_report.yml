@@ -82,8 +82,7 @@ body:
     id: logs
     attributes:
       label: Logs
-      description: Start the game with `--log log.txt`, reproduce the problem, then paste or attach `log.txt` from the game folder. For a crash, mention whether a `dumps/crash-dumps/crash_*.dmp` was written (attach it zipped if you can).
-      render: text
+      description: Start the game with `--log log.txt`, reproduce the problem, then attach `log.txt` from the game folder. For a crash, mention whether a `dumps/crash-dumps/crash_*.dmp` was written (attach it zipped if you can).
 
   - type: textarea
     id: recording

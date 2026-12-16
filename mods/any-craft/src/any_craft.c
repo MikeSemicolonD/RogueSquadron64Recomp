@@ -7,8 +7,11 @@
 
 static const volatile unsigned int* const levelDefaultCraft = (const volatile unsigned int*)0x8009EC50;
 
+// The highest vanilla level id (the AT-ST level); above it SELECT LEVEL lists mod levels.
+#define LAST_LEVEL 0x14u
+
 static unsigned int allCraftsMask(unsigned int level) {
-    unsigned int high = (1u << (levelDefaultCraft[level] & 31)) & ~STANDARD_CRAFTS;
+    unsigned int high = level > LAST_LEVEL ? 0 : (1u << (levelDefaultCraft[level] & 31)) & ~STANDARD_CRAFTS;
     switch (level) {
         case 0x03: case 0x06: case 0x08: case 0x0B: case 0x11: case 0x12:
             high = 0;
@@ -20,13 +23,13 @@ static unsigned int allCraftsMask(unsigned int level) {
     return high | STANDARD_CRAFTS;
 }
 
-// Crafts selectable in the hangar.
-RECOMP_PATCH unsigned int getAvailablePlayerCraftFlagsConsiderUnlocks(unsigned int level) {
+// Crafts selectable in the hangar. Forced because the base game hooks both functions for mod levels' craft lists, which this mod overrides.
+RECOMP_FORCE_PATCH unsigned int getAvailablePlayerCraftFlagsConsiderUnlocks(unsigned int level) {
     return allCraftsMask(level);
 }
 
 // Craft icons listed on SELECT LEVEL.
-RECOMP_PATCH unsigned int getAvailablePlayerCraftFlagsIgnoreUnlocks(unsigned int level) {
+RECOMP_FORCE_PATCH unsigned int getAvailablePlayerCraftFlagsIgnoreUnlocks(unsigned int level) {
     return allCraftsMask(level);
 }
 

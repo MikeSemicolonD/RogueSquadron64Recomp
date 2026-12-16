@@ -103,6 +103,8 @@ sudo apt -o Dpkg::Options::="--force-overwrite" install \
 
 Nothing to install on the build host: `tools/release/linux/make-appimage.sh` downloads appimagetool 1.9.1 and the type-2 runtime 20251108 into `~/.cache/rs64-appimage`. On WSL it runs them with `APPIMAGE_EXTRACT_AND_RUN=1` (no FUSE). Players need `libfuse2t64` (or the same variable) to run it.
 
+Each AppImage gets a `.zsync` file next to it. Upload both to the GitHub release so AppImage updaters (AppImageUpdate, Gear Lever) can update in place. They follow the latest full release, not pre-releases.
+
 ### Flatpak
 
 ```sh
