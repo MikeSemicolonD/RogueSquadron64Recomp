@@ -8,7 +8,7 @@ Crash and hang dumps are in [debugging-with-visual-studio.md](debugging-with-vis
 | --- | --- | --- |
 | Unit tests | `cmake --build build --config Release --target rs64_unit_tests` | Host, co-op mod and relay server logic, plus `style_check` |
 | Separate unit tests | `cmake --build build --config Release --target <name>` | `touch_input_test`, `video_config_test`, `transition_gate_test`, `input_bindings_test`, `fault_guard_test` |
-| Smoke test | `python -I tools/debug/smoke/smoke.py run`, then `compare` | Screenshots, game state, frame rate, memory and chase camera against a baseline run, and RetroAchievements triggers |
+| Smoke test | `python -I tools/debug/smoke/smoke.py run`, then `compare` | Screenshots, game state, frame rate, memory, chase camera and pause sliders against a baseline run, and RetroAchievements triggers |
 | Replay hashes | `tools/debug/recordings/run-replays.ps1` (`run-replays.sh` on Linux) | Each mission recording still plays out the same, frame hash by frame hash |
 | Explorer | `node tools/web/rs64-explorer/tests/run_all.mjs` | The RS64 Explorer's library and pages, without the game |
 | Modding docs | `node tools/web/rs64-explorer/tests/test_e2e_docs.mjs <rom.z64>` | Each wiki and guide example done as its page says (in the Explorer by clicking), installed into a copy of the Release game in `build/E2E` and played; logs in `dumps/e2e/`. A scenario's steps are the page's numbered list word for word, so changing a page's steps means changing its scenario, and a new list needs one. `--check` compares only the text, without the ROM (`run_all.mjs` runs it, with `test_doc_labels.mjs`, which looks for every control the wiki names in the Explorer) |
@@ -49,6 +49,10 @@ On Windows, `run` also writes the shader combinations every launch drew to `shad
 | `perf` | Each `video-presets/` preset at real speed | Average frame time grows over 15% on the same GPU and driver |
 | `memory` | The game's memory at the same mission frame over six replays of level 3, not counting the graphics driver's own memory, which rises and falls by itself | Median growth per replay from the third on is over 16 MB |
 | `camera` | Chase-camera distance per craft at each frame rate | Mean distance differs from the 30 fps run by over 5% |
+| `sliders` | A pause slider held left, then right, at each frame rate | Its value after either hold differs from the 30 fps run by more than 1 |
+| `old_mods` | Every mod the last release shipped, all on, in place of the current ones (Windows) | A mod fails to open or load, or is not listed and on in the MODS page |
+| `drops` | Mod files dropped on the window: a new mod, an installed one and a newer build on the main menu, one on MODS, one on OPTIONS (Windows) | The game does not install, report, prompt or ignore each one as it should |
+| `audio` | The game's sound while a mission recording replays | No sound at all, or against the baseline: sound in 10% more or less of the run, 25% louder or quieter, or a quiet stretch 1 s longer |
 | `achievements` | The RecompLauncher events and speedrun board, and the RetroAchievements set's triggers, in each mission recording, replayed with the level's medal cleared | A run sends or triggers other achievements than its `expect` list in the manifest, or a finished mission posts no board for its level |
 
 - `--sections` and `--filter` (folder names, such as `level03`) narrow a run. Images of targets you didn't run show as "not in this run", and `compare` exits non-zero because of them. An image only the current run has shows as "new".

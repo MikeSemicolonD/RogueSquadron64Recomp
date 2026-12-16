@@ -1,6 +1,6 @@
 """Visual + stat smoke test: every target in manifest.toml captured on exact frames, then compared with a baseline run.
 
-  python tools/debug/smoke/smoke.py run [--tag current] [--sections boot,levels,changes,menus,pause,cutscenes,perf,memory,camera] [--filter level00] [--build Release] [--speed 16] [--platforms windows]
+  python tools/debug/smoke/smoke.py run [--tag current] [--sections boot,levels,changes,menus,pause,cutscenes,perf,memory,camera,sliders,old_mods,drops,audio] [--filter level00] [--build Release] [--speed 16] [--platforms windows]
   python tools/debug/smoke/smoke.py compare [--baseline baseline] [--tag current] [--platforms windows]
   python tools/debug/smoke/smoke.py clean
 
@@ -10,6 +10,7 @@ the game state, draw counts, frame times and (in missions) player, camera, wingm
 Make a baseline with `run --tag baseline`. Frame times in the other sections run at --speed; the perf section measures each repo video preset at real speed.
 """
 import argparse
+import array
 import concurrent.futures
 import fnmatch
 import json
@@ -24,6 +25,9 @@ import threading
 import time
 import tomllib
 import traceback
+import urllib.request
+import wave
+import zipfile
 
 from PIL import Image, ImageChops
 
@@ -39,7 +43,7 @@ OUT = os.path.join(REPO, "dumps", "smoke")
 # invincibility: an unflown craft would otherwise crash (the Trench Run walls) and stop the chain on a game over.
 MODS = ["display-settings", "controls-menu", "quit-prompt", "larger_object_pool.nrm", "invincibility.nrm"]
 MOD_IDS = ["display-settings", "controls-menu", "quit-prompt", "larger_object_pool", "invincibility"]
-SECTIONS = ["boot", "levels", "changes", "menus", "pause", "cutscenes", "perf", "memory", "camera", "achievements"]
+SECTIONS = ["boot", "levels", "changes", "menus", "pause", "cutscenes", "perf", "memory", "camera", "sliders", "old_mods", "drops", "audio", "achievements"]
 RECORDINGS = os.path.join(REPO, "tools", "debug", "recordings")
 RA_MOD = "retroachievements"
 GOLD_MOD = "always_gold"
@@ -60,6 +64,8 @@ PLAYER0 = 0x80137DB8
 NPC_SLOTS = 0x80130BB0
 # distanceFromCameraToPoint reads the camera's world position at *0x80138D1C + 0x4C.
 CAMERA_PTR = 0x80138D1C
+# The music, effects and speech volume bytes the SOUND SETTINGS sliders edit.
+VOLUME_BYTES = 0x80130B60
 # An NPC context's first word is its update function.
 WINGMAN_UPDATE = symbol_table()["npcWingmanUpdate"]
 PIXEL_DELTA = 64
@@ -116,7 +122,7 @@ def reset_profile():
         if name.startswith("roguesq_") and name.endswith(".json"):
             os.remove(os.path.join(STAGE, name))
 
-    for name in ("saves", "mod_config"):
+    for name in ("saves", "mod_config", "mods_pending"):
         shutil.rmtree(os.path.join(STAGE, name), ignore_errors=True)
 
     os.makedirs(os.path.join(STAGE, "saves"))
@@ -325,11 +331,332 @@ def hold(game, clock, shots, mission, after_restart=False):
 PAUSE_SETTLE = 40
 
 
-def tap(game, buttons, wait):
-    """Press for 2 frames from a held frame, then hold again `wait` lockstep frames later."""
+def tap(game, buttons, wait, frames=2):
+    """Press for `frames` frames from a held frame, then hold again `wait` lockstep frames later."""
 
-    game.call("press", {"buttons": buttons, "frames": 2})
+    game.call("press", {"buttons": buttons, "frames": frames})
     game.call("step", {"frames": wait, "clock": "ingame", "timeout_s": 120}, 135)
+
+
+def open_pause_page(game, page, scale=1):
+    """From a held mission frame, pause and open the pause page path `page`; False when this platform's menu lacks it. scale stretches the presses and waits
+    for a game running at scale x 30 fps. START can land on a fly-in or skip-intro prompt instead of pausing, so this goes by the page the game reports."""
+
+    settle = PAUSE_SETTLE * scale
+
+    for _ in range(8):
+        if game.call("pause_menu", {})["page"] == 0:
+            break
+
+        tap(game, ["start"], settle, 2 * scale)
+    else:
+        raise RuntimeError("the pause menu did not open")
+
+    for step in [int(s) if s.isdigit() else s for s in str(page).split("/")]:
+        before = game.call("pause_menu", {})["page"]
+
+        if not select_pause_page(game, step, page):
+            return False
+
+        for _ in range(4):
+            tap(game, ["a"], settle, 2 * scale)
+
+            if game.call("pause_menu", {})["page"] != before:
+                break
+
+            game.call("pause_menu", {"page": step})
+        else:
+            raise RuntimeError(f"A did not open {step} on the way to {page}")
+
+    return True
+
+
+def slider_run(out, spec, rate, speed):
+    """One launch with the game logic at `rate` fps: paused on mission second spec["at"], the pause page spec["page"] is opened and the slider on row spec["entry"]
+    held left, then right, for spec["seconds"] game seconds each. Its byte after each is merged into slider_<name>/slider.json, one entry per rate."""
+
+    path = os.path.join(out, f"slider_{spec['name']}", "slider.json")
+    scale = max(1, rate // 30)
+
+    def body(game):
+
+        enter(game, os.path.dirname(path), rate == spec["rates"][0])
+        game.call("pause_at", {"clock": "ingame", "frame": round(spec["at"] * rate), "timeout_s": 240}, 255)
+
+        if not open_pause_page(game, spec["page"], scale):
+            return
+
+        value = lambda: read(game, VOLUME_BYTES + spec["entry"], 1)[0]
+        result = {"start": value()}
+
+        game.call("pause_menu", {"entry": spec["entry"]})
+
+        for way in ("left", "right"):
+            game.call("press", {"buttons": [way], "frames": 0})
+            # Half as long back, so the way back ends mid-range, clear of the slider's end.
+            game.call("step", {"frames": round(spec["seconds"] * rate / (1 if way == "left" else 2)), "clock": "ingame", "timeout_s": 120}, 135)
+            game.call("release")
+            game.call("step", {"frames": PAUSE_SETTLE * scale, "clock": "ingame", "timeout_s": 120}, 135)
+            result[way] = value()
+
+        data = load_json(path) if os.path.exists(path) else {}
+        data[str(rate)] = result
+
+        with open(path, "w") as f:
+            json.dump(data, f, indent=1)
+
+    # The recording is what puts the mission on the fixed step the ingame clock counts.
+    session(out, {"ROGUESQ_BOOT_TARGET": f"level:{spec['level']}"}, body, speed, os.path.join(out, "slider.rec"), {"targetFramerate": rate, "frameInterpolation": False})
+
+
+def pcm_summary(path, window_s=0.1, loud_rms=100):
+    """A WAV's loudness in `window_s` windows: seconds, the fraction of windows with RMS over loud_rms, the longest quiet stretch in seconds, and the mean RMS."""
+
+    with wave.open(path, "rb") as w:
+        rate = w.getframerate()
+        samples = array.array("h", w.readframes(w.getnframes()))
+
+    step = max(1, int(rate * window_s)) * 2
+    levels = []
+
+    for i in range(0, len(samples) - step + 1, step):
+        chunk = samples[i:i + step]
+        levels.append(math.sqrt(sum(v * v for v in chunk) / len(chunk)))
+
+    quiet = longest = 0
+
+    for level in levels:
+        quiet = quiet + 1 if level <= loud_rms else 0
+        longest = max(longest, quiet)
+
+    return {"seconds": round(len(samples) / 2 / rate, 2), "loud": round(sum(level > loud_rms for level in levels) / max(1, len(levels)), 3),
+            "longest_quiet_s": round(longest * window_s, 2), "rms": round(sum(levels) / max(1, len(levels)), 1)}
+
+
+def audio_run(out, spec, speed):
+    """One launch replaying the recording spec["rec"] to mission frame spec["frame"] with the game's mixed sound written to a WAV, summarized (pcm_summary)
+    into audio_<name>/audio.json. The WAV is the synth's own output, before the volume, so a muted run still records it."""
+
+    path = os.path.join(RECORDINGS, spec["rec"])
+    header = recording_header(path)
+    target = os.path.join(out, f"audio_{spec['name']}")
+    pcm = os.path.join(target, "mix.wav")
+
+    def body(game):
+
+        enter(game, target)
+        game.call("pause_at", {"clock": "ingame", "frame": spec["frame"], "timeout_s": 240}, 255)
+
+    os.makedirs(target, exist_ok=True)
+    ok = session(out, {"ROGUESQ_BOOT_TARGET": f"level:{header['level']},{header['craft']}", "ROGUESQ_LS_REPLAY": path, "ROGUESQ_DUMP_PCM": pcm}, body, speed)
+
+    if ok and os.path.exists(pcm):
+        with open(os.path.join(target, "audio.json"), "w") as f:
+            json.dump(pcm_summary(pcm), f, indent=1)
+
+    if os.path.exists(pcm):
+        os.remove(pcm)
+
+
+def drops_run(out, build, release):
+    """One launch that drops mod files on the window as the desktop does (MCP drop_file) and checks what the game does with each: on the main menu a new mod
+    is installed and a page reports it, a copy of an installed one is reported as installed, a newer build of one asks to update it and YES installs it;
+    on MODS a drop installs without leaving the page; elsewhere a drop is ignored. Problems go to drops/drops.json. Installs go to the staged game's
+    mods_pending folder, emptied after."""
+
+    target = os.path.join(out, "drops")
+    built = os.path.join(BUILDS, build, "mods")
+    new_mod = os.path.join(built, "always_gold.nrm")
+    same_mod = os.path.join(STAGE, "mods", "invincibility.nrm")
+    old_build = os.path.join(released_mods(release), "any_craft.nrm")
+    new_build = os.path.join(built, "any_craft.nrm")
+
+    def body(game):
+
+        enter(game, target)
+        problems = []
+
+        def menu():
+
+            return game.call("frame_info").get("menu") or {}
+
+        def wait_menu(test, what):
+
+            for _ in range(80):
+                m = menu()
+
+                if test(m):
+                    return m
+
+                time.sleep(0.25)
+
+            problems.append(f"{what}: the menu read {m.get('title')} {m.get('entries')}")
+
+            return None
+
+        def drop(path, expect, what):
+
+            game.call("drop_file", {"path": os.path.abspath(path)})
+
+            try:
+                game.wait_log(expect, timeout_s=30, from_start=True)
+            except GameError:
+                problems.append(f"{what}: no '{expect}' in the log")
+
+                return False
+
+            return True
+
+        # A menu ignores a press in its first frames, so one is made again until the menu changes.
+        def press_until(button, test, what):
+
+            for _ in range(6):
+                game.call("press", {"buttons": [button], "frames": 2})
+
+                for _ in range(8):
+                    time.sleep(0.25)
+
+                    if test(menu()):
+                        return True
+
+            problems.append(f"{what}: the menu read {menu().get('title')} {menu().get('entries')}")
+
+            return False
+
+        def back_to_main():
+
+            press_until("a", lambda m: m.get("depth") == 1, "BACK from a drop page")
+
+        # The boot target opens OPTIONS, where a drop is ignored; B goes back to the main menu.
+        wait_menu(lambda m: m.get("title") == "OPTIONS", "OPTIONS")
+        drop(new_mod, r"\[mods\] drop ignored outside the main menu and MODS: .*always_gold", "a drop on OPTIONS")
+        press_until("b", lambda m: m.get("depth") == 1, "B on OPTIONS")
+
+        if drop(new_mod, r"\[mods\] drop: always_gold \S+ staged as always_gold\.nrm", "a new mod on the main menu"):
+            if wait_menu(lambda m: m.get("entries") == ["BACK"] and m.get("title") == "MODS", "a new mod's result page"):
+                back_to_main()
+
+        if drop(same_mod, r"\[mods\] drop: invincibility\.nrm \(invincibility\) kind 1", "an installed mod on the main menu"):
+            if wait_menu(lambda m: m.get("entries") == ["BACK"], "an installed mod's result page"):
+                back_to_main()
+
+        # The released build first, then this one: a newer version of an installed mod asks before it replaces it.
+        if drop(old_build, r"\[mods\] drop: any_craft \S+ staged as any_craft\.nrm", "the released any_craft"):
+            if wait_menu(lambda m: m.get("entries") == ["BACK"], "the released any_craft's result page"):
+                back_to_main()
+
+        if drop(new_build, r"\[mods\] drop: any_craft\.nrm \(any_craft\) kind 2", "a newer build of an installed mod"):
+            # YES installs it, then the main menu reports the install on a page of its own.
+            if wait_menu(lambda m: m.get("entries") == ["YES", "NO"] and m.get("title", "").endswith("?"), "the update prompt"):
+                if press_until("a", lambda m: m.get("entries") == ["BACK"], "YES on the update prompt"):
+                    back_to_main()
+
+                if "any_craft 2.1.1 staged" not in game.log_tail(60):
+                    problems.append("YES on the update prompt installed nothing")
+
+        game.call("nav", {"menu": "MODS"})
+        wait_menu(lambda m: m.get("title") == "MODS" and len(m.get("entries", [])) > 2, "the MODS page")
+
+        if drop(new_mod, r"\[mods\] drop: always_gold\.nrm \(always_gold\) kind 1", "a mod on the MODS page"):
+            time.sleep(1)
+
+            if menu().get("title") != "MODS":
+                problems.append(f"a drop on MODS left the page for {menu().get('title')}")
+
+        with open(os.path.join(target, "drops.json"), "w") as f:
+            json.dump({"problems": problems, "log": [line for line in game.log_tail(400).splitlines() if "[mods]" in line] if problems else []}, f, indent=1)
+
+    # Idling on the main menu starts the attract demo, which a faster clock reaches between drops. The boot target keeps the nav sequencer on for the nav call.
+    session(out, {"ROGUESQ_BOOT_TARGET": "menu:OPTIONS"}, body, 2)
+    shutil.rmtree(os.path.join(STAGE, "mods_pending"), ignore_errors=True)
+
+
+def released_mods(release):
+    """The mods folder of `release`'s Windows x64 package, downloaded once into dumps/smoke/releases/<release>/."""
+
+    folder = os.path.join(OUT, "releases", release)
+    mods = os.path.join(folder, "mods")
+
+    if os.path.isdir(mods):
+        return mods
+
+    os.makedirs(folder, exist_ok=True)
+    package = os.path.join(folder, "windows-x64.zip")
+
+    if not os.path.exists(package):
+        url = f"https://github.com/MikeSemicolonD/RogueSquadron64Recomp/releases/download/{release}/RogueSquadron64Recomp-windows-x64-{release}.zip"
+        urllib.request.urlretrieve(url, package + ".part")
+        os.replace(package + ".part", package)
+
+    with zipfile.ZipFile(package) as z:
+        for entry in z.namelist():
+            if entry.replace("\\", "/").startswith("mods/"):
+                z.extract(entry, folder)
+
+    return mods
+
+
+def mod_id(path):
+    """A mod's id from its mod.json: in its folder, or inside the .nrm (a zip)."""
+
+    if os.path.isdir(path):
+        with open(os.path.join(path, "mod.json"), encoding="utf-8") as f:
+            return json.load(f)["id"]
+
+    with zipfile.ZipFile(path) as z:
+        return json.loads(z.read("mod.json"))["id"]
+
+
+def old_mods_run(out, release, skip, speed):
+    """One launch with every mod `release` shipped (but those in `skip`) in place of the staged ones, all enabled: the game must reach the MODS page with each
+    one listed, enabled and opened. Problems go to old_mods_<release>/old_mods.json. The staged mods are put back after."""
+
+    target = os.path.join(out, f"old_mods_{release}")
+    old = released_mods(release)
+    ids = {name: mod_id(os.path.join(old, name)) for name in sorted(os.listdir(old)) if name not in skip}
+    staged = os.path.join(STAGE, "mods")
+    kept = os.path.join(STAGE, "mods_current")
+
+    def body(game):
+
+        enter(game, target)
+        problems = []
+
+        # A mod that fails to load stops the game at boot with an error box, so the menu never comes.
+        try:
+            wait_nav(game, MENU_DONE, from_start=True)
+        except Exception:
+            tail = game.log_tail(60)
+
+            if "Error loading mods:" not in tail:
+                raise
+
+            problems.append(tail.rsplit("Error loading mods:", 1)[-1].strip().replace("\n", "; "))
+        else:
+            listed = game.call("mods")
+            mods = {m["id"]: m for m in listed["mods"]}
+            problems += [f"{f['file']} could not be opened: {f['why']}" for f in listed["failed"]]
+            problems += [f"{name} ({i}) is not listed" for name, i in ids.items() if i not in mods]
+            problems += [f"{name} ({i}) is off" for name, i in ids.items() if i in mods and not mods[i]["enabled"]]
+
+        with open(os.path.join(target, "old_mods.json"), "w") as f:
+            json.dump({"release": release, "mods": ids, "problems": problems}, f, indent=1)
+
+    os.rename(staged, kept)
+
+    try:
+        shutil.copytree(old, staged, ignore=lambda d, names: [n for n in names if d == old and n in skip])
+
+        with open(os.path.join(STAGE, "mods.json"), "w") as f:
+            json.dump({"enabled_mods": list(ids.values()), "mod_order": list(ids.values())}, f, indent=4)
+
+        session(out, {"ROGUESQ_BOOT_TARGET": "menu:MODS"}, body, speed)
+    finally:
+        shutil.rmtree(staged, ignore_errors=True)
+        os.rename(kept, staged)
+
+        with open(os.path.join(STAGE, "mods.json"), "w") as f:
+            json.dump({"enabled_mods": MOD_IDS, "mod_order": MOD_IDS}, f, indent=4)
 
 
 def select_pause_page(game, step, page):
@@ -356,37 +683,9 @@ def pause_settings_cycle(game, at, pages, skip):
 
     game.call("pause_at", {"clock": "ingame", "frame": at, "timeout_s": 240}, 255)
 
-    # START can land on a fly-in or skip-intro prompt instead of pausing, and a page can take an extra press to close, so go by the page the game reports.
-    for _ in range(8):
-        if game.call("pause_menu", {})["page"] == 0:
-            break
-
-        tap(game, ["start"], PAUSE_SETTLE)
-    else:
-        raise RuntimeError("the pause menu did not open")
-
     for page in pages:
-        path = [int(s) if s.isdigit() else s for s in str(page).split("/")]
-        offered = True
-
-        for step in path:
-            before = game.call("pause_menu", {})["page"]
-
-            if not select_pause_page(game, step, page):
-                offered = False
-                break
-
-            for _ in range(4):
-                tap(game, ["a"], PAUSE_SETTLE)
-
-                if game.call("pause_menu", {})["page"] != before:
-                    break
-
-                game.call("pause_menu", {"page": step})
-            else:
-                raise RuntimeError(f"A did not open {step} on the way to {page}")
-
-        rows = game.call("pause_menu", {})["rows"] if offered else []
+        path = str(page).split("/")
+        rows = game.call("pause_menu", {})["rows"] if open_pause_page(game, page) else []
 
         for k, row in enumerate(rows):
             key = row["key"]
@@ -843,6 +1142,29 @@ def run(args):
 
             for rate in cam["rates"]:
                 camera_run(out, run_spec["level"], run_spec["craft"], run_spec.get("cheats", ""), run_spec.get("at", cam["at"]), rate, cam, speed)
+
+    # The released Windows package's mods, so Windows only.
+    if "old_mods" in sections and platform == "windows":
+        release = m["old_mods"]["release"]
+
+        if wanted(f"old_mods_{release}"):
+            old_mods_run(out, release, m["old_mods"].get("skip", []), speed)
+
+    # Drops use a build of a mod from the released Windows package, so Windows only.
+    if "drops" in sections and platform == "windows" and wanted("drops"):
+        drops_run(out, args.build, m["old_mods"]["release"])
+
+    if "audio" in sections:
+        for spec in m["audio"]["runs"]:
+            if wanted(f"audio_{spec['name']}"):
+                audio_run(out, spec, speed)
+
+    if "sliders" in sections:
+        s = m["sliders"]
+
+        if wanted(f"slider_{s['name']}"):
+            for rate in s["rates"]:
+                slider_run(out, s, rate, speed)
 
     if "achievements" in sections and platform == "windows":
         runs = [r for r in m["achievements"]["runs"] if wanted(achievement_folder(r))]
@@ -1357,6 +1679,13 @@ MEMORY_GROWTH_MB = 16
 VRAM_MISSION_MB = 1500
 # A craft's chase camera fails when its mean distance in a phase at any frame rate differs from the 30 fps run's by more than this fraction.
 CAMERA_SPREAD = 0.05
+# A pause slider fails when its byte after a hold at any frame rate is more than this far from the 30 fps run's.
+SLIDER_SPREAD = 1
+# An audio run fails when the fraction of its windows with sound moves this much from the baseline's, its mean loudness this fraction, or its longest
+# quiet stretch grows this many seconds.
+AUDIO_LOUD_SPREAD = 0.1
+AUDIO_RMS_SPREAD = 0.25
+AUDIO_QUIET_S = 1.0
 
 
 def load_json(path):
@@ -1575,6 +1904,58 @@ def compare_rows(baseline, tag, platform):
                     problems.append(f"{rate} fps {name} {r['mean']:.2f} vs {ref[name]['mean']:.2f} at 30")
 
         rows.append((f"{rel} ({', '.join(cells)})", None, problems))
+
+    # Sound is judged against the baseline's summary of the same recording.
+    for root, _, files in os.walk(cur):
+        if "audio.json" not in files:
+            continue
+
+        rel = os.path.relpath(os.path.join(root, "audio.json"), cur)
+        a = load_json(os.path.join(cur, rel))
+        problems = ["silent: no window had sound"] if a["loud"] == 0 else []
+
+        if os.path.exists(os.path.join(base, rel)):
+            b = load_json(os.path.join(base, rel))
+
+            if abs(a["loud"] - b["loud"]) > AUDIO_LOUD_SPREAD:
+                problems.append(f"sound in {a['loud']:.0%} of the run vs {b['loud']:.0%}")
+
+            if b["rms"] and abs(a["rms"] / b["rms"] - 1) > AUDIO_RMS_SPREAD:
+                problems.append(f"loudness {a['rms']} vs {b['rms']}")
+
+            if a["longest_quiet_s"] > b["longest_quiet_s"] + AUDIO_QUIET_S:
+                problems.append(f"quiet for {a['longest_quiet_s']} s vs {b['longest_quiet_s']} s")
+
+        rows.append((f"{rel} ({a['seconds']} s, sound {a['loud']:.0%}, rms {a['rms']}, longest quiet {a['longest_quiet_s']} s)", None, problems))
+
+    # Released mods and drops are judged by what the run found, not against the baseline.
+    for root, _, files in os.walk(cur):
+        if "old_mods.json" in files:
+            data = load_json(os.path.join(root, "old_mods.json"))
+            rows.append((f"{os.path.relpath(os.path.join(root, 'old_mods.json'), cur)} ({len(data['mods'])} mods from {data['release']})", None, data["problems"]))
+
+        if "drops.json" in files:
+            rows.append((os.path.relpath(os.path.join(root, "drops.json"), cur), None, load_json(os.path.join(root, "drops.json"))["problems"]))
+
+    # A pause slider is judged within the current run too: each frame rate against the 30 fps run.
+    for root, _, files in os.walk(cur):
+        if "slider.json" not in files:
+            continue
+
+        rel = os.path.relpath(os.path.join(root, "slider.json"), cur)
+        data = load_json(os.path.join(cur, rel))
+        ref = data.get("30")
+
+        if not ref:
+            rows.append((rel, None, ["no 30 fps run"]))
+            continue
+
+        problems = [f"{rate} fps {way} {r[way]} vs {ref[way]} at 30" for rate, r in data.items() for way in ("left", "right") if abs(r[way] - ref[way]) > SLIDER_SPREAD]
+
+        if ref["left"] == ref["start"] or ref["right"] == ref["left"]:
+            problems.append("the slider did not move at 30 fps")
+
+        rows.append((f"{rel} ({', '.join(f'{rate}: {r['left']} {r['right']}' for rate, r in data.items())})", None, problems))
 
     return base, cur, [(rel, pct, *split_known(rel, problems, known)) for rel, pct, problems in rows]
 

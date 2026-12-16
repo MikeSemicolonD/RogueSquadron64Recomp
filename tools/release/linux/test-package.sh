@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Checks one Linux package (RogueSquadron64Recomp-linux-<arch>-*.tar.xz, *.AppImage or *.flatpak) and prints PASS/FAIL/SKIP lines; exits 1 on any FAIL.
 # Usage: tools/release/linux/test-package.sh <package> [--boot <rom>] [--replay <rom> <save> <recording.rec>]
-#   always: arch of every binary, glibc floor, no host-only libraries bundled, launcher bits, no ROM/saves inside, --help (foreign arches via qemu)
+#   always: arch of every binary, glibc floor, no host-only libraries bundled, launcher bits, no ROM, saves or pending mods inside, no MCP bridge, --help (foreign arches via qemu)
 #   --boot: 90 s headless boot with the fake controller (host arch only); must reach SELECT GAME with no fault
 #   --replay: tarball only, host arch only; lockstep replay with the given save seeded, compared against <recording>.hash
 set -uo pipefail
@@ -54,11 +54,13 @@ check_tree() {
     local host_libs
     host_libs="$(for f in "$libdir"/*; do b="$(basename "$f")"; [[ "$b" =~ $skip || "$b" =~ $skip_family ]] && echo "$b"; done)"
     [ -z "$host_libs" ] && pass "no-host-libs ($(ls "$libdir" | wc -l) bundled)" || fail "no-host-libs" "$(echo $host_libs)"
+    # The bridge's own method name, compiled in only with RS64_MCP.
+    grep -qa rdram_read "$exe" && fail "no-mcp" "built with the MCP bridge" || pass "no-mcp"
 }
 
 check_no_rom() {
     local found
-    found="$(find "$1" \( -iname '*.z64' -o -iname '*.n64' -o -iname '*.v64' -o -name saves \) | head -3)"
+    found="$(find "$1" \( -iname '*.z64' -o -iname '*.n64' -o -iname '*.v64' -o -name saves -o -name mods_pending \) | head -3)"
     [ -z "$found" ] && pass "no-rom-or-saves" || fail "no-rom-or-saves" "$found"
 }
 

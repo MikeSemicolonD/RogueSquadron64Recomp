@@ -49,6 +49,48 @@ function Invoke-Wsl([string]$script) {
     wsl.exe -d $WslDistro -e bash -lc "echo $b64 | base64 -d | bash -l"
 }
 
+# Throws when a zip package (Windows zip, macOS zip, Android APK) ships the MCP bridge, a ROM, saves, settings or pending mods, or mods other than mods/platforms.json lists.
+function Test-ZipPackage([string]$file, [string]$platform) {
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $modsAt = @{ windows = "mods/"; macos = ".app/Contents/Resources/mods/"; android = "assets/mods/" }[$platform]
+    $exeAt = @{ windows = "RogueSquadron64Recomp.exe"; macos = ".app/Contents/MacOS/RogueSquadron64Recomp"; android = "lib/arm64-v8a/libmain.so" }[$platform]
+    $zip = [IO.Compression.ZipFile]::OpenRead($file)
+    try {
+        $names = @($zip.Entries | ForEach-Object { $_.FullName -replace '\\', '/' })
+        $problems = @()
+        $shipped = @($names | ForEach-Object { $i = $_.IndexOf($modsAt); if ($i -ge 0) { $_.Substring($i + $modsAt.Length).Split('/')[0] } } | Where-Object { $_ -and $_ -ne "index.txt" } | Sort-Object -Unique)
+        $listed = @((Get-Content mods\platforms.json -Raw | ConvertFrom-Json).($(if ($platform -eq "android") { "android" } else { "desktop" })) | Where-Object { $_ -ne "steam-relay" })
+
+        # An APK built with the Discord SDK (app/libs/discord_partner_sdk.aar) adds the discord-status mod.
+        if ($platform -eq "android" -and $names -contains "lib/arm64-v8a/libdiscord_bridge.so") { $listed += "discord-status" }
+        $listed = @($listed | Sort-Object -Unique)
+        $diff = Compare-Object $listed $shipped
+        if ($diff) { $problems += "mods differ from platforms.json: " + (($diff | ForEach-Object { $(if ($_.SideIndicator -eq "<=") { "missing " } else { "unlisted " }) + $_.InputObject }) -join ", ") }
+        $bad = @($names | Where-Object { $_ -match '(?i)\.(z64|n64|v64)$|(^|/)(saves|mods_pending)/|(^|/)mods\.json$' -or ($_ -match '(^|/)roguesq_[^/]*\.json$' -and $_ -notmatch '(^|/)(mods|video-presets)/') })
+        if ($bad) { $problems += "must not ship: " + ($bad[0..2] -join ", ") }
+        $exe = $zip.Entries | Where-Object { ($_.FullName -replace '\\', '/').EndsWith($exeAt) } | Select-Object -First 1
+        if (-not $exe) {
+            $problems += "no $exeAt"
+        } else {
+            $ms = New-Object IO.MemoryStream
+            $s = $exe.Open()
+            $s.CopyTo($ms)
+            $s.Close()
+            # The bridge's own method name, compiled in only with RS64_MCP.
+            if ([Text.Encoding]::ASCII.GetString($ms.ToArray()).Contains("rdram_read")) { $problems += "the game was built with the MCP bridge" }
+        }
+        if ($platform -eq "windows" -and $names -notcontains "recomplauncher.json") { $problems += "no recomplauncher.json" }
+        if ($problems) { throw "$(Split-Path $file -Leaf): $($problems -join '; ')" }
+    }
+    finally { $zip.Dispose() }
+}
+
+# Runs tools/release/linux/test-package.sh (no boot) on a Linux package in WSL.
+function Test-LinuxPackage([string]$file) {
+    $wslFile = (wsl.exe -d $WslDistro -e wslpath -a ($file -replace '\\', '/')).Trim()
+    Invoke-Checked "test $(Split-Path $file -Leaf)" { Invoke-Wsl ('bash "$(wslpath -a ''' + ($repo -replace '\\', '/') + ''')/tools/release/linux/test-package.sh" ' + "'$wslFile'") }
+}
+
 function Build-Windows([string]$arch, [string]$buildDir, [string]$cmakeArch) {
     if (-not (Test-Path "$buildDir\CMakeCache.txt")) {
         Invoke-Checked "configure $arch" { cmake -B $buildDir -G "Visual Studio 17 2022" -A $cmakeArch -T ClangCL "-DN64RECOMP_EXE=$repo/build/Debug/N64Recomp.exe" }
@@ -87,6 +129,7 @@ function Build-Windows([string]$arch, [string]$buildDir, [string]$cmakeArch) {
     $zip = Join-Path $out "RogueSquadron64Recomp-windows-$arch-$Version.zip"
     Compress-Archive -Path "$stage\*" -DestinationPath $zip -Force
     Remove-Item -Recurse -Force $stage
+    Test-ZipPackage $zip "windows"
     return $zip
 }
 
@@ -107,6 +150,8 @@ foreach ($target in $Only) {
                     "bash tools/release/linux/make-appimage.sh '$wslOut' x86_64 '$($wslOut.Substring(0, $wslOut.LastIndexOf('/')))/RogueSquadron64Recomp-$Version-x86_64.AppImage'; " +
                     "if command -v flatpak-builder >/dev/null; then bash tools/release/linux/make-flatpak.sh '$wslOut' x86_64 '$($wslOut.Substring(0, $wslOut.LastIndexOf('/')))/RogueSquadron64Recomp-$Version-x86_64.flatpak'; fi"
                 Invoke-Checked "linux-x64" { Invoke-Wsl $script }
+                Test-LinuxPackage $file
+                Test-LinuxPackage (Join-Path $out "RogueSquadron64Recomp-$Version-x86_64.AppImage")
             }
             { $_ -in "linux-arm64", "linux-armhf", "linux-i386" } {
                 $arch = $target -replace '^linux-', ''
@@ -114,6 +159,8 @@ foreach ($target in $Only) {
                 $wslOutDir = (wsl.exe -d $WslDistro -e wslpath -a ($out -replace '\\', '/')).Trim()
                 $script = "RS64_VERSION='$Version' " + 'bash "$(wslpath -a ''' + ($repo -replace '\\', '/') + ''')/tools/release/linux/cross-build.sh" ' + "$arch Release '$wslOutDir'"
                 Invoke-Checked $target { Invoke-Wsl $script }
+                Test-LinuxPackage $file
+                Test-LinuxPackage (Join-Path $out "RogueSquadron64Recomp-$Version-$(@{ arm64 = 'aarch64'; armhf = 'armhf'; i386 = 'i686' }[$arch]).AppImage")
             }
             "macos" {
                 $file = Join-Path $out "RogueSquadron64Recomp-macos-$Version.zip"
@@ -122,6 +169,7 @@ foreach ($target in $Only) {
                     'bash tools/release/macos/cross-build.sh arm64 Release; bash tools/release/macos/cross-build.sh x86_64 Release; ' +
                     "bash tools/release/macos/package.sh '$wslOut' `"`$HOME/rs64-build-macos-arm64-release`" `"`$HOME/rs64-build-macos-x86_64-release`""
                 Invoke-Checked "macos" { Invoke-Wsl $script }
+                Test-ZipPackage $file "macos"
             }
             "android" {
                 Push-Location android
@@ -129,6 +177,7 @@ foreach ($target in $Only) {
                 $apk = Get-ChildItem android\app\build\outputs\apk\release\*.apk | Select-Object -First 1
                 $file = Join-Path $out "RogueSquadron64Recomp-android-arm64-$Version.apk"
                 Copy-Item $apk.FullName $file
+                Test-ZipPackage $file "android"
             }
             "modtool" {
                 & "$PSScriptRoot\package-modtool.ps1" -Version $Version -OutDir (Split-Path $out -Parent) -WslDistro $WslDistro | Out-Host

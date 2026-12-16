@@ -1889,7 +1889,7 @@ def serve():
 
     @tool()
     def mods(set: dict[str, bool] | None = None) -> dict:
-        """Every installed mod: id, name, enabled, runtime_toggleable (false = a change applies at the next start) and achievements_ok (false = while it is on, missions do not count for achievements).
+        """Every installed mod: id, name, enabled, runtime_toggleable (false = a change applies at the next start) and achievements_ok (false = while it is on, missions do not count for achievements), then failed: each mod file the game could not open, with why.
         set {"<mod id>": true/false} switches mods as the in-game MODS page does and saves mods.json. changed lists what each mod now reads."""
         return game.call("mods", {"set": set} if set else {})
 
