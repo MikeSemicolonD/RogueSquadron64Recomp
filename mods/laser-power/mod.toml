@@ -1,0 +1,28 @@
+[manifest]
+id = "laser_power"
+version = "1.0.0"
+display_name = "Laser Power"
+description = "Sets how much damage your lasers deal. The game's own is 10. Advanced lasers still double it. Takes effect at the next mission start."
+short_description = "Adjust the damage your lasers deal."
+authors = ["RogueSquadron64Recomp"]
+game_id = "rs64"
+minimum_recomp_version = "0.0.0"
+enabled_by_default = false
+
+[[manifest.config_options]]
+id = "damage"
+name = "Laser damage"
+description = "Damage of each of your laser bolts. The game's own is 10."
+type = "Number"
+min = 10
+max = 500
+step = 10
+precision = 0
+percent = false
+default = 10
+
+[inputs]
+elf_path = "build/mod.elf"
+mod_filename = "laser_power"
+func_reference_syms_file = "../../syms/rogue_squadron.syms.toml"
+data_reference_syms_files = [ "../../syms/rogue_squadron.datasyms.toml" ]
