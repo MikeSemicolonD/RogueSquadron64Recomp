@@ -1068,7 +1068,7 @@ class Game:
             p = vec(it + 0x10)
             d = [p[k] - me[k] for k in range(3)]
             bearing = math.degrees((math.atan2(d[0], d[2]) - heading + math.pi) % (2 * math.pi) - math.pi)
-            items.append({"dat": i, "name": ram.cstr(u32(it + 0xC)), "state": state, "effect": " ".join(effect), "dist": round(math.hypot(d[0], d[2]), 1), "bearing": round(bearing, 1)})
+            items.append({"dat": i, "slot": slot, "pos": [round(v, 2) for v in p], "name": ram.cstr(u32(it + 0xC)), "state": state, "effect": " ".join(effect), "dist": round(math.hypot(d[0], d[2]), 1), "bearing": round(bearing, 1)})
         return {
             "level": u32(0x80130B70),
             "flags": {i + 1: v for i, v in enumerate(flags) if v},
