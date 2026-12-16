@@ -728,6 +728,7 @@ These come from the original game or are kept on purpose. Don't chase them as bu
 - A freeze of about a quarter second on the last cutscene frame before the main menu. `waitForMusyXAudioTaskDone` waits for 16 audio sub-frames in real time, as hardware does.
 - A glider (V-wing, snowspeeder) on Taloraan sinks out of the cloud deck with the camera pitched down. Gliders cap their altitude at a hover height above the ground, and Taloraan's heightmap lies about 620 units below the level floor. The base game keeps this. The Any Craft, Any Mission mod raises the hover height on such levels ([any_craft.c](../../mods/any-craft/src/any_craft.c)).
 - The Taloraan attract demo is not frame-interpolated, because its cloud sheets step under interpolation. Demo gameplay logic stays at 30 fps since each frame consumes one recorded input.
+- In the intro's trench shot, the proton torpedo's red trail ends short of the torpedo in 4:3 at 30 fps too. The camera sits close behind it, so the trail's newest segment, a fraction of a frame old, shows as a gap.
 - Trench Run walls are shaded in full detail by the whole-map terrain pass, where the original's coarse color grid blends floor light onto them.
 - NPC context `+0x1A` is the dispatcher's re-entrancy guard (`slotDispatcherIter` raises it around each handler call, and a destroy is deferred while it is non-zero). It is not a reference count.
 
