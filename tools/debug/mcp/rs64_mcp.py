@@ -653,6 +653,10 @@ class Game:
                 game_env["ROGUESQ_LS_RECORD"] = self.game_path(record)
         game_env.update({k: str(v) for k, v in (env or {}).items()})
 
+        # A Windows path in a caller's variable (a replay, a PCM dump) is read by a WSL game at its /mnt path.
+        if platform == "linux" and WINDOWS:
+            game_env = {k: wsl_path(v) if re.match(r"^[A-Za-z]:[\\/]", v) else v for k, v in game_env.items()}
+
         game_args = ["--mcp-port", str(self.port), "--mute", "--unfocused"] + list(args or [])
         log = open(self.log_path, "wb")
 
@@ -1066,16 +1070,16 @@ class Game:
             # Slot 0xFFFF: not spawned yet, or killed and removed.
             state = "inactive" if slot == 0xFFFF else ("dead" if not ok(ctx, 0x40) or u16(ctx + 0x14) & 0x10 else "alive")
             p = vec(it + 0x10)
-            d = [p[k] - me[k] for k in range(3)]
-            bearing = math.degrees((math.atan2(d[0], d[2]) - heading + math.pi) % (2 * math.pi) - math.pi)
-            items.append({"dat": i, "slot": slot, "pos": [round(v, 2) for v in p], "name": ram.cstr(u32(it + 0xC)), "state": state, "effect": " ".join(effect), "dist": round(math.hypot(d[0], d[2]), 1), "bearing": round(bearing, 1)})
-        return {
             live_at = u32(ctx + 8) if state == "alive" else 0
 
             # A live unit is where it is now (context +8 points at its position), not where the level placed it.
             if ok(live_at, 12) and all(math.isfinite(v) for v in vec(live_at)):
                 p = vec(live_at)
 
+            d = [p[k] - me[k] for k in range(3)]
+            bearing = math.degrees((math.atan2(d[0], d[2]) - heading + math.pi) % (2 * math.pi) - math.pi)
+            items.append({"dat": i, "slot": slot, "pos": [round(v, 2) for v in p], "name": ram.cstr(u32(it + 0xC)), "state": state, "effect": " ".join(effect), "dist": round(math.hypot(d[0], d[2]), 1), "bearing": round(bearing, 1)})
+        return {
             "level": u32(0x80130B70),
             "flags": {i + 1: v for i, v in enumerate(flags) if v},
             "counts": {i + 1: v for i, v in enumerate(counts) if v},

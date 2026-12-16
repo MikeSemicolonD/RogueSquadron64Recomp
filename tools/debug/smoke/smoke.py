@@ -78,6 +78,15 @@ MENU_DONE = r"\[nav\] menu: path done"
 NAV_STUCK = r"\[nav\] stuck"
 
 
+def wsl_build():
+    """The Windows path of the WSL build this platform runs from a Windows host, or None."""
+
+    if platform == "pi" or (platform == "linux" and WINDOWS):
+        return subprocess.run(["wsl.exe", "-e", "bash", "-lc", f"wslpath -w ~/{PI_BUILD if platform == 'pi' else LINUX_BUILD}"], capture_output=True).stdout.decode("utf-8", "replace").replace("\0", "").strip()
+
+    return None
+
+
 def stage(build):
     """Copies the platform's game and the host build's ROM and mods (data and .nrm mods are the same on every platform) into STAGE."""
 
@@ -97,9 +106,8 @@ def stage(build):
                 or (platform == "linux" and not WINDOWS and name == "RogueSquadron64Recomp"):
             shutil.copy2(os.path.join(src_dir, name), STAGE)
 
-    if platform == "pi" or (platform == "linux" and WINDOWS):
-        linux_dir = subprocess.run(["wsl.exe", "-e", "bash", "-lc", f"wslpath -w ~/{PI_BUILD if platform == 'pi' else LINUX_BUILD}"], capture_output=True).stdout.decode("utf-8", "replace").replace("\0", "").strip()
-        shutil.copy2(os.path.join(linux_dir, "RogueSquadron64Recomp"), STAGE)
+    if wsl_build():
+        shutil.copy2(os.path.join(wsl_build(), "RogueSquadron64Recomp"), STAGE)
 
     for mod in MODS:
         src = os.path.join(src_dir, "mods", mod)
@@ -736,7 +744,8 @@ def all_mods_run(out, build, runs, speed):
                    "ROGUESQ_LS_CLEAR_MEDAL": "1", "ROGUESQ_LS_GOD": "0"}
             session(out, env, body, speed)
 
-    with_mods(os.path.join(BUILDS, build, "mods"), names, run)
+    # Native mods hold a library built for the platform, so a WSL-built game takes its own build's mods.
+    with_mods(os.path.join(wsl_build() or os.path.join(BUILDS, build), "mods"), names, run)
 
 
 def select_pause_page(game, step, page):
@@ -1230,7 +1239,8 @@ def run(args):
         if wanted(f"old_mods_{release}"):
             old_mods_run(out, release, m["old_mods"].get("skip", []), speed)
 
-    if "all_mods" in sections:
+    # Android's mods are packed into the APK, so desktop builds only.
+    if "all_mods" in sections and platform != "android":
         runs = [r for r in m["all_mods"]["runs"] if wanted(f"all_mods_{os.path.dirname(r['rec'])}")]
 
         if runs:
