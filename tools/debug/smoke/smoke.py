@@ -1522,7 +1522,8 @@ def achievements_run(out, runs, build, speed):
                         if "no log line matched" not in str(e):
                             raise
 
-                game.call("pause_at", {"clock": "menu.results", "frame": 60, "timeout_s": 120}, 255)
+                # Only the 19 story levels end in a debrief; the bonus levels (CHICKEN) go straight back to the main menu.
+                game.call("pause_at", {"clock": "menu.results" if level < 19 else "menu.main", "frame": 60, "timeout_s": 120}, 255)
 
                 with open(game.log_path, "rb") as f:
                     lines = f.read().decode("utf-8", "replace").splitlines()

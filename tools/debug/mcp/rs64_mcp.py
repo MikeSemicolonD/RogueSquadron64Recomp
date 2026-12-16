@@ -1070,6 +1070,12 @@ class Game:
             bearing = math.degrees((math.atan2(d[0], d[2]) - heading + math.pi) % (2 * math.pi) - math.pi)
             items.append({"dat": i, "slot": slot, "pos": [round(v, 2) for v in p], "name": ram.cstr(u32(it + 0xC)), "state": state, "effect": " ".join(effect), "dist": round(math.hypot(d[0], d[2]), 1), "bearing": round(bearing, 1)})
         return {
+            live_at = u32(ctx + 8) if state == "alive" else 0
+
+            # A live unit is where it is now (context +8 points at its position), not where the level placed it.
+            if ok(live_at, 12) and all(math.isfinite(v) for v in vec(live_at)):
+                p = vec(live_at)
+
             "level": u32(0x80130B70),
             "flags": {i + 1: v for i, v in enumerate(flags) if v},
             "counts": {i + 1: v for i, v in enumerate(counts) if v},
@@ -1741,7 +1747,7 @@ def serve():
 
     @tool()
     def pause_at(clock: str, frame: int, timeout_s: float = 120, next: bool = False, speed: float | None = None) -> dict:
-        """Hold the game so the picture is `frame` of `clock`, then freeze RT64 on it. Clocks: cutscene (the cutscene's own frames; the boot logos, attract cutscenes and mission cutscenes), crawl, ingame (a recording's or replay's frame since the mission started; ls is the old name), or a game state id (mission, menu.main, ...; frames since entered). Use the clock the moment belongs to: a RenderDoc capture is named after the clocks running when it was taken (cap_cutscene-412_...), and those are the numbers to pass here. Launches run with ROGUESQ_FIXED_STEP=1, so game time advances one frame per frame and each of these frame numbers is the same picture on every launch. dl (display lists since boot) still depends on load times and is refused here (pause_now and step use it within a run). A frame already passed needs a relaunch, or next=true to wait for the clock to start over (the next cutscene, or the next mission for ingame); a run already going but short of `frame` counts. To freeze what is on screen now use pause_now; reading RDRAM needs no pause. speed (e.g. 16) runs the game that fast while waiting and puts the old speed back once held, landing on the same frame."""
+        """Hold the game so the picture is `frame` of `clock`, then freeze RT64 on it. Clocks: cutscene (the cutscene's own frames; the boot logos, attract cutscenes and mission cutscenes), crawl, ingame (frames since the mission started, the recording's frame numbers in a recording or replay; ls is the old name), or a game state id (mission, menu.main, ...; frames since entered). Use the clock the moment belongs to: a RenderDoc capture is named after the clocks running when it was taken (cap_cutscene-412_...), and those are the numbers to pass here. Launches run with ROGUESQ_FIXED_STEP=1, so game time advances one frame per frame and each of these frame numbers is the same picture on every launch. dl (display lists since boot) still depends on load times and is refused here (pause_now and step use it within a run). A frame already passed needs a relaunch, or next=true to wait for the clock to start over (the next cutscene, or the next mission for ingame); a run already going but short of `frame` counts. To freeze what is on screen now use pause_now; reading RDRAM needs no pause. speed (e.g. 16) runs the game that fast while waiting and puts the old speed back once held, landing on the same frame."""
         if clock == "dl":
             raise RuntimeError("dl frames drift between launches: pause on the cutscene/crawl/ingame/state clock the moment belongs to (a capture's name lists them), or pause_now and step")
 

@@ -176,6 +176,7 @@ runs = [
   { rec = "16-beggars-canyon/beggars_canyon_20261119_200217.rec", gold = true },
   { rec = "07-assault-on-kile-ii/assault_on_kile_ii_20261119_194907.rec" },
   { rec = "18-the-battle-of-hoth/the_battle_of_hoth_20261120_165913.rec" },
+  { rec = "ai/20-chicken/jev/chicken_agent_rules_20261216_132021.rec" },
 ]
 
 # Achievements: each mission recording (under tools/debug/recordings) replayed with its level's medal cleared first, listing exactly the achievements it must
@@ -205,6 +206,7 @@ runs = [
     "Supreme Allied Commander"] },
   { rec = "17-the-death-star-trench-run/the_death_star_trench_run_20261119_201651.rec", expect = ["May the Force Be With You", "Use the Force, Luke!", "Colonel"] },
   { rec = "18-the-battle-of-hoth/the_battle_of_hoth_20261120_165913.rec", expect = ["Thou Hoth Won", "Ultimate Victory"] },
+  { rec = "ai/20-chicken/jev/chicken_agent_rules_20261216_132021.rec", expect = ["The True Imperial March"] },
 ]
 
 # Differences already understood: compare shows a matching problem as known, with its reason, and the row fails only for problems no entry explains.

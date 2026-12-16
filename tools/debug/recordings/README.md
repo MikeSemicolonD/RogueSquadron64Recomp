@@ -107,6 +107,8 @@ The `mos_eisley.rec` baseline was recorded with the `larger_object_pool.nrm` mod
 | --- | --- | --- |
 | `claude/chicken_try6.rec` | Mission, no baseline | AT-ST run with recorded head aim, 3238 frames: first base cleared, bunker opened, rebel pilots leave it ~frame 2440. A checkpoint to continue from with `ROGUESQ_LS_RESUME`, not a test |
 | `jev/chicken_agent_rules_20261216_103045.rec` (+ `.hash`) | Mission | 12836 frames, AT-ST, rules policy, no damage taken: all 15 pilots killed, played to mission complete |
+| `jev/chicken_agent_jev_20261216_120503.rec` (+ `.hash`) | Mission | 15128 frames, AT-ST, Jev policy: all 15 pilots killed, played to mission complete |
+| `jev/chicken_agent_rules_20261216_132021.rec` (+ `.hash`) | Mission | 11300 frames, AT-ST, rules policy, no damage taken: the fastest CHICKEN run, played to mission complete. Used by the smoke `achievements` and `all_mods` runs |
 
 ## Scripts
 
