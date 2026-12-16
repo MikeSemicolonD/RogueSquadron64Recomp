@@ -945,6 +945,39 @@ int start_view_step()
     return 0;
 }
 
+// INPUT DEVICE choices, and in *step the saved one's place among them.
+std::vector<rs64::app::DeviceChoice> input_device_choices(int* step = nullptr)
+{
+
+    std::string id;
+    std::string name;
+
+    input_get([&](const rs64::input::Bindings& b) {
+        id = b.input_device;
+        name = b.input_device_name;
+
+        return 0;
+    });
+
+    std::vector<rs64::app::DeviceChoice> choices = rs64::app::device_choices(id, name);
+
+    for (size_t i = 0; step && i < choices.size(); i++) {
+        if (choices[i].id == id) *step = (int)i;
+    }
+
+    return choices;
+}
+
+int input_device_step()
+{
+
+    int step = 0;
+
+    input_device_choices(&step);
+
+    return step;
+}
+
 std::unordered_map<std::string, CycleImpl>& cycles() {
 
     static std::unordered_map<std::string, CycleImpl> r = {
@@ -961,6 +994,22 @@ std::unordered_map<std::string, CycleImpl>& cycles() {
         { "upscale_filter", display_cycle(rs64::video::Display::UpscaleFilter) },
         { "graphics_api", display_cycle(rs64::video::Display::GraphicsApi) },
 
+        { "input_device", { [] { return input_device_step(); },
+                            [] {
+                                int step = 0;
+                                const auto choices = input_device_choices(&step);
+                                const auto& c = choices[(step + 1) % choices.size()];
+
+                                input_set([&](rs64::input::Bindings& b) {
+                                    b.input_device = c.id;
+                                    b.input_device_name = c.name;
+                                });
+                            },
+                            [](int i) {
+                                const auto choices = input_device_choices();
+
+                                return (i >= 0 && i < (int)choices.size()) ? choices[i].name : std::string("AUTO");
+                            } } },
         { "start_view", { [] { return start_view_step(); },
                           [] { rs64::video::set_start_view(kStartViewOrder[(start_view_step() + 1) % rs64::video::kViewCount]); },
                           [](int i) { return std::string(kStartViewText[i]); } } },

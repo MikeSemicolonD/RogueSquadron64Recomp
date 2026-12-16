@@ -32,6 +32,8 @@
     { "id": "ctl_pause_open", "menu": "pause_game_settings", "type": "submenu", "page": "controls",
       "label": { "en": "CONTROLS", "de": "STEUERUNG", "fr": "COMMANDES" } },
 
+    { "id": "ctl_input_device", "menu": "controls", "type": "cycle", "cycle": "input_device",
+      "label": { "en": "DEVICE", "de": "GERÄT", "fr": "APPAREIL" } },
     { "id": "ctl_mouse_sensitivity", "menu": "controls", "type": "slider", "slider": "mouse_sensitivity",
       "label": { "en": "MOUSE SENSITIVITY", "de": "MAUS-EMPFINDLICHKEIT", "fr": "SENSIBILITE SOURIS" },
       "label_off": { "en": "LOW", "de": "NIEDRIG", "fr": "BAS" }, "label_on": { "en": "HIGH", "de": "HOCH", "fr": "HAUT" },
