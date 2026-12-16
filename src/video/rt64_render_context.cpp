@@ -1530,10 +1530,7 @@ public:
         rs64_nav_frame();
 
         if (!app) return;
-
-        rebuild_renderer_if_lost();
-
-        if (!app) return;
+        if (rebuild_renderer_if_lost() || !app) return;
 
         diag().dump_ucode_once(task);
         diag().log_task(task);
@@ -1736,11 +1733,20 @@ private:
         using clock = std::chrono::steady_clock;
 
         static clock::time_point s_last_rebuild{};
+        static clock::time_point s_lost_since{};
+        static bool s_lost_seen = false;
         static std::chrono::milliseconds s_backoff{ 0 };
         static int s_rebuilds = 0;
         const auto now = clock::now();
 
-        if ((s_rebuilds > 0) && (now - s_last_rebuild < s_backoff))
+        // A device made while the driver is still resetting the GPU is lost too, so a hang gets a second to recover first.
+        if (!s_lost_seen)
+        {
+            s_lost_seen = true;
+            s_lost_since = now;
+        }
+
+        if ((now - s_lost_since < std::chrono::milliseconds(1000)) || ((s_rebuilds > 0) && (now - s_last_rebuild < s_backoff)))
         {
             return true;
         }
@@ -1765,6 +1771,7 @@ private:
         app->end();
         app.reset();
         create_app();
+        s_lost_seen = false;
 
         fprintf(stderr, "[RT64] renderer rebuild %s\n", app ? "succeeded" : "FAILED");
         fflush(stderr);

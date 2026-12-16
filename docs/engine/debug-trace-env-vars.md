@@ -393,7 +393,7 @@ Probes:
 | Env var | Default | Effect |
 | --- | --- | --- |
 | `ROGUESQ_VK_QUEUE_PRIORITY` | `high` on Android, none elsewhere | Vulkan global queue priority: `low` / `medium` / `high` / `realtime`. |
-| `ROGUESQ_NO_DEVICE_LOST_RECOVERY` | off | `1` disables rebuilding RT64 after a lost device (rebuilds back off 1 s doubling to 16 s). |
+| `ROGUESQ_NO_DEVICE_LOST_RECOVERY` | off | `1` disables rebuilding RT64 after a lost device (the first rebuild waits 1 s, later ones back off 1 s doubling to 16 s). |
 | `ROGUESQ_NO_ACQUIRE_BARRIER_FIX` | off | A/B: drop the swapchain acquire-barrier stage fix in plume Vulkan. |
 | `ROGUESQ_UMA_UPLOADS` | on | `0` A/B: on shared-memory GPUs (Raspberry Pi, integrated, Apple Silicon), stage RT64's per-frame buffer uploads and copy them again instead of writing the GPU buffers directly. |
 | `ROGUESQ_D3D12_DEBUG` / `ROGUESQ_D3D12_GPUVAL` | off | Enable the D3D12 debug layer / plus GPU-based validation (presence only). Heavy CPU cost. |
