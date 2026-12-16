@@ -64,5 +64,11 @@ Categories=Game;
 Terminal=false
 EOF
 
-ARCH="$ARCH" APPIMAGE_EXTRACT_AND_RUN=1 "$tool" --no-appstream --runtime-file "$runtime" "$appdir" "$OUT"
+# Lets AppImageUpdate and Gear Lever update in place from the latest release's .zsync, which must be uploaded with the AppImage.
+update_info="gh-releases-zsync|MikeSemicolonD|RogueSquadron64Recomp|latest|RogueSquadron64Recomp-*-$ARCH.AppImage.zsync"
+
+# appimagetool writes the .zsync into the working directory.
+OUT="$(cd "$(dirname "$OUT")" && pwd)/$(basename "$OUT")"
+cd "$(dirname "$OUT")"
+ARCH="$ARCH" APPIMAGE_EXTRACT_AND_RUN=1 "$tool" --no-appstream --runtime-file "$runtime" -u "$update_info" "$appdir" "$OUT"
 echo "wrote $OUT ($(du -h "$OUT" | cut -f1))"
