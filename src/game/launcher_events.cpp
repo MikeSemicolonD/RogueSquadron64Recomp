@@ -70,7 +70,7 @@ std::optional<Board> mission_board(int level, float clock_seconds)
     // Barkesh and Fest are escorts whose length the script fixes, so they have no board.
     if (level < 0 || level >= kStoryLevels || level == 1 || level == 11) return std::nullopt;
 
-    return Board{ level + 1, (int32_t)std::lround(clock_seconds * 100.0f) };
+    return Board{ level + 1, (int32_t)std::lround(clock_seconds * 1000.0) };
 }
 
 std::vector<Event> rank_events(int rank_before, int rank_after)

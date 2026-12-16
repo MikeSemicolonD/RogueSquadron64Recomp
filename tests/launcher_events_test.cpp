@@ -48,9 +48,9 @@ int main()
     CHECK(mission_events(19, 3, 10, 0).empty());
     CHECK(mission_events(-1, 3, 10, 0).empty());
 
-    // boards: hundredths, none for Barkesh (1) and Fest (11)
+    // boards: milliseconds, none for Barkesh (1) and Fest (11)
     CHECK(mission_board(16, 79.766f)->id == 17);
-    CHECK(mission_board(16, 79.766f)->value == 7977);
+    CHECK(mission_board(16, 79.766f)->value == 79766);
     CHECK(!mission_board(1, 50.0f));
     CHECK(!mission_board(11, 50.0f));
     CHECK(!mission_board(19, 50.0f));
