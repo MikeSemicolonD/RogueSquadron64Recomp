@@ -780,8 +780,8 @@ async function copyPathFor(it, src, quiet = false)
   return dropped;
 }
 
-// A new straight path from the enemy, on the record of a stock path its kind flies; heading (yaw, radians) turns it with a placement.
-async function newPathFor(it, heading = null)
+// A new straight path from the enemy, on the record of a stock path its kind flies, pointing where the enemy faces unless heading (yaw, radians) says otherwise.
+async function newPathFor(it, heading = it.rot ? THREE.MathUtils.degToRad(it.rot[1]) : null)
 {
   const cat = await getPathCatalog();
   const src = cat.find((c) => c.kinds.split(', ').includes(SUBTYPES[it.sub])) ?? cat[0];

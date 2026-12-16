@@ -228,6 +228,26 @@ const CASES = [
     }
   },
   {
+    name: 'level_set_link new path faces the unit',
+    edit: 'rs64_level_set_link',
+    read: levelRead,
+    args: async () => {
+      await open('level', LV0);
+
+      const o = await t('rs64_level_add_enemy', { sub: 12, pos: [25, -6, 15] });
+
+      await t('rs64_level_set_object', { type: 0, index: o.added.index, rot: [0, 90, 0] });
+
+      return { type: 0, index: o.added.index, link: 'path', value: '__new' };
+    },
+    expect: ([l]) => {
+      const p = l.items.filter((i) => i.type === 3).at(-1).points;
+      const d = [p[2][0] - p[1][0], p[2][2] - p[1][2]];
+
+      return d[0] > 0 && Math.abs(d[1]) < 0.01 * Math.abs(d[0]) ? null : `the new path runs ${JSON.stringify(d)}, not along +X`;
+    }
+  },
+  {
     name: 'level_set_link loop',
     edit: 'rs64_level_set_link',
     read: linkRead,

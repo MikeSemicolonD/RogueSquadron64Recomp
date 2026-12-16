@@ -22,6 +22,7 @@ In Terrain mode, pick a **Tool** and drag:
 
 - **Raise**, **Lower**, **Flatten**, **Smooth**, with **Radius** and **Strength**.
 - **Paint texture** paints the picked swatch, and **Soft paint** blends it over the ground with soft edges. **Pick texture** or **Alt+drag** picks one up. **Ctrl+click** more swatches to paint a mix: each tile takes one of them at random. The list above the swatches shows another level's textures: click one to add it to this level and paint with it.
+- With **Soft paint**, the **Blend edges** button beside the brush shapes softens every border between two textures under the brush instead of painting one. Paint tiles with **Paint texture** first, then brush over where they meet.
 - The two shape buttons make the brush round or square. Flatten's **Height** sets the level (empty: where you start).
 - Keys: **1**-**7** tools, **[** **]** brush size, **Shift+drag** swaps Raise and Lower.
 - **Objects follow** keeps things on the ground. **Show tiles** outlines tiles.
@@ -96,6 +97,8 @@ Pick actions from **+ Add action**. They run in order:
 - cut to a camera, or destroy a unit
 - win or fail the mission or an objective
 - wait
+
+Type in a voice line or song box to search it, and press ▶ beside it to hear your pick.
 
 A rule fires once unless set to repeat. The list beside the object's panel then shows each rule that names it, searchable once it is long; click one to open it in the window beside the list. **Level-wide events** (bottom right, under the level buttons) switches the list to the level-wide events (the mission start, timers, objectives), with **+** to add one and a script button for the whole `rules.txt` as text; a rule whose object was deleted shows there in red, and Export mod warns. Selecting an object switches back.
 

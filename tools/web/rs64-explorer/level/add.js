@@ -1199,7 +1199,7 @@ async function addEnemy(sub, pos, path, rot = null, newPath = UNITS_NEED_PATH.ha
       await editAsset(selected + '/dat', (bytes) => datAddDevastatorGuns(bytes, u8(dv), rec));
 
     if (newPath && !path)
-      await newPathFor(added, THREE.MathUtils.degToRad(added.rot[1]));
+      await newPathFor(added);
     else
       await reselect(0, added.index, true);
   });

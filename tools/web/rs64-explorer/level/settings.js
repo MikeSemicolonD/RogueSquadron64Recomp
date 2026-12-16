@@ -187,6 +187,27 @@ async function fillVoiceSelect(sel)
   sel.append(briefing, others);
 }
 
+// A sound picker: select made searchable, beside a button that plays its pick with play(value), or stops what is playing.
+function soundPick(select, placeholder, play)
+{
+  const btn = iconButton('play', `Play the ${placeholder.toLowerCase()}`, () => (player ? stopAudio() : select.value !== '' && play(select.value)));
+
+  return elem('div', { className: 'soundPick' }, searchable(select, placeholder), btn);
+}
+
+const playVoice = (v) => playVoiceIds([+v]);
+
+async function playSong(id)
+{
+  const r = audioBank?.music.find((m) => m.index === +id);
+
+  if (!r)
+    return;
+
+  await songStems(r);
+  playRow(r);
+}
+
 // Import / Play / Remove for a recording the mod ships at path: any audio the browser decodes (.wav, .mp3, .ogg), stored as an 8 kHz
 // MORT stream the game streams. onChange(has) runs after each change and once at the start.
 function recordingControls(path, what, onChange)
@@ -687,7 +708,7 @@ async function modLevelDialog(dir)
     ...(l.template === AT_ST_LEVEL ? [] : [elem('b', { textContent: 'Approved craft' }), craftBox, hr()]),
     elem('b', { textContent: 'Medals' }), medals, hr(),
     crawlRow,
-    hr(), fld(elem('b', { textContent: 'Starting song ' }), music),
+    hr(), fld(elem('b', { textContent: 'Starting song ' }), soundPick(music, 'Song', playSong)),
     hr(), elem('div', { className: 'actions' }));
 
   d.lastChild.append(del);

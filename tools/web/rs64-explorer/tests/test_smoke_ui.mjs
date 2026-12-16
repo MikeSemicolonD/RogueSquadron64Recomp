@@ -1928,6 +1928,90 @@ await check('rule_audio_names', async () => {
   assert.ok(got.jingles.length === 8 && got.jingles.every((l) => /jing/.test(l)), `sound cues name their jingles: ${got.jingles}`);
 });
 
+// A rule's voice line and a cutscene sound play from their pickers before they are chosen, and a second press stops them.
+await check('sound_pick_plays', async () => {
+  await open('cutscene', 'data/cuts/id0_intro');
+
+  await page.evaluate(async () => {
+    const pick = await rulePicker({ picker: 'voice' }, 0x279, () => {}, { items: [] });
+
+    pick.id = 'soundPickTest';
+    document.body.append(pick);
+  });
+
+  await page.click('#soundPickTest > button');
+  await page.waitForFunction(() => player, null, { timeout: 10000 });
+  await page.click('#soundPickTest > button');
+
+  const stopped = await page.evaluate(() => {
+    $('soundPickTest').remove();
+    cutAudioTab = 'sound';
+    cutAudioMenu(100, 100, 30);
+
+    return !player;
+  });
+
+  await page.click('#cutAudioMenu .cutAudioRow > button:first-child');
+  await page.waitForFunction(() => player, null, { timeout: 10000 });
+
+  const sfx = await page.evaluate(() => {
+    const key = player.key;
+
+    stopAudio();
+
+    return key;
+  });
+
+  await page.keyboard.press('Escape');
+  assert.ok(stopped, 'a second press stops the voice line');
+  assert.ok(sfx, 'a cutscene sound row plays');
+});
+
+// Soft paint's edge blend meets half and half where two painted textures touch, and leaves a texel half a cell or more from the border alone.
+await check('soft_paint_edges', async () => {
+  await open('level', 'data/level/lv_0');
+
+  const got = await page.evaluate(async () => {
+    const t = (name, args) => WEBMCP_TOOLS.find((x) => x.name === name).run(args);
+    const s = await mcpSculptLoad();
+    const own = s.texIds.map((id, k) => (id !== undefined && id < PAINT_MARK ? k : -1)).filter((k) => k >= 0);
+
+    // The two textures whose average colours differ most, so the blend shows.
+    const mean = (k) => decodeTerrainTex(s.bank, s.texIds[k]).reduce((m, v, i) => ((m[i % 4] += v / 4096), m), [0, 0, 0, 0]);
+    const means = new Map(own.map((k) => [k, mean(k)]));
+    const gap = (p, q) => Math.abs(means.get(p)[0] - means.get(q)[0]) + Math.abs(means.get(p)[1] - means.get(q)[1]) + Math.abs(means.get(p)[2] - means.get(q)[2]);
+    const [a, b] = own.flatMap((p) => own.map((q) => [p, q])).reduce((best, pq) => (gap(...pq) > gap(...best) ? pq : best), [own[0], own[1]]);
+
+    // Level x 30 is the border between cell columns 14 (texture a) and 15 (texture b), on cell row 9.
+    await t('rs64_terrain_brush', { tool: 'paint', x: 27, z: 20, radius: 3, texture: a, square: true });
+    await t('rs64_terrain_brush', { tool: 'paint', x: 33, z: 20, radius: 3, texture: b, square: true });
+    await t('rs64_terrain_brush', { tool: 'blend', edges: true, x: 30, z: 20, radius: 2, strength: 1, hard: true });
+
+    const g = sculpt.grid;
+    const paint = new DataView(sculpt.paintBytes.buffer, sculpt.paintBytes.byteOffset, sculpt.paintBytes.byteLength);
+    const img = (cell) => terrainTexRGBA(sculpt.bank, paint, sculpt.texIds[g.tex[cell]]);
+    const texel = (rgba, x, y) => [...rgba.slice((y * 64 + x) * 4, (y * 64 + x) * 4 + 3)];
+    const diff = (p, q) => Math.max(...p.map((v, k) => Math.abs(v - q[k])));
+    const left = img(9 * g.w + 14);
+    const right = img(9 * g.w + 15);
+    const plainA = terrainTexRGBA(sculpt.bank, paint, sculpt.texIds[a]);
+    const plainB = terrainTexRGBA(sculpt.bank, paint, sculpt.texIds[b]);
+
+    // The level as it was, so later checks see stock Mos Eisley.
+    for (let i = 0; i < 3; i++)
+      await undoEdit();
+
+    return {
+      seam: diff(texel(left, 63, 32), texel(right, 0, 32)),
+      apart: diff(texel(plainA, 63, 32), texel(plainB, 0, 32)),
+      inside: diff(texel(left, 16, 32), texel(plainA, 16, 32))
+    };
+  });
+
+  assert.ok(got.apart > 20 && got.seam < got.apart / 3, `the border texels differ by ${got.seam}, the plain textures by ${got.apart}`);
+  assert.ok(got.inside <= 8, `a texel half a cell in changed by ${got.inside}`);
+});
+
 // Many Soft painted cells keep the terrain atlas within WebGPU's 8192 texture side (built on the CPU only, never drawn).
 await check('soft_paint_atlas_size', async () => {
   const size = await page.evaluate(async () => {

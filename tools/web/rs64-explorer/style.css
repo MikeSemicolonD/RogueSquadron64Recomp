@@ -642,6 +642,9 @@ main:has(#selHud:not(:empty)) #legend { max-height: calc(100% - var(--scene-h, 2
 #cutAudioMenu .cutAudioTabs button.on { border-color: var(--accent); color: var(--accent); }
 #cutAudioMenu .cutAudioList { overflow-y: auto; display: grid; grid-auto-rows: max-content; gap: 1px; min-height: 0; flex: 1; }
 #cutAudioMenu .cutAudioList button { text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#cutAudioMenu .cutAudioRow { display: flex; gap: 2px; }
+#cutAudioMenu .cutAudioRow > button:last-child { flex: 1; min-width: 0; }
+.soundPick { display: flex; gap: 2px; align-items: flex-start; flex: 1 1 100%; min-width: 0; }
 /* The Fonts tab: a font's glyph sheet and editor over the whole view area. */
 #fontPanel { position: absolute; inset: 16px; overflow: auto; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 #fontPanel[hidden] { display: none; }
