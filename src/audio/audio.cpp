@@ -1,6 +1,5 @@
 #include "audio/audio.h"
 #include "audio/surround.h"
-#include "game/sound_test.h"
 
 #include <array>
 #include <atomic>
@@ -1195,8 +1194,7 @@ void queue_samples(int16_t* samples, size_t num_samples)
             if (e && (s_env_gain < 0.0f || s_env_gain > 1.0f)) s_env_gain = 0.35f;
         }
 
-        // A paused sound test holds its TIE in place, so its engine is silenced rather than left droning.
-        const float gain = rs64::sound_test::paused() ? 0.0f : s_env_gain >= 0.0f ? s_env_gain : 0.35f * rs64::video::master_volume() / 100.0f;
+        const float gain = s_env_gain >= 0.0f ? s_env_gain : 0.35f * rs64::video::master_volume() / 100.0f;
 
         if (gain < 0.999f)
         {

@@ -137,7 +137,7 @@ A static recompilation of **Star Wars: Rogue Squadron** (USA v1.0) for the N64 b
   - **Long Tow Cable:** the snowspeeder's tow cable is long enough to wrap an AT-AT several times.
   - **Quit Prompt:** a prompt in the main menu asking if you want to quit.
   - **Extra Menu:** an EXTRA page in Game Settings with SKIP INTRO and SKIP ANY CUTSCENE.
-  - **Sound Test:** SOUND TEST in Sound Settings. A TIE fighter circles a still camera for 5 minutes, to check mono, stereo or surround. START pauses, B leaves.
+  - **Sound Test:** SOUND TEST in Sound Settings. A TIE fighter circles a still camera for 5 minutes, to check mono, stereo or surround. START or B leaves, as in any cutscene.
   - **Gyro Steering Toggle:** the GYRO STEERING switch in Flight Settings.
   - **AT-ST Crosshair:** the AT-ST on the bonus level aims with the ships' crosshair rings.
   - **Japanese:** the game's text in Japanese, from a Japanese cartridge.

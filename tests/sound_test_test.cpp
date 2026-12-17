@@ -9,36 +9,13 @@ namespace {
     using rs64::sound_test::Step;
     using rs64::sound_test::tick;
 
-    void press_edge_only()
+    void wraps_at_the_loop_end()
     {
 
         Clock c;
 
-        tick(c, true, false, 0, 100, 0.05);
-        CHECK(!c.paused);
-
-        tick(c, false, false, 1, 100, 0.05);
-        CHECK(tick(c, true, false, 2, 100, 0.05) == Step::Hold);
-        CHECK(c.paused);
-    }
-
-    void pause_at_wrap()
-    {
-
-        Clock c;
-
-        c.paused = true;
-        c.start_was_down = false;
-        c.seconds = 5.0;
-
-        CHECK(tick(c, false, false, 100, 100, 0.05) == Step::Hold);
-        CHECK(c.seconds == 5.0);
-
-        tick(c, true, false, 100, 100, 0.05);
-        CHECK(!c.paused);
-
-        tick(c, false, false, 100, 100, 0.05);
-        CHECK(tick(c, false, false, 100, 100, 0.05) == Step::Wrap);
+        CHECK(tick(c, 99, 100, 0.05) == Step::Run);
+        CHECK(tick(c, 100, 100, 0.05) == Step::Wrap);
     }
 
     void ends_at_300s_of_frames()
@@ -49,7 +26,7 @@ namespace {
         int ticks = 0;
 
         while (last != Step::End && ticks < 10000) {
-            last = tick(c, false, false, 0, 1000, 1.0 / 20.0);
+            last = tick(c, 0, 1000, 1.0 / 20.0);
             ++ticks;
         }
 
@@ -57,24 +34,13 @@ namespace {
         CHECK(ticks == 6000);
     }
 
-    void b_leaves_even_paused()
-    {
-
-        Clock c;
-
-        c.paused = true;
-        CHECK(tick(c, false, true, 10, 100, 0.05) == Step::End);
-    }
-
 }
 
 int main()
 {
 
-    press_edge_only();
-    pause_at_wrap();
+    wraps_at_the_loop_end();
     ends_at_300s_of_frames();
-    b_leaves_even_paused();
     std::printf("sound_test_test OK\n");
     return 0;
 }

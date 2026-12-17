@@ -3247,7 +3247,7 @@ void rs64_th_cinematicLoopBody_800A60DC(uint8_t* rdram, recomp_context* ctx) {
     if (rs64_sound_test_active()) ctx->f22.fl = rs64_sound_test_time(ctx->f22.fl);
 }
 
-// cinematicLoopBody 0x800A6208: v0 is the pressed buttons its skip test masks with 0xD000 (always tested in the theater). The sound test keeps START and B.
+// cinematicLoopBody 0x800A6208: v0 is the pressed buttons its skip test masks with 0xD000 (always tested in the theater). The sound test lets START and B through and adds them at 5:00.
 void rs64_th_cinematicLoopBody_800A6208(uint8_t* rdram, recomp_context* ctx) {
 
     if (rs64_sound_test_active()) ctx->r2 = (gpr)rs64_sound_test_buttons((uint32_t)ctx->r2);
