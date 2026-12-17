@@ -1177,6 +1177,14 @@ class Game:
             self.sock = None
 
     def close(self):
+        # A quit the game runs itself clears the pad's trigger resistance and lightbar, which a kill leaves set.
+        if not self.attached and self.sock is not None and self.alive():
+            try:
+                self.call("quit", timeout_s=2)
+                self.proc.wait(timeout=5)
+            except Exception:
+                pass
+
         self.disconnect()
         if self.attached:
             status = self.status()

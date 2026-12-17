@@ -327,6 +327,12 @@
       "defaults": { "flight_invert_y": "false" }
     },
     {
+      "id": "trigger_resistance", "label": "Trigger resistance", "group": "Controls", "in": "input",
+      "help": "How hard a DualSense's triggers push back on boost and brake. 0 turns it off.",
+      "slider": { "key": "trigger_resistance", "min": 0, "max": 1, "step": 0.05, "format": "%.2f" },
+      "defaults": { "trigger_resistance": "0.25" }
+    },
+    {
       "id": "music_volume", "label": "Music volume", "group": "Sound settings",
       "slider": { "key": "musicVolume", "min": 0, "max": 100, "step": 5, "format": "%.0f" },
       "defaults": { "musicVolume": "100" }

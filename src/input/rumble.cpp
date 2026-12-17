@@ -415,7 +415,7 @@ static int send_trigger_feel(uint8_t right, uint8_t left)
 
 // DualSense adaptive triggers: heavy thrust until the craft is at max speed, heavy brake while it is above cruise. Off once the craft's speed update stops (pause, menus, cutscenes).
 // Each trigger's resistance ramps to its target over kRampS instead of switching.
-static void trigger_feel_tick(float dt, bool demo)
+static void trigger_feel_tick(float dt, bool in_mission)
 {
 
     static constexpr float kRampS = 0.4f;
@@ -424,7 +424,7 @@ static void trigger_feel_tick(float dt, bool demo)
     static auto s_sent_t = std::chrono::steady_clock::now();
     const auto now = std::chrono::steady_clock::now();
     const int64_t now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count();
-    const uint32_t feel = (!demo && now_ms - g_trigger_feel_ms.load() < 250) ? g_trigger_feel.load() : 0u;
+    const uint32_t feel = (in_mission && now_ms - g_trigger_feel_ms.load() < 250) ? g_trigger_feel.load() : 0u;
 
     std::lock_guard<std::mutex> lk(g_bindings_mtx);
 
@@ -460,11 +460,17 @@ static void trigger_feel_tick(float dt, bool demo)
 
     const uint32_t sent = out[0] | (uint32_t)out[1] << 8;
 
-    if (s_pad_effects_released.load() || (sent == s_sent && now - s_sent_t < std::chrono::seconds(1))) return;
+    // Only a held resistance is refreshed: re-sending "no resistance" makes the trigger motors click.
+    if (s_pad_effects_released.load() || (sent == s_sent && (sent == 0 || now - s_sent_t < std::chrono::seconds(1)))) return;
 
     s_sent = sent;
     s_sent_t = now;
     send_trigger_feel(out[0], out[1]);
+
+    if (recomp::dbg::log_rumble())
+    {
+        fprintf(stderr, "[rumble] triggers right=%u left=%u feel=%u\n", out[0], out[1], feel);
+    }
 }
 
 // The pad keeps its trigger effect and lightbar color after the process ends, so quit and crash paths reset them (the
@@ -522,11 +528,13 @@ void rumble_thread_main() {
         tick_t = tick_now;
         const uint8_t* rd = (const uint8_t*)g_recomp_rdram_for_wp_raw;
 
-        // The game plays an attract demo itself, so the pad gets no rumble or trigger resistance.
-        const bool demo = rd && rs64::ls::demo_active(rd);
-
-        trigger_feel_tick(tick_dt, demo);
         const bool in_mission = st && std::strcmp(st, "mission") == 0;
+
+        // The demo craft's speed updates run a few frames past the demo flag, so trigger resistance follows the mission state.
+        trigger_feel_tick(tick_dt, in_mission);
+
+        // The game plays an attract demo itself, so the pad gets no rumble.
+        const bool demo = rd && rs64::ls::demo_active(rd);
         rs64::rumble::Output out = rs64::rumble::tick(cfg, rd, in_mission);
 
         if (demo) out = {};

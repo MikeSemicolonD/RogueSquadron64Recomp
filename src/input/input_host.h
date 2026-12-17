@@ -38,6 +38,10 @@ namespace rs64::app {
     extern std::atomic<bool> g_show_fps;
     extern std::atomic<bool> g_mouse_capture;
     extern std::atomic<bool> g_window_focused;
+
+    // Set by gamepad, joystick and VR presses, cleared by moving the mouse: the free cursor is hidden while set. g_capture_end_ms is when steering capture last ended.
+    extern std::atomic<bool> g_cursor_hidden;
+    extern std::atomic<uint32_t> g_capture_end_ms;
     // F8 with the fake VR head on: mouse motion turns the head instead of steering.
     extern std::atomic<bool> g_vr_mouse_look;
     // Mouse motion in pixels since the last call, while g_vr_mouse_look is on.
@@ -78,6 +82,9 @@ namespace rs64::app {
     void release_pad_effects();
     int joy_dev_locked(const OpenJoy& oj);
     void rebind_open_joysticks_locked();
+
+    // Runs SDL's controller update on a thread of its own: a device change makes it scan for up to a third of a second while holding SDL's joystick lock.
+    void start_joystick_thread();
 
     // Port 0's N64 buttons as the game last read them.
     uint16_t n64_buttons();

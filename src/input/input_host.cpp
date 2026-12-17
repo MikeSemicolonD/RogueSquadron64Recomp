@@ -111,6 +111,7 @@ static void poll_vr_state()
     // A new VR press makes VR the device the Controls screen edits.
     if (ok && (pad.held & ~g_vr_buttons.load())) {
         s_last_device.store(rs64::input::Device::Vr);
+        g_cursor_hidden.store(true);
     }
 
     g_vr_ok.store(ok);
@@ -386,6 +387,8 @@ std::atomic<bool>     g_show_controls{false};
 std::atomic<bool>     g_show_fps{false};
 std::atomic<bool>     g_mouse_capture{false};
 std::atomic<bool>     g_window_focused{false};
+std::atomic<bool>     g_cursor_hidden{false};
+std::atomic<uint32_t> g_capture_end_ms{0};
 std::atomic<bool>     g_vr_mouse_look{false};
 static std::atomic<float> g_vr_look_x{0.0f};
 static std::atomic<float> g_vr_look_y{0.0f};
@@ -653,6 +656,24 @@ static void close_gamepad(SDL_JoystickID id) {
 
         return;
     }
+}
+
+// Held by the joystick thread while SDL updates controllers. The game's input poll and read wait for it only briefly, so a device scan never stalls a frame.
+static std::timed_mutex g_sdl_joy_mtx;
+static constexpr std::chrono::milliseconds kJoyWait{2};
+
+void start_joystick_thread()
+{
+
+    std::thread([] {
+
+        for (;;) {
+            g_sdl_joy_mtx.lock();
+            SDL_JoystickUpdate();
+            g_sdl_joy_mtx.unlock();
+            SDL_Delay(1);
+        }
+    }).detach();
 }
 
 static std::string pad_guid(SDL_GameController* pad)
@@ -1216,7 +1237,25 @@ void poll_input()
         s_rates_known = true;
     }
 
+    // While SDL scans for controllers, events wait for the next poll.
+    std::unique_lock<std::timed_mutex> joy_lk(g_sdl_joy_mtx, kJoyWait);
+
+    if (!joy_lk.owns_lock()) return;
+
     SDL_Event e;
+
+    // A poll slower than a frame stalls the game, so it is logged with the share spent opening and closing devices.
+    const auto ms_since = [](uint64_t t) { return (double)(SDL_GetPerformanceCounter() - t) * 1000.0 / (double)SDL_GetPerformanceFrequency(); };
+    const uint64_t poll_start = SDL_GetPerformanceCounter();
+    double device_ms = 0.0;
+
+    const auto timed = [&](const auto& fn) {
+
+        const uint64_t t = SDL_GetPerformanceCounter();
+
+        fn();
+        device_ms += ms_since(t);
+    };
 
     // poll_input runs on the SI thread, and Cocoa throws when events are pumped off the main thread, so macOS takes what update_gfx pumped.
 #if defined(__APPLE__)
@@ -1242,6 +1281,11 @@ void poll_input()
         case SDL_MOUSEBUTTONDOWN:
         case SDL_MOUSEBUTTONUP:
             if (e.type == SDL_MOUSEBUTTONDOWN) s_last_device.store(rs64::input::Device::Keyboard);
+
+            // Ending steering capture warps the cursor back, which is not the player moving the mouse.
+            if (e.type != SDL_MOUSEMOTION || (!g_mouse_capture.load() && SDL_GetTicks() - g_capture_end_ms.load() > 250)) {
+                g_cursor_hidden.store(false);
+            }
 
             menu_mouse_event(e);
             break;
@@ -1404,15 +1448,21 @@ void poll_input()
             if (e.type == SDL_CONTROLLERBUTTONDOWN) s_last_device.store(rs64::input::Device::Gamepad);
             else if (!SDL_GameControllerFromInstanceID(e.jbutton.which)) s_last_device.store(rs64::input::Device::Joystick);
 
+            g_cursor_hidden.store(true);
             break;
         case SDL_JOYHATMOTION:
-            if (e.jhat.value && !SDL_GameControllerFromInstanceID(e.jhat.which)) s_last_device.store(rs64::input::Device::Joystick);
+            if (e.jhat.value && !SDL_GameControllerFromInstanceID(e.jhat.which))
+            {
+                s_last_device.store(rs64::input::Device::Joystick);
+                g_cursor_hidden.store(true);
+            }
 
             break;
         case SDL_CONTROLLERAXISMOTION:
             if (std::abs(e.caxis.value) > 16000) {
                 note_physical_input();
                 s_last_device.store(rs64::input::Device::Gamepad);
+                g_cursor_hidden.store(true);
             }
             break;
         case SDL_QUIT:
@@ -1431,20 +1481,28 @@ void poll_input()
             // reclaims SDL/GPU/process resources. Matches the crash handlers' _Exit.
             _Exit(EXIT_SUCCESS);
         case SDL_CONTROLLERDEVICEADDED:
-            open_gamepad(e.cdevice.which);
+            timed([&] { open_gamepad(e.cdevice.which); });
             break;
         case SDL_CONTROLLERDEVICEREMOVED:
-            close_gamepad(e.cdevice.which);
+            timed([&] { close_gamepad(e.cdevice.which); });
             break;
         case SDL_JOYDEVICEADDED:
-            open_raw_joystick(e.jdevice.which);
+            timed([&] { open_raw_joystick(e.jdevice.which); });
             break;
         case SDL_JOYDEVICEREMOVED:
-            close_raw_joystick(e.jdevice.which);
+            timed([&] { close_raw_joystick(e.jdevice.which); });
             break;
         default:
             break;
         }
+    }
+
+    const double poll_ms = ms_since(poll_start);
+
+    if (poll_ms > 50.0)
+    {
+        fprintf(stderr, "[input] event poll took %.1f ms (opening and closing devices %.1f ms)\n", poll_ms, device_ms);
+        fflush(stderr);
     }
 
     select_active_gamepad();
@@ -1946,7 +2004,24 @@ uint16_t n64_buttons()
 bool get_n64_input(int controller_num, uint16_t* buttons, float* x, float* y)
 {
 
-    const bool ok = get_n64_input_live(controller_num, buttons, x, y);
+    // While SDL scans for controllers, the game gets the port's last read.
+    struct Read { bool ok = false; uint16_t buttons = 0; float x = 0.0f; float y = 0.0f; };
+    constexpr int kPorts = 4;
+    static Read s_last[kPorts];
+    Read& last = s_last[std::clamp(controller_num, 0, kPorts - 1)];
+    std::unique_lock<std::timed_mutex> joy_lk(g_sdl_joy_mtx, kJoyWait);
+
+    if (joy_lk.owns_lock())
+    {
+        last.ok = get_n64_input_live(controller_num, &last.buttons, &last.x, &last.y);
+        joy_lk.unlock();
+    }
+
+    *buttons = last.buttons;
+    *x = last.x;
+    *y = last.y;
+
+    const bool ok = last.ok;
 
     if (controller_num == 0) {
         rs64::host::run_input_filters(0, buttons, x, y);

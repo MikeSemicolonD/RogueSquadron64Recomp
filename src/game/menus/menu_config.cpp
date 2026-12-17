@@ -848,6 +848,8 @@ std::unordered_map<std::string, SliderImpl>& sliders() {
         // Mouse sensitivity in thousandths, smoothing and dead zone in percent; the dead zone is the gamepad's and every joystick's.
         { "mouse_sensitivity", { [] { return input_get([](const rs64::input::Bindings& b) { return (int)std::lround(b.mouse_sensitivity * 1000.0f); }); },
                                  [](int v) { input_set([v](rs64::input::Bindings& b) { b.mouse_sensitivity = (float)v / 1000.0f; }); } } },
+        { "trigger_resistance", { [] { return input_get([](const rs64::input::Bindings& b) { return (int)std::lround(b.trigger_resistance * 100.0f); }); },
+                                  [](int v) { input_set([v](rs64::input::Bindings& b) { b.trigger_resistance = (float)v / 100.0f; }); } } },
         { "mouse_smoothing", { [] { return input_get([](const rs64::input::Bindings& b) { return (int)std::lround(b.mouse_smoothing * 100.0f); }); },
                                [](int v) { input_set([v](rs64::input::Bindings& b) { b.mouse_smoothing = (float)v / 100.0f; }); } } },
         { "deadzone", { [] { return input_get([](const rs64::input::Bindings& b) { return (int)std::lround(b.pad_deadzone * 100.0f); }); },
@@ -3694,9 +3696,12 @@ extern "C" int rs64_pause_sound_row(unsigned textId)
 extern "C" unsigned rs64_gof_override(uint8_t* rdram, unsigned textId)
 {
 
-    if (textId == kStereoTid && rs64::audio::kSurroundOutput && rs64::video::surround()) return alloc_str(rdram, "SURROUND");
+    // Each id is the STEREO label only in its own text file: in the game's file 0x74 is the craft-select hangar's title.
+    const bool front = rs64::lang::front_text_loaded();
 
-    if (textId == kPauseStereoTid)
+    if (front && textId == kStereoTid && rs64::audio::kSurroundOutput && rs64::video::surround()) return alloc_str(rdram, "SURROUND");
+
+    if (!front && textId == kPauseStereoTid)
     {
         const bool mono = ((uint32_t)rd_w(rdram, kSoundWord) & kSoundMono) != 0;
         const bool surround = rs64::audio::kSurroundOutput && rs64::video::surround();

@@ -156,6 +156,14 @@ ultramodern::gfx_callbacks_t::gfx_data_t create_gfx()
     SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");
     SDL_SetHint(SDL_HINT_GAMECONTROLLER_USE_BUTTON_LABELS, "0");
 
+#if defined(_WIN32)
+
+    // A plug or unplug makes SDL scan for controllers for up to a third of a second, so the scan runs on the joystick thread (start_joystick_thread), not in an event pump.
+    // SDL's RawInput backend still does its share in the window thread's message handling: SDL_HINT_JOYSTICK_RAWINPUT=0 removes that stall too.
+    SDL_SetHint(SDL_HINT_AUTO_UPDATE_JOYSTICKS, "0");
+
+#endif
+
 #ifdef __ANDROID__
 
     // Touches must not also arrive as mouse clicks (the mouse bindings would fire).
@@ -204,6 +212,10 @@ ultramodern::gfx_callbacks_t::gfx_data_t create_gfx()
         fprintf(stderr, "SDL_Init failed: %s\n", SDL_GetError());
         exit(EXIT_FAILURE);
     }
+
+#if defined(_WIN32)
+    start_joystick_thread();
+#endif
 
     // Force-feedback sticks only; missing haptic support just means no rumble on them.
     if (SDL_InitSubSystem(SDL_INIT_HAPTIC) != 0)
@@ -556,11 +568,23 @@ void update_gfx(ultramodern::gfx_callbacks_t::gfx_data_t)
         SDL_SetRelativeMouseMode(want ? SDL_TRUE : SDL_FALSE);
         SDL_GetRelativeMouseState(nullptr, nullptr);
 
+        if (!want) g_capture_end_ms.store(SDL_GetTicks());
+
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
         if (!want) SDL_WarpMouseGlobal(s_cursor_x, s_cursor_y);
 #endif
 
         s_rel = want;
+    }
+
+    // A gamepad, stick or VR press hides the cursor over the focused window until the mouse moves.
+    const bool show = !(focused && g_cursor_hidden.load());
+    static bool s_cursor_shown = true;
+
+    if (show != s_cursor_shown)
+    {
+        SDL_ShowCursor(show ? SDL_ENABLE : SDL_DISABLE);
+        s_cursor_shown = show;
     }
 }
 
