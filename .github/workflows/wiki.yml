@@ -56,3 +56,32 @@ jobs:
 
           git commit -m "Sync from ${GITHUB_SHA::7}"
           git push
+
+  pdf:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            docs/wiki
+            tools/web/rs64-explorer/tests
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Print docs/wiki to a PDF
+        working-directory: tools/web/rs64-explorer/tests
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          node wiki_pdf.mjs "$GITHUB_WORKSPACE/rs64-wiki.pdf"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rs64-wiki-pdf
+          path: rs64-wiki.pdf

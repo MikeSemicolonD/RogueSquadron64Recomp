@@ -405,6 +405,20 @@
             "detail": "Copies docs/wiki to wiki-preview/ (gitignored) with the wiki's page links turned into .md links and the sidebar under each page, then opens Home.md. Press Ctrl+Shift+V to preview; links between pages work there."
         },
         {
+            "label": "Docs: Wiki PDF",
+            "type": "shell",
+            "command": "if (-not (Test-Path node_modules)) { npm install --no-audit --no-fund }; node wiki_pdf.mjs; if ($?) { Invoke-Item ../../../../wiki-preview/wiki.pdf }",
+            "options": {
+                "cwd": "${workspaceFolder}/tools/web/rs64-explorer/tests",
+                "shell": {
+                    "executable": "powershell.exe",
+                    "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command"]
+                }
+            },
+            "problemMatcher": [],
+            "detail": "Prints the wiki to one PDF, wiki-preview/wiki.pdf, and opens it. Needs an internet connection."
+        },
+        {
             "label": "Docs: Copy README contributors to the site",
             "type": "shell",
             "command": "node tools/web/readme_credits.mjs",
