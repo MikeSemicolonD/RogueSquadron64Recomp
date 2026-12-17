@@ -848,6 +848,8 @@ std::unordered_map<std::string, SliderImpl>& sliders() {
         // Mouse sensitivity in thousandths, smoothing and dead zone in percent; the dead zone is the gamepad's and every joystick's.
         { "mouse_sensitivity", { [] { return input_get([](const rs64::input::Bindings& b) { return (int)std::lround(b.mouse_sensitivity * 1000.0f); }); },
                                  [](int v) { input_set([v](rs64::input::Bindings& b) { b.mouse_sensitivity = (float)v / 1000.0f; }); } } },
+        { "trigger_resistance", { [] { return input_get([](const rs64::input::Bindings& b) { return (int)std::lround(b.trigger_resistance * 100.0f); }); },
+                                  [](int v) { input_set([v](rs64::input::Bindings& b) { b.trigger_resistance = (float)v / 100.0f; }); } } },
         { "mouse_smoothing", { [] { return input_get([](const rs64::input::Bindings& b) { return (int)std::lround(b.mouse_smoothing * 100.0f); }); },
                                [](int v) { input_set([v](rs64::input::Bindings& b) { b.mouse_smoothing = (float)v / 100.0f; }); } } },
         { "deadzone", { [] { return input_get([](const rs64::input::Bindings& b) { return (int)std::lround(b.pad_deadzone * 100.0f); }); },
