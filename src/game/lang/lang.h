@@ -22,6 +22,9 @@ const Language* active();
 // At least one language mod is enabled (fonts and the texture table are extended only then).
 bool installed();
 
+// The loaded text file is the front end's, not the game's: a text id means a different string in each.
+bool front_text_loaded();
+
 // Points every extended font's map bytes 0x80-0xFE at the code page glyphs, or back at the font's own characters when no mod language is active.
 void apply_maps(uint8_t* rdram);
 

@@ -3694,9 +3694,12 @@ extern "C" int rs64_pause_sound_row(unsigned textId)
 extern "C" unsigned rs64_gof_override(uint8_t* rdram, unsigned textId)
 {
 
-    if (textId == kStereoTid && rs64::audio::kSurroundOutput && rs64::video::surround()) return alloc_str(rdram, "SURROUND");
+    // Each id is the STEREO label only in its own text file: in the game's file 0x74 is the craft-select hangar's title.
+    const bool front = rs64::lang::front_text_loaded();
 
-    if (textId == kPauseStereoTid)
+    if (front && textId == kStereoTid && rs64::audio::kSurroundOutput && rs64::video::surround()) return alloc_str(rdram, "SURROUND");
+
+    if (!front && textId == kPauseStereoTid)
     {
         const bool mono = ((uint32_t)rd_w(rdram, kSoundWord) & kSoundMono) != 0;
         const bool surround = rs64::audio::kSurroundOutput && rs64::video::surround();

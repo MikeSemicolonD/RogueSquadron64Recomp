@@ -292,6 +292,11 @@ bool installed()
     return !s_languages.empty();
 }
 
+bool front_text_loaded()
+{
+    return s_bank == 0;
+}
+
 void apply_maps(uint8_t* rdram)
 {
 
