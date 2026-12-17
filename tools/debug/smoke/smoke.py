@@ -1,6 +1,6 @@
 """Visual + stat smoke test: every target in manifest.toml captured on exact frames, then compared with a baseline run.
 
-  python tools/debug/smoke/smoke.py run [--tag current] [--sections boot,levels,changes,menus,pause,cutscenes,perf,memory,camera,sliders,old_mods,all_mods,drops,audio,achievements] [--filter level00] [--build Release] [--speed 16] [--platforms windows]
+  python tools/debug/smoke/smoke.py run [--tag current] [--sections boot,levels,changes,menus,pause,cutscenes,perf,memory,camera,sliders,old_mods,all_mods,drops,demos,audio,achievements] [--filter level00] [--build Release] [--speed 16] [--platforms windows]
   python tools/debug/smoke/smoke.py compare [--baseline baseline] [--tag current] [--platforms windows]
   python tools/debug/smoke/smoke.py clean
 
@@ -43,7 +43,7 @@ OUT = os.path.join(REPO, "dumps", "smoke")
 # invincibility: an unflown craft would otherwise crash (the Trench Run walls) and stop the chain on a game over.
 MODS = ["display-settings", "controls-menu", "quit-prompt", "larger_object_pool.nrm", "invincibility.nrm"]
 MOD_IDS = ["display-settings", "controls-menu", "quit-prompt", "larger_object_pool", "invincibility"]
-SECTIONS = ["boot", "levels", "changes", "menus", "pause", "cutscenes", "perf", "memory", "camera", "sliders", "old_mods", "all_mods", "drops", "audio", "achievements"]
+SECTIONS = ["boot", "levels", "changes", "menus", "pause", "cutscenes", "perf", "memory", "camera", "sliders", "old_mods", "all_mods", "drops", "demos", "audio", "achievements"]
 RECORDINGS = os.path.join(REPO, "tools", "debug", "recordings")
 RA_MOD = "retroachievements"
 GOLD_MOD = "always_gold"
@@ -236,10 +236,10 @@ def session(out, env, body, speed, record=None, settings=None, isolate=False):
     if platform == "windows":
         full_env["ROGUESQ_RECORD_SHADER_COMBOS"] = os.path.join(out, COMBOS_SEEN)
 
-    # A Pi 4 crawls through the boot at the pinned profile's 3X, so it runs the low video preset (native resolution, 30 fps, vsync off).
-    if platform == "pi" and settings is None:
+    # A Pi 4 crawls through the boot at the pinned profile's 3X, so it runs the low video preset (native resolution, 30 fps, vsync off) under a run's own settings.
+    if platform == "pi":
         with open(os.path.join(REPO, "video-presets", "low", "roguesq_video.json"), encoding="utf-8") as f:
-            settings = json.load(f)
+            settings = {**json.load(f), **(settings or {})}
 
     # The game can't create the recording in a missing folder, and then runs without the fixed step.
     os.makedirs(out, exist_ok=True)
@@ -577,6 +577,38 @@ def drops_run(out, build, release):
     # Idling on the main menu starts the attract demo, which a faster clock reaches between drops. The boot target keeps the nav sequencer on for the nav call.
     session(out, {"ROGUESQ_BOOT_TARGET": "menu:OPTIONS"}, body, 2)
     shutil.rmtree(os.path.join(STAGE, "mods_pending"), ignore_errors=True)
+
+
+def demos_run(out, frames):
+    """One launch with frame interpolation on idles on the main menu into each attract demo in turn and presses START on frame frames[i] of the i-th one's
+    opening cutscene; the main menu must then run on. Problems go to demos/demos.json."""
+
+    target = os.path.join(out, "demos")
+    problems = []
+
+    def body(game):
+
+        enter(game, target)
+
+        for i, frame in enumerate(frames):
+            game.call("pause_at", {"clock": "cutscene", "frame": frame, "next": i > 0, "timeout_s": 240}, 255)
+            game.call("press", {"buttons": ["start"], "frames": 3})
+            game.call("resume")
+
+            # A stall here is the menu releasing the demo's render targets while RT64 waits for frames that are never shown: a black screen with the sound running on.
+            try:
+                game.call("pause_at", {"clock": "menu.main", "frame": 60, "next": True, "timeout_s": 60}, 75)
+            except Exception:
+                problems.append(f"demo {i + 1}: the main menu stopped after START on cutscene frame {frame}")
+                raise
+
+            game.call("resume")
+
+    # At --speed 16 the render target release never froze, so this runs at real speed.
+    session(out, {"ROGUESQ_BOOT_TARGET": "menu"}, body, 1, settings={"frameInterpolation": True, "targetFramerate": 60})
+
+    with open(os.path.join(target, "demos.json"), "w") as f:
+        json.dump({"problems": problems}, f, indent=1)
 
 
 def released_mods(release):
@@ -1249,6 +1281,9 @@ def run(args):
     # Drops use a build of a mod from the released Windows package, so Windows only.
     if "drops" in sections and platform == "windows" and wanted("drops"):
         drops_run(out, args.build, m["old_mods"]["release"])
+
+    if "demos" in sections and wanted("demos"):
+        demos_run(out, m["demos"]["frames"])
 
     if "audio" in sections:
         for spec in m["audio"]["runs"]:
@@ -2025,14 +2060,15 @@ def compare_rows(baseline, tag, platform):
 
         rows.append((f"{rel} ({a['seconds']} s, sound {a['loud']:.0%}, rms {a['rms']}, longest quiet {a['longest_quiet_s']} s)", None, problems))
 
-    # Released mods and drops are judged by what the run found, not against the baseline.
+    # Released mods, drops and demos are judged by what the run found, not against the baseline.
     for root, _, files in os.walk(cur):
         if "mod_set.json" in files:
             data = load_json(os.path.join(root, "mod_set.json"))
             rows.append((f"{os.path.relpath(os.path.join(root, 'mod_set.json'), cur)} ({len(data['mods'])} {data['label']})", None, data["problems"]))
 
-        if "drops.json" in files:
-            rows.append((os.path.relpath(os.path.join(root, "drops.json"), cur), None, load_json(os.path.join(root, "drops.json"))["problems"]))
+        for name in ("drops.json", "demos.json"):
+            if name in files:
+                rows.append((os.path.relpath(os.path.join(root, name), cur), None, load_json(os.path.join(root, name))["problems"]))
 
     # A pause slider is judged within the current run too: each frame rate against the 30 fps run.
     for root, _, files in os.walk(cur):

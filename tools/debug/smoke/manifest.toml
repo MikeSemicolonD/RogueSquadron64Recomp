@@ -154,6 +154,11 @@ page = 2
 entry = 0
 seconds = 1.0
 
+# Attract demos: one launch with frame interpolation on idles on the main menu into each demo in turn and presses START on the next of these frames of its
+# opening cutscene. The main menu must then run on. Real speed whatever --speed says, about 4 minutes.
+[demos]
+frames = [20, 60, 100, 140, 180, 220]
+
 # Sound: each run replays a mission recording (under tools/debug/recordings) to mission frame `frame` with the game's mix written to a WAV, and compares
 # how much of it has sound, how loud, and its longest quiet stretch with the baseline's.
 [audio]
