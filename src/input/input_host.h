@@ -38,6 +38,10 @@ namespace rs64::app {
     extern std::atomic<bool> g_show_fps;
     extern std::atomic<bool> g_mouse_capture;
     extern std::atomic<bool> g_window_focused;
+
+    // Set by gamepad, joystick and VR presses, cleared by moving the mouse: the free cursor is hidden while set. g_capture_end_ms is when steering capture last ended.
+    extern std::atomic<bool> g_cursor_hidden;
+    extern std::atomic<uint32_t> g_capture_end_ms;
     // F8 with the fake VR head on: mouse motion turns the head instead of steering.
     extern std::atomic<bool> g_vr_mouse_look;
     // Mouse motion in pixels since the last call, while g_vr_mouse_look is on.

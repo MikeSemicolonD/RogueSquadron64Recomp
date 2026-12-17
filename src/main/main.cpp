@@ -556,11 +556,23 @@ void update_gfx(ultramodern::gfx_callbacks_t::gfx_data_t)
         SDL_SetRelativeMouseMode(want ? SDL_TRUE : SDL_FALSE);
         SDL_GetRelativeMouseState(nullptr, nullptr);
 
+        if (!want) g_capture_end_ms.store(SDL_GetTicks());
+
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
         if (!want) SDL_WarpMouseGlobal(s_cursor_x, s_cursor_y);
 #endif
 
         s_rel = want;
+    }
+
+    // A gamepad, stick or VR press hides the cursor over the focused window until the mouse moves.
+    const bool show = !(focused && g_cursor_hidden.load());
+    static bool s_cursor_shown = true;
+
+    if (show != s_cursor_shown)
+    {
+        SDL_ShowCursor(show ? SDL_ENABLE : SDL_DISABLE);
+        s_cursor_shown = show;
     }
 }
 

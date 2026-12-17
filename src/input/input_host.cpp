@@ -111,6 +111,7 @@ static void poll_vr_state()
     // A new VR press makes VR the device the Controls screen edits.
     if (ok && (pad.held & ~g_vr_buttons.load())) {
         s_last_device.store(rs64::input::Device::Vr);
+        g_cursor_hidden.store(true);
     }
 
     g_vr_ok.store(ok);
@@ -386,6 +387,8 @@ std::atomic<bool>     g_show_controls{false};
 std::atomic<bool>     g_show_fps{false};
 std::atomic<bool>     g_mouse_capture{false};
 std::atomic<bool>     g_window_focused{false};
+std::atomic<bool>     g_cursor_hidden{false};
+std::atomic<uint32_t> g_capture_end_ms{0};
 std::atomic<bool>     g_vr_mouse_look{false};
 static std::atomic<float> g_vr_look_x{0.0f};
 static std::atomic<float> g_vr_look_y{0.0f};
@@ -1243,6 +1246,11 @@ void poll_input()
         case SDL_MOUSEBUTTONUP:
             if (e.type == SDL_MOUSEBUTTONDOWN) s_last_device.store(rs64::input::Device::Keyboard);
 
+            // Ending steering capture warps the cursor back, which is not the player moving the mouse.
+            if (e.type != SDL_MOUSEMOTION || (!g_mouse_capture.load() && SDL_GetTicks() - g_capture_end_ms.load() > 250)) {
+                g_cursor_hidden.store(false);
+            }
+
             menu_mouse_event(e);
             break;
         case SDL_MOUSEWHEEL:
@@ -1404,15 +1412,21 @@ void poll_input()
             if (e.type == SDL_CONTROLLERBUTTONDOWN) s_last_device.store(rs64::input::Device::Gamepad);
             else if (!SDL_GameControllerFromInstanceID(e.jbutton.which)) s_last_device.store(rs64::input::Device::Joystick);
 
+            g_cursor_hidden.store(true);
             break;
         case SDL_JOYHATMOTION:
-            if (e.jhat.value && !SDL_GameControllerFromInstanceID(e.jhat.which)) s_last_device.store(rs64::input::Device::Joystick);
+            if (e.jhat.value && !SDL_GameControllerFromInstanceID(e.jhat.which))
+            {
+                s_last_device.store(rs64::input::Device::Joystick);
+                g_cursor_hidden.store(true);
+            }
 
             break;
         case SDL_CONTROLLERAXISMOTION:
             if (std::abs(e.caxis.value) > 16000) {
                 note_physical_input();
                 s_last_device.store(rs64::input::Device::Gamepad);
+                g_cursor_hidden.store(true);
             }
             break;
         case SDL_QUIT:
