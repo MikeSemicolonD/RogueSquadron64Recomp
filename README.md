@@ -8,7 +8,7 @@
 <a href="https://github.com/MikeSemicolonD/RogueSquadron64Recomp/releases/latest"><img src="https://img.shields.io/github/v/release/MikeSemicolonD/RogueSquadron64Recomp?label=release" alt="Latest release"></a>
 <a href="https://github.com/MikeSemicolonD/RogueSquadron64Recomp/releases"><img src="https://img.shields.io/github/downloads/MikeSemicolonD/RogueSquadron64Recomp/total?label=downloads" alt="Downloads"></a>
 
-<img src="https://img.shields.io/badge/platform-Windows%2010%2B%20x64%2Fx86%20%7C%20Linux%20x86__64%2Fx86%2FARM64%2Farmhf%20%7C%20Steam%20Deck%20%7C%20macOS%2011%2B%20Apple%20Silicon%2FIntel%20%7C%20Android%209%2B%20ARM64%20%28beta%29%20%7C%20Web%20%28WebGPU%29-lightgrey" alt="Platform: Windows 10 or newer x64 and x86, Linux x86_64, x86, ARM64 and armhf, Steam Deck, macOS 11 or newer on Apple Silicon and Intel, Android 9 or newer ARM64">
+<img src="https://img.shields.io/badge/platform-Windows%2010%2B%20x64%2Fx86%20%7C%20Linux%20x86__64%2Fx86%2FARM64%2Farmhf%20%7C%20Steam%20Deck%20%7C%20macOS%2011%2B%20Apple%20Silicon%2FIntel%20%7C%20Android%209%2B%20ARM64%20%20-lightgrey" alt="Platform: Windows 10 or newer x64 and x86, Linux x86_64, x86, ARM64 and armhf, Steam Deck, macOS 11 or newer on Apple Silicon and Intel, Android 9 or newer ARM64">
 
 </div>
 
