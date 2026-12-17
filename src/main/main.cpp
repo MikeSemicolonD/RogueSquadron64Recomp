@@ -156,6 +156,14 @@ ultramodern::gfx_callbacks_t::gfx_data_t create_gfx()
     SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");
     SDL_SetHint(SDL_HINT_GAMECONTROLLER_USE_BUTTON_LABELS, "0");
 
+#if defined(_WIN32)
+
+    // A plug or unplug makes SDL scan for controllers for up to a third of a second, so the scan runs on the joystick thread (start_joystick_thread), not in an event pump.
+    // SDL's RawInput backend still does its share in the window thread's message handling: SDL_HINT_JOYSTICK_RAWINPUT=0 removes that stall too.
+    SDL_SetHint(SDL_HINT_AUTO_UPDATE_JOYSTICKS, "0");
+
+#endif
+
 #ifdef __ANDROID__
 
     // Touches must not also arrive as mouse clicks (the mouse bindings would fire).
@@ -204,6 +212,10 @@ ultramodern::gfx_callbacks_t::gfx_data_t create_gfx()
         fprintf(stderr, "SDL_Init failed: %s\n", SDL_GetError());
         exit(EXIT_FAILURE);
     }
+
+#if defined(_WIN32)
+    start_joystick_thread();
+#endif
 
     // Force-feedback sticks only; missing haptic support just means no rumble on them.
     if (SDL_InitSubSystem(SDL_INIT_HAPTIC) != 0)

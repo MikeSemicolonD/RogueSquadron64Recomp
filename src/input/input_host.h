@@ -83,6 +83,9 @@ namespace rs64::app {
     int joy_dev_locked(const OpenJoy& oj);
     void rebind_open_joysticks_locked();
 
+    // Runs SDL's controller update on a thread of its own: a device change makes it scan for up to a third of a second while holding SDL's joystick lock.
+    void start_joystick_thread();
+
     // Port 0's N64 buttons as the game last read them.
     uint16_t n64_buttons();
 
