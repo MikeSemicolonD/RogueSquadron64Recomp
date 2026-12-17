@@ -166,6 +166,11 @@ runs = [
   { name = "beggars_canyon", rec = "16-beggars-canyon/beggars_canyon_20261119_200217.rec", frame = 900 },
 ]
 
+# Surround: SOUND TEST with SURROUND on, held at cutscene frame `frame` (two laps), the TIE circling the camera recorded on four channels. Where it is
+# heard must move smoothly round the speakers and reach fully front and fully back.
+[surround]
+frame = 450
+
 # Released mods: every mod the `release` Windows package shipped, all enabled in place of the staged ones, must load and be listed on the MODS page.
 # Move `release` to each new release once it is published. Windows only.
 [old_mods]

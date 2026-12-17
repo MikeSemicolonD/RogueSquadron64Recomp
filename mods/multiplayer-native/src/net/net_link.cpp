@@ -434,7 +434,9 @@ PortMapState PortMapper::state() const {
     }
 
     std::lock_guard<std::mutex> lk(job_->mu);
-    return job_->state;
+    const bool late = job_->state == PortMapState::Working && std::chrono::steady_clock::now() > job_->deadline;
+
+    return late ? PortMapState::NoRouter : job_->state;
 }
 
 std::string PortMapper::external() const {

@@ -344,6 +344,7 @@ set(RS64_MAIN_SOURCES
     ${CMAKE_SOURCE_DIR}/lib/rt64/src/contrib/imgui/backends/imgui_impl_sdlrenderer2.cpp
     ${CMAKE_SOURCE_DIR}/src/game/game_state.cpp
     ${CMAKE_SOURCE_DIR}/src/game/nav_sequencer.cpp
+    ${CMAKE_SOURCE_DIR}/src/game/sound_test.cpp
     ${CMAKE_SOURCE_DIR}/src/input/input_bindings.cpp
     ${CMAKE_SOURCE_DIR}/src/input/rumble.cpp
     ${CMAKE_SOURCE_DIR}/src/input/touch_input.cpp

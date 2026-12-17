@@ -3074,6 +3074,35 @@ func = "mainGameLoop"
 before_vram = 0x8003E10C
 text = '{ rs64_th_mainGameLoop_8003E10C(rdram, ctx); }'
 
+# SOUND TEST: the button opens the cutscene theater (sub-type 26), which leaves the front end at once as its own entry does; the theater loop then plays the sound test once and returns.
+[[patches.hook]]
+func = "menuSubtype02Handler"
+text = '{ if (rs64_th_menuSubtype02Handler_entry(rdram, ctx)) return; }'
+
+[[patches.hook]]
+func = "tickSpeechSubsystem"
+text = '{ if (rs64_th_tickSpeechSubsystem_entry(rdram, ctx)) return; }'
+
+[[patches.hook]]
+func = "cinematicLoopBody"
+before_vram = 0x800A60DC
+text = '{ rs64_th_cinematicLoopBody_800A60DC(rdram, ctx); }'
+
+[[patches.hook]]
+func = "cinematicLoopBody"
+before_vram = 0x800A6208
+text = '{ rs64_th_cinematicLoopBody_800A6208(rdram, ctx); }'
+
+[[patches.hook]]
+func = "mainGameLoop"
+before_vram = 0x8003E1A0
+text = '{ rs64_th_mainGameLoop_8003E1A0(rdram, ctx); }'
+
+[[patches.hook]]
+func = "mainGameLoop"
+before_vram = 0x8003E1A8
+text = '{ rs64_th_mainGameLoop_8003E1A8(rdram, ctx); }'
+
 # ROGUESQ_BOOT_EXIT=1: quit once the boot cutscene returns.
 [[patches.hook]]
 func = "mainGameLoop"

@@ -1,0 +1,7 @@
+{
+  "//": "SOUND TEST in the front end's Sound Settings, under the MONO / STEREO / SURROUND row. It opens the game's cutscene theater (menu 12), whose cutscene loop plays assets/cuts/soundtest once and returns here (src/game/sound_test.cpp).",
+  "buttons": [
+    { "id": "sound_test", "menu": "sound_settings", "type": "submenu", "page": "theater", "action": "sound_test", "order": 45, "requires": "front_end",
+      "label": { "en": "SOUND TEST", "de": "SOUNDTEST", "fr": "TEST SON" } }
+  ]
+}

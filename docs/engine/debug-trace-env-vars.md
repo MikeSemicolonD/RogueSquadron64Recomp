@@ -48,7 +48,7 @@ Use `1` to enable and `0` to disable a default-on switch; unset a variable to re
 | `ROGUESQ_NO_AUDIO_UCODE` | `--no-audio-ucode` | off | `1` replaces the MusyX synth with the silent stub. |
 | `ROGUESQ_AUDIO_GAIN` | `--audio-gain`, `-m`/`--mute` | `masterVolume` in `roguesq_video.json` (100% = 0.35) | Master gain, 0.0-1.0 (out of range = 0.35), replacing the saved master volume. `--mute` sets 0. |
 | `ROGUESQ_AUDIO_LATENCY_MS` | `--audio-latency-ms` | 60 | SDL audio buffer latency; 0 = off. |
-| `ROGUESQ_DUMP_PCM` | `--dump-pcm` | off | Write the synth output to a 22050 Hz stereo WAV; `1` writes `dumps/wav/capture.wav`, any other value is the path. The header is patched every buffer, so a killed run still leaves a valid file. |
+| `ROGUESQ_DUMP_PCM` | `--dump-pcm` | off | Write the synth output to a 22050 Hz WAV, 4 channels (front left, front right, rear left, rear right) when SURROUND is open as it starts; `1` writes `dumps/wav/capture.wav`, any other value is the path. The header is patched every buffer, so a killed run still leaves a valid file. |
 | `ROGUESQ_ROM=<path>` | `--rom` | unset | ROM to import when none is stored yet, tried before the usual file names. RecompLauncher passes the player's copy this way. |
 | `ROGUESQ_FAKE_CONTROLLER` | `--[no-]fake-controller` | off | Report a connected controller (headless runs). |
 | `ROGUESQ_AUTO_START` | `--auto-start` | 0 | Once past the no-controller gate, pulse START every `<ms>`. |

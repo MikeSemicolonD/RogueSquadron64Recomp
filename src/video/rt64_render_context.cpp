@@ -44,6 +44,7 @@ extern SDL_Window* g_sdl_window;
 #include "game/upstream_compat.h"      // rs64_fb_guards_mask, g_active_overlay, g_last_swap_fb
 #include "game/hook_helpers.h"         // g_boot_pulse_start, g_current_scene, rs64_cine_iter_get, rs64_neutralize_matpool_cimg
 #include "game/game_state.h"           // rs64_state_poll, rs64_state_current_id
+#include "game/sound_test.h"
 #include "game/nav_sequencer.h"        // rs64_nav_set_target, rs64_nav_tick
 #include "main/main.h"                // rs64_reloc_guard_tick, rs64_ls_present
 #include "lockstep/lockstep_core.h"    // load_replay: the recording's display settings
@@ -2225,7 +2226,7 @@ private:
 
             // All nav targets reach the front-end menu; pulse START through the intro handoff.
             // (demo-immediate is blocked by the custom menu displacing the attract idle path.)
-            g_boot_pulse_start = (s_skip_done || g_active_overlay != 2) ? 0 : 1;
+            g_boot_pulse_start = (s_skip_done || g_active_overlay != 2 || rs64::sound_test::active()) ? 0 : 1;
         }
 
         if (s_force_demo >= 0 && s_force_demo <= 5) {

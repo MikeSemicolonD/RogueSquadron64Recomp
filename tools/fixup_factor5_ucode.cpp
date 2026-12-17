@@ -134,6 +134,26 @@ static std::string fixup(const std::string& original) {
         }
     }
 
+    // Rear left/right: the per-voice mix loop hands the host each voice's S contribution (v5) with its left and right gains, after the last vmulf of the 8 samples.
+    // The 0x3F0 buffer (gain v12, pointer r26) is left, the first sample of each output pair; 0x570 (v13) is right.
+    // A file fixed by an older version has its call line rewritten to this one.
+    const std::string rear = "/* fixup: rear split hook */";
+    const std::string rear_decl = "void rs64_musyx_rear_mix(const int16_t* rear, const int16_t* gain_l, const int16_t* gain_r, uint32_t left_end);  " + rear;
+    const std::string rear_call = "    rs64_musyx_rear_mix((const int16_t*)&rsp.vpu.r[5], (const int16_t*)&rsp.vpu.r[12], (const int16_t*)&rsp.vpu.r[13], r26);  " + rear;
+    if (musyx && original.find(rear) != std::string::npos) {
+        for (auto& l : lines) {
+            if (l.find(rear) == std::string::npos) continue;
+            l = l.find("void rs64_musyx_rear_mix(") == 0 ? rear_decl : rear_call;
+        }
+    } else if (musyx) {
+        bool ok = insert_after(lines, "#include \"librecomp/rsp_vu_impl.hpp\"", { rear_decl });
+        ok = insert_after(lines, "    rsp.VMULF<0>(rsp.vpu.r[3], rsp.vpu.r[3], rsp.vpu.r[12]);", { rear_call }) && ok;
+        if (!ok) {
+            std::fprintf(stderr, "fixup_factor5_ucode: rear split anchors not found\n");
+            std::exit(1);
+        }
+    }
+
     std::string text = join_lines(lines);
     if (text.find("#include <cstdio>") == std::string::npos) text = "#include <cstdio>\n" + text;
     return text;

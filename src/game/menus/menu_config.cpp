@@ -35,6 +35,7 @@
 #include "rs64_toml_hooks.h"
 #include "audio/surround.h"
 #include "game/lang/lang.h"
+#include "game/sound_test.h"
 #include "game/menus/menu_layout.h"
 #include "game/menus/mods_page.h"
 #include "video/hdr_display.h"
@@ -70,6 +71,9 @@ constexpr int STR_CAP = 63;
 
 // The LANGUAGE page's pick: menuControllerInput frees the text, stores the entry's param to gGameSettings+6 and reloads front_TXT (0x800B57F8).
 constexpr uint8_t SUBTYPE_LANGUAGE = 24;
+
+// The cutscene theater's opener: menuControllerInput sets gGameSettings flag 0x200 and leaves the menu loop (0x800B533C), and the front end runs the theater screen.
+constexpr uint8_t SUBTYPE_THEATER = 26;
 
 constexpr uint8_t SUBTYPE_TOGGLE = 5;
 constexpr uint8_t SUBTYPE_BACK   = 25;
@@ -713,6 +717,7 @@ std::unordered_map<std::string, std::function<void()>>& actions() {
         { "open_mods_folder", [] { open_mods_folder(); } },
         { "install_dropped_mod", mods_install_dropped },
         { "touch_layout", [] { rs64_touch_layout_request(); } },
+        { "sound_test", [] { rs64::sound_test::arm(); } },
         { "none", [] {} },
     };
 
@@ -1509,6 +1514,7 @@ uint8_t frontend_menu_id(const std::string& name) {
     if (name == "game_settings")       return MENU_GAME_SETTINGS;
     if (name == "sound_settings")      return MENU_SOUND_SETTINGS;
     if (name == "controller_settings") return MENU_CONTROLLER_SETTINGS;
+    if (name == "theater")             return MENU_THEATER;
 
     return MENU_NONE;
 }
@@ -2223,18 +2229,20 @@ void rebuild_frontend_menu(uint8_t* rdram, uint8_t menu_id)
 
         if (!have_ord) { double mx = 0; for (auto& it : items) mx = std::max(mx, it.order); ord = mx + 10; }
 
-        // Submenu opener: sub-type 1 to the page id; the binding carries the page.
+        // Submenu opener: sub-type 1 to the page id, or the theater's own opener for it; the binding carries the page.
         if (b.type == BType::Submenu)
         {
             uint32_t lbl = alloc_str(rdram, b.label);
 
             if (!lbl) continue;
 
+            const bool theater = frontend_menu_id(b.page) == MENU_THEATER;
+
             Item it;
             it.order = ord;
             it.is_native = false;
             it.is_spacer = false;
-            it.slot = Slot{ (int32_t)lbl, SUBTYPE_SUBMENU, (int32_t)page_id(b.page),
+            it.slot = Slot{ (int32_t)lbl, theater ? SUBTYPE_THEATER : SUBTYPE_SUBMENU, theater ? 0 : (int32_t)page_id(b.page),
                             (int16_t)b.x, (int16_t)b.y, ref_scaler };
             it.binding = { true, BType::Submenu, b.page };
             it.id = b.id;
@@ -2764,11 +2772,12 @@ int build_mod_page(uint8_t* rdram, const std::string& page, uint8_t parent)
         const bool opener = b.type == BType::Submenu;
         const bool selfsub = (value_entry && !in_place) || !b.confirm.empty();
         const bool language_pick = b.type == BType::Action && b.transition.rfind("language:", 0) == 0;
-        const uint8_t sub = native_slider ? SND_SLIDER_SUB : language_pick ? SUBTYPE_LANGUAGE : b.type == BType::Label ? SUBTYPE_LABEL : (selfsub || opener) ? SUBTYPE_SUBMENU : SUBTYPE_HOST;
         const uint8_t native = frontend_menu_id(b.page);
+        const bool theater = opener && native == MENU_THEATER;
+        const uint8_t sub = native_slider ? SND_SLIDER_SUB : language_pick ? SUBTYPE_LANGUAGE : theater ? SUBTYPE_THEATER : b.type == BType::Label ? SUBTYPE_LABEL : (selfsub || opener) ? SUBTYPE_SUBMENU : SUBTYPE_HOST;
         const int32_t target = native != MENU_NONE ? (int32_t)native : (int32_t)page_id(b.page);
         const int32_t reload = !b.confirm.empty() ? (int32_t)page_id(kConfirmPage) : (int32_t)self_id;
-        const int32_t param = language_pick ? std::atoi(b.transition.c_str() + 9) : opener ? target : (b.type != BType::Label && selfsub) ? reload : 0;
+        const int32_t param = language_pick ? std::atoi(b.transition.c_str() + 9) : theater ? 0 : opener ? target : (b.type != BType::Label && selfsub) ? reload : 0;
         const float scale = b.scale * fit.scale;
         int32_t scale_bits = 0;
 

@@ -1,6 +1,7 @@
 // Mod level content: mid-mission camera shots, mod levels and their crawls, medals, objectives, music and level rules.
 
 #include "game/mod_content/asset_overrides.h"
+#include "game/sound_test.h"
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -2467,6 +2468,16 @@ extern "C" uint32_t rs64_mod_levels_lookup(uint8_t* rdram, uint32_t name)
     if ((s_current_mod_level < 0 && !s_playing_crawl && s_mod_level_files.empty()) || (name & 0xFF800000u) != 0x80000000u) return name;
 
     const std::string cur = rstr(rdram, name, 255);
+
+    // SOUND TEST: the template's intro is the sound-test mod's cutscene while the test plays, and only then.
+    if (rs64::sound_test::active() && (cur == rs64::sound_test::kTemplateCut) && s_mod_level_files.count(rs64::sound_test::kCut))
+    {
+        wstr(rdram, kLookupName, rs64levels::manifestPath(rs64::sound_test::kCut));
+
+        fprintf(stderr, "[soundtest] %s -> %s\n", cur.c_str(), rs64::sound_test::kCut);
+
+        return kLookupName;
+    }
 
     // A stock level's own sky from a mod, by the level byte the sky loader reads (gGameSettings currentLevel); the medal ceremony forces a sky of its own.
     if (s_current_mod_level < 0 && !s_playing_crawl)

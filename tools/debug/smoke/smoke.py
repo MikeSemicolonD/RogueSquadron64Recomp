@@ -1,6 +1,6 @@
 """Visual + stat smoke test: every target in manifest.toml captured on exact frames, then compared with a baseline run.
 
-  python tools/debug/smoke/smoke.py run [--tag current] [--sections boot,levels,changes,menus,pause,cutscenes,perf,memory,camera,sliders,old_mods,all_mods,drops,demos,audio,achievements] [--filter level00] [--build Release] [--speed 16] [--platforms windows]
+  python tools/debug/smoke/smoke.py run [--tag current] [--sections boot,levels,changes,menus,pause,cutscenes,perf,memory,camera,sliders,old_mods,all_mods,drops,demos,audio,surround,achievements] [--filter level00] [--build Release] [--speed 16] [--platforms windows]
   python tools/debug/smoke/smoke.py compare [--baseline baseline] [--tag current] [--platforms windows]
   python tools/debug/smoke/smoke.py clean
 
@@ -43,7 +43,7 @@ OUT = os.path.join(REPO, "dumps", "smoke")
 # invincibility: an unflown craft would otherwise crash (the Trench Run walls) and stop the chain on a game over.
 MODS = ["display-settings", "controls-menu", "quit-prompt", "larger_object_pool.nrm", "invincibility.nrm"]
 MOD_IDS = ["display-settings", "controls-menu", "quit-prompt", "larger_object_pool", "invincibility"]
-SECTIONS = ["boot", "levels", "changes", "menus", "pause", "cutscenes", "perf", "memory", "camera", "sliders", "old_mods", "all_mods", "drops", "demos", "audio", "achievements"]
+SECTIONS = ["boot", "levels", "changes", "menus", "pause", "cutscenes", "perf", "memory", "camera", "sliders", "old_mods", "all_mods", "drops", "demos", "audio", "surround", "achievements"]
 RECORDINGS = os.path.join(REPO, "tools", "debug", "recordings")
 RA_MOD = "retroachievements"
 GOLD_MOD = "always_gold"
@@ -422,9 +422,10 @@ def pcm_summary(path, window_s=0.1, loud_rms=100):
 
     with wave.open(path, "rb") as w:
         rate = w.getframerate()
+        channels = w.getnchannels()
         samples = array.array("h", w.readframes(w.getnframes()))
 
-    step = max(1, int(rate * window_s)) * 2
+    step = max(1, int(rate * window_s)) * channels
     levels = []
 
     for i in range(0, len(samples) - step + 1, step):
@@ -437,7 +438,7 @@ def pcm_summary(path, window_s=0.1, loud_rms=100):
         quiet = quiet + 1 if level <= loud_rms else 0
         longest = max(longest, quiet)
 
-    return {"seconds": round(len(samples) / 2 / rate, 2), "loud": round(sum(level > loud_rms for level in levels) / max(1, len(levels)), 3),
+    return {"seconds": round(len(samples) / channels / rate, 2), "loud": round(sum(level > loud_rms for level in levels) / max(1, len(levels)), 3),
             "longest_quiet_s": round(longest * window_s, 2), "rms": round(sum(levels) / max(1, len(levels)), 1)}
 
 
@@ -464,6 +465,51 @@ def audio_run(out, spec, speed):
 
     if os.path.exists(pcm):
         os.remove(pcm)
+
+
+def surround_run(out, build, spec, speed):
+    """One launch with SURROUND on and the smoke mods plus sound-test: Sound Settings > SOUND TEST, held at cutscene frame spec["frame"]
+    with the four speaker channels written to a WAV. The TIE, from the silence after the menus, goes through tools/debug/surround_lap.py into surround/surround.json:
+    the largest jump in where it is heard, and the front share's range."""
+
+    target = os.path.join(out, "surround")
+    pcm = os.path.join(target, "quad.wav")
+    oks = []
+
+    def body(game):
+
+        enter(game, target)
+        game.call("pause_at", {"clock": "cutscene", "frame": spec["frame"], "timeout_s": 240}, 255)
+
+    def run(ids):
+        oks.append(session(out, {"ROGUESQ_BOOT_TARGET": "menu:OPTIONS/SOUND SETTINGS/SOUND TEST", "ROGUESQ_DUMP_PCM": pcm}, body, speed,
+                           settings={"surround": True}))
+
+    os.makedirs(target, exist_ok=True)
+    with_mods(os.path.join(BUILDS, build, "mods"), MODS + ["sound-test"], run)
+
+    if oks and oks[0] and os.path.exists(pcm):
+        sys.path.insert(0, os.path.dirname(HERE))
+        import surround_lap
+
+        with wave.open(pcm, "rb") as w:
+            seconds = w.getnframes() / w.getframerate()
+            channels = w.getnchannels()
+
+        result = {"channels": channels}
+
+        if channels == 4:
+            result["from_s"] = round(surround_lap.after_last_silence(pcm), 2)
+            rows, jump, front = surround_lap.measure(pcm, result["from_s"], seconds)
+            lag = surround_lap.rear_lag(pcm, surround_lap.right_side(rows), seconds)
+            result.update({"largest_jump": round(jump, 1), "front_min": round(front[0], 1), "front_max": round(front[1], 1), "rear_lag": lag})
+
+        with open(os.path.join(target, "surround.json"), "w") as f:
+            json.dump(result, f, indent=1)
+
+        # A capture that fails is kept for surround_lap.py.
+        if channels == 4 and result["largest_jump"] <= SURROUND_MAX_JUMP and result["rear_lag"] == 0:
+            os.remove(pcm)
 
 
 def drops_run(out, build, release):
@@ -1285,6 +1331,9 @@ def run(args):
     if "demos" in sections and wanted("demos"):
         demos_run(out, m["demos"]["frames"])
 
+    if "surround" in sections and wanted("surround"):
+        surround_run(out, args.build, m["surround"], speed)
+
     if "audio" in sections:
         for spec in m["audio"]["runs"]:
             if wanted(f"audio_{spec['name']}"):
@@ -1819,6 +1868,10 @@ AUDIO_LOUD_SPREAD = 0.1
 AUDIO_RMS_SPREAD = 0.25
 AUDIO_QUIET_S = 1.0
 
+# SOUND TEST surround: the largest jump in bearing between quarter seconds (a mirrored rear pair jumps 90-180), and the front share it must pass (above it and below 100 minus it).
+SURROUND_MAX_JUMP = 60.0
+SURROUND_REACH = 90.0
+
 
 def load_json(path):
 
@@ -2059,6 +2112,31 @@ def compare_rows(baseline, tag, platform):
                 problems.append(f"quiet for {a['longest_quiet_s']} s vs {b['longest_quiet_s']} s")
 
         rows.append((f"{rel} ({a['seconds']} s, sound {a['loud']:.0%}, rms {a['rms']}, longest quiet {a['longest_quiet_s']} s)", None, problems))
+
+    # Surround is judged on its own: the TIE circling the SOUND TEST camera must move smoothly round the four speakers and reach both the front and the back.
+    for root, _, files in os.walk(cur):
+        if "surround.json" not in files:
+            continue
+
+        rel = os.path.relpath(os.path.join(root, "surround.json"), cur)
+        s = load_json(os.path.join(cur, rel))
+
+        if s["channels"] != 4:
+            rows.append((rel, None, [f"captured {s['channels']} channels, not 4"]))
+            continue
+
+        problems = []
+
+        if s["largest_jump"] > SURROUND_MAX_JUMP:
+            problems.append(f"the sound jumped {s['largest_jump']} degrees between quarter seconds")
+
+        if s["front_max"] < SURROUND_REACH or s["front_min"] > 100 - SURROUND_REACH:
+            problems.append(f"front share only {s['front_min']}-{s['front_max']}%: it never moved fully front and back")
+
+        if s["rear_lag"] != 0:
+            problems.append(f"the rear trails the front by {s['rear_lag']} samples: a sound heard on both sticks to the front")
+
+        rows.append((f"{rel} (largest jump {s['largest_jump']} degrees, front {s['front_min']}-{s['front_max']}%, rear lag {s['rear_lag']})", None, problems))
 
     # Released mods, drops and demos are judged by what the run found, not against the baseline.
     for root, _, files in os.walk(cur):

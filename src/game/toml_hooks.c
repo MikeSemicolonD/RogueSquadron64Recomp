@@ -3241,6 +3241,47 @@ void rs64_th_cinematicLoopBody_800A615C(uint8_t* rdram, recomp_context* ctx) {
     if ((kind != 2 || (uint32_t)ctx->r21 == 0x13) && rs64_skip_any_cutscene()) ctx->r4 = 1;
 }
 
+// cinematicLoopBody 0x800A60DC: f22 is the playhead (0..1, clamped), from which gateCtr is set. The sound test holds it while paused and loops it.
+void rs64_th_cinematicLoopBody_800A60DC(uint8_t* rdram, recomp_context* ctx) {
+
+    if (rs64_sound_test_active()) ctx->f22.fl = rs64_sound_test_time(ctx->f22.fl);
+}
+
+// cinematicLoopBody 0x800A6208: v0 is the pressed buttons its skip test masks with 0xD000 (always tested in the theater). The sound test keeps START and B.
+void rs64_th_cinematicLoopBody_800A6208(uint8_t* rdram, recomp_context* ctx) {
+
+    if (rs64_sound_test_active()) ctx->r2 = (gpr)rs64_sound_test_buttons((uint32_t)ctx->r2);
+}
+
+// tickSpeechSubsystem entry: the sound test's cutscene has no voice lines, so its speech state (0x80139C70) is never initialized and the tick replays clip 0 every few frames, a knock. The sound test has no speech.
+int rs64_th_tickSpeechSubsystem_entry(uint8_t* rdram, recomp_context* ctx) {
+    return rs64_sound_test_active();
+}
+
+// menuSubtype02Handler entry: the theater screen, reached through the SOUND TEST button's sub-type 26 confirm. It takes the theater entry's own exit (gGameSettings flag 0x400, 0x800C3720) without showing the screen.
+int rs64_th_menuSubtype02Handler_entry(uint8_t* rdram, recomp_context* ctx) {
+
+    if (!rs64_sound_test_armed()) return 0;
+
+    MEM_W(0x10, 0x80130B40) = MEM_W(0x10, 0x80130B40) | 0x400;
+
+    return 1;
+}
+
+// mainGameLoop 0x8003E1A0: the theater's first cutscene call, cinematicLoopBody(level, 0, 0), plays the sound test's slot instead.
+void rs64_th_mainGameLoop_8003E1A0(uint8_t* rdram, recomp_context* ctx) {
+
+    const int level = rs64_sound_test_start();
+
+    if (level >= 0) ctx->r4 = (gpr)level;
+}
+
+// mainGameLoop 0x8003E1A8: once the sound test returns, flag 0x800 ends the theater loop and the front end comes back.
+void rs64_th_mainGameLoop_8003E1A8(uint8_t* rdram, recomp_context* ctx) {
+
+    if (rs64_sound_test_finish()) MEM_W(0x10, ctx->r19) = MEM_W(0x10, ctx->r19) | 0x800;
+}
+
 // runModelViewerLoop 0x800CA4BC: v0 is the crawl's seen bit, which lets A/START end it.
 void rs64_th_runModelViewerLoop_800CA4BC(uint8_t* rdram, recomp_context* ctx) {
 

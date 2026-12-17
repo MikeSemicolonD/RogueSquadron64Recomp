@@ -55,6 +55,7 @@ On Windows, `run` also writes the shader combinations every launch drew to `shad
 | `drops` | Mod files dropped on the window: a new mod, an installed one and a newer build on the main menu, one on MODS, one on OPTIONS (Windows) | The game does not install, report, prompt or ignore each one as it should |
 | `demos` | START pressed in each attract demo's opening cutscene, with frame interpolation on, at real speed | The main menu stops drawing after a demo |
 | `audio` | The game's sound while a mission recording replays | No sound at all, or against the baseline: sound in 10% more or less of the run, 25% louder or quieter, or a quiet stretch 1 s longer |
+| `surround` | SOUND TEST with SURROUND on: the TIE circling the camera on four channels (`surround_lap.py`) | Not four channels, where it is heard jumping more than 60 degrees in a quarter second, never fully front and fully back, or the rear trailing the front |
 | `achievements` | The RecompLauncher events and speedrun board, and the RetroAchievements set's triggers, in each mission recording, replayed with the level's medal cleared | A run sends or triggers other achievements than its `expect` list in the manifest, or a finished mission posts no board for its level |
 
 - `--sections` and `--filter` (folder names, such as `level03`) narrow a run. Images of targets you didn't run show as "not in this run", and `compare` exits non-zero because of them. An image only the current run has shows as "new".
@@ -114,6 +115,7 @@ The primary correctness workflow — diff a live run against a Project64 golden 
 - `rdram_golden_diff.py` — RDRAM diff vs PJ64 (`--focus ADDR:SIZE` for field-level compare).
 - `state_diff.ps1` — **state-matched** decomp-vs-PJ64 memory diff: captures the recomp's RDRAM at several game states in one run (`ROGUESQ_DUMP_RDRAM_ON_STATE=a,b,c`, keyed to the game-state classifier) and diffs each vs a matching PJ64 golden (`dumps/pj64/rdram_state_<id>.bin`), focused via `focus_of.py` (state `focus` structs → `rdram_golden_diff --focus`). The two emulations compare by *logical state*, not wall-clock. PJ64 side needs state-tagged goldens (extend `pj64_rs64_dump.js`).
 - `audio_cmd_walk.py` / `audio_diff.py` — MusyX voice-command walk and diff (perception-free audio validation).
+- `surround_lap.py <capture.wav> <start> <end>` — channel levels and apparent bearing per quarter second from a 4-channel `--dump-pcm` capture taken with SURROUND on. Run it on two laps of the SOUND TEST: it exits 1 when the bearing jumps more than 60 degrees, as a mirrored rear pair does, or when the rear right trails the front right (it was a block, 8.7 ms, late).
 - `compare_mesg_trace.py` / `symbolize_mesg_trace.py` — message-order trace comparison (pair with `ROGUESQ_LOG_MESG_TRACE`).
 - `checkpoint.ps1` — orchestrates a capture + diff checkpoint.
 
