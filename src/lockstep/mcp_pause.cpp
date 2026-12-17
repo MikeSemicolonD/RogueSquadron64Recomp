@@ -7,6 +7,7 @@
 #include "game/nav_sequencer.h"
 #include "host_api/host_api.h"
 #include "input/touch_menu.h"
+#include "main/main.h"
 #include "main/mcp_bridge.h"
 #include "main/ui_panels.h"
 #include "hle/rt64_rs64_mcp.h"
@@ -1178,4 +1179,10 @@ extern "C" void rs64_mcp_register_pause_methods()
     rs64_mcp_register("mods", mcp_mods);
     rs64_mcp_register("drop_file", mcp_drop_file);
     rs64_mcp_register("achievements", mcp_achievements);
+
+    rs64_mcp_register("quit", [](const nlohmann::json&) {
+        rs64_menu_request_quit();
+
+        return nlohmann::json{ { "quitting", true } };
+    });
 }
