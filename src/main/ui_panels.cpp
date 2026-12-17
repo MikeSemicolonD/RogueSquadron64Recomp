@@ -877,6 +877,11 @@ void draw_dev_ui()
     rs64::banner::draw();
     draw_fps_counter();
 
+    // RT64's ImGui backend shows the OS cursor every frame unless ImGui asks for none.
+    if (g_window_focused.load() && g_cursor_hidden.load()) {
+        ImGui::SetMouseCursor(ImGuiMouseCursor_None);
+    }
+
     s_imgui_keyboard.store(ImGui::GetIO().WantCaptureKeyboard);
 
     // Text input is off by default (see create_gfx); an ImGui text box needs it while focused.
