@@ -3243,24 +3243,31 @@ extern "C" int rs64_menu_sfx_swap(recomp_context* ctx)
     return 0;
 }
 
-// The game's sound settings word (mono 0x80) and the STEREO row's label textId, which reads SURROUND while that is chosen.
+// The game's sound settings word (mono 0x80) and the STEREO row's label textIds (front end, pause), which read SURROUND while that is chosen.
 constexpr uint32_t kSoundWord = 0x130B50;
 constexpr uint32_t kSoundMono = 0x80;
 constexpr unsigned kStereoTid = 0x74;
+constexpr unsigned kPauseStereoTid = 0x38;
 
-// A on the STEREO row steps MONO, STEREO, SURROUND. The game flips its mono bit and redraws the row after this, so the bit is set to the opposite of the next mode's.
-static void sound_row_confirm(uint8_t* rdram, uint8_t e)
+// A on the STEREO row (front end or pause) steps MONO, STEREO, SURROUND. The game flips its mono bit and redraws the row after this, so the bit is set to the opposite of the next mode's.
+extern "C" void rs64_sound_mode_step(uint8_t* rdram)
 {
 
     using namespace rs64::audio;
-
-    if (rd_b(rdram, GCMD_OFF + 0x04) != MENU_SOUND_SETTINGS || (int)e != snd_alias_slot(rdram, "stereo")) return;
 
     const uint32_t word = (uint32_t)rd_w(rdram, kSoundWord);
     const SoundMode next = next_sound_mode(sound_mode((word & kSoundMono) != 0, rs64::video::surround()), kSurroundOutput);
 
     wr_w(rdram, kSoundWord, (int32_t)((next == SoundMode::Mono) ? (word & ~kSoundMono) : (word | kSoundMono)));
     rs64::video::set_surround(next == SoundMode::Surround);
+}
+
+static void sound_row_confirm(uint8_t* rdram, uint8_t e)
+{
+
+    if (rd_b(rdram, GCMD_OFF + 0x04) != MENU_SOUND_SETTINGS || (int)e != snd_alias_slot(rdram, "stereo")) return;
+
+    rs64_sound_mode_step(rdram);
 }
 
 extern "C" void rs64_menu_confirm_main(uint8_t* rdram)
@@ -3659,12 +3666,26 @@ extern "C" int rs64_menu_slider_channel(int slot) {
     return ss ? ss->channel : -1;
 }
 
+// The pause STEREO row draws as one centered label naming the mode, as the front end's row does.
+extern "C" int rs64_pause_sound_row(unsigned textId)
+{
+    return textId == kPauseStereoTid;
+}
+
 // Override a textId's returned string (hook: getGameOrFrontText jr-ra 0x800558c4):
 // mod slider OFF/MAX endpoints, and in-place game-settings toggle labels.
 extern "C" unsigned rs64_gof_override(uint8_t* rdram, unsigned textId)
 {
 
     if (textId == kStereoTid && rs64::audio::kSurroundOutput && rs64::video::surround()) return alloc_str(rdram, "SURROUND");
+
+    if (textId == kPauseStereoTid)
+    {
+        const bool mono = ((uint32_t)rd_w(rdram, kSoundWord) & kSoundMono) != 0;
+        const bool surround = rs64::audio::kSurroundOutput && rs64::video::surround();
+
+        return alloc_str(rdram, mono ? "MONO" : (surround ? "SURROUND" : "STEREO"));
+    }
 
     // In-place game_settings toggles: the replaced native toggle's label textIds show
     // the mod's labels, reflecting the mod's own state.

@@ -1963,6 +1963,42 @@ void rs64_th_initOrUpdatePauseScreenDim_800C2458(uint8_t* rdram, recomp_context*
     rs64_pause_confirm(rdram, MEM_HU(0x4, ctx->r18));
 }
 
+// runPauseMenuStateMachine 0x800C32B4: a toggle row's sprintf("%s\n%sAAA", label, ON/OFF) ($s4 + 0 = its label textId). The STEREO row takes
+// a plain row's format at 0x800A666C instead, so it shows only its label, which names the mode.
+void rs64_th_runPauseMenuStateMachine_800C32B4(uint8_t* rdram, recomp_context* ctx)
+{
+
+    if (rs64_pause_sound_row(MEM_HU(0x0, ctx->r20))) ctx->r5 = (gpr)(int32_t)0x800A666C;
+}
+
+// runPauseMenuStateMachine 0x800C32E0, the toggle row just laid out ($s1 = its text object, glyph count at +0x8, glyph x/y pairs at +0x10): the
+// STEREO row is centered like a plain row, x = -(the first trailing 'A' marker's x) / 2. The glyph pool is shared, so this is the last point it can be read.
+void rs64_th_runPauseMenuStateMachine_800C32E0(uint8_t* rdram, recomp_context* ctx)
+{
+
+    if (!rs64_pause_sound_row(MEM_HU(0x0, ctx->r20))) return;
+
+    const gpr lines = (gpr)MEM_W(0x10, ctx->r17);
+    const int half = -(int)MEM_H((MEM_HU(0x8, ctx->r17) - 2) * 4, lines) / 2;
+    const float x = (float)half;
+
+    MEM_W(0x18, ctx->r17) = *(const int32_t*)&x;
+}
+
+// runPauseMenuStateMachine 0x800C3800, the alignment pass ($s7 = the row record, $a0 its flags): the STEREO row skips the toggle column and keeps its x.
+void rs64_th_runPauseMenuStateMachine_800C3800(uint8_t* rdram, recomp_context* ctx)
+{
+
+    if (rs64_pause_sound_row(MEM_HU(0x2, ctx->r23))) ctx->r4 &= ~(gpr)0xE;
+}
+
+// initOrUpdatePauseScreenDim 0x800C258C: a sound-word toggle row is about to flip bit $a1, and bit 7 (mono) is the STEREO row.
+void rs64_th_initOrUpdatePauseScreenDim_800C258C(uint8_t* rdram, recomp_context* ctx)
+{
+
+    if ((int32_t)ctx->r5 == 7) rs64_sound_mode_step(rdram);
+}
+
 // initOrUpdatePauseScreenDim 0x800C214C: $s2 = the array for HUD+0xD6A ($s1 = HUD).
 void rs64_th_initOrUpdatePauseScreenDim_800C214C(uint8_t* rdram, recomp_context* ctx) {
     ctx->r18 = (gpr)(int32_t)rs64_pause_array_for(rdram, MEM_BU(0xD6A, ctx->r17), (unsigned)ctx->r18);

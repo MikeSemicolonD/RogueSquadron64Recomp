@@ -1887,6 +1887,28 @@ func = "initOrUpdatePauseScreenDim"
 before_vram = 0x800C2458   # andi 0x20 on the selected entry's flags
 text = '{ rs64_th_initOrUpdatePauseScreenDim_800C2458(rdram, ctx); }'
 
+# The pause STEREO row steps MONO, STEREO, SURROUND like the front end's, before the game flips the mono bit.
+[[patches.hook]]
+func = "initOrUpdatePauseScreenDim"
+before_vram = 0x800C258C
+text = '{ rs64_th_initOrUpdatePauseScreenDim_800C258C(rdram, ctx); }'
+
+# The pause STEREO row reads MONO, STEREO or SURROUND, centered with no ON/OFF value: a plain row's format, then a plain row's place in the alignment pass.
+[[patches.hook]]
+func = "runPauseMenuStateMachine"
+before_vram = 0x800C32B4
+text = '{ rs64_th_runPauseMenuStateMachine_800C32B4(rdram, ctx); }'
+
+[[patches.hook]]
+func = "runPauseMenuStateMachine"
+before_vram = 0x800C32E0
+text = '{ rs64_th_runPauseMenuStateMachine_800C32E0(rdram, ctx); }'
+
+[[patches.hook]]
+func = "runPauseMenuStateMachine"
+before_vram = 0x800C3800
+text = '{ rs64_th_runPauseMenuStateMachine_800C3800(rdram, ctx); }'
+
 # Pause submenus: the four joins after the game picks a PauseMenuStuff array for a menu id (HUD+0xD6A; at 0x800C24A8 the link's nextMenu) take ours for GAME SETTINGS and mod pages.
 [[patches.hook]]
 func = "initOrUpdatePauseScreenDim"
