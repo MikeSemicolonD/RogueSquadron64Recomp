@@ -10,6 +10,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <map>
+#include <optional>
 #include <string>
 #include <thread>
 #include <tuple>
@@ -729,22 +730,74 @@ std::vector<DeviceChoice> device_choices(const std::string& saved_id, const std:
     return out;
 }
 
+// --input-device: this run's INPUT DEVICE ("auto" lets every device fly). It is never saved, and picking a device in Controls ends it. Guarded by g_bindings_mtx.
+// Read on first use, as the command line sets the variable after static initialization.
+static std::optional<std::string>& cli_device()
+{
+
+    static std::optional<std::string> s = [] {
+
+        const char* v = recomp::dbg::env_str("ROGUESQ_INPUT_DEVICE");
+
+        if (!v || !*v) return std::optional<std::string>();
+
+        return std::optional<std::string>(std::strcmp(v, "auto") ? v : "");
+    }();
+
+    return s;
+}
+
+// Caller holds g_bindings_mtx.
+static const std::string& input_device_locked()
+{
+    return cli_device() ? *cli_device() : g_bindings.input_device;
+}
+
+DeviceChoice active_input_device()
+{
+
+    std::lock_guard<std::mutex> lk(g_bindings_mtx);
+
+    return { input_device_locked(), cli_device() ? std::string() : g_bindings.input_device_name };
+}
+
+void end_cli_input_device()
+{
+
+    std::lock_guard<std::mutex> lk(g_bindings_mtx);
+
+    cli_device().reset();
+}
+
+// Whether the INPUT DEVICE `id` is connected. Caller holds g_bindings_mtx.
+static bool input_device_connected_locked(const std::string& id)
+{
+
+    if (id.empty() || id == rs64::input::kDeviceKeyboard) return true;
+
+    if (id == rs64::input::kDeviceSticks) return !g_open_joys.empty();
+
+    return std::any_of(g_pads.begin(), g_pads.end(), [&](SDL_GameController* p) { return pad_device_id(p) == id; });
+}
+
 // Flying with a chosen INPUT DEVICE: only it reaches the bindings, and a chosen pad also gets the rumble and lightbar. False when it is unplugged.
 // Caller holds g_bindings_mtx.
 static bool apply_input_device(rs64::input::RawState& st)
 {
 
-    if (g_bindings.input_device.empty()) return true;
+    const std::string& id = input_device_locked();
+
+    if (id.empty()) return true;
 
     SDL_GameController* pad = nullptr;
 
     for (SDL_GameController* p : g_pads) {
-        if (pad_device_id(p) == g_bindings.input_device) pad = p;
+        if (pad_device_id(p) == id) pad = p;
     }
 
     if (pad) controller = pad;
 
-    return rs64::input::lock_device(st, g_bindings.input_device, pad);
+    return rs64::input::lock_device(st, id, pad);
 }
 
 static bool gamepad_has_input(SDL_GameController* pad)
@@ -1220,6 +1273,19 @@ void poll_input()
         for (int i = 0; i < n; ++i) {
             if (SDL_IsGameController(i)) open_gamepad(i);
             else open_raw_joystick(i);
+        }
+
+        // A saved INPUT DEVICE that is not connected at startup goes back to AUTO.
+        std::lock_guard<std::mutex> lk(g_bindings_mtx);
+
+        if (!cli_device() && !input_device_connected_locked(g_bindings.input_device))
+        {
+            fprintf(stderr, "[input] input device \"%s\" not connected, using AUTO\n", g_bindings.input_device_name.c_str());
+            fflush(stderr);
+
+            g_bindings.input_device.clear();
+            g_bindings.input_device_name.clear();
+            rs64::input::save_bindings(g_bindings, rs64::input::default_config_path());
         }
     }
 
@@ -1854,7 +1920,21 @@ static bool get_n64_input_live(int controller_num, uint16_t* buttons, float* x, 
     // The chosen INPUT DEVICE flies alone; menus and cutscenes take every device.
     rs64::input::RawState locked = st;
     const bool device_present = apply_input_device(locked);
-    const std::string device_name = device_present ? std::string() : g_bindings.input_device_name;
+
+    // Only a device seen connected since it was chosen counts as unplugged.
+    static std::string s_seen_id;
+    static bool s_seen = false;
+
+    if (s_seen_id != input_device_locked())
+    {
+        s_seen_id = input_device_locked();
+        s_seen = false;
+    }
+
+    s_seen = s_seen || device_present;
+
+    const bool device_lost = s_seen && !device_present;
+    const std::string device_name = cli_device() ? *cli_device() : g_bindings.input_device_name;
 
     if (menu_ctx == rs64::touch::Context::Flight) {
         st = locked;
@@ -1867,7 +1947,7 @@ static bool get_n64_input_live(int controller_num, uint16_t* buttons, float* x, 
     // The chosen device unplugged: pause while flying, and say so until it is back.
     static uint32_t s_device_pause_ms = 0;
 
-    if (!device_present)
+    if (device_lost)
     {
         rs64::app::notify("inputdevice", "Reconnect " + device_name + ", or pick another device in Controls", 1.0f);
 

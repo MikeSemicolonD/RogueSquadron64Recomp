@@ -958,20 +958,11 @@ int start_view_step()
 std::vector<rs64::app::DeviceChoice> input_device_choices(int* step = nullptr)
 {
 
-    std::string id;
-    std::string name;
-
-    input_get([&](const rs64::input::Bindings& b) {
-        id = b.input_device;
-        name = b.input_device_name;
-
-        return 0;
-    });
-
-    std::vector<rs64::app::DeviceChoice> choices = rs64::app::device_choices(id, name);
+    const rs64::app::DeviceChoice active = rs64::app::active_input_device();
+    std::vector<rs64::app::DeviceChoice> choices = rs64::app::device_choices(active.id, active.name);
 
     for (size_t i = 0; step && i < choices.size(); i++) {
-        if (choices[i].id == id) *step = (int)i;
+        if (choices[i].id == active.id) *step = (int)i;
     }
 
     return choices;
@@ -1009,6 +1000,7 @@ std::unordered_map<std::string, CycleImpl>& cycles() {
                                 const auto choices = input_device_choices(&step);
                                 const auto& c = choices[(step + 1) % choices.size()];
 
+                                rs64::app::end_cli_input_device();
                                 input_set([&](rs64::input::Bindings& b) {
                                     b.input_device = c.id;
                                     b.input_device_name = c.name;
