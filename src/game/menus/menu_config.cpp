@@ -33,13 +33,16 @@
 #include "recomp.h"   // recomp_context, recomp_func_t (for mod-provided @exports)
 #include "librecomp/addresses.hpp"
 #include "rs64_toml_hooks.h"
+#include "audio/surround.h"
 #include "game/lang/lang.h"
+#include "game/sound_test.h"
 #include "game/menus/menu_layout.h"
 #include "game/menus/mods_page.h"
 #include "video/hdr_display.h"
 #include "video/rt64_render_context.h"
 #include "video/texture_packs.h"
 #include "video/video_config.h"
+#include "main/cli.h"
 
 // Menu button system v2: one typed button model { menu, type, behavior, labels, placement } for the front-end and pause menus, driven by mod JSON (docs/guides/adding-menus-and-buttons.md).
 // The install engine rebuilds the target menu's entry list, merging native entries with mod buttons by order/anchor; behavior keys resolve to a host registry or a mod @export.
@@ -69,6 +72,9 @@ constexpr int STR_CAP = 63;
 
 // The LANGUAGE page's pick: menuControllerInput frees the text, stores the entry's param to gGameSettings+6 and reloads front_TXT (0x800B57F8).
 constexpr uint8_t SUBTYPE_LANGUAGE = 24;
+
+// The cutscene theater's opener: menuControllerInput sets gGameSettings flag 0x200 and leaves the menu loop (0x800B533C), and the front end runs the theater screen.
+constexpr uint8_t SUBTYPE_THEATER = 26;
 
 constexpr uint8_t SUBTYPE_TOGGLE = 5;
 constexpr uint8_t SUBTYPE_BACK   = 25;
@@ -712,6 +718,8 @@ std::unordered_map<std::string, std::function<void()>>& actions() {
         { "open_mods_folder", [] { open_mods_folder(); } },
         { "install_dropped_mod", mods_install_dropped },
         { "touch_layout", [] { rs64_touch_layout_request(); } },
+        { "sound_test", [] { rs64::sound_test::arm(); } },
+        { "save_log", [] { rs64::cli::save_log(); } },
         { "none", [] {} },
     };
 
@@ -944,6 +952,39 @@ int start_view_step()
     return 0;
 }
 
+// INPUT DEVICE choices, and in *step the saved one's place among them.
+std::vector<rs64::app::DeviceChoice> input_device_choices(int* step = nullptr)
+{
+
+    std::string id;
+    std::string name;
+
+    input_get([&](const rs64::input::Bindings& b) {
+        id = b.input_device;
+        name = b.input_device_name;
+
+        return 0;
+    });
+
+    std::vector<rs64::app::DeviceChoice> choices = rs64::app::device_choices(id, name);
+
+    for (size_t i = 0; step && i < choices.size(); i++) {
+        if (choices[i].id == id) *step = (int)i;
+    }
+
+    return choices;
+}
+
+int input_device_step()
+{
+
+    int step = 0;
+
+    input_device_choices(&step);
+
+    return step;
+}
+
 std::unordered_map<std::string, CycleImpl>& cycles() {
 
     static std::unordered_map<std::string, CycleImpl> r = {
@@ -960,6 +1001,22 @@ std::unordered_map<std::string, CycleImpl>& cycles() {
         { "upscale_filter", display_cycle(rs64::video::Display::UpscaleFilter) },
         { "graphics_api", display_cycle(rs64::video::Display::GraphicsApi) },
 
+        { "input_device", { [] { return input_device_step(); },
+                            [] {
+                                int step = 0;
+                                const auto choices = input_device_choices(&step);
+                                const auto& c = choices[(step + 1) % choices.size()];
+
+                                input_set([&](rs64::input::Bindings& b) {
+                                    b.input_device = c.id;
+                                    b.input_device_name = c.name;
+                                });
+                            },
+                            [](int i) {
+                                const auto choices = input_device_choices();
+
+                                return (i >= 0 && i < (int)choices.size()) ? choices[i].name : std::string("AUTO");
+                            } } },
         { "start_view", { [] { return start_view_step(); },
                           [] { rs64::video::set_start_view(kStartViewOrder[(start_view_step() + 1) % rs64::video::kViewCount]); },
                           [](int i) { return std::string(kStartViewText[i]); } } },
@@ -1459,6 +1516,7 @@ uint8_t frontend_menu_id(const std::string& name) {
     if (name == "game_settings")       return MENU_GAME_SETTINGS;
     if (name == "sound_settings")      return MENU_SOUND_SETTINGS;
     if (name == "controller_settings") return MENU_CONTROLLER_SETTINGS;
+    if (name == "theater")             return MENU_THEATER;
 
     return MENU_NONE;
 }
@@ -1948,6 +2006,12 @@ bool condition_holds(uint8_t* rdram, const std::string& c, bool pause)
     if (c == "windows") return false;
 #endif
 
+#ifdef __EMSCRIPTEN__
+    if (c == "web") return true;
+#else
+    if (c == "web") return false;
+#endif
+
     // A mod's enabled state takes effect at launch, so it is read once.
     if (c.rfind("mod:", 0) == 0)
     {
@@ -2173,18 +2237,20 @@ void rebuild_frontend_menu(uint8_t* rdram, uint8_t menu_id)
 
         if (!have_ord) { double mx = 0; for (auto& it : items) mx = std::max(mx, it.order); ord = mx + 10; }
 
-        // Submenu opener: sub-type 1 to the page id; the binding carries the page.
+        // Submenu opener: sub-type 1 to the page id, or the theater's own opener for it; the binding carries the page.
         if (b.type == BType::Submenu)
         {
             uint32_t lbl = alloc_str(rdram, b.label);
 
             if (!lbl) continue;
 
+            const bool theater = frontend_menu_id(b.page) == MENU_THEATER;
+
             Item it;
             it.order = ord;
             it.is_native = false;
             it.is_spacer = false;
-            it.slot = Slot{ (int32_t)lbl, SUBTYPE_SUBMENU, (int32_t)page_id(b.page),
+            it.slot = Slot{ (int32_t)lbl, theater ? SUBTYPE_THEATER : SUBTYPE_SUBMENU, theater ? 0 : (int32_t)page_id(b.page),
                             (int16_t)b.x, (int16_t)b.y, ref_scaler };
             it.binding = { true, BType::Submenu, b.page };
             it.id = b.id;
@@ -2714,11 +2780,12 @@ int build_mod_page(uint8_t* rdram, const std::string& page, uint8_t parent)
         const bool opener = b.type == BType::Submenu;
         const bool selfsub = (value_entry && !in_place) || !b.confirm.empty();
         const bool language_pick = b.type == BType::Action && b.transition.rfind("language:", 0) == 0;
-        const uint8_t sub = native_slider ? SND_SLIDER_SUB : language_pick ? SUBTYPE_LANGUAGE : b.type == BType::Label ? SUBTYPE_LABEL : (selfsub || opener) ? SUBTYPE_SUBMENU : SUBTYPE_HOST;
         const uint8_t native = frontend_menu_id(b.page);
+        const bool theater = opener && native == MENU_THEATER;
+        const uint8_t sub = native_slider ? SND_SLIDER_SUB : language_pick ? SUBTYPE_LANGUAGE : theater ? SUBTYPE_THEATER : b.type == BType::Label ? SUBTYPE_LABEL : (selfsub || opener) ? SUBTYPE_SUBMENU : SUBTYPE_HOST;
         const int32_t target = native != MENU_NONE ? (int32_t)native : (int32_t)page_id(b.page);
         const int32_t reload = !b.confirm.empty() ? (int32_t)page_id(kConfirmPage) : (int32_t)self_id;
-        const int32_t param = language_pick ? std::atoi(b.transition.c_str() + 9) : opener ? target : (b.type != BType::Label && selfsub) ? reload : 0;
+        const int32_t param = language_pick ? std::atoi(b.transition.c_str() + 9) : theater ? 0 : opener ? target : (b.type != BType::Label && selfsub) ? reload : 0;
         const float scale = b.scale * fit.scale;
         int32_t scale_bits = 0;
 
@@ -3193,6 +3260,33 @@ extern "C" int rs64_menu_sfx_swap(recomp_context* ctx)
     return 0;
 }
 
+// The game's sound settings word (mono 0x80) and the STEREO row's label textIds (front end, pause), which read SURROUND while that is chosen.
+constexpr uint32_t kSoundWord = 0x130B50;
+constexpr uint32_t kSoundMono = 0x80;
+constexpr unsigned kStereoTid = 0x74;
+constexpr unsigned kPauseStereoTid = 0x38;
+
+// A on the STEREO row (front end or pause) steps MONO, STEREO, SURROUND. The game flips its mono bit and redraws the row after this, so the bit is set to the opposite of the next mode's.
+extern "C" void rs64_sound_mode_step(uint8_t* rdram)
+{
+
+    using namespace rs64::audio;
+
+    const uint32_t word = (uint32_t)rd_w(rdram, kSoundWord);
+    const SoundMode next = next_sound_mode(sound_mode((word & kSoundMono) != 0, rs64::video::surround()), kSurroundOutput);
+
+    wr_w(rdram, kSoundWord, (int32_t)((next == SoundMode::Mono) ? (word & ~kSoundMono) : (word | kSoundMono)));
+    rs64::video::set_surround(next == SoundMode::Surround);
+}
+
+static void sound_row_confirm(uint8_t* rdram, uint8_t e)
+{
+
+    if (rd_b(rdram, GCMD_OFF + 0x04) != MENU_SOUND_SETTINGS || (int)e != snd_alias_slot(rdram, "stereo")) return;
+
+    rs64_sound_mode_step(rdram);
+}
+
 extern "C" void rs64_menu_confirm_main(uint8_t* rdram)
 {
 
@@ -3217,6 +3311,8 @@ extern "C" void rs64_menu_confirm_main(uint8_t* rdram)
 
         return;
     }
+
+    sound_row_confirm(rdram, e);
 
     if (controls_confirm(rdram, e)) return;
     if (mods_confirm(rdram, e)) return;
@@ -3587,10 +3683,27 @@ extern "C" int rs64_menu_slider_channel(int slot) {
     return ss ? ss->channel : -1;
 }
 
+// The pause STEREO row draws as one centered label naming the mode, as the front end's row does.
+extern "C" int rs64_pause_sound_row(unsigned textId)
+{
+    return textId == kPauseStereoTid;
+}
+
 // Override a textId's returned string (hook: getGameOrFrontText jr-ra 0x800558c4):
 // mod slider OFF/MAX endpoints, and in-place game-settings toggle labels.
 extern "C" unsigned rs64_gof_override(uint8_t* rdram, unsigned textId)
 {
+
+    if (textId == kStereoTid && rs64::audio::kSurroundOutput && rs64::video::surround()) return alloc_str(rdram, "SURROUND");
+
+    if (textId == kPauseStereoTid)
+    {
+        const bool mono = ((uint32_t)rd_w(rdram, kSoundWord) & kSoundMono) != 0;
+        const bool surround = rs64::audio::kSurroundOutput && rs64::video::surround();
+
+        return alloc_str(rdram, mono ? "MONO" : (surround ? "SURROUND" : "STEREO"));
+    }
+
     // In-place game_settings toggles: the replaced native toggle's label textIds show
     // the mod's labels, reflecting the mod's own state.
     for (const auto& t : s_inplace_tgls) {

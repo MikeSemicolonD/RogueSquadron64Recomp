@@ -54,6 +54,24 @@ int main()
 
     errors.clear();
 
+    CHECK(empty.solidWater == -1);
+    CHECK(parseEnvironment(R"({ "solidWater": false })", errors).solidWater == 0);
+    CHECK(parseEnvironment(R"({ "solidWater": true })", errors).solidWater == 1);
+    CHECK(errors.empty());
+    parseEnvironment(R"({ "solidWater": 1 })", errors);
+    CHECK(errors.size() == 1);
+
+    errors.clear();
+
+    // From 10 above the water at 119, moving 20 down, it meets the water halfway; a nearer ground hit, falling short or a climb keeps the
+    // hit it had, and going deeper from under the surface hits at once.
+    CHECK(waterHitFraction(109.0f, 20.0f, 119.0f, 1.0f) == 0.5f);
+    CHECK(waterHitFraction(109.0f, 20.0f, 119.0f, 0.25f) == 0.25f);
+    CHECK(waterHitFraction(109.0f, 5.0f, 119.0f, 1.0f) == 1.0f);
+    CHECK(waterHitFraction(125.0f, 5.0f, 119.0f, 1.0f) == 0.0f);
+    CHECK(waterHitFraction(125.0f, -5.0f, 119.0f, 1.0f) == 1.0f);
+    CHECK(waterHitFraction(109.0f, -5.0f, 119.0f, 1.0f) == 1.0f);
+
     Environment cut = parseEnvironment(R"({ "cutscenes": { "intro": { "color": [10, 20, 30], "reach": "thin", "start": 0.4 } } })", errors);
 
     CHECK(errors.empty());

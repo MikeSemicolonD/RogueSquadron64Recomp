@@ -154,6 +154,10 @@ struct Bindings {
 
     float throttle_cruise   = 0.5f;   // throttle position [0,1] that gives the craft's cruise speed
 
+    // CONTROLS' INPUT DEVICE: empty lets every device fly, else only this one does (kDeviceKeyboard, kDeviceSticks or a pad_device_id). The name is shown while it is unplugged.
+    std::string input_device;
+    std::string input_device_name;
+
     // DualSense trigger resistance [0,1] for thrust/brake feel; 0 turns it off.
     float trigger_resistance = 0.25f;
     RumbleConfig rumble;
@@ -249,6 +253,21 @@ uint16_t menu_fixed_mask(const RawState& s, bool esc_is_start = false);
 
 // A menu's buttons: while a fixed menu input is held, its button replaces the menu buttons the bindings add (Return bound to fire is only A).
 uint16_t menu_buttons(uint16_t bound, uint16_t fixed);
+
+// Mouse buttons with none while unfocused, and any pressed just after the window gains focus (the click into it) held back until released.
+struct FocusClickFilter { bool was_focused = false; uint32_t swallow = 0; uint32_t focus_ms = 0; };
+
+uint32_t filter_focus_click(FocusClickFilter& f, bool focused, uint32_t buttons, uint32_t now_ms);
+
+// Bindings::input_device values besides a pad's "pad:<guid>:<ordinal>". Sticks is every flight stick together, so a split stick and throttle fly as one.
+inline constexpr const char* kDeviceKeyboard = "keyboard";
+inline constexpr const char* kDeviceSticks = "sticks";
+
+// Leaves only `device` in s (pad: the connected pad it names, or null). False when that device is not connected.
+bool lock_device(RawState& s, const std::string& device, _SDL_GameController* pad);
+
+// A device name as the menu font draws it, cut with "..." past 18 characters.
+std::string menu_device_name(const std::string& name);
 
 // Which inputs a rebind capture takes: anything (the F6 window), or one device's. Mouse motion never binds. With clear_keys, Delete and Backspace clear the binding instead.
 // lever: axes only, bound as soon as one moves, since a throttle lever stays where it is pushed and never releases.

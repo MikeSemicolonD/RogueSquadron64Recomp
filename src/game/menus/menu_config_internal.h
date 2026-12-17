@@ -224,6 +224,8 @@ enum FrontMenu : uint8_t {
     MENU_PASSCODES           = 7,
     MENU_BIOGRAPHIES         = 8,
     MENU_LANGUAGE            = 9,
+    // The cutscene theater (the DIRECTOR passcode feature): its entry is intercepted by menuSubtype02Handler, which starts the cutscene loop.
+    MENU_THEATER             = 12,
     // Ids 0-12 are native (setupMenuData range-checks < 13); an id >= 13 bails to the shared tail with 0 entries, so our install hook fully builds it as a custom page.
     MENU_MOD_PAGE            = 13,
     MENU_NONE                = 0xFF,

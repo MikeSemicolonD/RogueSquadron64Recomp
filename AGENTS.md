@@ -47,6 +47,8 @@ For a headless run that drives past the title without a controller, pass `--fake
 
 **Test against a mission recording in Release at `ROGUESQ_SPEED=16`, reading the log, whenever the check is a log or counter**: the 2393-frame `beggars_canyon_20261119_200217.rec` runs from launch to exit in under a minute (`ROGUESQ_BOOT_TARGET=level:<id>,<craft>` from the `.rec` header, `ROGUESQ_LS_REPLAY`, `ROGUESQ_FAKE_CONTROLLER=1`, the trace vars, stderr to a file under `dumps/`). Debug is about 10x slower per frame. Use the Debug MCP session only when a frozen frame has to be inspected.
 
+**Drive and read the game through the rs64 MCP** (`launch`, `wait_log`, `rdram_read`, `read_symbol`), not Bash or PowerShell launches, and not `fprintf` probe builds to read game state. A missing capability is an MCP bug to fix.
+
 **Keep one test session on one configuration.** Don't pair a Release instance with a Debug one (a Release co-op host with a Debug MCP client, say), and don't switch configs mid-session: their staged mods, saves and speeds differ. Use Debug only when it has something the test needs that Release lacks. MCP instance `p2` is for co-op tests; single-player tests use `p1`.
 
 Every test run:

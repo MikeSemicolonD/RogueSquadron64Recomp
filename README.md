@@ -129,6 +129,7 @@ A static recompilation of **Star Wars: Rogue Squadron** (USA v1.0) for the N64 b
   - **Long Tow Cable:** the snowspeeder's tow cable is long enough to wrap an AT-AT several times.
   - **Quit Prompt:** a prompt in the main menu asking if you want to quit.
   - **Extra Menu:** an EXTRA page in Game Settings with SKIP INTRO and SKIP ANY CUTSCENE.
+  - **Sound Test:** SOUND TEST in Sound Settings. A TIE fighter circles a still camera for 5 minutes, to check mono, stereo or surround. START pauses, B leaves.
   - **Gyro Steering Toggle:** the GYRO STEERING switch in Flight Settings.
   - **AT-ST Crosshair:** the AT-ST on the bonus level aims with the ships' crosshair rings.
   - **Japanese:** the game's text in Japanese, from a Japanese cartridge.
@@ -140,6 +141,7 @@ A static recompilation of **Star Wars: Rogue Squadron** (USA v1.0) for the N64 b
   - **Any Craft, Any Mission:** fly any ship on any level. (Off by default)
   - **Infinite Secondary:** secondary weapons never run out. (Off by default)
   - **Extended Laser Range:** laser bolts fly twice as far. (Off by default)
+  - **Laser Power:** set how much damage your lasers deal, up to 50 times the usual. (Off by default)
   - **Steam Relay:** co-op over Steam, desktop only (see above). (Off by default)
 
 ## Running
@@ -266,6 +268,8 @@ Bindings are saved to `roguesq_input.json` next to the executable.
   - Battle above Taloraan
 
 - Stray/odd shadows in places mostly due to terrain or its edge geometry
+
+- Not every object and laser can be lit at once because ray tracing has a light limit. Each kind of light (engine exhausts, explosions, lasers and so on) gets its own reserved share of slots, so a busy battle can't empty lights from the other categories of light. Within each kind the nearest lights come first.
 
 - Shadows popping in and out because of geometry being culled when outside the camera's frustum. (Culling viewports have been increased/offset to alleviate this.)
 
@@ -500,7 +504,7 @@ adb install -r app\build\outputs\apk\release\RogueSquadron64Recomp-release.apk
   - **GYRO STEERING** (Requires [gyro-toggle](mods/gyro-toggle) mod) in Flight Settings turns on tilt steering to allow for fine mouse-like aiming.
   - Touch settings live in `roguesq_touch.json`.
 - **Mods:** the APK will build and include the mods listed under `android` in [mods/platforms.json](mods/platforms.json) installing them into the app's `mods/` folder.
-- **Debugging:** logs go to logcat under the tag `RS64` (the `Logcat (Android)` task filters it). Environment variables go one `NAME=VALUE` per line in `roguesq_env.txt` in the app's files folder.
+- **Debugging:** logs go to logcat under the tag `RS64` (the `Logcat (Android)` task filters it) and to `rs64.log` in the app's files folder. Game Settings > EXTRA > SAVE LOG copies it to Downloads/RS64. Environment variables go one `NAME=VALUE` per line in `roguesq_env.txt` in the app's files folder.
 
 ### macOS
 

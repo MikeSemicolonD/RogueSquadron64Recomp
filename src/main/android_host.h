@@ -9,6 +9,8 @@ namespace rs64::android {
     std::filesystem::path data_dir();
     // Redirects stdout/stderr into logcat (tag "RS64") through a pipe and a reader thread.
     void start_logcat_pump();
+    // SAVE LOG's Android side: the previous and current run's logs as one file in Downloads/RS64 (MainActivity.saveLog). False on failure.
+    bool save_log();
     // setenv() for every NAME=VALUE line of data_dir()/roguesq_env.txt; '#' starts a comment line.
     void load_env_file();
     // Copies the APK's bundled mods (assets/mods, listed in index.txt) into data_dir()/mods, overwriting older copies.

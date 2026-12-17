@@ -1138,6 +1138,90 @@ uint16_t menu_buttons(uint16_t bound, uint16_t fixed)
     return fixed ? (uint16_t)((bound & ~kMenuBits) | fixed) : bound;
 }
 
+uint32_t filter_focus_click(FocusClickFilter& f, bool focused, uint32_t buttons, uint32_t now_ms)
+{
+
+    // The button-down of a click into the window can arrive a poll or more after the focus change.
+    constexpr uint32_t kGraceMs = 250;
+
+    if (!focused)
+    {
+        f.was_focused = false;
+        f.swallow = 0;
+
+        return 0;
+    }
+
+    if (!f.was_focused) {
+        f.was_focused = true;
+        f.focus_ms = now_ms;
+    }
+
+    if (now_ms - f.focus_ms < kGraceMs) {
+        f.swallow |= buttons;
+    }
+
+    f.swallow &= buttons;
+
+    return buttons & ~f.swallow;
+}
+
+bool lock_device(RawState& s, const std::string& device, _SDL_GameController* pad)
+{
+
+    static const uint8_t kNoKeys[SDL_NUM_SCANCODES] = {};
+
+    if (device.empty()) return true;
+
+    const bool keyboard = device == kDeviceKeyboard;
+    const bool sticks = device == kDeviceSticks;
+
+    if (!keyboard)
+    {
+        s.keys = kNoKeys;
+        s.keys_len = SDL_NUM_SCANCODES;
+        s.mouse_active = false;
+        s.mouse_buttons = 0;
+        s.mouse_dx = 0.0f;
+        s.mouse_dy = 0.0f;
+    }
+
+    if (!sticks)
+    {
+        s.joys = nullptr;
+        s.joys_len = 0;
+    }
+
+    s.pad = (keyboard || sticks) ? nullptr : pad;
+
+    if (keyboard) return true;
+
+    if (!sticks) return pad != nullptr;
+
+    for (int i = 0; i < s.joys_len; ++i) {
+        if (s.joys && s.joys[i]) return true;
+    }
+
+    return false;
+}
+
+std::string menu_device_name(const std::string& name)
+{
+
+    constexpr size_t kMax = 18;
+    std::string s = font_text(name);
+
+    while (!s.empty() && s.back() == ' ') s.pop_back();
+
+    if (s.size() <= kMax) return s;
+
+    s.resize(kMax - 3);
+
+    while (!s.empty() && (s.back() == ' ' || s.back() == '.')) s.pop_back();
+
+    return s + "...";
+}
+
 bool capture_accepts(const CaptureFilter& f, const Source& s)
 {
 
@@ -1194,6 +1278,8 @@ void top_fields(B& b, F&& f)
     f("flight_invert_y", b.flight_invert_y);
     f("throttle_cruise", b.throttle_cruise);
     f("trigger_resistance", b.trigger_resistance);
+    f("input_device", b.input_device);
+    f("input_device_name", b.input_device_name);
 }
 
 template <class C, class F>

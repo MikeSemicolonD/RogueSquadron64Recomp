@@ -509,6 +509,9 @@ function fillCutEvPanel()
   setEditIcon($('cutEvDel'), 'delete');
   $('cutEvDel').onclick = () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }));
 
+  if (e.type === 0 || e.type === 1 || e.type === 3)
+    p.querySelector('select[data-k="0"]')?.after(iconButton('play', 'Play', () => cutListen(e.type, e.p[0])));
+
   for (const inp of p.querySelectorAll('[data-k]'))
     inp.onchange = async () => {
       const i = cutSelEvent;
@@ -588,6 +591,27 @@ function cutAudioEventFor(r)
 
 let cutAudioTab = 'music';
 
+// Plays what an audio event's first parameter names (type 0 a voice line, 1 a music cue, 3 a cutscene sound slot, null an sfx id), or stops
+// what is playing.
+function cutListen(type, p0)
+{
+
+  if (player)
+    return stopAudio();
+
+  if (type === 0)
+    return playVoice(p0);
+
+  if (type === 1)
+    return playSong(cutSong({ p: [p0] }));
+
+  const sfx = type === 3 ? (romBytes[CUT_SFX + p0 * 2] << 8) | romBytes[CUT_SFX + p0 * 2 + 1] : p0;
+  const row = audioBank?.sfx.find((r) => r.index === sfx);
+
+  if (row)
+    playRow(row);
+}
+
 function cutAudioMenu(x, y, frame)
 {
   document.getElementById('cutAudioMenu')?.remove();
@@ -620,15 +644,17 @@ function cutAudioMenu(x, y, frame)
     list.replaceChildren(...choices[cutAudioTab].filter(([, , l]) => !q || l.toLowerCase().includes(q)).map(([type, p0, label]) => {
       const b = elem('button', { textContent: label, title: `Add at ${(frame / cut.file.fps).toFixed(2)} s` });
 
+      const listen = iconButton('play', 'Play', () => cutListen(type, p0));
+
       if (type == null)
-        return Object.assign(b, { disabled: true, title: 'Cutscenes can only play the 102 cutscene sounds' });
+        return elem('div', { className: 'cutAudioRow' }, listen, Object.assign(b, { disabled: true, title: 'Cutscenes can only play the 102 cutscene sounds' }));
 
       b.onclick = () => {
         close();
         cutAddAudioEvent(type, p0, frame);
       };
 
-      return b;
+      return elem('div', { className: 'cutAudioRow' }, listen, b);
     }));
   };
 

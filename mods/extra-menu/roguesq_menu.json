@@ -23,6 +23,8 @@
       "label_off": { "en": "SKIP INTRO: OFF", "de": "INTRO ÜBERSPRINGEN: AUS", "fr": "PASSER INTRO: NON" } },
     { "id": "skip_any_cutscene", "menu": "extra", "type": "toggle", "toggle": "skip_any_cutscene",
       "label_on":  { "en": "SKIP ANY CUTSCENE: ON",  "de": "ALLE SZENEN ÜBERSPRINGEN: AN",  "fr": "PASSER SCENES: OUI" },
-      "label_off": { "en": "SKIP ANY CUTSCENE: OFF", "de": "ALLE SZENEN ÜBERSPRINGEN: AUS", "fr": "PASSER SCENES: NON" } }
+      "label_off": { "en": "SKIP ANY CUTSCENE: OFF", "de": "ALLE SZENEN ÜBERSPRINGEN: AUS", "fr": "PASSER SCENES: NON" } },
+    { "id": "save_log", "menu": "extra", "type": "action", "action": "save_log", "label_src": "save_log_status", "requires": "!web",
+      "label": { "en": "SAVE LOG", "de": "LOG SPEICHERN", "fr": "SAUVER LE LOG" } }
   ]
 }

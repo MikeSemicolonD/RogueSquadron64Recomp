@@ -89,6 +89,11 @@ namespace rs64::app {
     void capture_end();
     rs64::input::Device last_device();
 
+    // CONTROLS' INPUT DEVICE choices: AUTO, keyboard and mouse, each connected pad, the flight sticks if any, and the saved one if it is unplugged.
+    struct DeviceChoice { std::string id; std::string name; };
+
+    std::vector<DeviceChoice> device_choices(const std::string& saved_id, const std::string& saved_name);
+
     // Whether device d has anything open to capture from (a touch-only phone has no gamepad to answer "press a button").
     bool capture_device_present(rs64::input::Device d);
 

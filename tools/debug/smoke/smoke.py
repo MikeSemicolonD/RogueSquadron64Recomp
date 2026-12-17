@@ -1,6 +1,6 @@
 """Visual + stat smoke test: every target in manifest.toml captured on exact frames, then compared with a baseline run.
 
-  python tools/debug/smoke/smoke.py run [--tag current] [--sections boot,levels,changes,menus,pause,cutscenes,perf,memory,camera,sliders,old_mods,all_mods,drops,audio,achievements] [--filter level00] [--build Release] [--speed 16] [--platforms windows]
+  python tools/debug/smoke/smoke.py run [--tag current] [--sections boot,levels,changes,menus,pause,cutscenes,perf,memory,camera,sliders,old_mods,all_mods,drops,demos,audio,surround,achievements] [--filter level00] [--build Release] [--speed 16] [--platforms windows]
   python tools/debug/smoke/smoke.py compare [--baseline baseline] [--tag current] [--platforms windows]
   python tools/debug/smoke/smoke.py clean
 
@@ -43,7 +43,7 @@ OUT = os.path.join(REPO, "dumps", "smoke")
 # invincibility: an unflown craft would otherwise crash (the Trench Run walls) and stop the chain on a game over.
 MODS = ["display-settings", "controls-menu", "quit-prompt", "larger_object_pool.nrm", "invincibility.nrm"]
 MOD_IDS = ["display-settings", "controls-menu", "quit-prompt", "larger_object_pool", "invincibility"]
-SECTIONS = ["boot", "levels", "changes", "menus", "pause", "cutscenes", "perf", "memory", "camera", "sliders", "old_mods", "all_mods", "drops", "audio", "achievements"]
+SECTIONS = ["boot", "levels", "changes", "menus", "pause", "cutscenes", "perf", "memory", "camera", "sliders", "old_mods", "all_mods", "drops", "demos", "audio", "surround", "achievements"]
 RECORDINGS = os.path.join(REPO, "tools", "debug", "recordings")
 RA_MOD = "retroachievements"
 GOLD_MOD = "always_gold"
@@ -78,6 +78,15 @@ MENU_DONE = r"\[nav\] menu: path done"
 NAV_STUCK = r"\[nav\] stuck"
 
 
+def wsl_build():
+    """The Windows path of the WSL build this platform runs from a Windows host, or None."""
+
+    if platform == "pi" or (platform == "linux" and WINDOWS):
+        return subprocess.run(["wsl.exe", "-e", "bash", "-lc", f"wslpath -w ~/{PI_BUILD if platform == 'pi' else LINUX_BUILD}"], capture_output=True).stdout.decode("utf-8", "replace").replace("\0", "").strip()
+
+    return None
+
+
 def stage(build):
     """Copies the platform's game and the host build's ROM and mods (data and .nrm mods are the same on every platform) into STAGE."""
 
@@ -97,9 +106,8 @@ def stage(build):
                 or (platform == "linux" and not WINDOWS and name == "RogueSquadron64Recomp"):
             shutil.copy2(os.path.join(src_dir, name), STAGE)
 
-    if platform == "pi" or (platform == "linux" and WINDOWS):
-        linux_dir = subprocess.run(["wsl.exe", "-e", "bash", "-lc", f"wslpath -w ~/{PI_BUILD if platform == 'pi' else LINUX_BUILD}"], capture_output=True).stdout.decode("utf-8", "replace").replace("\0", "").strip()
-        shutil.copy2(os.path.join(linux_dir, "RogueSquadron64Recomp"), STAGE)
+    if wsl_build():
+        shutil.copy2(os.path.join(wsl_build(), "RogueSquadron64Recomp"), STAGE)
 
     for mod in MODS:
         src = os.path.join(src_dir, "mods", mod)
@@ -228,10 +236,10 @@ def session(out, env, body, speed, record=None, settings=None, isolate=False):
     if platform == "windows":
         full_env["ROGUESQ_RECORD_SHADER_COMBOS"] = os.path.join(out, COMBOS_SEEN)
 
-    # A Pi 4 crawls through the boot at the pinned profile's 3X, so it runs the low video preset (native resolution, 30 fps, vsync off).
-    if platform == "pi" and settings is None:
+    # A Pi 4 crawls through the boot at the pinned profile's 3X, so it runs the low video preset (native resolution, 30 fps, vsync off) under a run's own settings.
+    if platform == "pi":
         with open(os.path.join(REPO, "video-presets", "low", "roguesq_video.json"), encoding="utf-8") as f:
-            settings = json.load(f)
+            settings = {**json.load(f), **(settings or {})}
 
     # The game can't create the recording in a missing folder, and then runs without the fixed step.
     os.makedirs(out, exist_ok=True)
@@ -414,9 +422,10 @@ def pcm_summary(path, window_s=0.1, loud_rms=100):
 
     with wave.open(path, "rb") as w:
         rate = w.getframerate()
+        channels = w.getnchannels()
         samples = array.array("h", w.readframes(w.getnframes()))
 
-    step = max(1, int(rate * window_s)) * 2
+    step = max(1, int(rate * window_s)) * channels
     levels = []
 
     for i in range(0, len(samples) - step + 1, step):
@@ -429,7 +438,7 @@ def pcm_summary(path, window_s=0.1, loud_rms=100):
         quiet = quiet + 1 if level <= loud_rms else 0
         longest = max(longest, quiet)
 
-    return {"seconds": round(len(samples) / 2 / rate, 2), "loud": round(sum(level > loud_rms for level in levels) / max(1, len(levels)), 3),
+    return {"seconds": round(len(samples) / channels / rate, 2), "loud": round(sum(level > loud_rms for level in levels) / max(1, len(levels)), 3),
             "longest_quiet_s": round(longest * window_s, 2), "rms": round(sum(levels) / max(1, len(levels)), 1)}
 
 
@@ -456,6 +465,51 @@ def audio_run(out, spec, speed):
 
     if os.path.exists(pcm):
         os.remove(pcm)
+
+
+def surround_run(out, build, spec, speed):
+    """One launch with SURROUND on and the smoke mods plus sound-test: Sound Settings > SOUND TEST, held at cutscene frame spec["frame"]
+    with the four speaker channels written to a WAV. The TIE, from the silence after the menus, goes through tools/debug/surround_lap.py into surround/surround.json:
+    the largest jump in where it is heard, and the front share's range."""
+
+    target = os.path.join(out, "surround")
+    pcm = os.path.join(target, "quad.wav")
+    oks = []
+
+    def body(game):
+
+        enter(game, target)
+        game.call("pause_at", {"clock": "cutscene", "frame": spec["frame"], "timeout_s": 240}, 255)
+
+    def run(ids):
+        oks.append(session(out, {"ROGUESQ_BOOT_TARGET": "menu:OPTIONS/SOUND SETTINGS/SOUND TEST", "ROGUESQ_DUMP_PCM": pcm}, body, speed,
+                           settings={"surround": True}))
+
+    os.makedirs(target, exist_ok=True)
+    with_mods(os.path.join(BUILDS, build, "mods"), MODS + ["sound-test"], run)
+
+    if oks and oks[0] and os.path.exists(pcm):
+        sys.path.insert(0, os.path.dirname(HERE))
+        import surround_lap
+
+        with wave.open(pcm, "rb") as w:
+            seconds = w.getnframes() / w.getframerate()
+            channels = w.getnchannels()
+
+        result = {"channels": channels}
+
+        if channels == 4:
+            result["from_s"] = round(surround_lap.after_last_silence(pcm), 2)
+            rows, jump, front = surround_lap.measure(pcm, result["from_s"], seconds)
+            lag = surround_lap.rear_lag(pcm, surround_lap.right_side(rows), seconds)
+            result.update({"largest_jump": round(jump, 1), "front_min": round(front[0], 1), "front_max": round(front[1], 1), "rear_lag": lag})
+
+        with open(os.path.join(target, "surround.json"), "w") as f:
+            json.dump(result, f, indent=1)
+
+        # A capture that fails is kept for surround_lap.py.
+        if channels == 4 and result["largest_jump"] <= SURROUND_MAX_JUMP and result["rear_lag"] == 0:
+            os.remove(pcm)
 
 
 def drops_run(out, build, release):
@@ -569,6 +623,38 @@ def drops_run(out, build, release):
     # Idling on the main menu starts the attract demo, which a faster clock reaches between drops. The boot target keeps the nav sequencer on for the nav call.
     session(out, {"ROGUESQ_BOOT_TARGET": "menu:OPTIONS"}, body, 2)
     shutil.rmtree(os.path.join(STAGE, "mods_pending"), ignore_errors=True)
+
+
+def demos_run(out, frames):
+    """One launch with frame interpolation on idles on the main menu into each attract demo in turn and presses START on frame frames[i] of the i-th one's
+    opening cutscene; the main menu must then run on. Problems go to demos/demos.json."""
+
+    target = os.path.join(out, "demos")
+    problems = []
+
+    def body(game):
+
+        enter(game, target)
+
+        for i, frame in enumerate(frames):
+            game.call("pause_at", {"clock": "cutscene", "frame": frame, "next": i > 0, "timeout_s": 240}, 255)
+            game.call("press", {"buttons": ["start"], "frames": 3})
+            game.call("resume")
+
+            # A stall here is the menu releasing the demo's render targets while RT64 waits for frames that are never shown: a black screen with the sound running on.
+            try:
+                game.call("pause_at", {"clock": "menu.main", "frame": 60, "next": True, "timeout_s": 60}, 75)
+            except Exception:
+                problems.append(f"demo {i + 1}: the main menu stopped after START on cutscene frame {frame}")
+                raise
+
+            game.call("resume")
+
+    # At --speed 16 the render target release never froze, so this runs at real speed.
+    session(out, {"ROGUESQ_BOOT_TARGET": "menu"}, body, 1, settings={"frameInterpolation": True, "targetFramerate": 60})
+
+    with open(os.path.join(target, "demos.json"), "w") as f:
+        json.dump({"problems": problems}, f, indent=1)
 
 
 def released_mods(release):
@@ -736,7 +822,8 @@ def all_mods_run(out, build, runs, speed):
                    "ROGUESQ_LS_CLEAR_MEDAL": "1", "ROGUESQ_LS_GOD": "0"}
             session(out, env, body, speed)
 
-    with_mods(os.path.join(BUILDS, build, "mods"), names, run)
+    # Native mods hold a library built for the platform, so a WSL-built game takes its own build's mods.
+    with_mods(os.path.join(wsl_build() or os.path.join(BUILDS, build), "mods"), names, run)
 
 
 def select_pause_page(game, step, page):
@@ -1230,7 +1317,8 @@ def run(args):
         if wanted(f"old_mods_{release}"):
             old_mods_run(out, release, m["old_mods"].get("skip", []), speed)
 
-    if "all_mods" in sections:
+    # Android's mods are packed into the APK, so desktop builds only.
+    if "all_mods" in sections and platform != "android":
         runs = [r for r in m["all_mods"]["runs"] if wanted(f"all_mods_{os.path.dirname(r['rec'])}")]
 
         if runs:
@@ -1239,6 +1327,12 @@ def run(args):
     # Drops use a build of a mod from the released Windows package, so Windows only.
     if "drops" in sections and platform == "windows" and wanted("drops"):
         drops_run(out, args.build, m["old_mods"]["release"])
+
+    if "demos" in sections and wanted("demos"):
+        demos_run(out, m["demos"]["frames"])
+
+    if "surround" in sections and wanted("surround"):
+        surround_run(out, args.build, m["surround"], speed)
 
     if "audio" in sections:
         for spec in m["audio"]["runs"]:
@@ -1522,7 +1616,8 @@ def achievements_run(out, runs, build, speed):
                         if "no log line matched" not in str(e):
                             raise
 
-                game.call("pause_at", {"clock": "menu.results", "frame": 60, "timeout_s": 120}, 255)
+                # Only the 19 story levels end in a debrief; the bonus levels (CHICKEN) go straight back to the main menu.
+                game.call("pause_at", {"clock": "menu.results" if level < 19 else "menu.main", "frame": 60, "timeout_s": 120}, 255)
 
                 with open(game.log_path, "rb") as f:
                     lines = f.read().decode("utf-8", "replace").splitlines()
@@ -1773,6 +1868,10 @@ AUDIO_LOUD_SPREAD = 0.1
 AUDIO_RMS_SPREAD = 0.25
 AUDIO_QUIET_S = 1.0
 
+# SOUND TEST surround: the largest jump in bearing between quarter seconds (a mirrored rear pair jumps 90-180), and the front share it must pass (above it and below 100 minus it).
+SURROUND_MAX_JUMP = 60.0
+SURROUND_REACH = 90.0
+
 
 def load_json(path):
 
@@ -2014,14 +2113,40 @@ def compare_rows(baseline, tag, platform):
 
         rows.append((f"{rel} ({a['seconds']} s, sound {a['loud']:.0%}, rms {a['rms']}, longest quiet {a['longest_quiet_s']} s)", None, problems))
 
-    # Released mods and drops are judged by what the run found, not against the baseline.
+    # Surround is judged on its own: the TIE circling the SOUND TEST camera must move smoothly round the four speakers and reach both the front and the back.
+    for root, _, files in os.walk(cur):
+        if "surround.json" not in files:
+            continue
+
+        rel = os.path.relpath(os.path.join(root, "surround.json"), cur)
+        s = load_json(os.path.join(cur, rel))
+
+        if s["channels"] != 4:
+            rows.append((rel, None, [f"captured {s['channels']} channels, not 4"]))
+            continue
+
+        problems = []
+
+        if s["largest_jump"] > SURROUND_MAX_JUMP:
+            problems.append(f"the sound jumped {s['largest_jump']} degrees between quarter seconds")
+
+        if s["front_max"] < SURROUND_REACH or s["front_min"] > 100 - SURROUND_REACH:
+            problems.append(f"front share only {s['front_min']}-{s['front_max']}%: it never moved fully front and back")
+
+        if s["rear_lag"] != 0:
+            problems.append(f"the rear trails the front by {s['rear_lag']} samples: a sound heard on both sticks to the front")
+
+        rows.append((f"{rel} (largest jump {s['largest_jump']} degrees, front {s['front_min']}-{s['front_max']}%, rear lag {s['rear_lag']})", None, problems))
+
+    # Released mods, drops and demos are judged by what the run found, not against the baseline.
     for root, _, files in os.walk(cur):
         if "mod_set.json" in files:
             data = load_json(os.path.join(root, "mod_set.json"))
             rows.append((f"{os.path.relpath(os.path.join(root, 'mod_set.json'), cur)} ({len(data['mods'])} {data['label']})", None, data["problems"]))
 
-        if "drops.json" in files:
-            rows.append((os.path.relpath(os.path.join(root, "drops.json"), cur), None, load_json(os.path.join(root, "drops.json"))["problems"]))
+        for name in ("drops.json", "demos.json"):
+            if name in files:
+                rows.append((os.path.relpath(os.path.join(root, name), cur), None, load_json(os.path.join(root, name))["problems"]))
 
     # A pause slider is judged within the current run too: each frame rate against the 30 fps run.
     for root, _, files in os.walk(cur):

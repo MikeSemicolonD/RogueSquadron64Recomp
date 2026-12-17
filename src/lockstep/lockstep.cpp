@@ -380,11 +380,15 @@ FILE* open_hash(const std::string& path) {
 }
 }
 
+// Mission frames counted when no recording or replay runs, so the "ingame" clock exists in every mission; UINT32_MAX outside a mission.
+static uint32_t s_unrecorded_frame = UINT32_MAX;
+
 extern "C" void rs64_ls_on_mission_init(uint8_t* rdram, recomp_context*)
 {
 
     State& s = st();
     s.mode = mode();
+    s_unrecorded_frame = demo_active(rdram) ? UINT32_MAX : 0;
 
     if (s.mode == Mode::Off || demo_active(rdram))
     {
@@ -938,6 +942,11 @@ extern "C" void rs64_cine_pause_point(uint8_t* rdram)
 extern "C" void rs64_ls_frame_pads(uint8_t* rdram, recomp_context*) {
 
     State& s = st();
+
+    if (!s.active && s_unrecorded_frame != UINT32_MAX && !demo_active(rdram))
+    {
+        rs64_pause_point("ingame", s_unrecorded_frame++);
+    }
 
     if (!s.active || demo_active(rdram))
     {

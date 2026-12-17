@@ -86,6 +86,10 @@ public:
     // True once the last worker has finished (its mapping removed after a stop()).
     bool settled() const;
 private:
+    // A search still going after this reads as no router. miniupnpc's calls can't be cut short (each device that answered is asked in turn, 3 s per socket
+    // call), so the worker runs on, and a router that answers late still sets the real result.
+    static constexpr std::chrono::seconds kSearchLimit{ 10 };
+
     struct Job {
         std::mutex mu;
         std::condition_variable cv;
@@ -93,6 +97,7 @@ private:
         bool done = false;
         PortMapState state = PortMapState::Working;
         std::string external;
+        std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + kSearchLimit;
     };
     static void run(std::shared_ptr<Job> job, std::shared_ptr<Job> prev, uint16_t port, std::string iface);
     std::shared_ptr<Job> job_;

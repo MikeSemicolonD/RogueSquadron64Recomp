@@ -3,6 +3,8 @@ package com.rs64recomp.app;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.content.BroadcastReceiver;
+import android.content.ContentResolver;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -20,15 +22,22 @@ import android.net.wifi.p2p.WifiP2pInfo;
 import android.net.wifi.p2p.WifiP2pManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.MediaStore;
 import android.view.Display;
 import android.view.WindowInsets;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
 
 import org.libsdl.app.SDLActivity;
@@ -327,6 +336,49 @@ public class MainActivity extends SDLActivity {
     @Override
     public void setOrientationBis(int w, int h, boolean resizable, String hint) {
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+    }
+
+    // SAVE LOG: writes the previous and current run's logs into one new file in Downloads/RS64, which any Files app shows.
+    // shortcut: Android 9 has no MediaStore.Downloads and would need the storage permission, so it reports a failure there.
+    public static boolean saveLog(String previousPath, String currentPath) {
+        final SDLActivity activity = mSingleton;
+        if (activity == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            return false;
+        }
+        final String name = "rs64-log-" + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date()) + ".txt";
+        ContentValues values = new ContentValues();
+        values.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+        values.put(MediaStore.MediaColumns.MIME_TYPE, "text/plain");
+        values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/RS64");
+        ContentResolver resolver = activity.getContentResolver();
+        Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+        if (uri == null) {
+            return false;
+        }
+        try (OutputStream out = resolver.openOutputStream(uri)) {
+            appendLog(out, "previous run", previousPath);
+            appendLog(out, "this run", currentPath);
+            return true;
+        } catch (Exception e) {
+            resolver.delete(uri, null, null);
+            return false;
+        }
+    }
+
+    private static void appendLog(OutputStream out, String heading, String path) throws java.io.IOException {
+        File file = new File(path);
+        if (!file.exists()) {
+            return;
+        }
+        out.write(("===== " + heading + " =====\n").getBytes(StandardCharsets.UTF_8));
+        try (InputStream in = new FileInputStream(file)) {
+            byte[] buf = new byte[1 << 16];
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                out.write(buf, 0, n);
+            }
+        }
+        out.write('\n');
     }
 
     // Called from the native thread: opens the system file picker and blocks until it closes.

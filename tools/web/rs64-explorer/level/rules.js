@@ -559,10 +559,10 @@ async function rulePicker(p, value, set, ctx)
     return sel(named((it) => it.type === 0 && it.sub === 0x26), 'obj');
 
   if (p.picker === 'song')
-    return sel(songChoices());
+    return soundPick(sel(songChoices()), 'Song', playSong);
 
   if (p.picker === 'jingle')
-    return sel(jingleChoices());
+    return soundPick(sel(jingleChoices()), 'Jingle', (n) => playSong(jingleSong(+n)));
 
   if (p.picker === 'enemyKind')
     return sel(ENEMY_GROUPS.flatMap(([, subs]) => subs.filter((s) => WAVE_FIELDS[s]).map((s) => [s, SUBTYPES[s]])));
@@ -580,7 +580,7 @@ async function rulePicker(p, value, set, ctx)
     s.value = value != null ? String(value) : '';
     s.onchange = () => set(s.value === '' ? undefined : +s.value);
 
-    return s;
+    return soundPick(s, 'Voice line', playVoice);
   }
 
   if (p.picker === 'recording')
@@ -636,16 +636,18 @@ function namedByKind(items, f)
 const songChoices = () => [...new Map(parseMusicCues(romBytes).cues.map((c) => [c.song, c.name])).entries()];
 
 // A sound cue (triggerSoundCueByType) plays one of 8 short songs: initSoundCueRequest reads cue n's song id at 0x8010B304 + 2n and ignores n >= 8.
+const jingleSong = (n) => {
+
+  const at = 0x8010B304 - 0x800A5130 + 0xA5D30;
+
+  return (romBytes[at + n * 2] << 8) | romBytes[at + n * 2 + 1];
+};
+
 const jingleChoices = () => {
 
   const names = new Map(parseSongTable(romBytes).map((s) => [s.id, s.name]));
-  const at = 0x8010B304 - 0x800A5130 + 0xA5D30;
 
-  return [...Array(8).keys()].map((n) => {
-    const song = (romBytes[at + n * 2] << 8) | romBytes[at + n * 2 + 1];
-
-    return [n, `${n}: ${names.get(song) ?? `song ${song}`}`];
-  });
+  return [...Array(8).keys()].map((n) => [n, `${n}: ${names.get(jingleSong(n)) ?? `song ${jingleSong(n)}`}`]);
 };
 
 // What the mods in the game folder offer: rule actions and custom whens (mods/<id>/rules_ext.json), and menu keys and conditions (menuExtParse over

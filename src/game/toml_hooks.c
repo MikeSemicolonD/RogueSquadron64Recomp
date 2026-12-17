@@ -31,6 +31,14 @@ void rs64_th_applyAccountUnlocksToSettings_8006E198(uint8_t* rdram, recomp_conte
     rs64_sound_settings_loaded(rdram);
 }
 
+// resetMixerVolumesAndFlags entry
+void rs64_th_resetMixerVolumesAndFlags_entry(uint8_t* rdram, recomp_context* ctx)
+{
+    (void)rdram;
+    (void)ctx;
+    rs64_sound_settings_restored();
+}
+
 // cinematicLoopBody entry
 void rs64_th_cinematicLoopBody_entry(uint8_t* rdram, recomp_context* ctx)
 {
@@ -1085,6 +1093,72 @@ void rs64_th_loadPlayerStartPosition_800B0060(uint8_t* rdram, recomp_context* ct
     rs64_env_flight_bounds(rdram);
 }
 
+// initGridLayerFromLevelData entry
+void rs64_th_initGridLayerFromLevelData_entry(uint8_t* rdram, recomp_context* ctx) {
+
+    rs64_water_level_set(0);
+}
+
+// initGridLayerFromLevelData 0x80045818
+void rs64_th_initGridLayerFromLevelData_80045818(uint8_t* rdram, recomp_context* ctx) {
+
+    rs64_water_level_set(1);
+}
+
+// updatePlayerCraftPhysics 0x800B2910
+void rs64_th_updatePlayerCraftPhysics_800B2910(uint8_t* rdram, recomp_context* ctx) {
+
+    rs64_water_probe(1);
+}
+
+// updatePlayerCraftPhysics 0x800B2918
+void rs64_th_updatePlayerCraftPhysics_800B2918(uint8_t* rdram, recomp_context* ctx) {
+
+    rs64_water_probe(0);
+}
+
+// tickCutsceneObject 0x800AF38C
+void rs64_th_tickCutsceneObject_800AF38C(uint8_t* rdram, recomp_context* ctx) {
+
+    rs64_water_probe(1);
+}
+
+// tickCutsceneObject 0x800AF394
+void rs64_th_tickCutsceneObject_800AF394(uint8_t* rdram, recomp_context* ctx) {
+
+    rs64_water_probe(0);
+}
+
+// tickCutsceneObject 0x800AF428
+void rs64_th_tickCutsceneObject_800AF428(uint8_t* rdram, recomp_context* ctx) {
+
+    rs64_water_probe(1);
+}
+
+// tickCutsceneObject 0x800AF430
+void rs64_th_tickCutsceneObject_800AF430(uint8_t* rdram, recomp_context* ctx) {
+
+    rs64_water_probe(0);
+}
+
+// sampleTerrainAtNpcPosition 0x80069830
+void rs64_th_sampleTerrainAtNpcPosition_80069830(uint8_t* rdram, recomp_context* ctx) {
+
+    rs64_water_swept(rdram, ctx);
+}
+
+// sampleTerrainAtNpcPosition 0x800698B0
+void rs64_th_sampleTerrainAtNpcPosition_800698B0(uint8_t* rdram, recomp_context* ctx) {
+
+    rs64_water_swept_out(rdram, ctx);
+}
+
+// sampleTerrainSurfaceAtWorldXz 0x80068A88
+void rs64_th_sampleTerrainSurfaceAtWorldXz_80068A88(uint8_t* rdram, recomp_context* ctx) {
+
+    rs64_water_ground(rdram, ctx);
+}
+
 // cinematicSplineWalkerNpcHandler 0x8005C2F0
 void rs64_th_cinematicSplineWalkerNpcHandler_8005C2F0(uint8_t* rdram, recomp_context* ctx) {
 
@@ -1887,6 +1961,42 @@ void rs64_th_runPauseMenuStateMachine_800C3550(uint8_t* rdram, recomp_context* c
 void rs64_th_initOrUpdatePauseScreenDim_800C2458(uint8_t* rdram, recomp_context* ctx) {
 
     rs64_pause_confirm(rdram, MEM_HU(0x4, ctx->r18));
+}
+
+// runPauseMenuStateMachine 0x800C32B4: a toggle row's sprintf("%s\n%sAAA", label, ON/OFF) ($s4 + 0 = its label textId). The STEREO row takes
+// a plain row's format at 0x800A666C instead, so it shows only its label, which names the mode.
+void rs64_th_runPauseMenuStateMachine_800C32B4(uint8_t* rdram, recomp_context* ctx)
+{
+
+    if (rs64_pause_sound_row(MEM_HU(0x0, ctx->r20))) ctx->r5 = (gpr)(int32_t)0x800A666C;
+}
+
+// runPauseMenuStateMachine 0x800C32E0, the toggle row just laid out ($s1 = its text object, glyph count at +0x8, glyph x/y pairs at +0x10): the
+// STEREO row is centered like a plain row, x = -(the first trailing 'A' marker's x) / 2. The glyph pool is shared, so this is the last point it can be read.
+void rs64_th_runPauseMenuStateMachine_800C32E0(uint8_t* rdram, recomp_context* ctx)
+{
+
+    if (!rs64_pause_sound_row(MEM_HU(0x0, ctx->r20))) return;
+
+    const gpr lines = (gpr)MEM_W(0x10, ctx->r17);
+    const int half = -(int)MEM_H((MEM_HU(0x8, ctx->r17) - 2) * 4, lines) / 2;
+    const float x = (float)half;
+
+    MEM_W(0x18, ctx->r17) = *(const int32_t*)&x;
+}
+
+// runPauseMenuStateMachine 0x800C3800, the alignment pass ($s7 = the row record, $a0 its flags): the STEREO row skips the toggle column and keeps its x.
+void rs64_th_runPauseMenuStateMachine_800C3800(uint8_t* rdram, recomp_context* ctx)
+{
+
+    if (rs64_pause_sound_row(MEM_HU(0x2, ctx->r23))) ctx->r4 &= ~(gpr)0xE;
+}
+
+// initOrUpdatePauseScreenDim 0x800C258C: a sound-word toggle row is about to flip bit $a1, and bit 7 (mono) is the STEREO row.
+void rs64_th_initOrUpdatePauseScreenDim_800C258C(uint8_t* rdram, recomp_context* ctx)
+{
+
+    if ((int32_t)ctx->r5 == 7) rs64_sound_mode_step(rdram);
 }
 
 // initOrUpdatePauseScreenDim 0x800C214C: $s2 = the array for HUD+0xD6A ($s1 = HUD).
@@ -3129,6 +3239,47 @@ void rs64_th_cinematicLoopBody_800A615C(uint8_t* rdram, recomp_context* ctx) {
     const int32_t kind = MEM_W(0x8C, ctx->r29);
 
     if ((kind != 2 || (uint32_t)ctx->r21 == 0x13) && rs64_skip_any_cutscene()) ctx->r4 = 1;
+}
+
+// cinematicLoopBody 0x800A60DC: f22 is the playhead (0..1, clamped), from which gateCtr is set. The sound test holds it while paused and loops it.
+void rs64_th_cinematicLoopBody_800A60DC(uint8_t* rdram, recomp_context* ctx) {
+
+    if (rs64_sound_test_active()) ctx->f22.fl = rs64_sound_test_time(ctx->f22.fl);
+}
+
+// cinematicLoopBody 0x800A6208: v0 is the pressed buttons its skip test masks with 0xD000 (always tested in the theater). The sound test keeps START and B.
+void rs64_th_cinematicLoopBody_800A6208(uint8_t* rdram, recomp_context* ctx) {
+
+    if (rs64_sound_test_active()) ctx->r2 = (gpr)rs64_sound_test_buttons((uint32_t)ctx->r2);
+}
+
+// tickSpeechSubsystem entry: the sound test's cutscene has no voice lines, so its speech state (0x80139C70) is never initialized and the tick replays clip 0 every few frames, a knock. The sound test has no speech.
+int rs64_th_tickSpeechSubsystem_entry(uint8_t* rdram, recomp_context* ctx) {
+    return rs64_sound_test_active();
+}
+
+// menuSubtype02Handler entry: the theater screen, reached through the SOUND TEST button's sub-type 26 confirm. It takes the theater entry's own exit (gGameSettings flag 0x400, 0x800C3720) without showing the screen.
+int rs64_th_menuSubtype02Handler_entry(uint8_t* rdram, recomp_context* ctx) {
+
+    if (!rs64_sound_test_armed()) return 0;
+
+    MEM_W(0x10, 0x80130B40) = MEM_W(0x10, 0x80130B40) | 0x400;
+
+    return 1;
+}
+
+// mainGameLoop 0x8003E1A0: the theater's first cutscene call, cinematicLoopBody(level, 0, 0), plays the sound test's slot instead.
+void rs64_th_mainGameLoop_8003E1A0(uint8_t* rdram, recomp_context* ctx) {
+
+    const int level = rs64_sound_test_start();
+
+    if (level >= 0) ctx->r4 = (gpr)level;
+}
+
+// mainGameLoop 0x8003E1A8: once the sound test returns, flag 0x800 ends the theater loop and the front end comes back.
+void rs64_th_mainGameLoop_8003E1A8(uint8_t* rdram, recomp_context* ctx) {
+
+    if (rs64_sound_test_finish()) MEM_W(0x10, ctx->r19) = MEM_W(0x10, ctx->r19) | 0x800;
 }
 
 // runModelViewerLoop 0x800CA4BC: v0 is the crawl's seen bit, which lets A/START end it.

@@ -309,6 +309,17 @@ static void test_sound_settings_written_only_once_given() {
     CHECK(!rs64::video::sound_settings_saved());
     CHECK(!rs64::video::to_friendly(uc).contains("musicVolume"));
     CHECK(!rs64::video::to_friendly(uc).contains("stereo"));
+    CHECK(!rs64::video::to_friendly(uc).contains("surround"));
+    CHECK(!rs64::video::surround());
+
+    rs64::video::apply_friendly(uc, json{ {"surround", true} });
+
+    CHECK(rs64::video::sound_settings_saved());
+    CHECK(rs64::video::surround());
+    CHECK(rs64::video::to_friendly(uc).value("surround", false));
+
+    rs64::video::set_surround(false);
+    rs64::video::set_sound_settings_saved(false);
 
     rs64::video::apply_friendly(uc, json{ {"speechVolume", 30}, {"stereo", false} });
 

@@ -154,12 +154,22 @@ page = 2
 entry = 0
 seconds = 1.0
 
+# Attract demos: one launch with frame interpolation on idles on the main menu into each demo in turn and presses START on the next of these frames of its
+# opening cutscene. The main menu must then run on. Real speed whatever --speed says, about 4 minutes.
+[demos]
+frames = [20, 60, 100, 140, 180, 220]
+
 # Sound: each run replays a mission recording (under tools/debug/recordings) to mission frame `frame` with the game's mix written to a WAV, and compares
 # how much of it has sound, how loud, and its longest quiet stretch with the baseline's.
 [audio]
 runs = [
   { name = "beggars_canyon", rec = "16-beggars-canyon/beggars_canyon_20261119_200217.rec", frame = 900 },
 ]
+
+# Surround: SOUND TEST with SURROUND on, held at cutscene frame `frame` (two laps), the TIE circling the camera recorded on four channels. Where it is
+# heard must move smoothly round the speakers and reach fully front and fully back.
+[surround]
+frame = 450
 
 # Released mods: every mod the `release` Windows package shipped, all enabled in place of the staged ones, must load and be listed on the MODS page.
 # Move `release` to each new release once it is published. Windows only.
@@ -176,6 +186,7 @@ runs = [
   { rec = "16-beggars-canyon/beggars_canyon_20261119_200217.rec", gold = true },
   { rec = "07-assault-on-kile-ii/assault_on_kile_ii_20261119_194907.rec" },
   { rec = "18-the-battle-of-hoth/the_battle_of_hoth_20261120_165913.rec" },
+  { rec = "ai/20-chicken/jev/chicken_agent_rules_20261216_132021.rec" },
 ]
 
 # Achievements: each mission recording (under tools/debug/recordings) replayed with its level's medal cleared first, listing exactly the achievements it must
@@ -205,6 +216,7 @@ runs = [
     "Supreme Allied Commander"] },
   { rec = "17-the-death-star-trench-run/the_death_star_trench_run_20261119_201651.rec", expect = ["May the Force Be With You", "Use the Force, Luke!", "Colonel"] },
   { rec = "18-the-battle-of-hoth/the_battle_of_hoth_20261120_165913.rec", expect = ["Thou Hoth Won", "Ultimate Victory"] },
+  { rec = "ai/20-chicken/jev/chicken_agent_rules_20261216_132021.rec", expect = ["The True Imperial March"] },
 ]
 
 # Differences already understood: compare shows a matching problem as known, with its reason, and the row fails only for problems no entry explains.

@@ -101,11 +101,14 @@ The `mos_eisley.rec` baseline was recorded with the `larger_object_pool.nrm` mod
 
 ### 20 CHICKEN (ai/)
 
-`ai/` holds recordings an agent played through the rs64 MCP, one `<id>-<mission>` folder per level, kept apart from hand-played runs.
+`ai/` holds recordings an agent played, one `<id>-<mission>` folder per level, kept apart from hand-played runs. `claude/` runs were flown by hand through the rs64 MCP. `jev/` runs come from `tools/debug/mcp/chicken_agent.py`.
 
 | File | Kind | Contents |
 | --- | --- | --- |
-| `chicken_try6.rec` | Mission, no baseline | Agent-played AT-ST run with recorded head aim, 3238 frames: first base cleared, bunker opened, rebel pilots leave it ~frame 2440. A checkpoint to continue from with `ROGUESQ_LS_RESUME`, not a test |
+| `claude/chicken_try6.rec` | Mission, no baseline | AT-ST run with recorded head aim, 3238 frames: first base cleared, bunker opened, rebel pilots leave it ~frame 2440. A checkpoint to continue from with `ROGUESQ_LS_RESUME`, not a test |
+| `jev/chicken_agent_rules_20261216_103045.rec` (+ `.hash`) | Mission | 12836 frames, AT-ST, rules policy, no damage taken: all 15 pilots killed, played to mission complete |
+| `jev/chicken_agent_jev_20261216_120503.rec` (+ `.hash`) | Mission | 15128 frames, AT-ST, Jev policy: all 15 pilots killed, played to mission complete |
+| `jev/chicken_agent_rules_20261216_132021.rec` (+ `.hash`) | Mission | 11300 frames, AT-ST, rules policy, no damage taken: the fastest CHICKEN run, played to mission complete. Used by the smoke `achievements` and `all_mods` runs |
 
 ## Scripts
 

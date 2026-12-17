@@ -490,8 +490,10 @@ function sculptToolChanged()
   $('sculptPalette').hidden = !['paint', 'pick', 'blend'].includes($('sculptTool').value);
   $('sculptTexRow').hidden = $('sculptPalette').hidden;
   $('sculptFlatRow').hidden = $('sculptTool').value !== 'flatten';
-  $('btnTriplanar').hidden = !blend;
+  $('btnTriplanar').hidden = !blend || sculptEdges;
   $('btnTriplanar').classList.toggle('on', sculptTriplanar);
+  $('btnEdges').hidden = !blend;
+  $('btnEdges').classList.toggle('on', sculptEdges);
   $('sculptStrength').closest('label').title = blend ? 'How much each brush step covers the ground with the texture' : "Height change per brush step, in the level's stored height units";
 
   for (const b of document.querySelectorAll('[data-sculpt]'))
@@ -506,6 +508,14 @@ let sculptTriplanar = false;
 
 $('btnTriplanar').onclick = () => {
   sculptTriplanar = !sculptTriplanar;
+  sculptToolChanged();
+};
+
+// Soft paint blends where two textures meet instead of laying one down.
+let sculptEdges = false;
+
+$('btnEdges').onclick = () => {
+  sculptEdges = !sculptEdges;
   sculptToolChanged();
 };
 
@@ -695,6 +705,82 @@ function brushBlend(g, gx, gy, r, src, { opacity, square = false, hard = false, 
 
             img[o + k] += (c - img[o + k]) * w;
           }
+        }
+
+      if (img)
+        touched.push(cell);
+    }
+
+  return touched.length ? touched : false;
+}
+
+// Soft paint along tile edges: in every cell the brush covers, each neighbouring cell (sides and corners) with another texture fades in over
+// the half cell next to it, half and half at the shared edge so both sides meet without a seam. Returns the cells touched, or false.
+function brushBlendEdges(g, gx, gy, r, { opacity, square = false, hard = false })
+{
+  const box = brushBox(g, gx, gy, r);
+  const paint = new DataView(sculpt.paintBytes.buffer, sculpt.paintBytes.byteOffset, sculpt.paintBytes.byteLength);
+  const texCache = new Map();
+  const texOf = (cell) => texCache.get(g.tex[cell]) ?? texCache.set(g.tex[cell], terrainTexRGBA(sculpt.bank, paint, sculpt.texIds[g.tex[cell]] ?? 0)).get(g.tex[cell]);
+  const touched = [];
+
+  for (let cy = box.y0; cy <= box.y1; cy++)
+    for (let cx = box.x0; cx <= box.x1; cx++)
+    {
+      const cell = cy * g.w + cx;
+      const near = [];
+
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dx = -1; dx <= 1; dx++)
+        {
+          const nx = cx + dx;
+          const ny = cy + dy;
+
+          if ((dx || dy) && nx >= 0 && ny >= 0 && nx < g.w && ny < g.h && g.tex[ny * g.w + nx] !== g.tex[cell])
+            near.push({ dx, dy, src: texOf(ny * g.w + nx) });
+        }
+
+      if (!near.length)
+        continue;
+
+      const base = texOf(cell);
+      let img = null;
+
+      for (let y = 0; y < 64; y++)
+        for (let x = 0; x < 64; x++)
+        {
+          const px = cx * 4 + (x + 0.5) / 16;
+          const py = cy * 4 + 4 - (y + 0.5) / 16;
+          const d = brushDist(px - gx, py - gy, square);
+
+          if (d > r)
+            continue;
+
+          let w = hard ? 1 : 1 - d / r;
+
+          w = w * w * (3 - 2 * w) * opacity;
+
+          // Distance in cells from this texel to each side the neighbour touches; texture rows run toward -y.
+          const u = (x + 0.5) / 64;
+          const v = (y + 0.5) / 64;
+          const o = (y * 64 + x) * 4;
+          const target = [base[o], base[o + 1], base[o + 2]];
+
+          for (const n of near)
+          {
+            const ex = n.dx > 0 ? 1 - u : (n.dx < 0 ? u : 0);
+            const ey = n.dy > 0 ? v : (n.dy < 0 ? 1 - v : 0);
+            const e = Math.max(0, 1 - Math.max(ex, ey) / 0.5);
+            const mix = 0.5 * e * e * (3 - 2 * e);
+
+            for (let k = 0; k < 3; k++)
+              target[k] += (n.src[o + k] - target[k]) * mix;
+          }
+
+          img ??= cellImage(cell);
+
+          for (let k = 0; k < 3; k++)
+            img[o + k] += (target[k] - img[o + k]) * w;
         }
 
       if (img)
@@ -1222,22 +1308,28 @@ function previewCells(cells)
 
 function softPaintStep(h)
 {
-  if (sculpt.tex == null)
-    return;
-
   const g = sculpt.grid;
-  const id = sculpt.texIds[sculpt.tex];
+  const opacity = +$('sculptStrength').value / 20;
+  let touched;
 
-  if (sculpt.srcId !== id) {
-    sculpt.src = decodeTerrainTex(sculpt.bank, id);
-    sculpt.srcId = id;
+  if (sculptEdges)
+  {
+    touched = brushBlendEdges(g, h.gx, h.gy, +$('sculptRadius').value, { opacity, ...brushShape() });
   }
+  else
+  {
+    if (sculpt.tex == null)
+      return;
 
-  const touched = brushBlend(g, h.gx, h.gy, +$('sculptRadius').value, sculpt.src, {
-    opacity: +$('sculptStrength').value / 20,
-    triplanar: sculptTriplanar,
-    ...brushShape()
-  });
+    const id = sculpt.texIds[sculpt.tex];
+
+    if (sculpt.srcId !== id) {
+      sculpt.src = decodeTerrainTex(sculpt.bank, id);
+      sculpt.srcId = id;
+    }
+
+    touched = brushBlend(g, h.gx, h.gy, +$('sculptRadius').value, sculpt.src, { opacity, triplanar: sculptTriplanar, ...brushShape() });
+  }
 
   if (!touched)
     return;

@@ -44,6 +44,7 @@ extern SDL_Window* g_sdl_window;
 #include "game/upstream_compat.h"      // rs64_fb_guards_mask, g_active_overlay, g_last_swap_fb
 #include "game/hook_helpers.h"         // g_boot_pulse_start, g_current_scene, rs64_cine_iter_get, rs64_neutralize_matpool_cimg
 #include "game/game_state.h"           // rs64_state_poll, rs64_state_current_id
+#include "game/sound_test.h"
 #include "game/nav_sequencer.h"        // rs64_nav_set_target, rs64_nav_tick
 #include "main/main.h"                // rs64_reloc_guard_tick, rs64_ls_present
 #include "lockstep/lockstep_core.h"    // load_replay: the recording's display settings
@@ -1530,10 +1531,7 @@ public:
         rs64_nav_frame();
 
         if (!app) return;
-
-        rebuild_renderer_if_lost();
-
-        if (!app) return;
+        if (rebuild_renderer_if_lost() || !app) return;
 
         diag().dump_ucode_once(task);
         diag().log_task(task);
@@ -1736,11 +1734,20 @@ private:
         using clock = std::chrono::steady_clock;
 
         static clock::time_point s_last_rebuild{};
+        static clock::time_point s_lost_since{};
+        static bool s_lost_seen = false;
         static std::chrono::milliseconds s_backoff{ 0 };
         static int s_rebuilds = 0;
         const auto now = clock::now();
 
-        if ((s_rebuilds > 0) && (now - s_last_rebuild < s_backoff))
+        // A device made while the driver is still resetting the GPU is lost too, so a hang gets a second to recover first.
+        if (!s_lost_seen)
+        {
+            s_lost_seen = true;
+            s_lost_since = now;
+        }
+
+        if ((now - s_lost_since < std::chrono::milliseconds(1000)) || ((s_rebuilds > 0) && (now - s_last_rebuild < s_backoff)))
         {
             return true;
         }
@@ -1765,6 +1772,7 @@ private:
         app->end();
         app.reset();
         create_app();
+        s_lost_seen = false;
 
         fprintf(stderr, "[RT64] renderer rebuild %s\n", app ? "succeeded" : "FAILED");
         fflush(stderr);
@@ -2218,7 +2226,7 @@ private:
 
             // All nav targets reach the front-end menu; pulse START through the intro handoff.
             // (demo-immediate is blocked by the custom menu displacing the attract idle path.)
-            g_boot_pulse_start = (s_skip_done || g_active_overlay != 2) ? 0 : 1;
+            g_boot_pulse_start = (s_skip_done || g_active_overlay != 2 || rs64::sound_test::active()) ? 0 : 1;
         }
 
         if (s_force_demo >= 0 && s_force_demo <= 5) {

@@ -98,7 +98,9 @@ RT64 never sees the model, only that display list, and it identifies a texture b
 
 **Follow the material.** The HMT has two materials, `mat_0` and `mat_1`, both type 2: bit 0 is clear, and the texture section is empty. The chain stops at step 2: there is no global texture entry, and `emitMaterialTexturedDL` emits no texture load. The dome is untextured.
 
-**Where its look comes from.** Each face carries per-vertex RGBA colours, such as `0x646E9D7E`: blue at about half alpha, which makes it see-through. They reach RT64 through the F5 `0x02` command (`op_02_colors` in `rt64_gbi_f3dfactor5.cpp`). The game also loads `data/shield_PAL` (16 RGBA colours) through `loadShieldPalette` (0x8007C268) into the pointer at `0x8013A970`. `npcShieldUpdate` reads that pointer in four places and builds colour fades from it: a start colour plus a per-channel step to the next colour. Where those fades are applied is not traced yet.
+**Where its look comes from.** Each face carries per-vertex RGBA colours, such as `0x646E9D7E`: blue at about half alpha, which makes it see-through. They reach RT64 through the F5 `0x02` command (`op_02_colors` in `rt64_gbi_f3dfactor5.cpp`). The game also loads `data/shield_PAL` (16 RGBA colours) through `loadShieldPalette` (0x8007C268) into the pointer at `0x8013A970`. `npcShieldUpdate` reads that pointer in four places and builds colour fades from it: a start colour plus a per-channel step to the next colour. Each fade is one of four glow layers that sweep the dome and then expire. `transformMeshVerticesForNpc` (0x8007A9C8) writes each vertex's color as the sum of the live layers, so with none live the dome is clear for a few frames. That is the original game.
+
+**Two draw modes.** On The Jade Moon the dome is drawn as about 100 calls, each with its own prim alpha. In CHICKEN it is one 200-triangle call that takes its alpha from the vertices. RT64 draws the far side first in both (`shieldDraw` and `farSideFirst` in `rt64_rs64_shadows.h`). Otherwise the near panels blend under the far ones and show as blocks.
 
 **So a dome change goes here:**
 
@@ -106,6 +108,7 @@ RT64 never sees the model, only that display list, and it identifies a texture b
 | --- | --- |
 | Different colour, opacity or shape | The vertex colours or geometry in `shield_HOB` / `shield_h_HOB`, as an asset mod ([modding.md](../guides/modding.md)) |
 | Colours are right in the display list but draw wrong | `op_02_colors` and the combiner state in the F5 GBI |
+| Blocks or panels lit unevenly | `rs64OrderShields` in `rt64_state.cpp`: check that `shieldDraw` matches the level's draw mode |
 | A fade or flash runs at the wrong speed (for example above 30 fps) | A `[[patches.hook]]` on `npcShieldUpdate`, following the frame-rate rules |
 | Glow under ray tracing | The `emissive_shield_dome` preset (mesh `shield`) in [default_lights.json](../../src/video/default_lights.json), already shipped |
 

@@ -1,6 +1,7 @@
 // Mod level content: mid-mission camera shots, mod levels and their crawls, medals, objectives, music and level rules.
 
 #include "game/mod_content/asset_overrides.h"
+#include "game/sound_test.h"
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -1660,6 +1661,12 @@ static std::map<std::string, rs64env::Environment> s_env_by_folder;
 static const rs64env::Environment* s_env = nullptr;
 static std::atomic<bool> s_env_clouds{false};
 
+// Solid water: the level's choice, whether its map has water, a player terrain test in progress, and whether its nearest hit is the water.
+static bool s_solid_water = false;
+static bool s_level_water = false;
+static bool s_water_probe = false;
+static bool s_water_hit = false;
+
 extern "C" void rs64_level_fog_frac(float frac);
 extern "C" void rs64_level_fog_reach(int reach);
 extern "C" int rs64_state_in_cinematic(void);
@@ -1686,6 +1693,7 @@ extern "C" void rs64_env_level_load(uint8_t* rdram, float game_frac)
 
     s_env = (it != s_env_by_folder.end()) ? &it->second : nullptr;
     s_env_clouds = s_env && s_env->clouds;
+    s_solid_water = (s_env && (s_env->solidWater >= 0)) ? (s_env->solidWater == 1) : own;
 
     const float frac = (s_env && (s_env->fogStart > 0.0f)) ? s_env->fogStart : game_frac;
 
@@ -1845,6 +1853,88 @@ extern "C" void rs64_env_flight_bounds(uint8_t* rdram)
     rs64::mips::wf(rdram, kBounds + 0x4, maxX);
     rs64::mips::wf(rdram, kBounds + 0x8, minZ);
     rs64::mips::wf(rdram, kBounds + 0xC, maxZ);
+}
+
+// initGridLayerFromLevelData: on is 1 where it sets the water level (0x801375C0), which it leaves stale on a map without water.
+extern "C" void rs64_water_level_set(int on)
+{
+    s_level_water = (on != 0);
+}
+
+// Around the player craft's ground and hover tests only, so walkers and other units keep the real ground under the water.
+extern "C" void rs64_water_probe(int on)
+{
+    s_water_probe = (on != 0) && s_solid_water && s_level_water;
+}
+
+// The water surface's world height: the water level (0x801375C0, heightmap units) through the terrain grid's height scale and offset.
+static float water_world_y(uint8_t* rdram)
+{
+
+    constexpr uint32_t kGrid = 0x80136DC0u;
+    const float scale = rs64::mips::rf(rdram, kGrid + 0x10) / 256.0f;
+
+    return (float)(int32_t)rw(rdram, 0x801375C0u) * scale + rs64::mips::rf(rdram, kGrid + 0x18);
+}
+
+// sampleTerrainAtNpcPosition before its hit check: s4 the start, s3 the motion, f8 the nearest ground hit as a fraction of the motion.
+extern "C" void rs64_water_swept(uint8_t* rdram, recomp_context* ctx)
+{
+
+    s_water_hit = false;
+
+    if (!s_water_probe)
+    {
+        return;
+    }
+
+    const float y0 = rs64::mips::rf(rdram, (uint32_t)ctx->r20 + 0x4u);
+    const float dy = rs64::mips::rf(rdram, (uint32_t)ctx->r19 + 0x4u);
+    const float t = rs64env::waterHitFraction(y0, dy, water_world_y(rdram), ctx->f8.fl);
+
+    s_water_hit = t < ctx->f8.fl;
+    ctx->f8.fl = t;
+}
+
+// sampleTerrainAtNpcPosition on a hit, its out record (s5: +0 position, +0xC normal) filled from the ground there: the water surface instead.
+extern "C" void rs64_water_swept_out(uint8_t* rdram, recomp_context* ctx)
+{
+
+    const uint32_t out = (uint32_t)ctx->r21;
+
+    if (!s_water_hit || (out == 0))
+    {
+        return;
+    }
+
+    rs64::mips::wf(rdram, out + 0x4u, water_world_y(rdram));
+    rs64::mips::wf(rdram, out + 0xCu, 0.0f);
+    rs64::mips::wf(rdram, out + 0x10u, rs64::mips::rf(rdram, 0x8003C7E8u));
+    rs64::mips::wf(rdram, out + 0x14u, 0.0f);
+}
+
+// sampleTerrainSurfaceAtWorldXz return: f0 is the ground's world height and a3 its out record (+4 the height); lift both to the water.
+extern "C" void rs64_water_ground(uint8_t* rdram, recomp_context* ctx)
+{
+
+    if (!s_water_probe)
+    {
+        return;
+    }
+
+    const float water = water_world_y(rdram);
+
+    if (ctx->f0.fl <= water)
+    {
+        return;
+    }
+
+    ctx->f0.fl = water;
+
+    if ((uint32_t)ctx->r7 != 0)
+    {
+        rs64::mips::wf(rdram, (uint32_t)ctx->r7 + 0x4u, water);
+    }
 }
 
 // setFog entry: a0-a2 are the fog colour.
@@ -2378,6 +2468,16 @@ extern "C" uint32_t rs64_mod_levels_lookup(uint8_t* rdram, uint32_t name)
     if ((s_current_mod_level < 0 && !s_playing_crawl && s_mod_level_files.empty()) || (name & 0xFF800000u) != 0x80000000u) return name;
 
     const std::string cur = rstr(rdram, name, 255);
+
+    // SOUND TEST: the template's intro is the sound-test mod's cutscene while the test plays, and only then.
+    if (rs64::sound_test::active() && (cur == rs64::sound_test::kTemplateCut) && s_mod_level_files.count(rs64::sound_test::kCut))
+    {
+        wstr(rdram, kLookupName, rs64levels::manifestPath(rs64::sound_test::kCut));
+
+        fprintf(stderr, "[soundtest] %s -> %s\n", cur.c_str(), rs64::sound_test::kCut);
+
+        return kLookupName;
+    }
 
     // A stock level's own sky from a mod, by the level byte the sky loader reads (gGameSettings currentLevel); the medal ceremony forces a sky of its own.
     if (s_current_mod_level < 0 && !s_playing_crawl)

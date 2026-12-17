@@ -359,6 +359,11 @@ func = "applyAccountUnlocksToSettings"
 before_vram = 0x8006E198
 text = '{ rs64_th_applyAccountUnlocksToSettings_8006E198(rdram, ctx); }'
 
+# Sound Settings RESTORE DEFAULTS (its only caller) also turns SURROUND off, back to the game's STEREO.
+[[patches.hook]]
+func = "resetMixerVolumesAndFlags"
+text = '{ rs64_th_resetMixerVolumesAndFlags_entry(rdram, ctx); }'
+
 # Per-frame loop counter (blocks on the VI retrace queue each iter, so its rate
 # = the real frame rate). Logs first 4 + every 64th iter.
 [[patches.hook]]
@@ -952,6 +957,63 @@ text = '{ rs64_th_cinematicSplineWalkerNpcHandler_8005C2F0(rdram, ctx); }'
 func = "loadPlayerStartPosition"
 before_vram = 0x800B0060
 text = '{ rs64_th_loadPlayerStartPosition_800B0060(rdram, ctx); }'
+
+# Solid water: whether the map has water, reached only where the game sets the water level from a non-zero start record field.
+[[patches.hook]]
+func = "initGridLayerFromLevelData"
+text = '{ rs64_th_initGridLayerFromLevelData_entry(rdram, ctx); }'
+
+[[patches.hook]]
+func = "initGridLayerFromLevelData"
+before_vram = 0x80045818
+text = '{ rs64_th_initGridLayerFromLevelData_80045818(rdram, ctx); }'
+
+# Solid water: the player craft's collision test, and the ground its hover height follows, are the only calls that see the water as ground.
+[[patches.hook]]
+func = "updatePlayerCraftPhysics"
+before_vram = 0x800B2910
+text = '{ rs64_th_updatePlayerCraftPhysics_800B2910(rdram, ctx); }'
+
+[[patches.hook]]
+func = "updatePlayerCraftPhysics"
+before_vram = 0x800B2918
+text = '{ rs64_th_updatePlayerCraftPhysics_800B2918(rdram, ctx); }'
+
+[[patches.hook]]
+func = "tickCutsceneObject"
+before_vram = 0x800AF38C
+text = '{ rs64_th_tickCutsceneObject_800AF38C(rdram, ctx); }'
+
+[[patches.hook]]
+func = "tickCutsceneObject"
+before_vram = 0x800AF394
+text = '{ rs64_th_tickCutsceneObject_800AF394(rdram, ctx); }'
+
+[[patches.hook]]
+func = "tickCutsceneObject"
+before_vram = 0x800AF428
+text = '{ rs64_th_tickCutsceneObject_800AF428(rdram, ctx); }'
+
+[[patches.hook]]
+func = "tickCutsceneObject"
+before_vram = 0x800AF430
+text = '{ rs64_th_tickCutsceneObject_800AF430(rdram, ctx); }'
+
+# Solid water: the nearest hit fraction (f8) before the hit check, then the hit's out record once the game has filled it.
+[[patches.hook]]
+func = "sampleTerrainAtNpcPosition"
+before_vram = 0x80069830
+text = '{ rs64_th_sampleTerrainAtNpcPosition_80069830(rdram, ctx); }'
+
+[[patches.hook]]
+func = "sampleTerrainAtNpcPosition"
+before_vram = 0x800698B0
+text = '{ rs64_th_sampleTerrainAtNpcPosition_800698B0(rdram, ctx); }'
+
+[[patches.hook]]
+func = "sampleTerrainSurfaceAtWorldXz"
+before_vram = 0x80068A88
+text = '{ rs64_th_sampleTerrainSurfaceAtWorldXz_80068A88(rdram, ctx); }'
 
 # Cloud sheet update: wind and a fixed altitude from a level's environment.json.
 [[patches.hook]]
@@ -1824,6 +1886,28 @@ text = '{ rs64_th_runPauseMenuStateMachine_800C3314(rdram, ctx); }'
 func = "initOrUpdatePauseScreenDim"
 before_vram = 0x800C2458   # andi 0x20 on the selected entry's flags
 text = '{ rs64_th_initOrUpdatePauseScreenDim_800C2458(rdram, ctx); }'
+
+# The pause STEREO row steps MONO, STEREO, SURROUND like the front end's, before the game flips the mono bit.
+[[patches.hook]]
+func = "initOrUpdatePauseScreenDim"
+before_vram = 0x800C258C
+text = '{ rs64_th_initOrUpdatePauseScreenDim_800C258C(rdram, ctx); }'
+
+# The pause STEREO row reads MONO, STEREO or SURROUND, centered with no ON/OFF value: a plain row's format, then a plain row's place in the alignment pass.
+[[patches.hook]]
+func = "runPauseMenuStateMachine"
+before_vram = 0x800C32B4
+text = '{ rs64_th_runPauseMenuStateMachine_800C32B4(rdram, ctx); }'
+
+[[patches.hook]]
+func = "runPauseMenuStateMachine"
+before_vram = 0x800C32E0
+text = '{ rs64_th_runPauseMenuStateMachine_800C32E0(rdram, ctx); }'
+
+[[patches.hook]]
+func = "runPauseMenuStateMachine"
+before_vram = 0x800C3800
+text = '{ rs64_th_runPauseMenuStateMachine_800C3800(rdram, ctx); }'
 
 # Pause submenus: the four joins after the game picks a PauseMenuStuff array for a menu id (HUD+0xD6A; at 0x800C24A8 the link's nextMenu) take ours for GAME SETTINGS and mod pages.
 [[patches.hook]]
@@ -2989,6 +3073,35 @@ text = '{ if (rs64_th_destroyEffectObjectAndAssets_80052DCC(rdram, ctx)) return;
 func = "mainGameLoop"
 before_vram = 0x8003E10C
 text = '{ rs64_th_mainGameLoop_8003E10C(rdram, ctx); }'
+
+# SOUND TEST: the button opens the cutscene theater (sub-type 26), which leaves the front end at once as its own entry does; the theater loop then plays the sound test once and returns.
+[[patches.hook]]
+func = "menuSubtype02Handler"
+text = '{ if (rs64_th_menuSubtype02Handler_entry(rdram, ctx)) return; }'
+
+[[patches.hook]]
+func = "tickSpeechSubsystem"
+text = '{ if (rs64_th_tickSpeechSubsystem_entry(rdram, ctx)) return; }'
+
+[[patches.hook]]
+func = "cinematicLoopBody"
+before_vram = 0x800A60DC
+text = '{ rs64_th_cinematicLoopBody_800A60DC(rdram, ctx); }'
+
+[[patches.hook]]
+func = "cinematicLoopBody"
+before_vram = 0x800A6208
+text = '{ rs64_th_cinematicLoopBody_800A6208(rdram, ctx); }'
+
+[[patches.hook]]
+func = "mainGameLoop"
+before_vram = 0x8003E1A0
+text = '{ rs64_th_mainGameLoop_8003E1A0(rdram, ctx); }'
+
+[[patches.hook]]
+func = "mainGameLoop"
+before_vram = 0x8003E1A8
+text = '{ rs64_th_mainGameLoop_8003E1A8(rdram, ctx); }'
 
 # ROGUESQ_BOOT_EXIT=1: quit once the boot cutscene returns.
 [[patches.hook]]

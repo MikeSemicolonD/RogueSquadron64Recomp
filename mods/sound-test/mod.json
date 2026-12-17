@@ -1,0 +1,10 @@
+{
+  "game_id": "rs64",
+  "id": "sound-test",
+  "display_name": "Sound Test",
+  "description": "Adds SOUND TEST to Sound Settings: a TIE fighter circles a still camera for 5 minutes, so you can hear where its engine is in mono, stereo or surround. START pauses, B leaves.",
+  "version": "1.0.0",
+  "authors": ["RogueSquadron64Recomp"],
+  "minimum_recomp_version": "0.0.0",
+  "enabled_by_default": true
+}

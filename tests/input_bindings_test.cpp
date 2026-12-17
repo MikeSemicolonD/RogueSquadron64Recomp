@@ -683,6 +683,64 @@ int main() {
     }
     assert(source_label(r.targets[(int)Target::LookUp][0]) == "J1 hat0 up");
 
+    // A click into the window is held back until released, even when its button-down lands polls after the focus change.
+    FocusClickFilter fc;
+    const uint32_t L = SDL_BUTTON(SDL_BUTTON_LEFT);
+    assert(filter_focus_click(fc, false, L, 1000) == 0);
+    assert(filter_focus_click(fc, true, 0, 1010) == 0);
+    assert(filter_focus_click(fc, true, L, 1050) == 0);
+    assert(filter_focus_click(fc, true, L, 1500) == 0);
+    assert(filter_focus_click(fc, true, 0, 1520) == 0);
+    assert(filter_focus_click(fc, true, L, 1540) == L);
+
+    // A button held through a refocus is held back until released too.
+    assert(filter_focus_click(fc, false, L, 2000) == 0);
+    assert(filter_focus_click(fc, true, L, 2010) == 0);
+    assert(filter_focus_click(fc, true, 0, 2400) == 0);
+    assert(filter_focus_click(fc, true, L, 2410) == L);
+
+    // INPUT DEVICE: only the chosen device stays in the state, and an unplugged one reports false.
+    static const uint8_t held_keys[SDL_NUM_SCANCODES] = { 1 };
+    _SDL_GameController* fake_pad = reinterpret_cast<_SDL_GameController*>(&fc);
+    _SDL_Joystick* sticks[2] = { nullptr, j };
+    const auto full = [&] {
+
+        RawState s;
+        s.keys = held_keys;
+        s.keys_len = SDL_NUM_SCANCODES;
+        s.pad = fake_pad;
+        s.joys = sticks;
+        s.joys_len = 2;
+        s.mouse_active = true;
+        s.mouse_buttons = L;
+        s.mouse_dx = 3.0f;
+
+        return s;
+    };
+
+    RawState ls = full();
+    assert(lock_device(ls, "", nullptr) && ls.pad == fake_pad && ls.keys == held_keys && ls.joys_len == 2);
+
+    ls = full();
+    assert(lock_device(ls, kDeviceKeyboard, nullptr) && !ls.pad && ls.joys_len == 0 && ls.keys == held_keys && ls.mouse_buttons == L);
+
+    ls = full();
+    assert(lock_device(ls, kDeviceSticks, nullptr) && !ls.pad && ls.joys_len == 2 && !ls.keys[0] && !ls.mouse_active && ls.mouse_buttons == 0 && ls.mouse_dx == 0.0f);
+
+    ls = full();
+    assert(lock_device(ls, "pad:x:0", fake_pad) && ls.pad == fake_pad && ls.joys_len == 0 && !ls.keys[0] && ls.mouse_buttons == 0);
+
+    ls = full();
+    assert(!lock_device(ls, "pad:x:0", nullptr) && !ls.pad);
+
+    sticks[1] = nullptr;
+    ls = full();
+    assert(!lock_device(ls, kDeviceSticks, nullptr));
+
+    assert(menu_device_name("Xbox Controller") == "XBOX CONTROLLER");
+    assert(menu_device_name("Thrustmaster T.Flight Hotas One") == "THRUSTMASTER T...");
+    assert(menu_device_name("PS5 Controller (DualSense)") == "PS5 CONTROLLER...");
+
     SDL_JoystickClose(j);
     SDL_JoystickDetachVirtual(vidx);
     SDL_Quit();

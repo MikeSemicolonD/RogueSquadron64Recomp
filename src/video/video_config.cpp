@@ -74,6 +74,7 @@ std::atomic<float> g_master_volume{100.0f};
 std::atomic<float> g_game_volume[3] = { 100.0f, 100.0f, 100.0f };
 std::atomic<bool> g_subtitles{false};
 std::atomic<bool> g_stereo{true};
+std::atomic<bool> g_surround{false};
 std::atomic<bool> g_sound_saved{false};
 std::atomic<bool> g_hdr_output{false};
 std::atomic<int> g_hdr_output_pin{-1};
@@ -557,6 +558,14 @@ void set_stereo(bool on) {
     g_stereo.store(on, std::memory_order_relaxed);
 }
 
+bool surround() {
+    return g_surround.load(std::memory_order_relaxed);
+}
+
+void set_surround(bool on) {
+    g_surround.store(on, std::memory_order_relaxed);
+}
+
 bool sound_settings_saved() {
     return g_sound_saved.load(std::memory_order_relaxed);
 }
@@ -986,6 +995,7 @@ static void scalar_fields(F&& f)
 
     f("subtitles", subtitles, set_subtitles);
     f("stereo", stereo, set_stereo);
+    f("surround", surround, set_surround);
 
     // The setting itself, not hdr_output(), which follows the ROGUESQ_HDR_OUTPUT pin.
     f("hdrOutput", [] { return g_hdr_output.load(std::memory_order_relaxed); }, [](bool on) { g_hdr_output.store(on, std::memory_order_relaxed); });
@@ -1016,7 +1026,7 @@ void apply_friendly(UC& uc, const json& j)
         if (auto v = rs64::settings::get<decltype(getter())>(j, key)) setter(*v);
     });
 
-    set_sound_settings_saved(has(kGameVolumeKeys[0]) || has(kGameVolumeKeys[1]) || has(kGameVolumeKeys[2]) || has("subtitles") || has("stereo"));
+    set_sound_settings_saved(has(kGameVolumeKeys[0]) || has(kGameVolumeKeys[1]) || has(kGameVolumeKeys[2]) || has("subtitles") || has("stereo") || has("surround"));
 
     using rs64::settings::get;
 
@@ -1170,6 +1180,7 @@ json to_friendly(const UC& uc)
 
         j.erase("subtitles");
         j.erase("stereo");
+        j.erase("surround");
     }
 
     std::unique_lock lock(g_language_mutex);
