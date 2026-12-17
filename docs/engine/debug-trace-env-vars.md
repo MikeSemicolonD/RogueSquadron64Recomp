@@ -75,7 +75,7 @@ Use `1` to enable and `0` to disable a default-on switch; unset a variable to re
 | `ROGUESQ_LS_RECORD=<path.rec>` | `--record` | unset | Record the next mission's input; see [Record / replay and co-op](#record--replay-and-co-op). |
 | `ROGUESQ_LS_REPLAY=<path.rec>` | `--replay` | unset | Play a recording; start its level with `--boot-target`. |
 | `ROGUESQ_LS_KEEP_RUNNING=1` | `--keep-running` | off | Stay on the last screen when a replay ends instead of quitting. |
-| `ROGUESQ_LOG_FILE=<path>` | `--log` | unset | Write stdout and stderr to `<path>` (truncated at start, unbuffered). The Windows Release exe has no console, so this is how a player gets a log for a bug report. |
+| `ROGUESQ_LOG_FILE=<path>` | `--log` | unset | Write stdout and stderr to `<path>` (truncated at start, unbuffered). Without it, a game no terminal or tool reads writes `rs64.log` in its data folder and keeps the run before as `rs64-previous.log`, for SAVE LOG. |
 
 With the inspector on, F1 toggles RT64's ImGui overlay, F3 toggles ViewRDRAM mode, F4 toggles texture replacement, and F12 writes a crash dump. F9 / Shift+F9 step through the ray-tracing debug views live (named in a bottom-right notice).
 
@@ -270,6 +270,7 @@ Probes:
 - `PLUME_D3D11_FEATURE_LEVEL=10_0|10_1` (plume_d3d11.cpp) — cap the D3D11 device at a D3D10-class feature level (shaders compile for SM 4.0) to develop and test that path on a modern GPU. Set during `--precompile-d3d11-shaders`, it builds only that level's set.
 - `ROGUESQ_UBERSHADER=0` (rt64_application.cpp) — skip the ubershader on D3D12/Vulkan: draws wait for their specialized pipeline (compile indicator shows) and startup warms the combos from `tools/d3d11/shader_combos.txt` (compiled into the exe) plus those seen before (`vulkan_shader_cache/rt64_combos.txt`). Automatic in texture-slot mode. The pipeline cache is saved every 10 s while shaders compile and again once the queue is empty.
 - `ROGUESQ_GPU_TEXTURE_DECODE=0` (rt64_raster_shader.h) — skip TextureDecodeCS and sample raw TMEM in the raster shaders (the D3D10 path), to isolate texture-decode problems on a new GPU.
+- `ROGUESQ_DUAL_SRC_BLEND=0` (rt64_raster_shader.h) — on Vulkan, use the single-source blending shaders that GPUs without dual source blending (Mali) get, to test that path on any GPU. The log's `[gfx] raster shaders:` line names the path in use.
 - `ROGUESQ_CPU_RSP=1` (rt64_rsp_processor.cpp) — transform vertices on the CPU even when the GPU has compute (the D3D10 path), for GPUs slower than their CPU. Always on for Raspberry Pi V3D, whose v3dv driver shatters RSPProcessCS geometry.
 - `ROGUESQ_LOG_GPU_WAIT=1` (rt64_state.cpp, rt64_workload_queue.cpp) — once a second, `[gpu-wait]`: how long the DL walk blocked on the native-resolution framebuffer render it submitted, and `[gpu-screen]`: the GPU time of the output-resolution render. With `ROGUESQ_LOG_FRAME_PROFILE`'s walk time it splits a slow frame into GPU wait vs CPU work, and native vs output render.
 - `ROGUESQ_LOG_TEX_UPLOADS=1` (rt64_texture_cache.cpp) — one `[tex-upload]` line per new texture-cache entry (frame, hash, size, format). A load whose bytes match an existing entry uploads nothing, so missing uploads mean the game fed RT64 old data.

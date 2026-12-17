@@ -82,4 +82,4 @@ body:
     id: logs
     attributes:
       label: Files
-      description: Start the game with `--log log.txt --record bug.rec` and reproduce the problem. Zip `log.txt`, `bug.rec`, `bug.rec.hash` and any `dumps/crash-dumps/crash_*.dmp` from the game folder and attach it.
+      description: Start the game with `--log log.txt --record bug.rec` and reproduce the problem. Zip `log.txt`, `bug.rec`, `bug.rec.hash` and any `dumps/crash-dumps/crash_*.dmp` from the game folder and attach it. Without a command line, or on a phone, use Game Settings > EXTRA > SAVE LOG after the problem and attach the file it puts in Downloads/RS64.

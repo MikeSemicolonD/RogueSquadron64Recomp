@@ -4,6 +4,7 @@
 #include "main/recomp_launcher.h"
 #include "recomp.h"
 #include "util/debug_logs.h"
+#include "main/cli.h"
 
 #include <cstdio>
 #include <cstring>
@@ -238,6 +239,9 @@ extern "C" void rs64_register_builtin_hooks()
     add_hook(RS64_HOOK_FRAME, paused_flag, nullptr);
     add_hook(RS64_HOOK_MENU_PILOT_CHOSEN, pilot_save_loaded, nullptr);
     rs64::host::add_text_source("achievements_block_reason", ach_reason_text, nullptr);
+
+    rs64::host::add_text_source("save_log_status", [](void*) { return rs64::cli::save_log_status(); }, nullptr);
+
     ach_publish();
 }
 

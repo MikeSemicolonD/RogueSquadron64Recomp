@@ -14,8 +14,17 @@ namespace rs64::cli {
 
     void set_env(const char* name, const char* value);
 
-    // --log: sends stdout and stderr to the file ROGUESQ_LOG_FILE names.
+    // The log of a game started without a terminal, in its data folder, and the run's before it.
+    inline constexpr const char* kLogName = "rs64.log";
+    inline constexpr const char* kPrevLogName = "rs64-previous.log";
+
+    // --log: sends stdout and stderr to the file ROGUESQ_LOG_FILE names. Without it, a game no terminal or tool reads writes kLogName.
     void open_log_file();
+
+    // SAVE LOG: the previous and this run's log as one new file in Downloads/RS64.
+    void save_log();
+    // The SAVE LOG row's text after a press ("" before one), the "save_log_status" text source.
+    const char* save_log_status();
 
     // Registers the rs64recomp: link for this exe, only if the RS64 Explorer has marked its folder.
     void register_play_link();

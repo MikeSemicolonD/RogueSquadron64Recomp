@@ -17,10 +17,14 @@
 #include "SDL.h"
 #include "SDL_system.h"
 #include "host_api/host_api.h"
+#include "main/cli.h"
 #include "util/debug_logs.h"
 #include "ultramodern/ultramodern.hpp"
 
 namespace rs64::android {
+    using rs64::cli::kLogName;
+    using rs64::cli::kPrevLogName;
+
     namespace {
         // SDL resolves relative paths against the APK's assets.
         bool read_asset(const std::string& path, std::string* out)
@@ -149,17 +153,64 @@ namespace rs64::android {
             return;
         }
 
+        // The log also goes to a file, with the previous run's kept beside it, for SAVE LOG.
+        std::error_code ec;
+        const std::filesystem::path dir = data_dir();
+        std::filesystem::rename(dir / kLogName, dir / kPrevLogName, ec);
+        static FILE* s_file = fopen((dir / kLogName).c_str(), "w");
+
         dup2(fds[1], STDOUT_FILENO);
         dup2(fds[1], STDERR_FILENO);
         std::thread([] {
             char buf[1024];
             ssize_t n;
+            size_t written = 0;
 
             while ((n = read(fds[0], buf, sizeof(buf) - 1)) > 0) {
                 buf[n] = 0;
                 __android_log_write(ANDROID_LOG_INFO, "RS64", buf);
+
+                // Trace runs can log gigabytes, so the file stops at 64 MB.
+                if (s_file && written < (64u << 20)) {
+                    written += fwrite(buf, 1, (size_t)n, s_file);
+                    fflush(s_file);
+                }
             }
         }).detach();
+    }
+
+    bool save_log()
+    {
+
+        JNIEnv* env = static_cast<JNIEnv*>(SDL_AndroidGetJNIEnv());
+        jobject activity = static_cast<jobject>(SDL_AndroidGetActivity());
+
+        if (!env || !activity)
+        {
+            return false;
+        }
+
+        jboolean ok = JNI_FALSE;
+        jclass cls = env->GetObjectClass(activity);
+        jmethodID mid = env->GetStaticMethodID(cls, "saveLog", "(Ljava/lang/String;Ljava/lang/String;)Z");
+
+        if (mid) {
+            jstring prev = env->NewStringUTF((data_dir() / kPrevLogName).c_str());
+            jstring cur = env->NewStringUTF((data_dir() / kLogName).c_str());
+            ok = env->CallStaticBooleanMethod(cls, mid, prev, cur);
+            env->DeleteLocalRef(prev);
+            env->DeleteLocalRef(cur);
+        }
+
+        if (env->ExceptionCheck()) {
+            env->ExceptionClear();
+            ok = JNI_FALSE;
+        }
+
+        env->DeleteLocalRef(cls);
+        env->DeleteLocalRef(activity);
+
+        return ok == JNI_TRUE;
     }
 
     void load_env_file() {

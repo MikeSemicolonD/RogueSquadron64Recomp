@@ -42,6 +42,7 @@
 #include "video/rt64_render_context.h"
 #include "video/texture_packs.h"
 #include "video/video_config.h"
+#include "main/cli.h"
 
 // Menu button system v2: one typed button model { menu, type, behavior, labels, placement } for the front-end and pause menus, driven by mod JSON (docs/guides/adding-menus-and-buttons.md).
 // The install engine rebuilds the target menu's entry list, merging native entries with mod buttons by order/anchor; behavior keys resolve to a host registry or a mod @export.
@@ -718,6 +719,7 @@ std::unordered_map<std::string, std::function<void()>>& actions() {
         { "install_dropped_mod", mods_install_dropped },
         { "touch_layout", [] { rs64_touch_layout_request(); } },
         { "sound_test", [] { rs64::sound_test::arm(); } },
+        { "save_log", [] { rs64::cli::save_log(); } },
         { "none", [] {} },
     };
 
@@ -2002,6 +2004,12 @@ bool condition_holds(uint8_t* rdram, const std::string& c, bool pause)
     if (c == "windows") return true;
 #else
     if (c == "windows") return false;
+#endif
+
+#ifdef __EMSCRIPTEN__
+    if (c == "web") return true;
+#else
+    if (c == "web") return false;
 #endif
 
     // A mod's enabled state takes effect at launch, so it is read once.
