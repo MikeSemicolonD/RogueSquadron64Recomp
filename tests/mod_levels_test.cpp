@@ -158,8 +158,10 @@ int main() {
             { "id": "a", "title": "A", "template": 0, "folder": "a", "craft": ["xwing", "awing", "falcon"] },
             { "id": "b", "title": "B", "template": 0, "folder": "b" },
             { "id": "c", "title": "C", "template": 0, "folder": "c", "craft": ["xwing", "starship"] },
-            { "id": "d", "title": "D", "template": 0, "folder": "d", "craft": ["starship", "falcon", "xwing"] } ] })", errors);
-        CHECK(lv.size() == 4 && errors.size() == 2);
+            { "id": "d", "title": "D", "template": 0, "folder": "d", "craft": ["starship", "falcon", "xwing"] },
+            { "id": "e", "title": "E", "template": 0, "folder": "e", "craft": ["t16", "ywing"] } ] })", errors);
+        CHECK(lv.size() == 5 && errors.size() == 2);
+        CHECK(lv[4].firstCraft == 1);
         CHECK(lv[0].craftMask == ((1 << 0) | (1 << 2) | (1 << 5)));
         CHECK(lv[1].craftMask == kTemplateCraft);
         CHECK(lv[2].craftMask == 1);

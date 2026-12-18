@@ -1363,6 +1363,24 @@ void rs64_th_initPlayerCraftMovementMode_800B3838(uint8_t* rdram, recomp_context
     rs64_start_view(rdram, ctx);
 }
 
+// updatePlayerCraftPhysics 0x800B20D4: $f20 is the stick turn's roll rate (the R roll takes another path).
+void rs64_th_updatePlayerCraftPhysics_800B20D4(uint8_t* rdram, recomp_context* ctx)
+{
+
+    if (rs64_auto_bank_off(rdram)) {
+        ctx->f20.fl = 0.0f;
+    }
+}
+
+// updatePlayerCraftPhysics 0x800B31A0: $f6 is the bank the stick asks for, which the 60-degree clamp then rolls the craft toward.
+void rs64_th_updatePlayerCraftPhysics_800B31A0(uint8_t* rdram, recomp_context* ctx)
+{
+
+    if (rs64_auto_bank_off(rdram)) {
+        ctx->f6.fl = 0.0f;
+    }
+}
+
 // spawnScatteredDebrisParticles 0x80052074: the spin-out camera is set (or the cockpit kept); VR swaps in the crash camera.
 void rs64_th_spawnScatteredDebrisParticles_80052074(uint8_t* rdram, recomp_context* ctx)
 {
@@ -2704,7 +2722,17 @@ int rs64_th_runHangarSelectionFrame_800AADD8(uint8_t* rdram, recomp_context* ctx
 
 // Custom hangar ships (hangar_ships.cpp): hangarInitialize entry copies the stop tables and fills the bay table's spare bytes.
 void rs64_th_hangarInitialize_entry(uint8_t* rdram, recomp_context* ctx) {
-    rs64_ships_hangar_begin(rdram);
+    rs64_ships_hangar_begin(rdram, ctx);
+}
+
+// The Naboo starfighter decrypt's name test (v0 = 0 decrypts).
+void rs64_th_load_hmt_and_hob_800565FC(uint8_t* rdram, recomp_context* ctx) {
+    ctx->r2 = (gpr)(int32_t)rs64_ships_hmt_decrypt_test((uint32_t)ctx->r2);
+}
+
+// Confirm's test of the showing craft (v0 = 1 << craft) against the level's unlocked craft (v1).
+void rs64_th_updateHangarBayScene_800AC120(uint8_t* rdram, recomp_context* ctx) {
+    ctx->r3 = (gpr)(int32_t)rs64_ships_confirm_mask(rdram, (uint32_t)ctx->r3);
 }
 
 // The object array's allocation (a0 = its bytes): room for the ships.
@@ -2795,12 +2823,12 @@ void rs64_th_bridgeLoadShipBlueprints_800B17D4(uint8_t* rdram, recomp_context* c
     rs64_ships_bp_load_next(rdram, ctx);
 }
 
-// s4 = the level's craft mask, s6 = the unlocked craft mask.
+// s0 = the level, s4 = the level's craft mask, s6 = the unlocked craft mask. A ship counts as unlocked whenever the level allows its template.
 void rs64_th_layoutMenuTextRow_800B1858(uint8_t* rdram, recomp_context* ctx)
 {
 
-    ctx->r20 = (gpr)(int32_t)rs64_ships_craft_mask((uint32_t)ctx->r20);
-    ctx->r22 = (gpr)(int32_t)rs64_ships_craft_mask((uint32_t)ctx->r22);
+    ctx->r20 = (gpr)(int32_t)rs64_ships_craft_mask(rdram, ctx, (uint32_t)ctx->r16, (uint32_t)ctx->r20);
+    ctx->r22 = (gpr)(int32_t)((uint32_t)ctx->r22 | ((uint32_t)ctx->r20 & ~0x1FFu));
 }
 
 void rs64_th_layoutMenuTextRow_800B187C(uint8_t* rdram, recomp_context* ctx) {
@@ -2811,8 +2839,9 @@ void rs64_th_layoutMenuTextRow_800B19B4(uint8_t* rdram, recomp_context* ctx) {
     rs64_ships_bp_layout_next(ctx);
 }
 
+// v0 = the craft mask of the level at 0x800CDAC1.
 void rs64_th_runScriptedCraftCinematicEvent_800B1204(uint8_t* rdram, recomp_context* ctx) {
-    ctx->r2 = (gpr)(int32_t)rs64_ships_craft_mask((uint32_t)ctx->r2);
+    ctx->r2 = (gpr)(int32_t)rs64_ships_craft_mask(rdram, ctx, MEM_BU(0x800CDAC1, 0), (uint32_t)ctx->r2);
 }
 
 void rs64_th_runScriptedCraftCinematicEvent_800B12E0(uint8_t* rdram, recomp_context* ctx) {
@@ -2865,6 +2894,15 @@ void rs64_th_updateHangarBayScene_800AC304(uint8_t* rdram, recomp_context* ctx) 
 
 void rs64_th_updateHangarBayScene_800AC390(uint8_t* rdram, recomp_context* ctx) {
     rs64_ships_turn(rdram, -1);
+}
+
+// The turn's locked-craft test (v0 = the new stop's craft).
+void rs64_th_updateHangarBayScene_800AC310(uint8_t* rdram, recomp_context* ctx) {
+    ctx->r2 = (gpr)(int32_t)rs64_ships_turn_craft(rdram, (uint32_t)ctx->r2);
+}
+
+void rs64_th_updateHangarBayScene_800AC39C(uint8_t* rdram, recomp_context* ctx) {
+    ctx->r2 = (gpr)(int32_t)rs64_ships_turn_craft(rdram, (uint32_t)ctx->r2);
 }
 
 // The turn start's bay -> stop search (s1), which covers the stock eight.
@@ -2957,6 +2995,11 @@ void rs64_th_hangarInitialize_800AACE4(uint8_t* rdram, recomp_context* ctx) {
 
 void rs64_th_composeNpcOrientationMatrix_800AB40C(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = (gpr)(int32_t)rs64_ships_table((uint32_t)ctx->r2);
+}
+
+// v1 = the bay's craft, tested against the TIE (6) and Naboo starfighter (8) to hide them while locked; s2 = the bay.
+void rs64_th_composeNpcOrientationMatrix_800AB414(uint8_t* rdram, recomp_context* ctx) {
+    ctx->r3 = (gpr)(int32_t)rs64_ships_shown_craft((uint32_t)ctx->r18, (uint32_t)ctx->r3);
 }
 
 void rs64_th_updateHangarBayScene_800AC038(uint8_t* rdram, recomp_context* ctx) {

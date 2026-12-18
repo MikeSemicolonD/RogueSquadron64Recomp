@@ -393,9 +393,11 @@ inline std::vector<ModLevel> parseModLevels(const std::string& mod, const std::s
             l.craftMask = craftMaskOf(names, &bad);
             for (const auto& b : bad) errors.push_back(mod + ": level '" + l.id + "' unknown craft '" + b + "'");
             if (!l.craftMask) l.craftMask = kTemplateCraft;
+            // The T-16 has no hangar bay to start on.
             for (const auto& n : names) {
                 const auto it = std::find_if(std::begin(kCraftNames), std::end(kCraftNames), [&](const char* c) { return n == c; });
-                if (it != std::end(kCraftNames) && l.firstCraft < 0) l.firstCraft = (int)(it - std::begin(kCraftNames));
+                const int craft = (int)(it - std::begin(kCraftNames));
+                if (it != std::end(kCraftNames) && craft != 7 && l.firstCraft < 0) l.firstCraft = craft;
             }
         }
         if (e.contains("medals") && e["medals"].is_object()) {

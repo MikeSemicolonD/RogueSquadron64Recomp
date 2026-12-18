@@ -69,6 +69,7 @@ std::atomic<bool> g_keep_cutscene{true};
 std::atomic<bool> g_skip_intro{false};
 std::atomic<bool> g_skip_any_cutscene{false};
 std::atomic<int> g_start_view{kStandardView};
+std::atomic<bool> g_auto_bank{true};
 std::atomic<bool> g_discord_status{true};
 std::atomic<float> g_master_volume{100.0f};
 std::atomic<float> g_game_volume[3] = { 100.0f, 100.0f, 100.0f };
@@ -516,6 +517,14 @@ int start_view() {
 
 void set_start_view(int view) {
     g_start_view.store((view >= 0 && view < kViewCount) ? view : kStandardView, std::memory_order_relaxed);
+}
+
+bool auto_bank() {
+    return g_auto_bank.load(std::memory_order_relaxed);
+}
+
+void set_auto_bank(bool on) {
+    g_auto_bank.store(on, std::memory_order_relaxed);
 }
 
 bool discord_status() {
@@ -985,6 +994,7 @@ static void scalar_fields(F&& f)
     f("skipIntro", skip_intro, set_skip_intro);
     f("skipAnyCutscene", skip_any_cutscene, set_skip_any_cutscene);
     f("startView", start_view, set_start_view);
+    f("autoBank", auto_bank, set_auto_bank);
     f("discordStatus", discord_status, set_discord_status);
     f("masterVolume", master_volume, set_master_volume);
 

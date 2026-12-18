@@ -685,6 +685,19 @@ extern "C" unsigned rs64_pause_label_for(uint8_t* rdram, unsigned marker, unsign
     return alloc_str(rdram, text);
 }
 
+// Right-click over a pause line (its marker): true when the line is a cycle, which the click's confirm then steps back.
+extern "C" int rs64_pause_cycle_back(unsigned marker)
+{
+
+    auto it = s_pause_marks.find((uint16_t)marker);
+
+    if (it == s_pause_marks.end() || it->second.type != BType::Toggle || it->second.toggle_set_fn || !steps_as_cycle(it->second.key)) return 0;
+
+    arm_cycle_back();
+
+    return 1;
+}
+
 // Confirm hook: run the behavior for a pause sentinel.
 extern "C" void rs64_pause_confirm(uint8_t* rdram, unsigned marker) {
 

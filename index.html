@@ -315,10 +315,27 @@ a.card h3::after {
 
 a.card:hover h3::after, a.card:focus-visible h3::after { transform: translate(4px, -4px); }
 
-/* At most 3 columns (2 gaps of 16px); fewer when a column would drop under 240px. */
-.features { grid-template-columns: repeat(auto-fit, minmax(max(220px, calc((100% - 48px) / 6)), 1fr)); }
+/* One row: drifts end to end on its own, drag or swipe to fling it. Padding keeps the card shadows inside the clip. */
+.features {
+  display: block;
+  overflow: hidden;
+  padding: 6px 0 24px;
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+  mask-image: linear-gradient(90deg, transparent, #000 24px, #000 calc(100% - 24px), transparent);
+}
 
-.features .card { padding: 16px 18px; }
+.features:active { cursor: grabbing; }
+
+.features .track {
+  display: flex;
+  gap: 16px;
+  width: max-content;
+  will-change: transform;
+}
+
+.features .card { flex: 0 0 250px; padding: 16px 18px; }
 
 .features h3 { font-size: 19px; color: var(--gold-hi); }
 
@@ -342,73 +359,29 @@ a.card:hover h3::after, a.card:focus-visible h3::after { transform: translate(4p
 .card p { margin: 0; color: var(--muted); }
 
 .shots {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: calc((100% - 32px) / 5);
-  gap: 8px;
-  margin: 0 -4px;
+  container-type: inline-size;
+  margin: 0 -4px 32px;
   padding: 6px 4px 16px;
-  overflow-x: auto;
-  scroll-snap-type: x mandatory;
-  scroll-padding-inline: 4px;
-  scroll-behavior: smooth;
-  scrollbar-width: none;
+  overflow: hidden;
+  touch-action: pan-y;
+  user-select: none;
+  mask-image: linear-gradient(90deg, transparent, #000 24px, #000 calc(100% - 24px), transparent);
 }
 
-.shots::-webkit-scrollbar { display: none; }
-
-.carousel {
-  position: relative;
-  margin-bottom: 32px;
+.shots .track {
+  display: flex;
+  gap: 8px;
+  width: max-content;
+  will-change: transform;
 }
 
-.carousel .nav {
-  position: absolute;
-  top: calc(50% - 5px);
-  z-index: 1;
-  width: 40px;
-  height: 40px;
-  border: 1px solid rgba(245, 197, 66, .5);
-  border-radius: 50%;
-  background: rgba(18, 8, 4, .75);
-  display: grid;
-  place-items: center;
-  padding: 0;
-  color: var(--gold);
-  cursor: pointer;
-  transform: translateY(-50%);
-  transition: color .2s, border-color .2s, opacity .2s;
-}
-
-.carousel .nav svg {
-  width: 20px;
-  height: 20px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2.5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.carousel .nav:hover { color: var(--gold-hi); border-color: var(--gold); }
-
-.carousel .nav:disabled { opacity: 0; pointer-events: none; }
-
-.carousel .prev { left: 8px; }
-
-.carousel .next { right: 8px; }
-
-@media (min-width: 1440px) {
-  .carousel .prev { left: -52px; }
-  .carousel .next { right: -52px; }
-}
+.shots button { flex: 0 0 calc((100cqw - 32px) / 5); }
 
 @media (max-width: 700px) {
-  .shots { grid-auto-columns: calc((100% - 8px) / 2); }
+  .shots button { flex-basis: calc((100cqw - 8px) / 2); }
 }
 
 .shots button {
-  scroll-snap-align: start;
   padding: 0;
   border: 0;
   background: none;
@@ -556,6 +529,7 @@ footer {
   <section id="features">
   <h2>Features</h2>
   <div class="cards features">
+  <div class="track">
     <div class="card">
       <h3>Widescreen &amp; HD</h3>
       <p>Any resolution with widescreen. Using frame interpolation to match your monitor's refresh rate.</p>
@@ -597,6 +571,7 @@ footer {
       <p>See the lights as if looking through a window.</p>
     </div>
   </div>
+  </div>
   </section>
 
   <section id="tools">
@@ -615,10 +590,8 @@ footer {
 
   <section id="screenshots">
   <h2>Screenshots</h2>
-  <div class="carousel">
-  <button type="button" class="nav prev" aria-label="Previous screenshots"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
-  <button type="button" class="nav next" aria-label="Next screenshots"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
   <div class="shots">
+  <div class="track">
     <button type="button"><img src="screenshots/Capture1.png" alt="Rogue Squadron recomp screenshot" loading="lazy"></button>
     <button type="button"><img src="screenshots/Capture2.png" alt="Rogue Squadron recomp screenshot" loading="lazy"></button>
     <button type="button"><img src="screenshots/Capture3.png" alt="Rogue Squadron recomp screenshot" loading="lazy"></button>
@@ -640,21 +613,27 @@ footer {
     <li><a href="https://github.com/N64Recomp/N64Recomp">N64Recomp</a> and <a href="https://github.com/N64Recomp/N64ModernRuntime">N64ModernRuntime</a>: the static recompiler and the runtime it runs on, <a href="https://github.com/MikeSemicolonD/N64ModernRuntime">forked</a> with both in one repo</li>
     <li><a href="https://github.com/rt64/rt64">RT64</a>: the renderer, <a href="https://github.com/MikeSemicolonD/rt64">forked</a> to read Factor 5's display lists</li>
   </ul>
-  <h3 class="credits-head">Contributors / Testers</h3>
+  <h3 class="credits-head">Contributors</h3>
   <ul class="credits">
     <!-- contributors -->
     <li><a href="https://github.com/terminalcommand">terminalcommand</a>: Assisted in improving the Linux build process, fixed missing tool calls in the CMakeLists, fixed Wayland crashes on Linux, added borderless fullscreen argument, fixed deadlocks and development tooling for MacOS 26.2 and fixed MacOS crash issues.</li>
-    <li><a href="https://github.com/gpeter12">gpeter12</a>: Helped to test and verify that the recomp. works on Linux Mint 22.3 - Cinnamon 64-bit in addition to testing and verifying the 'setup.sh' to improve the build process for both developers &amp; non-developers.</li>
     <li><a href="https://github.com/nandologia">nandologia</a>: Tested and verified that the recomp works in Batocera, tested the multiplayer co-op component with Batocera and Mint together and provided fixes for segfaults and black screens.</li>
-    <li><a href="https://github.com/AdrienMariez">AdrienMariez</a>: Field tested RS64 Explorer Web Tool, finding issues, suggesting QOL features and helping to improve the workflow overall.</li>
     <li><a href="https://github.com/OmskInfo">OmskInfo</a>: For testing and bringing in MacOS Big Sur support with additional graphics fixes.</li>
+    <!-- /contributors -->
+  </ul>
+  <h3 class="credits-head">Testers</h3>
+  <ul class="credits">
+    <!-- testers -->
+    <li><a href="https://github.com/gpeter12">gpeter12</a>: Helped to test and verify that the recomp. works on Linux Mint 22.3 - Cinnamon 64-bit in addition to testing and verifying the 'setup.sh' to improve the build process for both developers &amp; non-developers.</li>
+    <li><a href="https://github.com/AdrienMariez">AdrienMariez</a>: Field tested RS64 Explorer Web Tool, finding issues, suggesting QOL features and helping to improve the workflow overall.</li>
     <li><a href="https://github.com/straightxedge09">straightxedge09</a>: For testing on MacOS and reporting issues related to mod loading.</li>
     <li><a href="https://github.com/guy0nAbuffal0">guy0nAbuffal0</a>: For reporting and testing a fix for PowerVR that negatively affected Android users.</li>
     <li><a href="https://github.com/MichelN86">MichelN86</a>: For reporting and testing fixes for RetroAchievements.</li>
     <li><a href="https://github.com/hosseakm">hosseakm</a>: For reporting, and helping to debug and validate a fix for a startup issue experience by linux users.</li>
     <li><a href="https://github.com/Vinnems">Vinnems</a>: For reporting anti-aliasing crash issues and a recomp issue in the Death Star Trench level and verifying the fix for both of them.</li>
     <li><a href="https://github.com/envyeleven22">envyeleven22</a>: For reporting a crash issue related to HOTAS controller rebinding and validated a fix while also giving feedback to improve control rebinds screen.</li>
-    <!-- /contributors -->
+    <li><a href="https://github.com/Vladabdf">Vladabdf</a>: For reporting the Any Craft, Any Mission mod failing to load and verifying the fix.</li>
+    <!-- /testers -->
   </ul>
   </section>
 </main>
@@ -709,6 +688,117 @@ for (const ev of ['wheel', 'touchstart', 'keydown', 'mousedown']) {
 addEventListener('scroll', markTab, { passive: true });
 addEventListener('resize', markTab);
 markTab();
+
+// Belts (features, screenshots): drift to one end, turn and drift back. A fling's speed eases back
+// to the drift and stops at an end; the drift stops under a mouse or while paused() says so.
+const makeBelt = (belt, paused = () => false) => {
+
+  const track = belt.firstElementChild;
+  const drift = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 0.035;
+  const minX = () => Math.min(0, belt.clientWidth - track.scrollWidth);
+  let dir = -1;
+  let x = 0;
+  let v = 0;
+  let hovered = false;
+  let grab = null;
+  let dragged = false;
+  let lastT = performance.now();
+
+  const roll = t => {
+
+    const dt = Math.min(t - lastT, 50);
+    const lo = minX();
+
+    lastT = t;
+
+    if (!grab) {
+      v += ((hovered || paused() ? 0 : dir * drift) - v) * (1 - Math.exp(-dt / 700));
+      x += v * dt;
+    }
+
+    if (x <= lo) {
+      x = lo;
+      v = Math.max(v, 0);
+      dir = 1;
+    }
+
+    if (x >= 0) {
+      x = 0;
+      v = Math.min(v, 0);
+      dir = -1;
+    }
+
+    track.style.transform = `translateX(${x}px)`;
+    requestAnimationFrame(roll);
+  };
+
+  belt.addEventListener('pointerenter', e => hovered = e.pointerType === 'mouse');
+  belt.addEventListener('pointerleave', () => hovered = false);
+  belt.addEventListener('dragstart', e => e.preventDefault());
+
+  belt.addEventListener('pointerdown', e => {
+    grab = { x: e.clientX, t: e.timeStamp, moved: 0 };
+    v = 0;
+  });
+
+  belt.addEventListener('pointermove', e => {
+
+    if (!grab)
+    {
+      return;
+    }
+
+    const dx = e.clientX - grab.x;
+    const dt = Math.max(e.timeStamp - grab.t, 1);
+
+    // Capture only once it is a drag, so a plain click still reaches the card under it.
+    if ((grab.moved += Math.abs(dx)) > 5 && !belt.hasPointerCapture(e.pointerId)) belt.setPointerCapture(e.pointerId);
+
+    x += dx;
+    v = v * 0.6 + (dx / dt) * 0.4;
+    Object.assign(grab, { x: e.clientX, t: e.timeStamp });
+  });
+
+  // A pause before letting go drops the fling.
+  const release = e => {
+
+    if (grab && e.timeStamp - grab.t > 80) v = 0;
+
+    dragged = grab?.moved > 5;
+    grab = null;
+  };
+
+  belt.addEventListener('pointerup', release);
+  belt.addEventListener('pointercancel', release);
+
+  belt.addEventListener('click', e => {
+    if (dragged) e.stopPropagation();
+  }, true);
+
+  // Sideways trackpad swipes and shift-wheel move it too; vertical wheel still scrolls the page.
+  belt.addEventListener('wheel', e => {
+
+    const dx = e.deltaX || (e.shiftKey ? e.deltaY : 0);
+
+    if (Math.abs(dx) <= Math.abs(e.shiftKey ? 0 : e.deltaY))
+    {
+      return;
+    }
+
+    e.preventDefault();
+    x -= dx;
+  }, { passive: false });
+
+  requestAnimationFrame(roll);
+
+  // Centers el, for the lightbox's arrow keys.
+  return el => {
+    x = Math.max(minX(), Math.min(0, (belt.clientWidth - el.offsetWidth) / 2 - (el.offsetLeft - track.offsetLeft)));
+    v = 0;
+  };
+};
+
+makeBelt(document.querySelector('.features'));
 
 // Click a screenshot to view it full screen; arrows step through, any click or Esc closes.
 // Header background cycles from the one it opens on through the grid's screenshots. Each swap
@@ -808,27 +898,15 @@ const step = dir => {
   setThumbHidden(shown, false);
   shown = (shown + dir + shots.length) % shots.length;
   setThumbHidden(shown, true);
-  shots[shown].parentElement.scrollIntoView({ behavior: 'instant', block: 'nearest', inline: 'nearest' });
+  revealShot(shots[shown].parentElement);
   big.src = shots[shown].src;
   big.animate([{ opacity: 0, transform: `translateX(${dir * 60}px)` }, { opacity: 1, transform: 'none' }], { duration: 260 * motion, easing: ease });
 };
 
 shots.forEach((img, i) => img.parentElement.addEventListener('click', () => open(i)));
 
-// Carousel arrows page by the visible width; each hides at its end.
-const strip = document.querySelector('.shots');
-const [prev, next] = document.querySelectorAll('.carousel .nav');
-const syncNav = () => {
-
-  prev.disabled = strip.scrollLeft <= 1;
-  next.disabled = strip.scrollLeft + strip.clientWidth >= strip.scrollWidth - 1;
-};
-
-prev.addEventListener('click', () => strip.scrollBy({ left: -strip.clientWidth }));
-next.addEventListener('click', () => strip.scrollBy({ left: strip.clientWidth }));
-strip.addEventListener('scroll', syncNav, { passive: true });
-addEventListener('resize', syncNav);
-syncNav();
+// The screenshot belt holds still while a shot is open.
+const revealShot = makeBelt(document.querySelector('.shots'), () => box.open);
 box.addEventListener('click', close);
 box.addEventListener('cancel', e => {
   e.preventDefault();

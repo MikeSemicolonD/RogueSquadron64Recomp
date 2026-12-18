@@ -5,10 +5,10 @@
 # Rogue Squadron 64 Recompiled
 
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="License: GPLv3"></a>
-<a href="https://github.com/MikeSemicolonD/RogueSquadron64Recomp/releases/latest"><img src="https://img.shields.io/github/v/release/MikeSemicolonD/RogueSquadron64Recomp?label=release" alt="Latest release"></a>
+<a href="https://github.com/MikeSemicolonD/RogueSquadron64Recomp/releases/latest"><img src="https://img.shields.io/github/v/release/MikeSemicolonD/RogueSquadron64Recomp?label=release&logo=github" alt="Latest release"></a>
 <a href="https://github.com/MikeSemicolonD/RogueSquadron64Recomp/releases"><img src="https://img.shields.io/github/downloads/MikeSemicolonD/RogueSquadron64Recomp/total?label=downloads" alt="Downloads"></a>
 
-<img src="https://img.shields.io/badge/platform-Windows%2010%2B%20x64%2Fx86%20%7C%20Linux%20x86__64%2Fx86%2FARM64%2Farmhf%20%7C%20Steam%20Deck%20%7C%20macOS%2011%2B%20Apple%20Silicon%2FIntel%20%7C%20Android%209%2B%20ARM64%20%20-lightgrey" alt="Platform: Windows 10 or newer x64 and x86, Linux x86_64, x86, ARM64 and armhf, Steam Deck, macOS 11 or newer on Apple Silicon and Intel, Android 9 or newer ARM64">
+<img src="https://img.shields.io/badge/platform-Windows%2010%2B%20x64%2Fx86%20%7C%20Linux%20x86__64%2Fx86%2FARM64%2Farmhf%20%7C%20Steam%20Deck%20%7C%20macOS%2011%2B%20Apple%20Silicon%2FIntel%20%7C%20Android%209%2B%20ARM64%20%20-orange" alt="Platform: Windows 10 or newer x64 and x86, Linux x86_64, x86, ARM64 and armhf, Steam Deck, macOS 11 or newer on Apple Silicon and Intel, Android 9 or newer ARM64">
 
 </div>
 
@@ -150,6 +150,7 @@ A static recompilation of **Star Wars: Rogue Squadron** (USA v1.0) for the N64 b
   - **Infinite Secondary:** secondary weapons never run out. (Off by default)
   - **Extended Laser Range:** laser bolts fly twice as far. (Off by default)
   - **Laser Power:** set how much damage your lasers deal, up to 50 times the usual. (Off by default)
+  - **Free Abort:** aborting a mission no longer costs a life. (Off by default)
   - **Steam Relay:** co-op over Steam, desktop only (see above). (Off by default)
 
 ## Running
@@ -296,7 +297,7 @@ Bindings are saved to `roguesq_input.json` next to the executable.
 
 - There will be situations where Ties or Bombers appear to be stationary or might even move a little before being 'activated' once you get close enough to them. Since spawning of NPCs occurs based on player proximity, extending that distance could negatively affect gameplay so 'imposters'/'stand-ins' are used to display structures and NPCs at a distance in order to perserve gameplay.
 
-- With LEGACY TERRAIN on (Display Settings > ADVANCED), the draw distance is capped at `1.3x` for performance reasons.
+- With LEGACY TERRAIN on (Display Settings > ADVANCED), the draw distance is capped at `1.3x` for performance reasons. It'll enable by default for phones with 4 GB of RAM or less, whose GPUs can't keep up with the new (non-CPU) terrain renderer.
 
 - Draw distance will change on the fly relative to the intro/outro cutscene being played. Fog works in the same way. This is to maintain the original look/vision for the cutscens. The same holds with mid-game cutscenes. (This can be disabled in the options menu)
 
@@ -324,6 +325,8 @@ Bindings are saved to `roguesq_input.json` next to the executable.
 - Shooting at the lava or colliding against the ground in Raid on Sullust produces fireballs that look dim/muted compared to the other bigger lava explosion effects in the level.
 
 - Textures that are tiled or used in a gridlike form look smoother and lighter than the ones around them, almost like a faint shadow and/or they don't align perfectly. This is because of the textures themselves, not the recomp.
+
+- Aborting a mission costs a life, and lives only refill after a completed mission. The Free Abort mod turns this off.
 
 - The select craft text and description font changes when it fades in/out making the text look a little more aliased than the text that displays normally.
 
@@ -622,17 +625,19 @@ Here's a list of MCPs that could be useful for this project:
 
 [pj64](https://www.pj64-emu.com/nightly-builds) to pull memory dumps for checks and comparisons. (Development builds are recommended since they provide more ways to debug/validate *even though it performs slower*)
 
-## Contributors / Testers
+## Contributors
 
 - **[terminalcommand](https://github.com/terminalcommand)**: Assisted in improving the Linux build process, fixed missing tool calls in the CMakeLists, fixed Wayland crashes on Linux, added borderless fullscreen argument, fixed deadlocks and development tooling for MacOS 26.2 and fixed MacOS crash issues.
 
-- **[gpeter12](https://github.com/gpeter12)**: Helped to test and verify that the recomp. works on Linux Mint 22.3 - Cinnamon 64-bit in addition to testing and verifying the 'setup.sh' to improve the build process for both developers & non-developers.
-
 - **[nandologia](https://github.com/nandologia)**: Tested and verified that the recomp works in Batocera, tested the multiplayer co-op component with Batocera and Mint together and provided fixes for segfaults and black screens.
 
-- **[AdrienMariez](https://github.com/AdrienMariez)**: Field tested RS64 Explorer Web Tool, finding issues, suggesting QOL features and helping to improve the workflow overall.
-
 - **[OmskInfo](https://github.com/OmskInfo)**: For testing and bringing in MacOS Big Sur support with additional graphics fixes.
+
+## Testers
+
+- **[gpeter12](https://github.com/gpeter12)**: Helped to test and verify that the recomp. works on Linux Mint 22.3 - Cinnamon 64-bit in addition to testing and verifying the 'setup.sh' to improve the build process for both developers & non-developers.
+
+- **[AdrienMariez](https://github.com/AdrienMariez)**: Field tested RS64 Explorer Web Tool, finding issues, suggesting QOL features and helping to improve the workflow overall.
 
 - **[straightxedge09](https://github.com/straightxedge09)**: For testing on MacOS and reporting issues related to mod loading.
 
@@ -645,6 +650,8 @@ Here's a list of MCPs that could be useful for this project:
 - **[Vinnems](https://github.com/Vinnems)**: For reporting anti-aliasing crash issues and a recomp issue in the Death Star Trench level and verifying the fix for both of them.
 
 - **[envyeleven22](https://github.com/envyeleven22)**: For reporting a crash issue related to HOTAS controller rebinding and validated a fix while also giving feedback to improve control rebinds screen.
+
+- **[Vladabdf](https://github.com/Vladabdf)**: For reporting the Any Craft, Any Mission mod failing to load and verifying the fix.
 
 ## Acknowledgements
 

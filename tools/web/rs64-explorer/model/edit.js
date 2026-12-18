@@ -483,7 +483,7 @@ async function shipPictures(ship)
   const model = `data/pl_crafts/${ship.id}`;
   const tag = '~' + Math.max(0, modShips.findIndex((s) => s.id === ship.id));
 
-  for (const size of ['ov', '1v'])
+  for (const size of shipIcons(ship))
   {
     const path = `data/ov/${size}_${ship.id}`;
     const { w, h } = hudIconSize(await rom.read(path));

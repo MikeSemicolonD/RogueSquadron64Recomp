@@ -26,13 +26,14 @@ int main() {
             { "id": "ok", "name": "", "template": "xwing", "stop": [0, 0] },
             { "id": "ok", "name": "A", "template": "zwing", "stop": [0, 0] },
             { "id": "ok", "name": "A", "template": "xwing", "stop": [0] },
-            { "id": "ok", "name": "A", "template": "tie", "stop": [0, 0] },
-            { "id": "ok", "name": "A", "template": "t16", "stop": [0, 0] },
             { "id": "ship_1", "name": "A", "template": "xwing", "stop": [0, 0] },
             { "id": "ship2", "name": "A", "template": "xwing", "stop": [0, 0] },
-            { "id": "good", "name": "A", "template": "naboo", "stop": [0.5, 0.5] } ] })", errors);
-        CHECK(errors.size() == 9);
-        CHECK(s.size() == 1 && s[0].id == "good" && s[0].tmpl == 8);
+            { "id": "good", "name": "A", "template": "naboo", "stop": [0.5, 0.5] },
+            { "id": "tief", "name": "A", "template": "tie", "stop": [0, 0] },
+            { "id": "hop", "name": "A", "template": "t16", "stop": [0, 0] } ] })", errors);
+        CHECK(errors.size() == 7);
+        CHECK(s.size() == 3 && s[0].id == "good" && s[0].tmpl == 8 && s[1].tmpl == 6 && s[2].tmpl == 7);
+        CHECK(hangarCraft(7) == 0 && hangarCraft(6) == 6 && exteriorPath(6) == "imp_stuff/tieinter" && exteriorPath(7) == "pl_crafts/t16");
         CHECK(parseShips("m", "[]", errors).empty());
     }
     // behaviours: unlisted = the template's own, a list replaces them, unknown names are reported
@@ -99,6 +100,18 @@ int main() {
         CHECK(shipAsset("ov/ov_xwing", s, have).empty());
         CHECK(shipAsset("pl_crafts/xwingx_HOB", s, have).empty() && shipAsset("pl_crafts/ywing_HOB", s, have).empty());
         CHECK(shipAsset("level/lv_1/dat", s, have).empty());
+    }
+    // ship_assets_tie: the TIE's exterior lives under imp_stuff/, a ship's under pl_crafts/
+    {
+        Ship s;
+        s.id = "tief";
+        s.tmpl = 6;
+        const std::set<std::string> have = { "pl_crafts/tief_HOB", "pl_crafts/tief_HMT", "pl_crafts/c_tief_HOB", "ov/ov_tief" };
+        CHECK(shipAsset("imp_stuff/tieinter_HOB", s, have) == "pl_crafts/tief_HOB");
+        CHECK(shipAsset("imp_stuff/1ieinter_HMT", s, have) == "pl_crafts/1ief_HMT");
+        CHECK(shipAsset("pl_crafts/c_tie_HOB", s, have) == "pl_crafts/c_tief_HOB");
+        CHECK(shipAsset("ov/1v_intercept", s, have) == "ov/1v_tief");
+        CHECK(shipAsset("imp_stuff/tiefighter_HOB", s, have).empty());
     }
 
     std::printf("mod_ships_test: ok\n");

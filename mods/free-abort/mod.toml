@@ -1,0 +1,16 @@
+[manifest]
+id = "free_abort"
+version = "1.0.0"
+display_name = "Free Abort"
+description = "Aborting a mission no longer costs a life. In the original game each abort takes one, and lives only refill after a completed mission. Deaths still cost a life."
+short_description = "Aborting a mission no longer costs a life."
+authors = ["RogueSquadron64Recomp"]
+game_id = "rs64"
+minimum_recomp_version = "0.0.0"
+enabled_by_default = false
+
+[inputs]
+elf_path = "build/mod.elf"
+mod_filename = "free_abort"
+func_reference_syms_file = "../../syms/rogue_squadron.syms.toml"
+data_reference_syms_files = [ "../../syms/rogue_squadron.datasyms.toml" ]

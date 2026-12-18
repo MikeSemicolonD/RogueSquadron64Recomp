@@ -73,6 +73,10 @@ constexpr int kViewCount = 5;
 int start_view();
 void set_start_view(int view);
 
+// The craft banks into a stick turn as the game does ("autoBank", default on); off turns flat, and R still rolls.
+bool auto_bank();
+void set_auto_bank(bool on);
+
 // Shows the mission and craft on the player's Discord profile while the discord-status mod is on ("discordStatus", default on).
 bool discord_status();
 void set_discord_status(bool on);

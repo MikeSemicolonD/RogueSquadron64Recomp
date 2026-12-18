@@ -35,6 +35,9 @@ int rs64_menu_slider_editing(void);
 void rs64_menu_hover_sound(int pause);
 // A tap/click at fraction f across a menu entry's text (front-end slot, or pause record nextMenu); a text slider's next confirm uses it.
 void rs64_menu_slider_click(int key, float f);
+// Right-click over a front-end slot or a pause line (its marker): 1 when the row is a cycle, which the click's confirm then steps back.
+int rs64_menu_cycle_back(int slot);
+int rs64_pause_cycle_back(unsigned marker);
 // 1 while a letter wheel (ENTER NAME, PASSCODES) takes typed keys; safe from any thread.
 int rs64_menu_typing(void);
 // SDL thread: typed UTF-8 text, or key '\b' (Backspace), for the letter wheel; 1 when taken.

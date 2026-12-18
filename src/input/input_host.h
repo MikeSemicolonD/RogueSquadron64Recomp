@@ -101,6 +101,10 @@ namespace rs64::app {
 
     std::vector<DeviceChoice> device_choices(const std::string& saved_id, const std::string& saved_name);
 
+    // The INPUT DEVICE in use: --input-device's for this run, else the saved one. end_cli_input_device goes back to the saved one.
+    DeviceChoice active_input_device();
+    void end_cli_input_device();
+
     // Whether device d has anything open to capture from (a touch-only phone has no gamepad to answer "press a button").
     bool capture_device_present(rs64::input::Device d);
 

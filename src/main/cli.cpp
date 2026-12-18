@@ -143,6 +143,7 @@ static const CliFlag kCliFlags[] = {
     {"fullscreen",       "ROGUESQ_FULLSCREEN",       CliFlag::Bool,  "1", "0", "start in borderless fullscreen (Alt+Enter toggles)"},
     {"language",         "ROGUESQ_LANGUAGE",         CliFlag::Value, "",  "",  "game text language for this run: en | de | fr or a language mod's code (the saved setting is unchanged)"},
     {"window-size",     "ROGUESQ_WINDOW_SIZE",      CliFlag::Value, "",  "",  "initial window client size WxH (e.g. 1280x720)"},
+    {"input-device",     "ROGUESQ_INPUT_DEVICE",     CliFlag::Value, "",  "",  "the only device that flies, for this run: auto | keyboard | sticks | pad:<guid>:<n> (the log lists each gamepad's guid, n counts from 0 among the same model)"},
     {"hotkeys",          "ROGUESQ_HOTKEYS",          CliFlag::Bool,  "1", "0", "function-key shortcuts (default from roguesq_input.json); --no-hotkeys leaves those keys to the game bindings"},
     {"widescreen",       "ROGUESQ_WIDESCREEN",      CliFlag::Bool,  "1", "0", "expand the aspect ratio to fill the window"},
     {"vsync",            "ROGUESQ_VSYNC",            CliFlag::Bool,  "1", "0", "wait for the monitor's refresh before showing a frame"},

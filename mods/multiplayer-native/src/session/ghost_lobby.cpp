@@ -7,6 +7,7 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -1654,10 +1655,8 @@ extern "C" void rs64_ghost_craft_assets(uint8_t* rdram, recomp_context* ctx)
     if (m < 0)
     {
         fprintf(stderr, "[coop] other player's craft %d has no wingman model; puppet uses the level's\n", s.remote_craft);
-        return;
     }
-
-    if (load_model(rdram, ctx, rs64::ls::wingman_model_name(m), nullptr))
+    else if (load_model(rdram, ctx, rs64::ls::wingman_model_name(m), nullptr))
     {
         static const uint32_t kShadow[8] = {2, 3, 0, 1, 4, 5, 7, 6};
         rs64::mp::call(rdram, ctx, 0x8006B710u, {kShadow[m]});
@@ -1700,7 +1699,7 @@ extern "C" const rs64_ships* rs64_ghost_ships_v3(void)
 
     const rs64_ships* svc = rs64_ghost_ships();
 
-    return svc && svc->version >= 3 && svc->size >= sizeof(rs64_ships) ? svc : nullptr;
+    return svc && svc->version >= 3 && svc->size >= offsetof(rs64_ships, pose_puppet) + sizeof(svc->pose_puppet) ? svc : nullptr;
 }
 
 // The puppet's wingman model for this mission (-1: use the level's).
@@ -1785,11 +1784,13 @@ extern "C" void rs64_lobby_craft_select_tick(uint8_t* rdram, recomp_context* ctx
         ww(rdram, 0x800CD714u, 0);
     }
 
-    // updateHangarBayScene takes A/Start only with the bay at rest (0x800CD6CC) and the craft's bit in the allowed mask 0x800CD6D8; the craft is read by bay (0x800CD6E4), through the ships service where it offers bay_craft (its table moves to host RAM with the new hangar ships), else from 0x800CC3F8. A denied press passes through to its deny sound.
+    // updateHangarBayScene takes A/Start only with the bay at rest (0x800CD6CC) and the craft's bit in the allowed mask (0x800CD6D8, or the ships service's take_off_mask, where a ship's template counts as unlocked); the craft is read by bay (0x800CD6E4), through the ships service where it offers bay_craft (its table moves to host RAM with the new hangar ships), else from 0x800CC3F8. A denied press passes through to its deny sound.
     const rs64_ships* ships = rs64_ghost_ships();
     const uint32_t bay = rb(rdram, 0x800CD6E4u);
-    const int here = ships && ships->version >= 2 && ships->size >= sizeof(rs64_ships) ? ships->bay_craft((int)bay) : (int)rb(rdram, 0x800CC3F8u + bay);
-    const bool pickable = rb(rdram, 0x800CD6CCu) == 0 && here >= 0 && ((rw(rdram, 0x800CD6D8u) >> ((uint32_t)here & 31u)) & 1u) != 0;
+    const int here = ships && ships->version >= 2 && ships->size >= offsetof(rs64_ships, bay_craft) + sizeof(ships->bay_craft) ? ships->bay_craft((int)bay) : (int)rb(rdram, 0x800CC3F8u + bay);
+    const bool has_mask = ships && ships->version >= 4 && ships->size >= offsetof(rs64_ships, take_off_mask) + sizeof(ships->take_off_mask);
+    const uint32_t allowed = has_mask ? ships->take_off_mask((int)bay) : rw(rdram, 0x800CD6D8u);
+    const bool pickable = rb(rdram, 0x800CD6CCu) == 0 && here >= 0 && ((allowed >> ((uint32_t)here & 31u)) & 1u) != 0;
 
     if (s.craft.local < 0 && (p & 0x9000u) && pickable) {
         const int c = here;

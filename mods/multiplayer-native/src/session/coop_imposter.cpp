@@ -212,8 +212,9 @@ extern "C" void rs64_imposter_frame(uint8_t* rdram, recomp_context* ctx)
         return;
     }
 
-    // The other player's new hangar ship, loaded at mission start, replaces the wingman model while the puppet spawns.
-    const bool ship = model == remote_model && *rs64_ghost_puppet_ship() && rs64_ghost_ships();
+    // The other player's new hangar ship, loaded at mission start, replaces the wingman model while the puppet spawns: theirs, or the
+    // level's when their craft has none (the TIE interceptor).
+    const bool ship = (model == remote_model || remote_model < 0) && *rs64_ghost_puppet_ship() && rs64_ghost_ships();
 
     if (ship) rs64_ghost_ships()->set_puppet(rs64_ghost_puppet_ship());
 

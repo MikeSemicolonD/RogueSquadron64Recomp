@@ -20,6 +20,7 @@
     "infinite_secondary.nrm",
     "laser_power.nrm",
     "atst_crosshair.nrm",
+    "free_abort.nrm",
     "lang-ja"
   ],
   "android": [
@@ -40,6 +41,7 @@
     "infinite_secondary.nrm",
     "laser_power.nrm",
     "atst_crosshair.nrm",
+    "free_abort.nrm",
     "lang-ja"
   ],
   "web": [

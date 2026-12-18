@@ -608,7 +608,8 @@
   // ---- Custom ships: a mod's ships.json (new hangar ships that fly as a stock template craft, see src/game/mod_content/mod_ships.h) ----
   // Per template craft: its hangar scene record, its bay's camera points (camstart_<n> / camwatch_<n>), its exterior model, where its
   // stop sits on the camera's route (u, the menu overlay's 0x800CC414 entry), its cockpit model (pl_crafts/) and its HUD icon (ov/ov_
-  // and ov/1v_). The TIE (its own reveal, its model under imp_stuff/) and the T-16 (no hangar bay) aren't templates.
+  // and ov/1v_, or only the icons it lists). A template whose craft stands far from any stop (the TIE) or has none of its own (the T-16) gives its ships' distance from the camera (far).
+  // The T-16 has no hangar record: its ships stand and take off as an X-wing.
   const SHIP_TEMPLATES = {
     xwing: { record: 'xwing', cam: 1, model: 'data/pl_crafts/xwing', u: 0.828, cockpit: 'c_xwg', hud: 'xwing', blueprint: 'xwing' },
     ywing: { record: 'ywing', cam: 3, model: 'data/pl_crafts/ywing', u: 0.1377, cockpit: 'c_ywg', hud: 'ywing', blueprint: 'ywing' },
@@ -617,7 +618,21 @@
     speeder: { record: 'snowspeeder', cam: 0, model: 'data/pl_crafts/snowspeeder', u: 0.5486, cockpit: 'c_spdr', hud: 'spdr', blueprint: 'speeder' },
     falcon: { record: 'falcon', cam: 5, model: 'data/pl_crafts/falcon', u: 0.3001, cockpit: 'c_fal', hud: 'falcon', blueprint: 'falcon' },
     naboo: { record: 'koelsch', cam: 7, model: 'data/pl_crafts/koelsch', u: 0.8968, cockpit: 'c_kolsch', hud: 'koelsch', blueprint: 'xwing' },
+    tie: {
+      record: 'tie_inter',
+      cam: 6,
+      model: 'data/imp_stuff/tieinter',
+      u: 0.379,
+      far: 9,
+      cockpit: 'c_tie',
+      hud: 'intercept',
+      icons: ['ov'],
+      blueprint: 'interceptor'
+    },
+    t16: { record: 'xwing', cam: 1, model: 'data/pl_crafts/t16', u: 0.828, far: 12, cockpit: 'c_t16', hud: 't16', blueprint: 't16' },
   };
+
+  const shipIcons = (ship) => SHIP_TEMPLATES[ship.template].icons ?? ['ov', '1v'];
 
   // Free hangar floor (x, z) between the stock bays, by the route the camera looks along (camroute_1), with the stop that frames it:
   // [u on camroute_0 where the camera stands, v on camroute_1 where it looks]. Ships past these three get a free spot of their own.
@@ -707,7 +722,7 @@
     return [
       ...['_HOB', '_HMT'].map((ext) => [`data/pl_crafts/${ship.id}${ext}`, t.model + ext]),
       ...['_HOB', '_HMT'].map((ext) => [`data/pl_crafts/c_${ship.id}${ext}`, `data/pl_crafts/${t.cockpit}${ext}`]),
-      ...['ov', '1v'].map((size) => [`data/ov/${size}_${ship.id}`, `data/ov/${size}_${t.hud}`]),
+      ...shipIcons(ship).map((size) => [`data/ov/${size}_${ship.id}`, `data/ov/${size}_${t.hud}`]),
       [`data/blueprints/${ship.id}`, `data/blueprints/${t.blueprint}`],
       // The ship's shadow: the game reads the first image of this copy of the shadow set.
       [`data/pl_crafts/s_${ship.id}`, 'data/pl_crafts/shadows_TM'],
@@ -793,7 +808,7 @@
     const at = items.find((i) => i.name === t.record).pos;
     const cam = splineAt(dv, items.find((i) => i.name === 'camroute_0'));
     const eye = cam(spot.stop[0]);
-    const far = Math.hypot(at[0] - cam(t.u)[0], at[2] - cam(t.u)[2]);
+    const far = t.far ?? Math.hypot(at[0] - cam(t.u)[0], at[2] - cam(t.u)[2]);
     const line = [spot.pos[0] - eye[0], spot.pos[1] - eye[2]];
     const len = Math.hypot(...line) || 1;
 
@@ -911,7 +926,7 @@
     menuExtParse, MOD_KINDS, LIGHTS_ANY_LEVEL, lightsParse, lightsWrite, hobMeshKey, meshKeyName, lightsMeshMatches, lightNew, modChangeKind,
     menuItemKey, menuItemKeys, menuLinks, menuParse, menuWrite, menuMerge, menuWriteSubset, menuLayout, menuFontGaps, NATIVE_MENUS,
     MENU_DEFAULT_BUTTONS, menuWithDefaults, exportPlan, modLevelsParse, modLevelsWrite, medalInfo, MEDALS_SIMPLE, modLevelNew, stockSkyAliases,
-    modLevelAliases, SHIP_TEMPLATES, SHIP_SPOTS, shipsParse, shipsWrite, shipBehaviours, SHIP_MAX, shipPos, shipFreeSpot, shipNew, shipAliases,
+    modLevelAliases, SHIP_TEMPLATES, shipIcons, SHIP_SPOTS, shipsParse, shipsWrite, shipBehaviours, SHIP_MAX, shipPos, shipFreeSpot, shipNew, shipAliases,
     texFileRename, blueprintWrite, hudIconSize, hudIconWrite, hobSetObjectName, shipStandAt, shipSpotAt, shipHangarRemove, shipHangarAdd
   });
 };

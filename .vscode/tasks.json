@@ -426,7 +426,7 @@
                 "cwd": "${workspaceFolder}"
             },
             "problemMatcher": [],
-            "detail": "Puts the README's Contributors / Testers list into index.html. The site does this itself when it deploys."
+            "detail": "Puts the README's Contributors and Testers lists into index.html. The site does this itself when it deploys."
         },
         {
             "label": "Debug: Full dump of running game(s)",
