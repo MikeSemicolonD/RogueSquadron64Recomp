@@ -1129,6 +1129,17 @@ func = "initPlayerCraftMovementMode"
 before_vram = 0x800B3838
 text = '{ rs64_th_initPlayerCraftMovementMode_800B3838(rdram, ctx); }'
 
+# AUTO BANK off: the stick turn's roll rate is dropped, and so is the bank it asks for when the pilot's profile has the game's bank-to-stick option bit.
+[[patches.hook]]
+func = "updatePlayerCraftPhysics"
+before_vram = 0x800B20D4
+text = '{ rs64_th_updatePlayerCraftPhysics_800B20D4(rdram, ctx); }'
+
+[[patches.hook]]
+func = "updatePlayerCraftPhysics"
+before_vram = 0x800B31A0
+text = '{ rs64_th_updatePlayerCraftPhysics_800B31A0(rdram, ctx); }'
+
 # VR: a spin-out gets the crash camera (fixed, looking at the craft) instead of an orbit or the spinning cockpit.
 [[patches.hook]]
 func = "spawnScatteredDebrisParticles"

@@ -12,6 +12,8 @@
 
     { "id": "flt_auto_roll", "menu": "flight", "type": "toggle", "toggle": "auto_roll",
       "label_on": { "en": "AUTO ROLL: ON", "de": "AUTO ROLLEN: AN", "fr": "PILOTE AUTO: OUI" }, "label_off": { "en": "AUTO ROLL: OFF", "de": "AUTO ROLLEN: AUS", "fr": "PILOTE AUTO: NON" } },
+    { "id": "flt_auto_bank", "menu": "flight", "type": "toggle", "toggle": "auto_bank",
+      "label_on": { "en": "AUTO BANK: ON", "de": "AUTO NEIGEN: AN", "fr": "INCLINAISON AUTO: OUI" }, "label_off": { "en": "AUTO BANK: OFF", "de": "AUTO NEIGEN: AUS", "fr": "INCLINAISON AUTO: NON" } },
     { "id": "flt_auto_level", "menu": "flight", "type": "toggle", "toggle": "auto_level",
       "label_on": { "en": "AUTO LEVEL: ON", "de": "AUTO LEVEL: AN", "fr": "NIVEAU AUTO: OUI" }, "label_off": { "en": "AUTO LEVEL: OFF", "de": "AUTO LEVEL: AUS", "fr": "NIVEAU AUTO: NON" } },
     { "id": "flt_free_camera", "menu": "flight", "type": "toggle", "toggle": "free_camera",

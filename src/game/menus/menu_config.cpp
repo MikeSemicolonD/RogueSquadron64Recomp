@@ -783,6 +783,8 @@ std::unordered_map<std::string, ToggleImpl>& toggles() {
         { "high_resolution", { [] { return hires_get(); }, [] { hires_flip(); } } },
         { "auto_level", flight_flag(0x01, false) },
         { "auto_roll", flight_flag(0x02, false) },
+        { "auto_bank", { [] { return rs64::video::auto_bank(); },
+                         [] { rs64::video::set_auto_bank(!rs64::video::auto_bank()); } } },
         { "free_camera", flight_flag(0x20, true) },
         { "crosshairs", flight_flag(0x80, false) },
         { "invert_x", { [] { return input_get([](const rs64::input::Bindings& b) { return b.flight_invert_x ? 1 : 0; }) != 0; },
@@ -1545,6 +1547,7 @@ void reset_flight()
 
     set_flight_flags(0xA3, kFlightDefaults);
     rs64::video::set_start_view(rs64::video::kStandardView);
+    rs64::video::set_auto_bank(true);
 }
 
 uint32_t alloc_str(uint8_t* rdram, const std::string& s)

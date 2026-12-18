@@ -1363,6 +1363,24 @@ void rs64_th_initPlayerCraftMovementMode_800B3838(uint8_t* rdram, recomp_context
     rs64_start_view(rdram, ctx);
 }
 
+// updatePlayerCraftPhysics 0x800B20D4: $f20 is the stick turn's roll rate (the R roll takes another path).
+void rs64_th_updatePlayerCraftPhysics_800B20D4(uint8_t* rdram, recomp_context* ctx)
+{
+
+    if (rs64_auto_bank_off(rdram)) {
+        ctx->f20.fl = 0.0f;
+    }
+}
+
+// updatePlayerCraftPhysics 0x800B31A0: $f6 is the bank the stick asks for, which the 60-degree clamp then rolls the craft toward.
+void rs64_th_updatePlayerCraftPhysics_800B31A0(uint8_t* rdram, recomp_context* ctx)
+{
+
+    if (rs64_auto_bank_off(rdram)) {
+        ctx->f6.fl = 0.0f;
+    }
+}
+
 // spawnScatteredDebrisParticles 0x80052074: the spin-out camera is set (or the cockpit kept); VR swaps in the crash camera.
 void rs64_th_spawnScatteredDebrisParticles_80052074(uint8_t* rdram, recomp_context* ctx)
 {

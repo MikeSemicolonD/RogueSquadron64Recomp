@@ -455,6 +455,13 @@ extern "C" void rs64_start_view(uint8_t* rdram, recomp_context* ctx)
     ww(rdram, (uint32_t)ctx->r16 + 0x1C8u, (uint32_t)view);
 }
 
+// AUTO BANK off: the stick turn adds no roll. Demos, recordings and replays keep the game's turn so their input plays back the same.
+extern "C" int rs64_auto_bank_off(uint8_t* rdram)
+{
+
+    return !rs64::video::auto_bank() && !rs64_ls_any_session() && !rs64::ls::demo_active(rdram);
+}
+
 // VR: the head can look anywhere, so the forward view trapezoid becomes a square around the camera cell (cx, cz) reaching as far as the trapezoid did.
 // One corner order always: a thin trapezoid's winding flips (Mos Eisley's intro), and a square copying it reversed binned no cells, so no terrain.
 static void vr_terrain_square(uint8_t* rdram, float cx, float cz)
