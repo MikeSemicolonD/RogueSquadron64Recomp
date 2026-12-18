@@ -150,6 +150,7 @@ A static recompilation of **Star Wars: Rogue Squadron** (USA v1.0) for the N64 b
   - **Infinite Secondary:** secondary weapons never run out. (Off by default)
   - **Extended Laser Range:** laser bolts fly twice as far. (Off by default)
   - **Laser Power:** set how much damage your lasers deal, up to 50 times the usual. (Off by default)
+  - **Free Abort:** aborting a mission no longer costs a life. (Off by default)
   - **Steam Relay:** co-op over Steam, desktop only (see above). (Off by default)
 
 ## Running
