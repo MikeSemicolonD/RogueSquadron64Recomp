@@ -4,11 +4,11 @@
 
 # Rogue Squadron 64 Recompiled
 
-<a href="LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="License: GPLv3"></a>
-<a href="https://github.com/MikeSemicolonD/RogueSquadron64Recomp/releases/latest"><img src="https://img.shields.io/github/v/release/MikeSemicolonD/RogueSquadron64Recomp?label=release&logo=github" alt="Latest release"></a>
-<a href="https://github.com/MikeSemicolonD/RogueSquadron64Recomp/releases"><img src="https://img.shields.io/github/downloads/MikeSemicolonD/RogueSquadron64Recomp/total?label=downloads" alt="Downloads"></a>
+<a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue" alt="License: GPLv3"></a>
+<a href="https://github.com/MikeSemicolonD/RogueSquadron64Recomp/releases/latest"><img src="https://img.shields.io/github/v/release/MikeSemicolonD/RogueSquadron64Recomp?label=Release&logo=github&color=green" alt="Latest release"></a>
+<a href="https://github.com/MikeSemicolonD/RogueSquadron64Recomp/releases"><img src="https://img.shields.io/github/downloads/MikeSemicolonD/RogueSquadron64Recomp/total?label=Downloads&color=red" alt="Downloads"></a>
 
-<img src="https://img.shields.io/badge/platform-Windows%2010%2B%20x64%2Fx86%20%7C%20Linux%20x86__64%2Fx86%2FARM64%2Farmhf%20%7C%20Steam%20Deck%20%7C%20macOS%2011%2B%20Apple%20Silicon%2FIntel%20%7C%20Android%209%2B%20ARM64%20%20-orange" alt="Platform: Windows 10 or newer x64 and x86, Linux x86_64, x86, ARM64 and armhf, Steam Deck, macOS 11 or newer on Apple Silicon and Intel, Android 9 or newer ARM64">
+<img src="https://img.shields.io/badge/Platform-Windows%2010%2B%20x64%2Fx86%20%7C%20Linux%20x86__64%2Fx86%2FARM64%2Farmhf%20%7C%20Steam%20Deck%20%7C%20macOS%2011%2B%20Apple%20Silicon%2FIntel%20%7C%20Android%209%2B%20ARM64%20%20-orange" alt="Platform: Windows 10 or newer x64 and x86, Linux x86_64, x86, ARM64 and armhf, Steam Deck, macOS 11 or newer on Apple Silicon and Intel, Android 9 or newer ARM64">
 
 </div>
 
@@ -516,6 +516,8 @@ adb install -r app\build\outputs\apk\release\RogueSquadron64Recomp-release.apk
   - Touch settings live in `roguesq_touch.json`.
 - **Mods:** the APK will build and include the mods listed under `android` in [mods/platforms.json](mods/platforms.json) installing them into the app's `mods/` folder.
 - **Debugging:** logs go to logcat under the tag `RS64` (the `Logcat (Android)` task filters it) and to `rs64.log` in the app's files folder. Game Settings > EXTRA > SAVE LOG copies it to Downloads/RS64. Environment variables go one `NAME=VALUE` per line in `roguesq_env.txt` in the app's files folder.
+
+- For debugging and fixing hardware issues, Samsung's [Remote Test Lab](https://developer.samsung.com/remote-test-lab) is instrumental for anything that requires a specific set of hardware that emulation itself can't provide.
 
 ### macOS
 
