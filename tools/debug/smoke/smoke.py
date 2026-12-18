@@ -1211,7 +1211,7 @@ def cutscene_chain(out, cheats, viewer_path, frames, speed):
         # The viewer takes over before the nav sees a menu change, so "path done" never comes: wait for its parent page, then hold from the next cutscene start.
         enter(game, os.path.join(out, "cutscene_viewer"))
         parent = viewer_path.split("/")[-2]
-        wait_nav(game, rf"\[nav\] menu: selected {re.escape(parent)}$", from_start=True)
+        wait_nav(game, rf"\[nav\] menu: selected {re.escape(parent)} \(\d+ frames\)$", from_start=True)
         info = game.call("frame_info")
 
         # restarts leaves out a clock's first start, so with no cutscene yet (the intro skipped) the first movie would count as 0.
