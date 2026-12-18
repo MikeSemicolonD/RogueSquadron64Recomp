@@ -12,7 +12,8 @@ const before = readFileSync(page, 'utf8');
 const eol = before.includes('\r\n') ? '\r\n' : '\n';
 let after = before;
 
-for (const [heading, marker] of [['Contributors', 'contributors'], ['Testers', 'testers']]) {
+for (const [heading, marker] of [['Contributors', 'contributors'], ['Testers', 'testers']])
+{
   const section = new RegExp(`^## ${heading}\\n([\\s\\S]*?)(?=^## )`, 'm').exec(readme);
 
   if (!section)
