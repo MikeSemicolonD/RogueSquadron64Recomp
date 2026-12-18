@@ -559,10 +559,10 @@ namespace rs64::touch {
 
         // Drawn elements are chained from element 0; the last links outside the array.
         const uint32_t first = hud + 0x264;
-        const uint32_t end = first + 16u * 0x30u;
+        const uint32_t end = first + (uint32_t)rs64::menu::kPauseMaxLines * 0x30u;
         int drawn = 0;
 
-        for (uint32_t e = first; drawn < 16 && e >= first && e < end; e = rw(r, e - 0x80000000u))
+        for (uint32_t e = first; drawn < rs64::menu::kPauseMaxLines && e >= first && e < end; e = rw(r, e - 0x80000000u))
         {
             ++drawn;
         }
@@ -916,7 +916,7 @@ namespace rs64::touch {
         std::snprintf(buf, sizeof(buf), " phase=0x%08X menu=%u entry=%u", rw(r, h + 0x258), rb(r, h + 0xD6A), rh(r, h + 0xD68));
         s += buf;
 
-        for (int i = 0; i < 16; ++i)
+        for (int i = 0; i < rs64::menu::kPauseMaxLines; ++i)
         {
             const uint32_t e = h + 0x264 + (uint32_t)i * 0x30u;
             const uint16_t n = rh(r, e + 0x08);

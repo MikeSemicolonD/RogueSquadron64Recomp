@@ -1137,6 +1137,11 @@ text = '{ rs64_th_updatePlayerCraftPhysics_800B20D4(rdram, ctx); }'
 
 [[patches.hook]]
 func = "updatePlayerCraftPhysics"
+before_vram = 0x800B22B8
+text = '{ rs64_th_updatePlayerCraftPhysics_800B22B8(rdram, ctx); }'
+
+[[patches.hook]]
+func = "updatePlayerCraftPhysics"
 before_vram = 0x800B31A0
 text = '{ rs64_th_updatePlayerCraftPhysics_800B31A0(rdram, ctx); }'
 

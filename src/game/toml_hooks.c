@@ -1372,6 +1372,15 @@ void rs64_th_updatePlayerCraftPhysics_800B20D4(uint8_t* rdram, recomp_context* c
     }
 }
 
+// updatePlayerCraftPhysics 0x800B22B8: a turn against the bank was just halved ($f22 *= $f0); level wings read as banked right, so a flat turn left would always be.
+void rs64_th_updatePlayerCraftPhysics_800B22B8(uint8_t* rdram, recomp_context* ctx)
+{
+
+    if (rs64_auto_bank_off(rdram)) {
+        ctx->f22.fl /= ctx->f0.fl;
+    }
+}
+
 // updatePlayerCraftPhysics 0x800B31A0: $f6 is the bank the stick asks for, which the 60-degree clamp then rolls the craft toward.
 void rs64_th_updatePlayerCraftPhysics_800B31A0(uint8_t* rdram, recomp_context* ctx)
 {

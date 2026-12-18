@@ -115,6 +115,7 @@ void rs64_vr_death_camera(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_initPlayerCraftMovementMode_800B3838(uint8_t* rdram, recomp_context* ctx);
 void rs64_start_view(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_updatePlayerCraftPhysics_800B20D4(uint8_t* rdram, recomp_context* ctx);
+void rs64_th_updatePlayerCraftPhysics_800B22B8(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_updatePlayerCraftPhysics_800B31A0(uint8_t* rdram, recomp_context* ctx);
 int rs64_auto_bank_off(uint8_t* rdram);
 void rs64_th_addNpcToVisibilityBucket_8005804C(uint8_t* rdram, recomp_context* ctx);
