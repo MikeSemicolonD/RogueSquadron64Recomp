@@ -185,6 +185,8 @@ uint32_t alloc_str(uint8_t* rdram, const std::string& s);
 void call_export(uint8_t* rdram, recomp_func_t* fn);
 void fire_action(const std::string& key);
 void toggle_flip(const std::string& key);
+bool steps_as_cycle(const std::string& key);
+void arm_cycle_back();
 nlohmann::json setting_rpc(const nlohmann::json& p);
 void input_set(const std::function<void(rs64::input::Bindings&)>& set);
 void reset_controls();

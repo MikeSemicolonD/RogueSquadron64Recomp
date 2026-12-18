@@ -713,7 +713,50 @@ bool mouse_menu_context(rs64::touch::Context ctx)
     return ctx == Context::ListMenu || ctx == Context::Carousel || ctx == Context::PauseMenu || ctx == Context::Wheel;
 }
 
-// Free cursor in a menu: hover highlights, left click acts as a tap, right click is B. In a cutscene a left click is START (skip), captured or not.
+// A right-click over a cycle row steps it back, through the same tap a left click makes; true when the row under (x, y) is one.
+bool right_click_steps_back(uint8_t* r, rs64::touch::Context ctx, float x, float y, float w, float h)
+{
+
+    if (ctx == rs64::touch::Context::PauseMenu)
+    {
+        std::vector<rs64::touch::PauseLine> lines;
+
+        if (!rs64::touch::read_pause_lines(r, w, h, &lines))
+        {
+            return false;
+        }
+
+        for (const rs64::touch::PauseRow& row : rs64::touch::pause_rows(lines)) {
+            if (x >= row.x0 && x <= row.x1 && y >= row.y0 && y <= row.y1)
+            {
+                const int next = rs64::touch::pause_entry_next(r, rs64::touch::pause_submenu(r), row.selectable);
+
+                return next >= 0 && rs64_pause_cycle_back((unsigned)next);
+            }
+        }
+
+        return false;
+    }
+
+    rs64::touch::MenuSnapshot snap{};
+    std::vector<rs64::touch::Box> boxes;
+
+    if (!touch_menu_hits_allowed() || !rs64::touch::read_menu(r, &snap, &boxes, w, h))
+    {
+        return false;
+    }
+
+    for (const rs64::touch::Box& b : boxes) {
+        if (x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1)
+        {
+            return rs64_menu_cycle_back(b.entry);
+        }
+    }
+
+    return false;
+}
+
+// Free cursor in a menu: hover highlights, left click acts as a tap (right-click on a cycle row steps it back), right click is B elsewhere. In a cutscene a left click is START (skip), captured or not.
 void menu_mouse_event(const SDL_Event& e)
 {
 
@@ -829,7 +872,13 @@ void menu_mouse_event(const SDL_Event& e)
     } else if (e.button.button == SDL_BUTTON_LEFT && e.type == SDL_MOUSEBUTTONUP) {
         g_touch.tap(ctx, fx, fy);
     } else if (e.button.button == SDL_BUTTON_RIGHT && e.type == SDL_MOUSEBUTTONDOWN) {
-        g_touch.inject(rs64::touch::B, 0.0f, 0.0f, 3);
+        if (right_click_steps_back(r, ctx, fx, fy, w, h))
+        {
+            rs64::touch::read_menu(r, &g_touch_menu_at_down, &boxes, w, h);
+            g_touch.tap(ctx, fx, fy);
+        } else {
+            g_touch.inject(rs64::touch::B, 0.0f, 0.0f, 3);
+        }
     }
 }
 

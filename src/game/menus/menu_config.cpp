@@ -938,6 +938,30 @@ std::string hud_step_text(int i)
     return (i >= 0 && i < kHudSteps) ? kText[i] : "CUSTOM";
 }
 
+// TERRAIN TESSELLATION choices: the whole-map terrain pass's quads per lattice step.
+constexpr int kTessellationSteps[] = { 1, 2, 4, 8 };
+constexpr int kTessellationStepCount = (int)std::size(kTessellationSteps);
+
+int tessellation_step()
+{
+
+    const int quads = rs64::video::terrain_tessellation();
+
+    for (int i = 0; i < kTessellationStepCount; i++) {
+        if (kTessellationSteps[i] == quads) return i;
+    }
+
+    return -1;
+}
+
+std::string tessellation_step_text(int i)
+{
+
+    static const char* const kText[kTessellationStepCount] = { "LOW", "MEDIUM", "HIGH", "ULTRA" };
+
+    return (i >= 0 && i < kTessellationStepCount) ? kText[i] : "CUSTOM";
+}
+
 // STARTING VIEW choices as the game's view indices, the game's own STANDARD first.
 constexpr int kStartViewOrder[rs64::video::kViewCount] = { 2, 0, 1, 3, 4 };
 constexpr const char* kStartViewText[rs64::video::kViewCount] = { "STANDARD", "COCKPIT", "CLOSE", "FAR", "FARTHEST" };
@@ -987,6 +1011,9 @@ std::unordered_map<std::string, CycleImpl>& cycles() {
         { "draw_distance", { [] { return draw_step(); },
                              [] { rs64::video::set_draw_distance(next_draw_step(rs64::video::draw_distance(), rs64::video::draw_distance_max())); },
                              [](int i) { return draw_step_text(i); } } },
+        { "terrain_tessellation", { [] { return tessellation_step(); },
+                                    [] { rs64::video::set_terrain_tessellation(kTessellationSteps[(tessellation_step() + 1) % kTessellationStepCount]); },
+                                    [](int i) { return tessellation_step_text(i); } } },
         { "resolution", display_cycle(rs64::video::Display::Resolution) },
         { "antialiasing", display_cycle(rs64::video::Display::AntiAliasing) },
         { "target_fps", display_cycle(rs64::video::Display::TargetFps) },
@@ -1207,16 +1234,85 @@ bool toggle_state(const std::string& key) {
 
     return it != toggles().end() && it->second.get && it->second.get();
 }
-void toggle_flip(const std::string& key) {
+
+// A right-click on a cycle row confirms it like a left click, but steps it back; the flag is good for the next confirm within a second.
+std::atomic<uint32_t> s_cycle_back_ms{0};
+
+bool take_cycle_back()
+{
+
+    const uint32_t at = s_cycle_back_ms.exchange(0);
+
+    return at != 0 && SDL_GetTicks() - at < 1000;
+}
+
+void arm_cycle_back() {
+    s_cycle_back_ms.store(std::max<uint32_t>(SDL_GetTicks(), 1));
+}
+
+// A key whose row steps through choices: a built-in cycle or a mod's choice option.
+bool steps_as_cycle(const std::string& key)
+{
 
     std::string mod, opt;
 
     if (config_key(key, mod, opt))
     {
         const recomp::mods::ConfigOption* o = config_option(mod, opt);
+
+        return o && std::holds_alternative<recomp::mods::ConfigOptionEnum>(o->variant);
+    }
+
+    return cycles().count(key) != 0;
+}
+
+// Right-click over a front-end slot: true when its row is a cycle, which the click's confirm then steps back.
+extern "C" int rs64_menu_cycle_back(int slot)
+{
+
+    if (slot < 0 || slot >= MAX_ENTRIES || !s_slot[slot].set || s_slot[slot].type != BType::Toggle || s_slot[slot].toggle_set_fn) return 0;
+    if (!steps_as_cycle(s_slot[slot].key)) return 0;
+
+    arm_cycle_back();
+
+    return 1;
+}
+
+// A cycle knows only its next step, so stepping back goes once around to count the steps, then all but one more.
+void cycle_back(const CycleImpl& c)
+{
+
+    if (c.get() < 0) c.next();
+
+    const int start = c.get();
+    int steps = 0;
+
+    do {
+        c.next();
+        ++steps;
+    } while (c.get() != start && steps < 64);
+
+    for (int i = 1; i < steps; i++) {
+        c.next();
+    }
+}
+
+void toggle_flip(const std::string& key) {
+
+    std::string mod, opt;
+    const bool back = take_cycle_back();
+
+    if (config_key(key, mod, opt))
+    {
+        const recomp::mods::ConfigOption* o = config_option(mod, opt);
         const auto* e = o ? std::get_if<recomp::mods::ConfigOptionEnum>(&o->variant) : nullptr;
 
-        if (e && !e->options.empty()) recomp::mods::set_mod_config_value(mod, opt, (uint32_t)((config_enum(mod, opt) + 1) % e->options.size()));
+        if (e && !e->options.empty())
+        {
+            const size_t n = e->options.size();
+
+            recomp::mods::set_mod_config_value(mod, opt, (uint32_t)((config_enum(mod, opt) + (back ? n - 1 : 1)) % n));
+        }
 
         return;
     }
@@ -1235,7 +1331,8 @@ void toggle_flip(const std::string& key) {
 
     if (ci != cycles().end())
     {
-        ci->second.next();
+        if (back) cycle_back(ci->second);
+        else ci->second.next();
 
         return;
     }
@@ -2021,6 +2118,7 @@ bool condition_holds(uint8_t* rdram, const std::string& c, bool pause)
     if (c == "ray_query") return rs64::video::ray_query_supported();
     if (c == "expansion_pak") return rd_b(rdram, 0x130B63) != 0;
     if (c == "frame_interpolation") return rs64::video::frame_interpolation_on();
+    if (c == "legacy_terrain") return rs64::video::legacy_terrain();
     if (c == "widescreen") return rs64::video::display_value(rs64::video::Display::Widescreen) == 1;
     if (c == "restart_required") return rs64::video::restart_required();
     if (c == "hdr_display") return rs64::video::hdr_display().known ? rs64::video::hdr_display().hdr_on : (rs64lights::hdrConfig().offered.load() != 0);
@@ -3281,6 +3379,31 @@ static void sound_row_confirm(uint8_t* rdram, uint8_t e)
     rs64_sound_mode_step(rdram);
 }
 
+// A toggle that other rows require rebuilds its page, which opens with the cursor on the first row; the cursor goes back to the toggle.
+std::string s_keep_cursor_key;
+int s_keep_cursor_frames = 0;
+
+static void keep_cursor_on_toggle(uint8_t* rdram)
+{
+
+    if (s_keep_cursor_frames <= 0) return;
+
+    --s_keep_cursor_frames;
+
+    if (rd_b(rdram, GCMD_OFF + 0x94) != 0) return;
+
+    for (int i = 1; i < MAX_ENTRIES; ++i)
+    {
+        if (s_slot[i].set && s_slot[i].key == s_keep_cursor_key)
+        {
+            wr_b(rdram, GCMD_OFF + 0x94, (uint8_t)i);
+            s_keep_cursor_frames = 0;
+
+            return;
+        }
+    }
+}
+
 extern "C" void rs64_menu_confirm_main(uint8_t* rdram)
 {
 
@@ -3324,6 +3447,12 @@ extern "C" void rs64_menu_confirm_main(uint8_t* rdram)
         if (!b.open_action.empty()) fire_action(b.open_action);
     } else if (b.type == BType::Toggle) {
         if (b.toggle_set_fn) call_export(rdram, b.toggle_set_fn); else toggle_flip(b.key);
+
+        if (used_as_condition(b.key))
+        {
+            s_keep_cursor_key = b.key;
+            s_keep_cursor_frames = 60;
+        }
 
         // In-place toggles are emitted as native sub-type 5, so the game re-renders
         // them; reload toggles ride the sub-type-1 self-target. Either way, just flip.
@@ -3763,6 +3892,7 @@ extern "C" void rs64_menu_frame(uint8_t* rdram, recomp_context* ctx)
     publish_list_view(rdram);
     publish_input_boxes(rdram);
     note_frame(rdram, ctx);
+    keep_cursor_on_toggle(rdram);
 
     bool lock_shown = false;
 

@@ -1320,6 +1320,15 @@ public:
             rs64::video::set_legacy_terrain(true);
         }
 
+#if defined(__ANDROID__)
+
+        // Phones with 4 GB of RAM or less carry budget GPUs: a Mali-G52 MC2 ran a mission at 6 fps with the whole-map terrain pass and 23 fps with the game's own terrain.
+        if (SDL_GetSystemRAM() < 5000) {
+            rs64::video::set_legacy_terrain(true);
+        }
+
+#endif
+
         // roguesq_video.json in the working directory overrides the baseline above (a default is written on first run); the ROGUESQ_* env vars below override the file.
         std::string cfgPath = rs64::video::config_path();
         video_cfg_path_ = cfgPath;                           // enables F1-menu save-back
