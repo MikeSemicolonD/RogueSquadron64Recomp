@@ -21,6 +21,7 @@
     "laser_power.nrm",
     "atst_crosshair.nrm",
     "free_abort.nrm",
+    "naboo_unlock.nrm",
     "lang-ja"
   ],
   "android": [
@@ -42,6 +43,7 @@
     "laser_power.nrm",
     "atst_crosshair.nrm",
     "free_abort.nrm",
+    "naboo_unlock.nrm",
     "lang-ja"
   ],
   "web": [

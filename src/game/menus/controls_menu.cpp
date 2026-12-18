@@ -9,6 +9,7 @@
 #include <cstring>
 #include <mutex>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #ifdef _WIN32
@@ -23,8 +24,10 @@
 #include "rs64_toml_hooks.h"
 #include "game/menus/menu_layout.h"
 #include "game/menus/mods_page.h"
+#include "game/mod_content/asset_overrides.h"
 #include "main/main.h"
 #include "input/input_host.h"
+#include "stb/stb_image.h"
 #include "util/mips_call.h"
 
 namespace rs64::menucfg {
@@ -73,6 +76,10 @@ struct ControlsScreen {
     uint16_t stops[kCtlColumns + 1] = { 200, 350, 500 };
     float scale = 1.0f;
     int name_max = 0;
+
+    // The glyph column at the list's left (glyph_column) and the rows' x, which starts them past it.
+    int glyph_w = 0;
+    int16_t x = kCtlX;
 };
 
 ControlsScreen s_ctl;
@@ -116,7 +123,7 @@ std::string ctl_binding_name(const ri::ControlRow& row, int c)
 }
 
 // Lays the columns out for the device's rows: each as wide as its widest name (in braces, as when selected), then the row scale that keeps it
-// within kCtlMaxWidth; below kCtlMinScale, names are capped instead. The stops reach the game through s_ctl_stops.
+// within kCtlMaxWidth less the glyph column; below kCtlMinScale, names are capped instead. The stops reach the game through s_ctl_stops.
 void ctl_fit(uint8_t* rdram)
 {
 
@@ -136,17 +143,24 @@ void ctl_fit(uint8_t* rdram)
 
     const int end_blank = width("`");
     const int fixed = action + kCtlColumns * kCtlColGap + kCtlColGap + end_blank;
+    const int room = kCtlMaxWidth - s_ctl.glyph_w;
 
-    s_ctl.scale = std::min(kCtlMaxScale, float(kCtlMaxWidth) / float(fixed + names[0] + names[1]));
+    s_ctl.scale = std::min(kCtlMaxScale, float(room) / float(fixed + names[0] + names[1]));
     s_ctl.name_max = 0;
 
     if (s_ctl.scale < kCtlMinScale)
     {
         s_ctl.scale = kCtlMinScale;
-        s_ctl.name_max = std::max((int(float(kCtlMaxWidth) / kCtlMinScale) - fixed) / kCtlColumns, width("{W...}"));
+        s_ctl.name_max = std::max((int(float(room) / kCtlMinScale) - fixed) / kCtlColumns, width("{W...}"));
 
         for (int& n : names) n = std::min(n, s_ctl.name_max);
     }
+
+    // A row is drawn centred on its x, so with glyphs it moves right by half of what it gives up: its left edge lands just past the column
+    // and its right edge stays where a full-width row's is.
+    const int drawn = int(float(fixed + names[0] + names[1]) * s_ctl.scale);
+
+    s_ctl.x = (int16_t)(s_ctl.glyph_w ? kCtlX + s_ctl.glyph_w + (drawn - kCtlMaxWidth) / 2 : kCtlX);
 
     s_ctl.stops[0] = (uint16_t)(action + kCtlColGap);
     s_ctl.stops[1] = (uint16_t)(s_ctl.stops[0] + names[0] + kCtlColGap);
@@ -211,6 +225,204 @@ void controls_show_model(uint8_t* rdram, bool on)
     wr_w(rdram, kControllerMesh, (int32_t)(m ? m : s_ctl_mesh_orig));
 }
 
+// ---- The original control's glyphs beside each row (issue 110): the N64 controller's for a gamepad or VR, the 1999 PC version's otherwise ----
+
+// The mod's glyph model (tools/build_glyph_model.mjs): a strip of kGlyphTiles 32x32 textures ctlgly_<row * kGlyphTiles + tile> per visible row,
+// drawn kGlyphTileW x 26 menu units a tile (square on a 4:3 screen) from where the list starts (x 31); the rows start past the widest strip their device uses.
+constexpr int kGlyphTiles = 4, kGlyphPx = 32, kGlyphStripPx = kGlyphTiles * kGlyphPx, kGlyphTileW = 21, kGlyphGap = 10;
+uint32_t s_glyph_mesh = 0;
+int s_glyph_top = -1;
+
+// A row's glyphs/<name>.png (made by tools/make_glyphs.py) left to right, "/" between alternatives; "+" joins the next with "and" instead.
+const char* n64_glyphs(ri::Target t)
+{
+
+    switch (t)
+    {
+    case ri::Target::A:          return "n64_a";
+    case ri::Target::B:          return "n64_b";
+    case ri::Target::Z:          return "n64_z";
+    case ri::Target::RTrig:      return "n64_r";
+    case ri::Target::LTrig:      return "n64_l";
+    case ri::Target::CUp:        return "n64_c_up";
+    case ri::Target::CDown:      return "n64_c_down";
+    case ri::Target::CLeft:      return "n64_c_left";
+    case ri::Target::CRight:     return "n64_c_right";
+    case ri::Target::DpadUp:     return "n64_dpad_up";
+    case ri::Target::DpadRight:  return "n64_dpad_right";
+    case ri::Target::DpadDown:   return "n64_dpad_down";
+    case ri::Target::DpadLeft:   return "n64_dpad_left";
+    case ri::Target::StickUp:    return "n64_stick_up";
+    case ri::Target::StickDown:  return "n64_stick_down";
+    case ri::Target::StickLeft:  return "n64_stick_left";
+    case ri::Target::StickRight: return "n64_stick_right";
+    case ri::Target::LookUp:     return "n64_c_up + n64_stick_up";
+    case ri::Target::LookDown:   return "n64_c_up + n64_stick_down";
+    case ri::Target::LookLeft:   return "n64_c_up + n64_stick_left";
+    case ri::Target::LookRight:  return "n64_c_up + n64_stick_right";
+    default:                     return "";
+    }
+}
+
+// The 1999 PC version's default keys and mouse; its camera look front / back / left / right keys stand for LOOK UP / DOWN / LEFT / RIGHT.
+const char* pc_glyphs(ri::Target t)
+{
+
+    switch (t)
+    {
+    case ri::Target::A:          return "key_w";
+    case ri::Target::B:          return "key_space mouse_b1";
+    case ri::Target::Z:          return "key_s";
+    case ri::Target::RTrig:      return "key_e";
+    case ri::Target::LTrig:      return "key_tilde";
+    case ri::Target::CUp:        return "key_tab";
+    case ri::Target::CDown:      return "key_x";
+    case ri::Target::CLeft:      return "key_lalt mouse_b2";
+    case ri::Target::CRight:     return "key_f";
+    case ri::Target::DpadUp:     return "key_f8";
+    case ri::Target::DpadRight:  return "key_f2";
+    case ri::Target::DpadDown:   return "key_f1";
+    case ri::Target::DpadLeft:   return "key_z";
+    case ri::Target::StickUp:    return "key_up key_num8 mouse_y";
+    case ri::Target::StickDown:  return "key_down key_num2 mouse_y";
+    case ri::Target::StickLeft:  return "key_left key_num4 mouse_x";
+    case ri::Target::StickRight: return "key_right key_num6 mouse_x";
+    case ri::Target::LookUp:     return "key_home";
+    case ri::Target::LookDown:   return "key_end";
+    case ri::Target::LookLeft:   return "key_del";
+    case ri::Target::LookRight:  return "key_pgdn";
+    default:                     return "";
+    }
+}
+
+const char* row_glyphs(ri::Target t)
+{
+    return s_ctl.dev == ri::Device::Gamepad || s_ctl.dev == ri::Device::Vr ? n64_glyphs(t) : pc_glyphs(t);
+}
+
+struct GlyphImage {
+    int w = 0, h = 0;
+    std::vector<uint8_t> px;
+};
+
+// Loaded once from the mod; a missing or unreadable file is an empty image and draws nothing.
+const GlyphImage& glyph_image(const std::string& name)
+{
+
+    static std::unordered_map<std::string, GlyphImage> s_images;
+    const auto found = s_images.find(name);
+
+    if (found != s_images.end()) return found->second;
+
+    GlyphImage& g = s_images[name];
+    bool exists = false;
+    const std::vector<char> png = recomp::mods::read_mod_file(kControlsMod, "glyphs/" + name + ".png", exists);
+    int n = 0;
+    stbi_uc* px = exists ? stbi_load_from_memory((const stbi_uc*)png.data(), (int)png.size(), &g.w, &g.h, &n, 4) : nullptr;
+
+    if (!px)
+    {
+        fprintf(stderr, "[controls] glyph %s missing\n", name.c_str());
+        g.w = g.h = 0;
+
+        return g;
+    }
+
+    g.px.assign(px, px + (size_t)g.w * g.h * 4);
+    stbi_image_free(px);
+
+    return g;
+}
+
+// The row's glyphs side by side in a kGlyphStripPx x kGlyphPx RGBA image (cut at its right edge); returns the width they take.
+int glyph_strip(const char* spec, std::vector<uint8_t>* out)
+{
+
+    if (out) out->assign((size_t)kGlyphStripPx * kGlyphPx * 4, 0);
+
+    int x = 0;
+    const char* join = nullptr;
+    std::string word;
+
+    const auto place = [&](const std::string& name) {
+
+        const GlyphImage& g = glyph_image(name);
+
+        for (int y = 0; out && y < std::min(g.h, kGlyphPx); ++y)
+        {
+            const int w = std::clamp(kGlyphStripPx - x, 0, g.w);
+
+            std::memcpy(out->data() + ((size_t)y * kGlyphStripPx + x) * 4, g.px.data() + (size_t)y * g.w * 4, (size_t)w * 4);
+        }
+
+        x += g.w;
+    };
+
+    for (const char* p = spec;; ++p)
+    {
+        if (*p && *p != ' ')
+        {
+            word += *p;
+            continue;
+        }
+
+        if (word == "+") {
+            join = "sep_and";
+        } else if (!word.empty()) {
+            if (x > 0) place(join ? join : "sep_or");
+
+            place(word);
+            join = nullptr;
+        }
+
+        word.clear();
+
+        if (!*p) break;
+    }
+
+    return std::min(x, kGlyphStripPx);
+}
+
+// The glyph column's width in menu units: the widest strip among the device's rows, then a gap; 0 without the model.
+int glyph_column(const std::vector<ri::ControlRow>& rows)
+{
+
+    if (!s_glyph_mesh) return 0;
+
+    int px = 0;
+
+    for (const ri::ControlRow& r : rows) px = std::max(px, glyph_strip(row_glyphs(r.target), nullptr));
+
+    return px ? px * kGlyphTileW / kGlyphPx + kGlyphGap : 0;
+}
+
+// The visible rows' strips into their textures, when the window has moved since they were last written.
+void glyphs_write(uint8_t* rdram)
+{
+
+    if (!s_glyph_mesh || s_glyph_top == s_ctl.pos.top) return;
+
+    s_glyph_top = s_ctl.pos.top;
+
+    std::vector<uint8_t> strip;
+
+    for (int i = 0; i < kCtlRows; ++i)
+    {
+        const int r = s_ctl.pos.top + i;
+
+        glyph_strip(r < ctl_total() ? row_glyphs(s_ctl.rows[r].target) : "", &strip);
+
+        const std::vector<uint16_t> tiles = rs64::mods_page::rgba5551_tiles(strip.data(), kGlyphStripPx, kGlyphPx, kGlyphStripPx, kGlyphPx, kGlyphPx, kGlyphPx);
+
+        for (int t = 0; t < kGlyphTiles; ++t)
+        {
+            const uint32_t data = menu_texture(rdram, "ctlgly_" + std::to_string(i * kGlyphTiles + t));
+
+            if (data) write_menu_texture(rdram, data, &tiles[(size_t)t * kGlyphPx * kGlyphPx], kGlyphPx, kGlyphPx);
+        }
+    }
+}
+
 // Visible slot i: the top row's end blank becomes '^' with rows above it, the bottom row's '#' with rows below (the scroll arrows ensure_menu_period draws).
 std::string ctl_slot_text(uint8_t* rdram, int i)
 {
@@ -241,6 +453,8 @@ int controls_install(uint8_t* rdram)
     s_ctl.shown = true;
     s_ctl.dev = rs64::app::last_device();
     s_ctl.rows = ri::control_rows(s_ctl.dev);
+    s_ctl.glyph_w = glyph_column(s_ctl.rows);
+    s_glyph_top = -1;
     ctl_fit(rdram);
 
     int32_t scale_bits = 0;
@@ -254,7 +468,7 @@ int controls_install(uint8_t* rdram)
         if (!s_ctl.bufs[i]) return -1;
 
         write_live(rdram, s_ctl.bufs[i], ctl_slot_text(rdram, i));
-        write_slot(rdram, i, Slot{ (int32_t)s_ctl.bufs[i], SUBTYPE_HOST, 0, (int16_t)kCtlX, ctl_offset_y(base, i, kCtlTopY + kCtlPitch * i), scale_bits });
+        write_slot(rdram, i, Slot{ (int32_t)s_ctl.bufs[i], SUBTYPE_HOST, 0, s_ctl.x, ctl_offset_y(base, i, kCtlTopY + kCtlPitch * i), scale_bits });
         s_slot[i] = {};
     }
 
@@ -310,15 +524,16 @@ void controls_scroll_to(uint8_t* rdram, int top)
 
 constexpr uint32_t kCtlAllRows = (1u << kCtlRows) - 1;
 
-// After a binding changes: lay the columns out again and give the rows the new scale (the frame's relayout picks both up).
+// After a binding changes: lay the columns out again and give the rows the new scale and x (the frame's relayout picks them up).
 void ctl_refit(uint8_t* rdram)
 {
 
     const float before = s_ctl.scale;
+    const int16_t before_x = s_ctl.x;
 
     ctl_fit(rdram);
 
-    if (s_ctl.scale != before)
+    if (s_ctl.scale != before || s_ctl.x != before_x)
     {
         int32_t bits = 0;
 
@@ -329,6 +544,7 @@ void ctl_refit(uint8_t* rdram)
             Slot s = read_slot(rdram, i);
 
             s.scaler = bits;
+            s.x = s_ctl.x;
             write_slot(rdram, i, s);
         }
     }
@@ -614,13 +830,21 @@ void controls_dim_background(uint8_t* rdram, bool on)
     wr_w(rdram, o + 0x2C, kBgDim);
 }
 
-// Each front-end frame: dim the photo behind the list, rewrite changed rows and relay them out in place.
+// Each front-end frame: dim the photo behind the list, draw the rows' glyphs, rewrite changed rows and relay them out in place.
 void controls_frame(uint8_t* rdram, recomp_context* ctx)
 {
 
     controls_dim_background(rdram, controls_on_screen(rdram));
 
-    if (!controls_on_screen(rdram) || !s_ctl.dirty) return;
+    if (!controls_on_screen(rdram)) return;
+
+    if (s_glyph_mesh)
+    {
+        glyphs_write(rdram);
+        draw_menu_model(rdram, ctx, s_glyph_mesh, true);
+    }
+
+    if (!s_ctl.dirty) return;
 
     for (int i = 0; i < kCtlRows; ++i)
     {
@@ -638,33 +862,33 @@ using namespace rs64::menucfg;
 // table, so gameplay matches the list while the saved preset byte stays the player's. Replays keep their recorded preset.
 extern "C" int rs64_ls_replaying(void);
 
-// loadControllerModel, after the N64 controller is set up (0x800C4BD8): the keyboard and gamepad models load the same way
-// (load_hmt_and_hob, walkMeshdef0List by object name, 0x8005955C), from the mod's frontend/controller/<name> assets.
+// loadControllerModel, after the N64 controller is set up (0x800C4BD8): the mod's device models and glyph strips load beside it, from its
+// frontend/controller/<name> assets.
 extern "C" void rs64_controls_load_models(uint8_t* rdram, recomp_context* ctx)
 {
 
     s_ctl_mesh_orig = (uint32_t)rd_w(rdram, kControllerMesh);
     std::fill(std::begin(s_ctl_mesh), std::end(s_ctl_mesh), 0u);
+    s_glyph_mesh = 0;
     mods_image_load(rdram, ctx);
 
     if (!controls_enabled()) return;
 
     for (const auto& [dev, name] : { std::pair{ ri::Device::Keyboard, "keyboard" }, std::pair{ ri::Device::Gamepad, "gamepad" }, std::pair{ ri::Device::Joystick, "joystick" } })
     {
-        rs64::mips::mips_call(rdram, ctx, 0x8005645Cu, {alloc_str(rdram, std::string("frontend/controller/") + name), 0u, 0u, 0u});
+        s_ctl_mesh[(int)dev] = load_menu_model(rdram, ctx, name);
 
-        const uint32_t mesh = rs64::mips::mips_call(rdram, ctx, 0x80056EB0u, {alloc_str(rdram, name)}).v0;
-
-        if (!mesh) {
-            fprintf(stderr, "[controls] %s model not found\n", name);
-            continue;
-        }
-
-        rs64::mips::mips_call(rdram, ctx, 0x8005955Cu, {mesh, 0u, 0x01060000u, 0u});
-        s_ctl_mesh[(int)dev] = mesh;
+        if (!s_ctl_mesh[(int)dev]) fprintf(stderr, "[controls] %s model not found\n", name);
     }
 
-    fprintf(stderr, "[controls] models: controller %08X keyboard %08X gamepad %08X joystick %08X\n", s_ctl_mesh_orig, s_ctl_mesh[0], s_ctl_mesh[1], s_ctl_mesh[2]);
+    // Loading an asset the game doesn't have faults, so an older copy of the mod without the glyph model just shows no glyphs.
+    if (rs64::assets::find("frontend/controller/glyphs_HMT") && rs64::assets::find("frontend/controller/glyphs_HOB"))
+    {
+        s_glyph_mesh = load_menu_model(rdram, ctx, "glyphs");
+    }
+
+    fprintf(stderr, "[controls] models: controller %08X keyboard %08X gamepad %08X joystick %08X glyphs %08X\n", s_ctl_mesh_orig, s_ctl_mesh[0], s_ctl_mesh[1],
+            s_ctl_mesh[2], s_glyph_mesh);
 }
 
 extern "C" void rs64_controls_wheel(int steps) {

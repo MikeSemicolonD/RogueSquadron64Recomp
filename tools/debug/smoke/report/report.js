@@ -257,8 +257,12 @@ function rowView(row)
 // The level performance table from run-level-perf.ps1 opens as its own card next to the smoke sections.
 const PERF_CARD = 'levelperf';
 
-// The perf and memory sections as tables (data.speed), next to the level performance card.
+// The perf, memory and VRAM sections as tables (data.speed), next to the level performance card.
 const SPEED_CARD = 'speed';
+
+// Sections whose card opens a table of their figures (data.speed) instead of rows; memory and VRAM are shown in the frame rate and memory tables.
+const TABLE_SECTIONS = ['slider', 'surround', 'camera', 'demos', 'drops'];
+const IN_SPEED_CARD = ['memory', 'vram'];
 
 function card(key, label, detail, failedPart)
 {
@@ -284,6 +288,9 @@ function sectionsView()
 
   for (const row of data ? data.rows : [])
   {
+    if (IN_SPEED_CARD.includes(sectionOf(row)))
+      continue;
+
     const c = counts.get(sectionOf(row)) || { total: 0, failed: 0, known: 0 };
 
     c.total++;
@@ -297,7 +304,7 @@ function sectionsView()
   const perf = window.LEVEL_PERF;
 
   const speed = data && data.speed;
-  const speedRows = speed ? [...speed.perf, ...speed.memory] : [];
+  const speedRows = speed ? [...speed.perf, ...speed.memory, ...(speed.vram || [])] : [];
 
   if (speedRows.length)
   {
@@ -316,7 +323,8 @@ function sectionsView()
 
 function render()
 {
-  const perfOpen = state.section === PERF_CARD || state.section === SPEED_CARD;
+  const table = TABLE_SECTIONS.includes(state.section) && data?.speed?.[state.section];
+  const perfOpen = state.section === PERF_CARD || state.section === SPEED_CARD || Boolean(table);
 
   sectionsView();
   $('perf').hidden = !perfOpen;
@@ -327,6 +335,16 @@ function render()
   {
     if (state.section === SPEED_CARD)
       speedView();
+    else if (state.section === 'slider')
+      sliderView();
+    else if (state.section === 'surround')
+      surroundView();
+    else if (state.section === 'camera')
+      cameraView();
+    else if (state.section === 'demos')
+      demosView();
+    else if (state.section === 'drops')
+      dropsView();
     else
       perfView();
 
@@ -406,7 +424,7 @@ function speedView()
   const change = (r) => (r.baseFps && r.fps ? `${((r.baseFps / r.fps - 1) * 100).toFixed(0)}%` : '-');
 
   const perfColumns = [
-    ['Target', 'The level and video preset played at real speed', (r) => r.name.replace(/^perf_/, '')],
+    ['Preset', 'The video preset played at real speed', (r) => r.preset],
     ['Baseline fps', 'Average frames shown per second in the baseline run', (r) => num(r.baseFps, 0)],
     ['fps', 'Average frames shown per second in this run', (r) => num(r.fps, 0)],
     ['Frame time', `Change in average frame time; over +${s.slowerLimit * 100}% fails`, change],
@@ -415,19 +433,87 @@ function speedView()
   ];
 
   const memoryColumns = [
-    ['Target', 'The level replayed several times in one launch', (r) => r.name.replace(/^memory_/, '')],
-    ['Baseline MB/loop', 'Median memory growth per replay in the baseline run', (r) => num(r.baseGrowth, 1)],
-    ['MB/loop', `Median memory growth per replay in this run; over ${s.growthLimit} MB fails`, (r) => num(r.growth, 1)],
-    ['End MB', 'Memory in use (private bytes) after the last replay', (r) => num(r.endMB, 0)],
+    ['Target', 'chain: every level in turn, several rounds in one launch; level: one level replayed several times', (r) => r.name.replace(/^memory_/, '')],
+    ['Baseline MB/mission', 'Median memory growth per mission played in the baseline run', (r) => num(r.baseGrowth, 1)],
+    ['MB/mission', `Median memory growth per mission played in this run: a level's growth from one round to the next over the missions in between; over ${s.growthLimit} MB fails`, (r) => num(r.growth, 1)],
+    ['End MB', 'Memory in use (private bytes) at the last level played', (r) => num(r.endMB, 0)],
     ['', 'Whether this target passed', status]
   ];
 
+  const vramColumns = [
+    ['Target', 'The level played once at MSAA 8X from the boot', (r) => r.name.replace(/^vram_/, '')],
+    ['Baseline MB', 'GPU memory allocated as the mission ended in the baseline run', (r) => num(r.baseMB, 0)],
+    ['MB', `GPU memory allocated as the mission ended in this run; over ${s.vramLimit} MB fails`, (r) => num(r.mb, 0)],
+    ['', 'Whether this target passed', status]
+  ];
+
+  // One table per level (in level order), its presets from the best looking down and the original game's last.
+  const presetOrder = ['ultra', 'high', 'medium', 'low', 'original'];
+  const byLevel = new Map();
+
+  for (const r of [...s.perf].sort((a, b) => a.name.localeCompare(b.name)))
+    byLevel.set(r.level, [...(byLevel.get(r.level) || []), r]);
+
+  const perfTables = [...byLevel].flatMap(([name, rows]) => [
+    el('h3', { textContent: name }),
+    speedTable(perfColumns, rows.sort((a, b) => presetOrder.indexOf(a.preset) - presetOrder.indexOf(b.preset)))
+  ]);
+
   $('perf').replaceChildren(
     el('h2', { textContent: 'Frame rate' }),
-    speedTable(perfColumns, s.perf),
+    ...perfTables,
     el('h2', { textContent: 'Memory' }),
-    speedTable(memoryColumns, s.memory)
+    speedTable(memoryColumns, s.memory),
+    el('h2', { textContent: 'Video memory' }),
+    speedTable(vramColumns, s.vram || [])
   );
+}
+
+// The pause slider held left then right at each frame rate; every rate must end where the 30 fps run did.
+function sliderView()
+{
+  const s = data.speed;
+  const ref = (r) => s.slider.find((x) => x.name === r.name && x.rate === 30);
+  const value = (way) => (r) => (r.off.includes(way) ? `${r[way]} (30 fps: ${ref(r)?.[way]})` : String(r[way]));
+
+  const columns = [
+    ['Slider', 'The pause slider held', (r) => r.name.replace(/^slider_/, '')],
+    ['Frame rate', 'The game logic rate of this launch', (r) => `${r.rate} fps`],
+    ['Start', 'The slider value before the holds', (r) => String(r.start)],
+    ['After left', `The value after holding left; more than ${s.sliderSpread} from the 30 fps run fails`, value('left')],
+    ['After right', `The value after holding right; more than ${s.sliderSpread} from the 30 fps run fails`, value('right')],
+    ['', 'Whether this rate passed', (r) => (r.failed ? 'FAIL' : 'ok')]
+  ];
+
+  $('perf').replaceChildren(el('h2', { textContent: 'Pause slider' }), speedTable(columns, s.slider));
+}
+
+// SOUND TEST with SURROUND on: the TIE circling the camera, recorded on the four speaker channels. Each check beside the limit it is judged by.
+function surroundView()
+{
+  const s = data.speed;
+  const back = (r) => Math.round((100 - r.front_min) * 10) / 10;
+  const checks = (r) => [
+    ['Four speakers recorded', 'Speaker channels in the recording', String(r.channels), '4', r.channels === 4],
+    ['Moves smoothly', 'The most the heard direction moved in a quarter second; a bigger jump means it snapped between speakers', `${r.largest_jump}°`, `at most ${s.surroundJump}°`, r.largest_jump <= s.surroundJump],
+    ['Reaches the front', 'The most of the sound on the front speakers, with the TIE in front', `${r.front_max}% front`, `at least ${s.surroundReach}%`, r.front_max >= s.surroundReach],
+    ['Reaches the back', 'The most of the sound on the rear speakers, with the TIE behind', `${back(r)}% rear`, `at least ${s.surroundReach}%`, back(r) >= s.surroundReach],
+    ['Rear in step with front', 'Samples the rear speakers trail the front by; any lag pulls a sound heard on both to the front', `${r.rear_lag} samples`, '0', r.rear_lag === 0]
+  ];
+
+  const columns = [
+    ['Check', 'What is measured', (c) => c.label],
+    ['Value', 'This run', (c) => c.value],
+    ['Limit', 'What passes', (c) => c.limit],
+    ['', 'Whether this check passed', (c) => (c.failed ? 'FAIL' : 'ok')]
+  ];
+
+  const tables = s.surround.flatMap((r) => [
+    el('h2', { textContent: 'Surround: SOUND TEST\'s TIE circling the camera, two laps' }),
+    speedTable(columns, checks(r).map(([label, meaning, value, limit, ok]) => ({ label, meaning, value, limit, failed: !ok })))
+  ]);
+
+  $('perf').replaceChildren(...tables);
 }
 
 $('themeBtn').onclick = () => {
@@ -485,6 +571,145 @@ async function loadRun(run)
   return [window.SMOKE_RESULTS || null, window.LEVEL_PERF || null];
 }
 
+// The chase camera's distance behind each craft while it cruises, boosts and brakes, at each game logic rate; every rate must match the 30 fps run.
+function cameraView()
+{
+  const s = data.speed;
+  const rates = [...new Set(s.camera.flatMap((r) => Object.keys(r.rates)))].sort((a, b) => a - b);
+
+  const columns = [
+    ['Craft', 'The craft flown', (r) => r.craft],
+    ['Level', 'A level the craft is allowed on', (r) => r.level],
+    ['Phase', 'cruise: no buttons; boost: A held; brake: Z held', (r) => r.phase],
+    ...rates.map((rate) => [`${rate} fps`, `Mean camera distance with the game logic at ${rate} fps`, (r) => (r.rates[rate] === undefined ? '-' : r.rates[rate].toFixed(3))]),
+    ['Off by', `The most any rate's distance differs from 30 fps; over ${s.cameraSpread * 100}% fails`, (r) => `${(r.spread * 100).toFixed(1)}%`],
+    ['', 'Whether this phase passed', (r) => (r.failed ? 'FAIL' : 'ok')]
+  ];
+
+  const charts = (s.cameraTraces || []).map(cameraChart);
+
+  $('perf').replaceChildren(
+    el('h2', { textContent: 'Chase camera: distance behind each craft' }),
+    speedTable(columns, s.camera),
+    ...(charts.length ? [el('h2', { textContent: 'Distance over time' }), el('div', { className: 'charts' }, ...charts)] : [])
+  );
+}
+
+// One craft's camera distance over game time, a line per game logic rate, with its phases marked. Each phase's last second is sampled every frame, so a
+// jagged line there is the camera jittering from frame to frame; the rest of a phase is sampled ten times a second.
+function cameraChart(c)
+{
+  const NS = 'http://www.w3.org/2000/svg';
+  const W = 520;
+  const H = 200;
+  const pad = { l: 44, r: 8, t: 8, b: 22 };
+  const svg = (tag, attrs, text) => {
+    const e = document.createElementNS(NS, tag);
+
+    for (const [k, v] of Object.entries(attrs))
+      e.setAttribute(k, v);
+
+    if (text !== undefined)
+      e.textContent = text;
+
+    return e;
+  };
+
+  const rates = Object.keys(c.traces).sort((a, b) => a - b);
+  const points = rates.flatMap((r) => c.traces[r]);
+
+  if (!points.length)
+    return el('figure', {}, el('figcaption', { textContent: `${c.craft}: no samples` }));
+
+  const t1 = Math.max(...points.map((p) => p[0]));
+  let d0 = Math.min(...points.map((p) => p[1]));
+  let d1 = Math.max(...points.map((p) => p[1]));
+  const margin = (d1 - d0) * 0.05 || 0.01;
+
+  d0 -= margin;
+  d1 += margin;
+
+  const x = (t) => pad.l + (t / t1) * (W - pad.l - pad.r);
+  const y = (d) => H - pad.b - ((d - d0) / (d1 - d0)) * (H - pad.t - pad.b);
+  const chart = svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart', role: 'img', 'aria-label': `${c.craft} camera distance over time` });
+
+  // The phases, from the first rate's samples: a band each, labelled.
+  const first = c.traces[rates[0]];
+  let start = 0;
+
+  first.forEach((p, i) => {
+    const next = first[i + 1];
+
+    if (next && next[2] === p[2])
+      return;
+
+    const end = p[0];
+
+    chart.append(svg('rect', { x: x(start), y: pad.t, width: Math.max(0, x(end) - x(start)), height: H - pad.t - pad.b, class: `band band${i % 2}` }));
+    chart.append(svg('text', { x: (x(start) + x(end)) / 2, y: H - 6, class: 'axis', 'text-anchor': 'middle' }, p[2]));
+    start = end;
+  });
+
+  for (const d of [d0 + margin, (d0 + d1) / 2, d1 - margin])
+  {
+    chart.append(svg('line', { x1: pad.l, x2: W - pad.r, y1: y(d), y2: y(d), class: 'grid' }));
+    chart.append(svg('text', { x: pad.l - 4, y: y(d) + 4, class: 'axis', 'text-anchor': 'end' }, d.toFixed(2)));
+  }
+
+  rates.forEach((r, i) => {
+    const path = c.traces[r].map((p, j) => `${j ? 'L' : 'M'}${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join('');
+
+    chart.append(svg('path', { d: path, class: `trace trace${i}` }, undefined));
+  });
+
+  const key = rates.map((r, i) => el('span', { className: `key key${i}`, textContent: `${r} fps` }));
+
+  return el('figure', { className: 'chartBox' }, el('figcaption', {}, el('b', { textContent: c.craft }), ` on ${c.level} `, ...key), chart);
+}
+
+// Each attract demo, left with START in its opening cutscene (frame interpolation on, real speed); the main menu must come back and keep drawing.
+function demosView()
+{
+  const columns = [
+    ['Demo', 'The attract demo, in the order the main menu plays them', (r) => String(r.demo)],
+    ['Level', 'The level the demo plays', (r) => r.level],
+    ['START on frame', 'The opening cutscene frame START was pressed on', (r) => String(r.frame)],
+    ['', 'Whether the main menu came back and kept drawing', (r) => (r.ok ? 'ok' : 'FAIL')]
+  ];
+
+  const rows = data.speed.demos.map((r) => ({ ...r, failed: !r.ok }));
+
+  $('perf').replaceChildren(el('h2', { textContent: 'Attract demos: START, then back to the main menu' }), speedTable(columns, rows));
+}
+
+// Mod files dropped on the game window, and what the game must do with each.
+function dropsView()
+{
+  const columns = [
+    ['Dropped on', 'The screen the file was dropped on', (r) => r.where],
+    ['File', 'What was dropped', (r) => r.dropped],
+    ['Expected', 'What the game must do with it', (r) => r.expect],
+    ['Result', 'What went wrong, if anything', (r) => (r.problems.length ? r.problems.join('; ') : 'as expected')],
+    ['', 'Whether this drop passed', (r) => (r.problems.length ? 'FAIL' : 'ok')]
+  ];
+
+  const rows = data.speed.drops.map((r) => ({ ...r, failed: r.problems.length > 0 }));
+
+  $('perf').replaceChildren(el('h2', { textContent: 'Mod files dropped on the window' }), speedTable(columns, rows));
+}
+
+// One `smoke.py run` into this folder (runs.json): when it started and finished and how long it took; a run with no finish stopped early.
+function runView(r)
+{
+  const time = (s) => new Date(s * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const clock = (s) => new Date(s * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const took = (s) => `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  const what = `${r.sections === 'all' ? 'every section' : r.sections.replaceAll(',', ', ')}${r.filter ? `, only ${r.filter}` : ''}`;
+  const text = r.finished ? `${time(r.started)} → ${clock(r.finished)} (${took(r.seconds)})` : `${time(r.started)}, did not finish`;
+
+  return el('span', { className: 'run', textContent: text, title: `Run: ${what}` });
+}
+
 // ?run=<tag>/<platform> picks the run; without it, current/windows when there is one.
 async function start()
 {
@@ -521,6 +746,7 @@ async function start()
 
     $('summary').textContent = `${bad} of ${data.rows.length} failed`;
     $('made').textContent = `${data.tag} / ${data.platform}, compared ${live ? 'live' : data.made}`;
+    $('runs').replaceChildren(...(data.runs || []).map(runView));
   }
   else if (levelPerf)
   {

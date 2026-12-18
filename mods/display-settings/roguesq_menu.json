@@ -74,7 +74,7 @@
       "label_off": { "en": "SDR", "de": "SDR", "fr": "SDR" }, "label_on": { "en": "BRIGHT", "de": "HELL", "fr": "VIVES" },
       "min": 0, "max": 100, "step": 10 },
 
-    { "id": "ds_restart_note", "menu": "advanced", "type": "label", "note": true, "requires": "restart_required",
+    { "id": "ds_restart_note", "menu": "advanced", "type": "label", "note": true, "y": -160, "requires": "restart_required",
       "label": { "en": "RESTART REQUIRED", "de": "NEUSTART ERFORDERLICH", "fr": "REDEMARRAGE REQUIS" } },
     { "id": "ds_graphics_api", "menu": "advanced", "type": "cycle", "cycle": "graphics_api", "requires": ["front_end", "windows"],
       "label": { "en": "RENDERER BACKEND", "de": "RENDER-BACKEND", "fr": "MOTEUR DE RENDU" } },
@@ -100,7 +100,7 @@
     { "id": "ds_cutscene_draw_distance", "menu": "advanced", "type": "toggle", "toggle": "cutscene_draw_distance",
       "label_on":  { "en": "CUTSCENE DRAW DISTANCE: ON",  "de": "FILM-SICHTWEITE: AN",  "fr": "VUE DES CINEMATIQUES: OUI" },
       "label_off": { "en": "CUTSCENE DRAW DISTANCE: OFF", "de": "FILM-SICHTWEITE: AUS", "fr": "VUE DES CINEMATIQUES: NON" } },
-    { "id": "ds_vr_mode", "menu": "advanced", "type": "toggle", "toggle": "vr_mode", "requires": "openxr",
+    { "id": "ds_vr_mode", "menu": "advanced", "type": "toggle", "toggle": "vr_mode", "requires": ["openxr", "front_end"],
       "label_on":  { "en": "VR MODE: ON",  "de": "VR-MODUS: AN",  "fr": "MODE VR: OUI" },
       "label_off": { "en": "VR MODE: OFF", "de": "VR-MODUS: AUS", "fr": "MODE VR: NON" } },
     { "id": "ds_texture_filter", "menu": "advanced", "type": "cycle", "cycle": "texture_filter",

@@ -373,6 +373,13 @@ int mod_page_install(uint8_t* rdram, uint8_t parent);
 int mod_text_install(uint8_t* rdram, uint8_t parent);
 int mod_settings_install(uint8_t* rdram, uint8_t parent);
 void mods_image_load(uint8_t* rdram, recomp_context* ctx);
+
+// Front-end models drawn in the controller's place (mods_menu.cpp): a texture's pixels by name, RGBA5551 written into them, a model loaded from
+// frontend/controller/<name>, and one drawn this frame.
+uint32_t menu_texture(uint8_t* rdram, const std::string& name);
+void write_menu_texture(uint8_t* rdram, uint32_t data, const uint16_t* px, int w, int h);
+uint32_t load_menu_model(uint8_t* rdram, recomp_context* ctx, const std::string& name);
+void draw_menu_model(uint8_t* rdram, recomp_context* ctx, uint32_t mesh, bool still = false);
 bool mods_confirm(uint8_t* rdram, int e);
 void mods_pass(uint8_t* rdram, recomp_context* ctx);
 void mods_frame(uint8_t* rdram, recomp_context* ctx);

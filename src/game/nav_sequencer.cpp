@@ -213,6 +213,9 @@ struct NavRun
     uint8_t menu_id = 0;
     int stable = 0;
     int cursor_held = 0;
+
+    // The frame (s_watchdog) the menu counters last moved on: the input poll runs this step more than once a frame.
+    int counted_at = -1;
     uint32_t seen_title = 0;
     uint8_t seen_menu = 0;
     int pause_menu_seen = -1;
@@ -1104,6 +1107,8 @@ static void nav_menu(uint8_t* rdram, const char* st)
         return;
     }
 
+    if (s_menu_back) fprintf(stderr, "[nav] menu: back at the main menu (%d frames)\n", s_watchdog);
+
     s_menu_back = false;
 
     if (s_overlay != 1 && std::strncmp(st, "menu", 4) != 0) return;
@@ -1122,7 +1127,7 @@ static void nav_menu(uint8_t* rdram, const char* st)
 
         if (title_word != r.title_word || menu_id != r.menu_id || rs64_menu_confirms() != r.confirms || cutscene || new_state)
         {
-            fprintf(stderr, "[nav] menu: selected %s\n", path[s_step].c_str());
+            fprintf(stderr, "[nav] menu: selected %s (%d frames)\n", path[s_step].c_str(), s_watchdog);
 
             // Screens with their own input handler (the SHOWROOM hub) never reach rs64_nav_menu_page, so the clock starts when the change shows.
             if (s_final_read.exchange(false))
@@ -1139,6 +1144,8 @@ static void nav_menu(uint8_t* rdram, const char* st)
 
         // A transition can start late: keep watching, and press again only after a while.
         if (s_watchdog - r.pressed_at <= 120) return;
+
+        if (s_watchdog - r.pressed_at == 121) fprintf(stderr, "[nav] menu: no answer to A on %s, pressing again\n", path[s_step].c_str());
     }
 
     if (rdram[(0xCE730u + 0x95) ^ 3] == 0) {
@@ -1147,7 +1154,13 @@ static void nav_menu(uint8_t* rdram, const char* st)
         return;
     }
 
-    r.stable = (title_word == r.seen_title && menu_id == r.seen_menu) ? r.stable + 1 : 0;
+    const bool new_frame = r.counted_at != s_watchdog;
+
+    r.counted_at = s_watchdog;
+
+    if (title_word != r.seen_title || menu_id != r.seen_menu) r.stable = 0;
+    else if (new_frame) ++r.stable;
+
     r.seen_title = title_word;
     r.seen_menu = menu_id;
 
@@ -1174,7 +1187,9 @@ static void nav_menu(uint8_t* rdram, const char* st)
         return;
     }
 
-    if (++r.cursor_held < 10) return;
+    if (new_frame) ++r.cursor_held;
+
+    if (r.cursor_held < 10) return;
 
     r.cursor_held = 0;
     // Marked before the press goes down, or the game can read it first and only mark it on a later poll, after the confirm.

@@ -170,6 +170,11 @@ inline std::string condition_key(const std::string& c, const std::string& mod_id
 // Front-end page layout in the game's menu units (640 x 480, y 0 near the middle): the title and BACK stay where the game's OPTIONS has them.
 inline constexpr int kPageTitleY = 22, kPageBackY = 164;
 
+// A page note at y (its text about 13 units tall) drawn below the lines' top pushes them down; one above them, between the title and the first line, does not.
+inline bool note_needs_room(int note_y) {
+    return note_y + 13 > -144;
+}
+
 // Lines of a page between its title (or the note under it) and BACK: span = the last line's top below the first's.
 struct PageFit { int first; float scale; };
 
@@ -191,6 +196,66 @@ inline int row_offset(int base, int count, int i, int y) {
 
 inline int title_offset(int base, int count) {
     return kPageTitleY - base + 18 * (count - 8);
+}
+
+// How far the main menu's list is lifted so its last entry sits just above the bottom edge whatever the count (mods add and hide entries; every mod off
+// leaves four). The game already moves the list up 18 per entry (row_offset), so the last one is at base + 18 count - 36 - lift: kept at base + 2.
+inline int main_menu_lift(int count) {
+    return std::max(0, 18 * count - 38);
+}
+
+// A pause page's array (6-byte entries and a terminator) and what the game draws of it. The HUD's menu_elements (0x30 each from +0x264) grow into its
+// glyph pools' old room, moved to RS64_HR_PAUSE_GLYPHS (0x280 glyphs, toml_hooks.c), up to the menu state at +0x7BC: 28 lines. Our text leaves the game's own a margin.
+inline constexpr int kPauseMaxLines = (0x7BC - 0x264) / 0x30, kPauseMaxGlyphs = 0x200, kPauseStride = 0x100;
+
+// A row of a pause page: a native slider, its gap_after and the text the array carries (a submenu's or slider's label; other rows carry none).
+struct PauseRow { bool slider; int gap_after; std::string text; };
+
+// The rows a mod pause page drops, filled as build_pause_page does: title and spacer, the rows (a native slider takes four lines and a spacer, up to
+// three a page while they fit, else one line), keeping room for the spacer and BACK.
+inline std::vector<size_t> pause_page_dropped(const std::string& title, const std::vector<PauseRow>& rows)
+{
+
+    int entries = 0, lines = 0, glyphs = 0, sliders = 0;
+    const int max_entries = (kPauseStride - 2) / 6;
+
+    auto add = [&](bool drawn, size_t text, int reserve, int reserve_lines) {
+
+        if ((drawn && lines + 1 + reserve_lines > kPauseMaxLines) || glyphs + (int)text > kPauseMaxGlyphs || entries + 1 + reserve > max_entries) return false;
+
+        ++entries;
+        lines += drawn ? 1 : 0;
+        glyphs += (int)text;
+
+        return true;
+    };
+
+    add(true, title.size(), 0, 0);
+    add(false, 0, 0, 0);
+
+    std::vector<size_t> dropped;
+
+    for (size_t i = 0; i < rows.size(); ++i)
+    {
+        const PauseRow& r = rows[i];
+        const bool fits = lines + 4 + 1 <= kPauseMaxLines && entries + 5 + 2 <= max_entries;
+
+        if (r.slider && sliders < 3 && fits)
+        {
+            add(true, r.text.size(), 2, 1);
+            add(true, 0, 2, 1);
+            add(true, 0, 2, 1);
+            add(true, 0, 2, 1);
+            add(false, 0, 2, 1);
+            ++sliders;
+        } else if (!add(true, r.slider ? 0 : r.text.size(), 2, 1)) {
+            dropped.push_back(i);
+        }
+
+        if (i + 1 < rows.size() && r.gap_after >= 14) add(false, 0, 2, 1);
+    }
+
+    return dropped;
 }
 
 } // namespace rs64::menu

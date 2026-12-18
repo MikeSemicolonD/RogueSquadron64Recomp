@@ -53,11 +53,13 @@ Never ask the user to say when something is on screen; their message arrives sec
 - `pause_when_drawn(key)` for a model part or effect sprite, by light-preset key prefix (`r_pow`, `xwing#s0.p4`, `spr:explo_tex`).
 - `pause_when(addr, op=...)` for an RDRAM change (e.g. the pickup counter 0x80130B87).
 - `pause_at(<state>, 0)` for a state change.
-- `wait_log(regex)` once per real event. Don't chain a second `wait_log` for a state that may already have happened (or never will); check `status` / `frame_info` / a screenshot instead.
+- `wait_log(regex)` only when all three hold: the line is copied from the `fprintf` in `src/` (or a log of this same kind of run), nothing more from you is needed for the game to print it, and it can't have printed already. Pass the event's own failure line as `fail_pattern`. A state, a page or a "game is ready" moment is never a `wait_log`: use `pause_at`, `status` or a screenshot. Never chain a second `wait_log` for a state that may already have happened.
+- A line printed only by a boot target's run (`[nav] step=N state=...`, `[nav] level N reached`) never prints in a launch without `ROGUESQ_BOOT_TARGET`.
 - Send a `wait_log` or `pause_at` alone and read its result before sending `step`, `screenshot` or `pause_now`. Calls batched behind a wait that fails run on the wrong screen. Batching step + screenshot pairs on a confirmed held frame is fine.
 
 ## Driving menus
 
+- To open a front-end page: `launch(skip_intro=true)`, then at once one `call("nav", {"menu": "OPTIONS/CONTROLLER SETTINGS/BINDINGS"})`: the whole path of exact labels from MAIN MENU in a single call, since every call first backs out to the main menu. Front end only (in a mission it is accepted and does nothing). Read labels with `menu()` instead of guessing. It returns before walking the menus. Then `wait_log("\\[nav\\] menu: path done", fail_pattern="\\[nav\\] stuck")` (the path's last A press) and `step(60, clock="nav")` until the page has swept in (about 200 nav frames), then one screenshot. Don't wait for the main menu first: the nav walks there itself, and an idle main menu falls into the attract demo. One page further on, press or scroll from where you are instead of a new `nav`.
 - Lost in the front end: `menu()` gives the page title, its entries (BACK included), the cursor row and `path`, the pages from MAIN MENU to here (depth = its length). B backs out one page; the path shortens with it.
 - Read the cursor from RDRAM instead of judging highlights in screenshots. Main menu: byte 0x800CE7C4 (START 0, OPTIONS 1, MULTIPLAYER 2, MODS 3, QUIT 4).
 - Wait until `menu.main` frame ~150 before input; the slide-in eats presses. Move with 2-frame stick taps (`press(stick=[0, -1], frames=2)`, then step ~20); 6-frame holds auto-repeat.

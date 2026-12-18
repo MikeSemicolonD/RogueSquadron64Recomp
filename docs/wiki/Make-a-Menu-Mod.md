@@ -54,6 +54,6 @@ Without a code mod, a button can't:
 
 Always:
 
-- Menus fit 12 lines; a new page holds 11 buttons plus BACK; pause menus about 16 lines.
+- Menus fit 12 lines; a new page holds 11 buttons plus BACK; pause menus about 18 lines before a page runs off the emblem.
 - Pause menu titles can't change.
 - The menu font has capitals, numbers and some punctuation only.

@@ -294,9 +294,61 @@ def session(out, env, body, speed, record=None, settings=None, isolate=False):
             os.remove(leftover)
 
     shutil.rmtree(game.session_dir, ignore_errors=True)
-    print(f"{'ERROR at' if error else 'done, last'} {os.path.relpath(game.target_dir, OUT)}", flush=True)
+    print(f"{progress(game.target_dir)}{'ERROR at' if error else 'done, last'} {os.path.relpath(game.target_dir, OUT)}", flush=True)
 
     return error is None
+
+
+# The run's progress: when it started, the sections it runs in order, when each was first reached, and how long each took in the last finished run.
+PROGRESS = {"started": 0.0, "sections": [], "reached": {}, "before": {}}
+
+# The order run() plays the sections in.
+RUN_ORDER = ["boot", "levels", "changes", "menus", "pause", "cutscenes", "perf", "memory", "camera", "old_mods", "all_mods", "drops", "demos", "surround",
+             "audio", "sliders", "achievements"]
+
+SECTION_OF_FOLDER = [("boot", "boot"), ("level", "levels"), ("changes_", "changes"), ("menu_", "menus"), ("pause_", "pause"), ("cutscene_", "cutscenes"),
+                     ("perf_", "perf"), ("memory_", "memory"), ("vram_", "memory"), ("camera_", "camera"), ("slider_", "sliders"), ("old_mods_", "old_mods"),
+                     ("all_mods_", "all_mods"), ("drops", "drops"), ("demos", "demos"), ("audio_", "audio"), ("surround", "surround"),
+                     ("achievements_", "achievements")]
+
+
+def progress(target_dir):
+    """'[perf 7/17] 0:31:40, ~0:14:05 left ' for a target folder of the run: its section, the time so far and, from the last finished run's section times,
+    an estimate of the rest (left out until a run has recorded them)."""
+
+    if not PROGRESS["started"]:
+        return ""
+
+    folder = os.path.relpath(target_dir, OUT).replace("\\", "/").split("/")[2:3] or [""]
+    section = next((s for prefix, s in SECTION_OF_FOLDER if folder[0].startswith(prefix)), None)
+    now = time.time()
+    order = PROGRESS["sections"]
+
+    if section:
+        PROGRESS["reached"].setdefault(section, now)
+
+    if section not in order:
+        return ""
+
+    before = PROGRESS["before"]
+    i = order.index(section)
+    left = ""
+
+    # A section the last run didn't reach on this platform counts as none.
+    if before:
+        rest = sum(before.get(s, 0) for s in order[i + 1:]) + max(0, before.get(section, 0) - (now - PROGRESS["reached"][section]))
+        left = f", ~{format_duration(rest)} left"
+
+    return f"[{section} {i + 1}/{len(order)}] {format_duration(now - PROGRESS['started'])}{left} "
+
+
+def section_seconds(finished):
+    """How long each section took: from when it was first reached to when the next one was, the last to the run's end."""
+
+    reached = sorted(PROGRESS["reached"].items(), key=lambda kv: kv[1])
+    ends = [t for _, t in reached[1:]] + [finished]
+
+    return {s: round(end - t) for (s, t), end in zip(reached, ends)}
 
 
 def enter(game, target_dir, clear=True):
@@ -525,10 +577,20 @@ def drops_run(out, build, release):
     old_build = os.path.join(released_mods(release), "any_craft.nrm")
     new_build = os.path.join(built, "any_craft.nrm")
 
+    steps = []
+
     def body(game):
 
         enter(game, target)
         problems = []
+
+        # Each drop and what the game should do with it; a step passes when it adds no problem.
+        def step(where, dropped, expect, check):
+
+            before = len(problems)
+
+            check()
+            steps.append({"where": where, "dropped": dropped, "expect": expect, "problems": problems[before:]})
 
         def menu():
 
@@ -581,44 +643,64 @@ def drops_run(out, build, release):
 
             press_until("a", lambda m: m.get("depth") == 1, "BACK from a drop page")
 
-        # The boot target opens OPTIONS, where a drop is ignored; B goes back to the main menu.
-        wait_menu(lambda m: m.get("title") == "OPTIONS", "OPTIONS")
-        drop(new_mod, r"\[mods\] drop ignored outside the main menu and MODS: .*always_gold", "a drop on OPTIONS")
-        press_until("b", lambda m: m.get("depth") == 1, "B on OPTIONS")
+        def on_options():
 
-        if drop(new_mod, r"\[mods\] drop: always_gold \S+ staged as always_gold\.nrm", "a new mod on the main menu"):
-            if wait_menu(lambda m: m.get("entries") == ["BACK"] and m.get("title") == "MODS", "a new mod's result page"):
-                back_to_main()
+            # The boot target opens OPTIONS, where a drop is ignored; B goes back to the main menu.
+            wait_menu(lambda m: m.get("title") == "OPTIONS", "OPTIONS")
+            drop(new_mod, r"\[mods\] drop ignored outside the main menu and MODS: .*always_gold", "a drop on OPTIONS")
+            press_until("b", lambda m: m.get("depth") == 1, "B on OPTIONS")
 
-        if drop(same_mod, r"\[mods\] drop: invincibility\.nrm \(invincibility\) kind 1", "an installed mod on the main menu"):
-            if wait_menu(lambda m: m.get("entries") == ["BACK"], "an installed mod's result page"):
-                back_to_main()
+        def new_on_main():
 
-        # The released build first, then this one: a newer version of an installed mod asks before it replaces it.
-        if drop(old_build, r"\[mods\] drop: any_craft \S+ staged as any_craft\.nrm", "the released any_craft"):
-            if wait_menu(lambda m: m.get("entries") == ["BACK"], "the released any_craft's result page"):
-                back_to_main()
-
-        if drop(new_build, r"\[mods\] drop: any_craft\.nrm \(any_craft\) kind 2", "a newer build of an installed mod"):
-            # YES installs it, then the main menu reports the install on a page of its own.
-            if wait_menu(lambda m: m.get("entries") == ["YES", "NO"] and m.get("title", "").endswith("?"), "the update prompt"):
-                if press_until("a", lambda m: m.get("entries") == ["BACK"], "YES on the update prompt"):
+            if drop(new_mod, r"\[mods\] drop: always_gold \S+ staged as always_gold\.nrm", "a new mod on the main menu"):
+                if wait_menu(lambda m: m.get("entries") == ["BACK"] and m.get("title") == "MODS", "a new mod's result page"):
                     back_to_main()
 
-                if "any_craft 2.1.1 staged" not in game.log_tail(60):
-                    problems.append("YES on the update prompt installed nothing")
+        def installed_on_main():
 
-        game.call("nav", {"menu": "MODS"})
-        wait_menu(lambda m: m.get("title") == "MODS" and len(m.get("entries", [])) > 2, "the MODS page")
+            if drop(same_mod, r"\[mods\] drop: invincibility\.nrm \(invincibility\) kind 1", "an installed mod on the main menu"):
+                if wait_menu(lambda m: m.get("entries") == ["BACK"], "an installed mod's result page"):
+                    back_to_main()
 
-        if drop(new_mod, r"\[mods\] drop: always_gold\.nrm \(always_gold\) kind 1", "a mod on the MODS page"):
-            time.sleep(1)
+        def released_on_main():
 
-            if menu().get("title") != "MODS":
-                problems.append(f"a drop on MODS left the page for {menu().get('title')}")
+            if drop(old_build, r"\[mods\] drop: any_craft \S+ staged as any_craft\.nrm", "the released any_craft"):
+                if wait_menu(lambda m: m.get("entries") == ["BACK"], "the released any_craft's result page"):
+                    back_to_main()
+
+        def newer_on_main():
+
+            if drop(new_build, r"\[mods\] drop: any_craft\.nrm \(any_craft\) kind 2", "a newer build of an installed mod"):
+                # YES installs it, then the main menu reports the install on a page of its own.
+                if wait_menu(lambda m: m.get("entries") == ["YES", "NO"] and m.get("title", "").endswith("?"), "the update prompt"):
+                    if press_until("a", lambda m: m.get("entries") == ["BACK"], "YES on the update prompt"):
+                        back_to_main()
+
+                    if "any_craft 2.1.1 staged" not in game.log_tail(60):
+                        problems.append("YES on the update prompt installed nothing")
+
+        def on_mods():
+
+            game.call("nav", {"menu": "MODS"})
+            wait_menu(lambda m: m.get("title") == "MODS" and len(m.get("entries", [])) > 2, "the MODS page")
+
+            if drop(new_mod, r"\[mods\] drop: always_gold\.nrm \(always_gold\) kind 1", "a mod on the MODS page"):
+                time.sleep(1)
+
+                if menu().get("title") != "MODS":
+                    problems.append(f"a drop on MODS left the page for {menu().get('title')}")
+
+        step("OPTIONS", "a new mod", "ignored", on_options)
+        step("main menu", "a new mod", "installed, with a page saying so", new_on_main)
+        step("main menu", "a mod already installed", "a page saying it is installed", installed_on_main)
+
+        # The released build first, then this one: a newer version of an installed mod asks before it replaces it.
+        step("main menu", "the released Any Craft", "installed, with a page saying so", released_on_main)
+        step("main menu", "a newer build of Any Craft", "asks to update; YES installs it", newer_on_main)
+        step("MODS", "a mod", "installed without leaving the page", on_mods)
 
         with open(os.path.join(target, "drops.json"), "w") as f:
-            json.dump({"problems": problems, "log": [line for line in game.log_tail(400).splitlines() if "[mods]" in line] if problems else []}, f, indent=1)
+            json.dump({"problems": problems, "steps": steps, "log": [line for line in game.log_tail(400).splitlines() if "[mods]" in line] if problems else []}, f, indent=1)
 
     # Idling on the main menu starts the attract demo, which a faster clock reaches between drops. The boot target keeps the nav sequencer on for the nav call.
     session(out, {"ROGUESQ_BOOT_TARGET": "menu:OPTIONS"}, body, 2)
@@ -631,6 +713,7 @@ def demos_run(out, frames):
 
     target = os.path.join(out, "demos")
     problems = []
+    demos = []
 
     def body(game):
 
@@ -638,6 +721,10 @@ def demos_run(out, frames):
 
         for i, frame in enumerate(frames):
             game.call("pause_at", {"clock": "cutscene", "frame": frame, "next": i > 0, "timeout_s": 240}, 255)
+
+            level = int(game.call("rdram_read", {"addr": 0x80130B70, "size": 4})["hex"], 16)
+
+            demos.append({"demo": i + 1, "level": LEVEL_NAMES.get(level, f"level {level}"), "frame": frame, "ok": False})
             game.call("press", {"buttons": ["start"], "frames": 3})
             game.call("resume")
 
@@ -648,13 +735,15 @@ def demos_run(out, frames):
                 problems.append(f"demo {i + 1}: the main menu stopped after START on cutscene frame {frame}")
                 raise
 
+            demos[-1]["ok"] = True
             game.call("resume")
 
     # At --speed 16 the render target release never froze, so this runs at real speed.
-    session(out, {"ROGUESQ_BOOT_TARGET": "menu"}, body, 1, settings={"frameInterpolation": True, "targetFramerate": 60})
-
-    with open(os.path.join(target, "demos.json"), "w") as f:
-        json.dump({"problems": problems}, f, indent=1)
+    try:
+        session(out, {"ROGUESQ_BOOT_TARGET": "menu"}, body, 1, settings={"frameInterpolation": True, "targetFramerate": 60})
+    finally:
+        with open(os.path.join(target, "demos.json"), "w") as f:
+            json.dump({"problems": problems, "demos": demos}, f, indent=1)
 
 
 def released_mods(release):
@@ -1009,9 +1098,9 @@ def boot_run(out, clocks, speed):
     session(out, {"ROGUESQ_CINE_FASTFWD": "0"}, body, speed)
 
 
-def level_chain(out, ids, frames, speed, pause_pages=(), pause_skip=(), record_name="levels.rec", isolate=False):
-    """Every level in one launch: each mission is held for its shots, its pause settings pages cycled (pause_settings_cycle), then aborted to SELECT LEVEL
-    and the next one started (ROGUESQ_NAV_CHAIN). A level that fails is skipped and the chain relaunched at the one after it."""
+def level_chain(out, ids, frames, speed, pause_pages=(), pause_skip=(), pause_level=None, record_name="levels.rec", isolate=False):
+    """Every level in one launch: each mission is held for its shots, then aborted to SELECT LEVEL and the next one started (ROGUESQ_NAV_CHAIN); level
+    pause_level also has its pause settings pages cycled (pause_settings_cycle). A level that fails is skipped and the chain relaunched at the one after it."""
 
     remaining = list(ids)
 
@@ -1027,7 +1116,7 @@ def level_chain(out, ids, frames, speed, pause_pages=(), pause_skip=(), record_n
                 try:
                     hold(game, "ingame",[(f, "", None) for f in frames], True, after_restart=i > 0)
 
-                    if pause_pages:
+                    if pause_pages and level == pause_level:
                         pause_settings_cycle(game, frames[-1] + 30, pause_pages, pause_skip)
                 except MissionEnded as e:
                     with open(os.path.join(game.target_dir, "ended.txt"), "w", encoding="utf-8") as f:
@@ -1122,7 +1211,7 @@ def cutscene_chain(out, cheats, viewer_path, frames, speed):
         # The viewer takes over before the nav sees a menu change, so "path done" never comes: wait for its parent page, then hold from the next cutscene start.
         enter(game, os.path.join(out, "cutscene_viewer"))
         parent = viewer_path.split("/")[-2]
-        wait_nav(game, rf"\[nav\] menu: selected {re.escape(parent)}$", from_start=True)
+        wait_nav(game, rf"\[nav\] menu: selected {re.escape(parent)} \(\d+ frames\)$", from_start=True)
         info = game.call("frame_info")
 
         # restarts leaves out a clock's first start, so with no cutscene yet (the intro skipped) the first movie would count as 0.
@@ -1194,8 +1283,20 @@ def run(args):
 
     # The emulator's 4 cores starve the MCP bridge at 16x (no ping reply in 10 s); 4x keeps it answering.
     speed = args.speed or (4 if platform == "android" else 16)
-    stage(args.build)
     out = os.path.join(OUT, args.tag, args.platform)
+    started = time.time()
+    run_sections = "all" if args.sections == ",".join(SECTIONS) else args.sections
+    runs_path = os.path.join(out, "runs.json")
+    before = {}
+
+    # Each section's time from the latest run that played it whole; a --filter run plays only part of one, so it shows no estimate.
+    for r in load_json(runs_path) if os.path.exists(runs_path) and not args.filter else []:
+        if r.get("sectionSeconds") and not r.get("filter"):
+            before.update(r["sectionSeconds"])
+
+    PROGRESS.update(started=started, sections=[s for s in RUN_ORDER if s in args.sections.split(",")], reached={}, before=before)
+    record_run(out, {"started": started, "sections": run_sections, "filter": args.filter})
+    stage(args.build)
     sections = args.sections.split(",")
 
     for name in (COMBOS_SEEN, COMBOS_MISSING):
@@ -1223,7 +1324,9 @@ def run(args):
     if "levels" in sections:
         ids = [i for i in m["levels"]["ids"] if wanted(f"level{i:02d}")]
         chain = [i for i in ids if i != 20]
-        level_args = (m["levels"]["frames"], speed, m["levels"].get("pause_pages", ()), m["levels"].get("pause_skip", ()))
+        # The pause settings pages are cycled once, in the run's first level: the other levels' shots check the level itself.
+        pause_pages = m["levels"].get("pause_pages", ())
+        level_args = (m["levels"]["frames"], speed, pause_pages, m["levels"].get("pause_skip", ()), ids[0] if ids else None)
 
         # On Windows two games, each in its own copy of the game folder, play half the levels at once; the MCP runs a second game only there.
         if platform == "windows" and len(chain) > 1:
@@ -1239,7 +1342,7 @@ def run(args):
             level_chain(out, chain, *level_args)
 
         if 20 in ids:
-            one_level(20, [(f, "", None) for f in m["levels"]["frames"]], m["levels"].get("pause_pages", ()))
+            one_level(20, [(f, "", None) for f in m["levels"]["frames"]], pause_pages if ids[0] == 20 else ())
 
     # Per level: the control run, then all visual changes, then all sim changes, each one launch.
     if "changes" in sections:
@@ -1294,11 +1397,16 @@ def run(args):
     if "memory" in sections and (platform in ("windows", "android") or (platform == "linux" and not WINDOWS)):
         mem = m["memory"]
 
-        if wanted(f"memory_level{mem['level']:02d}"):
-            memory_run(out, mem["level"], mem["loops"], mem["at"], speed)
+        # --filter memory_level<id> loops that one level instead, a few minutes, for a check before a commit.
+        if wanted("memory_chain"):
+            memory_run(out, "memory_chain", mem["levels"], mem["rounds"], mem["at"], speed)
+        else:
+            for level in mem["levels"]:
+                if wanted(f"memory_level{level:02d}"):
+                    memory_run(out, f"memory_level{level:02d}", [level], mem["loops"], mem["at"], speed)
 
-        if platform == "windows" and wanted(f"vram_level{mem['level']:02d}"):
-            vram_run(out, mem["level"], speed)
+        if platform == "windows" and wanted(f"vram_level{mem['vram_level']:02d}"):
+            vram_run(out, mem["vram_level"], speed)
 
     if "camera" in sections:
         cam = m["camera"]
@@ -1353,6 +1461,28 @@ def run(args):
             achievements_run(out, runs, args.build, speed)
 
     report_combos(out)
+
+    finished = time.time()
+
+    record_run(out, {"started": started, "finished": finished, "seconds": round(finished - started), "sections": run_sections, "filter": args.filter,
+                     "sectionSeconds": section_seconds(finished)})
+    print(f"run took {format_duration(finished - started)}")
+
+
+def record_run(out, entry):
+    """Adds this run to <out>/runs.json, or replaces its own entry (same start) once it finishes. A run that dies keeps its start and no finish."""
+
+    path = os.path.join(out, "runs.json")
+    runs = [r for r in (load_json(path) if os.path.exists(path) else []) if r["started"] != entry["started"]]
+
+    os.makedirs(out, exist_ok=True)
+
+    with open(path, "w") as f:
+        json.dump(runs + [entry], f, indent=1)
+
+
+def format_duration(seconds):
+    return f"{int(seconds) // 3600}:{int(seconds) % 3600 // 60:02d}:{int(seconds) % 60:02d}"
 
 
 def report_combos(out):
@@ -1478,11 +1608,12 @@ def other_gpu(cur_data, base_data):
     return f", baseline on {a['gpu']} {a['api']} driver {a['driver']}"
 
 
-def memory_run(out, level, loops, at, speed):
-    """One launch that plays `level` `loops` times through the nav chain, reading the game's private bytes on mission frame `at` of each loop into
-    memory_level<id>/memory.json. A leak shows as growth from loop to loop. RT64's GPU memory and the GPU and driver are recorded beside them, for information."""
+def memory_run(out, folder, levels, rounds, at, speed):
+    """One launch that plays every level in `levels` in turn, `rounds` times over, through the nav chain, reading the game's private bytes on mission frame
+    `at` of each into <folder>/memory.json (one list per round, a value per level). A leak shows as the same level using more each round. RT64's GPU
+    memory and the GPU and driver are recorded beside them, for information."""
 
-    path = os.path.join(out, f"memory_level{level:02d}", "memory.json")
+    path = os.path.join(out, folder, "memory.json")
 
     def body(game):
 
@@ -1490,21 +1621,27 @@ def memory_run(out, level, loops, at, speed):
         samples = []
         gpu_mb = []
 
-        for i in range(loops):
-            game.call("pause_at", {"clock": "ingame", "frame": at, "timeout_s": 240, "next": i > 0}, 255)
-            samples.append(game_memory(game))
-            gpu_mb.append(gpu_mem_mb(game.log_path))
+        for r in range(rounds):
+            samples.append([])
+            gpu_mb.append([])
 
-            with open(path, "w") as f:
-                json.dump({"at": at, "private_bytes": samples, "gpu_mb": gpu_mb, "gpu": gpu_of(game.log_path)}, f, indent=1)
+            for i, level in enumerate(levels):
+                game.call("pause_at", {"clock": "ingame", "frame": at, "timeout_s": 240, "next": r > 0 or i > 0}, 255)
+                samples[-1].append(game_memory(game))
+                gpu_mb[-1].append(gpu_mem_mb(game.log_path))
 
-            print(f"memory loop {i + 1}/{loops}: {samples[-1] / 2**20:.0f} MB, GPU {gpu_mb[-1]} MB", flush=True)
-            game.call("resume")
+                with open(path, "w") as f:
+                    json.dump({"at": at, "levels": levels, "rounds": samples, "gpu_rounds": gpu_mb, "gpu": gpu_of(game.log_path)}, f, indent=1)
 
-            if i + 1 < loops:
-                game.call("nav", {"next_level": level})
+                print(f"memory round {r + 1}/{rounds} level {level}: {samples[-1][-1] / 2**20:.0f} MB, GPU {gpu_mb[-1][-1]} MB", flush=True)
+                game.call("resume")
 
-    env = {"ROGUESQ_BOOT_TARGET": f"abort:{level}", "ROGUESQ_NAV_CHAIN": "1", "ROGUESQ_LS_EACH_MISSION": "1", "ROGUESQ_LOG_GPU_MEM": "1"}
+                following = levels[i + 1] if i + 1 < len(levels) else levels[0] if r + 1 < rounds else None
+
+                if following is not None:
+                    game.call("nav", {"next_level": following})
+
+    env = {"ROGUESQ_BOOT_TARGET": f"abort:{levels[0]}", "ROGUESQ_NAV_CHAIN": "1", "ROGUESQ_LS_EACH_MISSION": "1", "ROGUESQ_LOG_GPU_MEM": "1"}
     session(out, env, body, speed, os.path.join(out, "memory.rec"))
 
 
@@ -1671,6 +1808,33 @@ def memory_growth(samples):
     return median / 2**20
 
 
+def chain_growth(rounds):
+    """Median MB that private bytes grow per mission played: a level's growth from one round of the chain to the next, over every level, divided by the
+    missions a round plays, leaving out the first round (it fills caches); None below three rounds. The GPU allocator's one ~64 MB step lands on one level and
+    leaves the median alone. Per mission, so MEMORY_GROWTH_MB means what it does for one level's loops."""
+
+    if len(rounds) < 3:
+        return None
+
+    steps = sorted(b - a for prev, last in zip(rounds[1:], rounds[2:]) for a, b in zip(prev, last))
+    mid = len(steps) // 2
+
+    return (steps[mid] if len(steps) % 2 else (steps[mid - 1] + steps[mid]) / 2) / 2**20 / len(rounds[0])
+
+
+def memory_summary(data):
+    """A memory.json's (growth MB, end MB): a chain of rounds over the levels, or one level's loops; growth None when too few rounds or loops."""
+
+    if "rounds" in data:
+        last = [v for r in data["rounds"] for v in r][-1:] or [0]
+
+        return chain_growth(data["rounds"]), last[0] / 2**20
+
+    samples = data.get("private_bytes") or [0]
+
+    return memory_growth(samples), samples[-1] / 2**20
+
+
 def perf_run(out, level, preset, at, seconds):
     """One launch with a repo video preset merged over the pinned profile: run at 16x to mission frame `at` to line the runs up, then at real speed for `seconds` and RT64's last
     120 frame times read into perf_level<id>_<preset>/perf.json."""
@@ -1715,8 +1879,8 @@ def camera_distance(game):
 
 def camera_run(out, level, craft, cheats, at, rate, spec, speed):
     """One launch of `craft` on `level` with the game logic at `rate` fps: from mission second `at`, each phase {name, buttons, seconds} holds its buttons
-    and samples the camera-to-craft distance ten times a game second; the samples of its last spec["settle"] seconds are kept. Results for each rate are merged
-    into camera_level<id>_craft<id>/camera.json, so the 30 and 240 fps runs can be compared."""
+    and samples the camera-to-craft distance ten times a game second, then every frame over its last spec["settle"] seconds, whose samples are kept. Results
+    for each rate are merged into camera_level<id>_craft<id>/camera.json, so the 30 and 240 fps runs can be compared, and every sample into camera_trace.json."""
 
     path = os.path.join(out, f"camera_level{level:02d}_craft{craft:02d}", "camera.json")
 
@@ -1726,6 +1890,8 @@ def camera_run(out, level, craft, cheats, at, rate, spec, speed):
         game.call("pause_at", {"clock": "mission", "frame": round(at * rate), "timeout_s": 240}, 255)
         chunk = max(1, rate // 10)
         result = {}
+        trace = []
+        frame = 0
 
         for phase in spec["phases"]:
             name, buttons, seconds = phase["name"], phase["buttons"], phase["seconds"]
@@ -1735,18 +1901,28 @@ def camera_run(out, level, craft, cheats, at, rate, spec, speed):
 
             samples = []
             craft = []
-            steps = round(seconds * rate / chunk)
-            keep = round(spec["settle"] * rate / chunk)
+            total = round(seconds * rate)
+            settle_from = total - round(spec["settle"] * rate)
+            done = 0
 
-            for i in range(steps):
-                game.call("step", {"frames": chunk, "clock": "mission", "timeout_s": 120}, 135)
+            # Ten samples a game second, then every frame over the kept last `settle` seconds, where jitter from one frame to the next shows.
+            while done < total:
+                n = 1 if done >= settle_from else min(chunk, settle_from - done)
 
-                if i >= steps - keep:
-                    distance, pos = camera_distance(game)
+                game.call("step", {"frames": n, "clock": "mission", "timeout_s": 120}, 135)
+                done += n
+                frame += n
 
-                    if distance is not None:
-                        samples.append(distance)
-                        craft.append(pos)
+                distance, pos = camera_distance(game)
+
+                if distance is None:
+                    continue
+
+                trace.append([round(frame / rate, 4), round(distance, 5), name])
+
+                if done > settle_from:
+                    samples.append(distance)
+                    craft.append(pos)
 
             if buttons:
                 game.call("release")
@@ -1763,6 +1939,14 @@ def camera_run(out, level, craft, cheats, at, rate, spec, speed):
 
         with open(path, "w") as f:
             json.dump(data, f, indent=1)
+
+        # [game seconds from `at`, distance, phase] per sample, for the report's chart.
+        trace_path = os.path.join(os.path.dirname(path), "camera_trace.json")
+        traces = load_json(trace_path) if os.path.exists(trace_path) else {}
+        traces[str(rate)] = trace
+
+        with open(trace_path, "w") as f:
+            json.dump(traces, f)
 
     # The fresh pilot's hangar does not show every craft the level approves, so the boot takes the level's own craft and the mission flies the forced one.
     env = {"ROGUESQ_BOOT_TARGET": f"level:{level}", "ROGUESQ_FORCE_CRAFT": str(craft)}
@@ -1851,6 +2035,15 @@ def stat_same(k, a, b):
     return a == b
 # A preset whose average frame time grew by more than this fraction fails.
 PERF_SLOWER = 0.15
+
+# Level names by gCurrentLevel, for the report.
+LEVEL_NAMES = {0: "Ambush at Mos Eisley", 1: "Rendezvous on Barkhesh", 2: "The Search for the Nonnah", 3: "Defection at Corellia", 4: "Liberation of Gerrard V",
+               5: "The Jade Moon", 6: "Imperial Construction Yards", 7: "Assault on Kile II", 8: "Rescue on Kessel", 9: "Prisons of Kessel",
+               10: "Battle Above Taloraan", 11: "Escape from Fest", 12: "Blockade on Chandrila", 13: "Raid on Sullust", 14: "Moff Seerdon's Revenge",
+               15: "The Battle of Calamari", 16: "Beggar's Canyon", 17: "The Death Star Trench Run", 18: "The Battle of Hoth", 20: "Chicken"}
+
+# Craft names by the craft id (PlayerCraft).
+CRAFT_NAMES = ["X-wing", "Y-wing", "A-wing", "V-wing", "Snowspeeder", "Millennium Falcon", "TIE Interceptor", "T-16 Skyhopper", "Naboo Starfighter"]
 
 # A shot in the run with none in the baseline: shown as new, not failed.
 NEW_SHOT = "new, not in the baseline"
@@ -1996,6 +2189,14 @@ def compare_rows(baseline, tag, platform):
         slower = (after > before * (1 + PERF_SLOWER)) and not note
         rows.append((f"{rel} ({1000 / before:.0f} -> {1000 / after:.0f} fps{note})", None, [f"frame time +{after / before - 1:.0%}"] if slower else []))
 
+    # A frame rate the baseline has none of is shown as new, like a new shot.
+    for root, _, files in os.walk(cur):
+        rel = os.path.relpath(os.path.join(root, "perf.json"), cur)
+
+        if "perf.json" in files and not os.path.exists(os.path.join(base, rel)):
+            after = load_json(os.path.join(cur, rel)).get("present", {}).get("avg")
+            rows.append((f"{rel} ({1000 / after:.0f} fps)" if after else rel, None, [NEW_SHOT] if after else ["no frame times"]))
+
     # The baseline's growth is shown alongside.
     for root, _, files in os.walk(cur):
         if "memory.json" not in files:
@@ -2004,7 +2205,7 @@ def compare_rows(baseline, tag, platform):
         rel = os.path.relpath(os.path.join(root, "memory.json"), cur)
 
         def growth(path):
-            return memory_growth(load_json(path)["private_bytes"]) if os.path.exists(path) else None
+            return memory_summary(load_json(path))[0] if os.path.exists(path) else None
 
         after = growth(os.path.join(cur, rel))
         before = growth(os.path.join(base, rel))
@@ -2017,7 +2218,12 @@ def compare_rows(baseline, tag, platform):
         cur_data = load_json(os.path.join(cur, rel))
         base_data = load_json(os.path.join(base, rel)) if os.path.exists(os.path.join(base, rel)) else {}
         gpu_mb = [v for v in cur_data.get("gpu_mb", []) if v is not None]
-        gpu_growth = memory_growth([v * 2**20 for v in gpu_mb]) if len(gpu_mb) == len(cur_data["private_bytes"]) else None
+
+        if "rounds" in cur_data:
+            gpu_rounds = cur_data.get("gpu_rounds", [])
+            gpu_growth = chain_growth([[v * 2**20 for v in r] for r in gpu_rounds]) if all(None not in r for r in gpu_rounds) else None
+        else:
+            gpu_growth = memory_growth([v * 2**20 for v in gpu_mb]) if len(gpu_mb) == len(cur_data["private_bytes"]) else None
         gpu = f", GPU {gpu_growth:+.1f} MB/loop" if gpu_growth is not None else ""
         was = f"{before:+.1f} -> " if before is not None else ""
         rows.append((f"{rel} ({was}{after:+.1f} MB/loop{gpu}{other_gpu(cur_data, base_data)})", None, [f"grows {after:.1f} MB per loop"] if after > MEMORY_GROWTH_MB else []))
@@ -2271,6 +2477,12 @@ def serve(args):
 
             pass
 
+        # The report's page, script and style change with the tool, so a browser must not keep an old copy.
+        def end_headers(self):
+
+            self.send_header("Cache-Control", "no-store")
+            super().end_headers()
+
         def send_json(self, value):
 
             body = json.dumps(value).encode("utf-8")
@@ -2348,8 +2560,10 @@ def report_data(cur, base, rows, cur_url, base_url):
 
         results.append(row)
 
+    runs_path = os.path.join(cur, "runs.json")
+
     return {"platform": os.path.basename(cur), "tag": os.path.basename(os.path.dirname(cur)), "made": time.strftime("%Y-%m-%d %H:%M"), "rows": results,
-            "speed": speed_tables(cur, base)}
+            "speed": speed_tables(cur, base), "runs": load_json(runs_path) if os.path.exists(runs_path) else []}
 
 
 def speed_tables(cur, base):
@@ -2367,9 +2581,8 @@ def speed_tables(cur, base):
     def memory(folder, name):
 
         path = os.path.join(folder, name, "memory.json")
-        samples = load_json(path).get("private_bytes") if os.path.exists(path) else None
 
-        return (memory_growth(samples), samples[-1] / 2**20) if samples else None
+        return memory_summary(load_json(path)) if os.path.exists(path) else None
 
     names = lambda prefix: sorted({n for f in (cur, base) if os.path.isdir(f) for n in os.listdir(f) if n.startswith(prefix)})
     perf = []
@@ -2381,15 +2594,78 @@ def speed_tables(cur, base):
         note = other_gpu(perf_data(cur, name), perf_data(base, name))
         slower = bool(a and b and a.get("avg") and b.get("avg") and b["avg"] > a["avg"] * (1 + PERF_SLOWER)) and not note
         fps = lambda t: round(1000 / t["avg"], 1) if t and t.get("avg") else None
-        perf.append({"name": name, "baseFps": fps(a), "fps": fps(b), "baseP99": a and a.get("p99"), "p99": b and b.get("p99"), "failed": slower or not b})
+        ids = re.match(r"perf_level(\d+)_", name)
+        perf.append({"name": name, "level": LEVEL_NAMES.get(int(ids.group(1)), name) if ids else name, "preset": name.rsplit("_", 1)[-1],
+                     "baseFps": fps(a), "fps": fps(b), "baseP99": a and a.get("p99"), "p99": b and b.get("p99"), "failed": slower})
 
     for name in names("memory_"):
         a = memory(base, name)
         b = memory(cur, name)
         mem.append({"name": name, "baseGrowth": a and round(a[0], 1), "growth": b and round(b[0], 1), "endMB": b and round(b[1]),
-                    "failed": not b or b[0] > MEMORY_GROWTH_MB})
+                    "failed": bool(b and b[0] is not None and b[0] > MEMORY_GROWTH_MB)})
 
-    return {"perf": perf, "memory": mem, "slowerLimit": PERF_SLOWER, "growthLimit": MEMORY_GROWTH_MB}
+    def found(folder, name, file):
+
+        path = os.path.join(folder, name, file)
+
+        return load_json(path) if os.path.exists(path) else None
+
+    vram = []
+
+    for name in names("vram_"):
+        a = found(base, name, "vram.json")
+        b = found(cur, name, "vram.json")
+        vram.append({"name": name, "baseMB": a and a["missionEndMB"], "mb": b and b["missionEndMB"], "msaa": b and b["msaa"], "failed": bool(b and b["missionEndMB"] > VRAM_MISSION_MB)})
+
+    # Each frame rate's slider values beside the 30 fps run's, which the others must match.
+    slider = []
+
+    for name in names("slider_"):
+        data = found(cur, name, "slider.json") or {}
+        ref = data.get("30")
+
+        for rate, r in data.items():
+            off = [way for way in ("left", "right") if ref and abs(r[way] - ref[way]) > SLIDER_SPREAD]
+            slider.append({"name": name, "rate": int(rate), "start": r["start"], "left": r["left"], "right": r["right"], "off": off, "failed": bool(off) or not ref})
+
+    surround = []
+
+    for name in names("surround"):
+        s = found(cur, name, "surround.json")
+
+        if s:
+            surround.append({"name": name, **s})
+
+    # Each craft's chase-camera distance per phase at each rate, beside its 30 fps run's.
+    camera = []
+
+    for name in names("camera_"):
+        data = found(cur, name, "camera.json") or {}
+        ids = re.match(r"camera_level(\d+)_craft(\d+)", name)
+        ref = data.get("30", {})
+
+        for phase in ref:
+            rates = {rate: data[rate][phase]["mean"] for rate in data if phase in data[rate]}
+            spread = max((abs(v / ref[phase]["mean"] - 1) for v in rates.values()), default=0) if ref[phase]["mean"] else 0
+            camera.append({"craft": CRAFT_NAMES[int(ids.group(2))] if ids else name, "level": LEVEL_NAMES.get(int(ids.group(1)), name) if ids else "",
+                           "phase": phase, "rates": rates, "spread": spread, "failed": spread > CAMERA_SPREAD})
+
+    # Every sample of each craft's runs, for the report's distance charts.
+    camera_traces = []
+
+    for name in names("camera_"):
+        traces = found(cur, name, "camera_trace.json")
+        ids = re.match(r"camera_level(\d+)_craft(\d+)", name)
+
+        if traces and ids:
+            camera_traces.append({"craft": CRAFT_NAMES[int(ids.group(2))], "level": LEVEL_NAMES.get(int(ids.group(1)), name), "traces": traces})
+
+    demos = (found(cur, "demos", "demos.json") or {}).get("demos", [])
+    drops = (found(cur, "drops", "drops.json") or {}).get("steps", [])
+
+    return {"perf": perf, "memory": mem, "vram": vram, "slider": slider, "surround": surround, "camera": camera, "cameraTraces": camera_traces, "demos": demos, "drops": drops,
+            "cameraSpread": CAMERA_SPREAD, "slowerLimit": PERF_SLOWER, "growthLimit": MEMORY_GROWTH_MB,
+            "vramLimit": VRAM_MISSION_MB, "sliderSpread": SLIDER_SPREAD, "surroundJump": SURROUND_MAX_JUMP, "surroundReach": SURROUND_REACH}
 
 
 def main():

@@ -32,6 +32,7 @@ namespace rs64::input {
 // Look* hold C-Up and point the stick while pressed (the game's look-around), for hats.
 // Throttle is a positional axis (full travel, dir picks which end is forward) that sets flight speed directly.
 // Roll* (a twist or rudder axis) drive stick X while the Roll button (R) is held, the game's pure roll; pitch stays on the stick.
+// ViewIn / ViewOut step the flight camera one view closer or farther (COCKPIT, CLOSE, STANDARD, FAR) per press.
 enum class Target : int {
     A, B, Z, Start,
     DpadUp, DpadDown, DpadLeft, DpadRight,
@@ -41,10 +42,11 @@ enum class Target : int {
     LookUp, LookDown, LookLeft, LookRight,
     Throttle,
     RollLeft, RollRight,
+    ViewIn, ViewOut,
     Count
 };
 
-enum class SourceKind : uint8_t { None, Key, PadButton, PadAxis, MouseButton, MouseAxis, JoyButton, JoyAxis, JoyHat, VrButton, VrAxis };
+enum class SourceKind : uint8_t { None, Key, PadButton, PadAxis, MouseButton, MouseAxis, JoyButton, JoyAxis, JoyHat, VrButton, VrAxis, MouseWheel };
 
 // VR controller buttons (VrButton codes; bit n of RawState::vr_buttons).
 enum VrButton : int { VrA, VrB, VrX, VrY, VrMenu, VrStickClickL, VrStickClickR, VrTriggerL, VrTriggerR, VrGripL, VrGripR, VrButtonCount };
@@ -68,6 +70,7 @@ struct Held {
 //   JoyHat:      code = hat index, dir = SDL_HAT_UP/RIGHT/DOWN/LEFT bit, dev
 //   VrButton:    code = VrButton
 //   VrAxis:      code = 0 (x) or 1 (y) of the left thumbstick, dir = +1/-1 (y is up)
+//   MouseWheel:  code = 0, dir = +1 (up) / -1 (down); down for the poll its notches arrive in
 struct Source {
     SourceKind kind = SourceKind::None;
     int32_t    code = 0;
@@ -178,6 +181,9 @@ struct RawState {
     uint32_t                mouse_buttons= 0;          // SDL_GetMouseState button mask
     bool                    mouse_active = false;      // relative capture engaged
 
+    // Wheel notches since the last poll, up positive.
+    int                     mouse_wheel  = 0;
+
     // VR controllers: whether they report input, the held VrButton bits and the left thumbstick (y up).
     bool                    vr           = false;
     uint32_t                vr_buttons   = 0;
@@ -196,6 +202,9 @@ std::string source_label(const Source& s);     // "Space", "pad:a", "mouse:left"
 // Returns true if the profile is an active input source (keyboard_enabled, a
 // gamepad, or a connected joystick), false to signal "no controller".
 bool resolve(const Bindings& b, const RawState& s, uint16_t* buttons, float* x, float* y);
+
+// -1 while a VIEW IN input is down, +1 for VIEW OUT, else 0.
+int view_step(const Bindings& b, const RawState& s);
 
 // Throttle lever position in [0,1] (0 = back, 1 = forward) from the first connected Throttle bind, or -1 if none.
 float throttle_position(const Bindings& b, const RawState& s);

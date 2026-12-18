@@ -162,10 +162,18 @@ static void controls_menu_checks()
     assert(menu_source_name(Source{ SourceKind::PadButton, SDL_CONTROLLER_BUTTON_A, 0 }) == "PAD A");
     assert(font_safe(menu_source_name(Source{ SourceKind::PadAxis, SDL_CONTROLLER_AXIS_TRIGGERLEFT, 1 })));
     assert(menu_source_name(Source{ SourceKind::MouseButton, 1, 0 }) == "MOUSE 1");
+    assert(menu_source_name(Source{ SourceKind::MouseAxis, 1, -1 }) == "MOUSE UP");
+    assert(menu_source_name(Source{ SourceKind::MouseAxis, 0, 1 }) == "MOUSE RIGHT");
+    assert(menu_source_name(Source{ SourceKind::MouseAxis, 1, 0 }) == "MOUSE Y");
     assert(menu_source_name(Source{ SourceKind::JoyAxis, 2, -1, 0 }) == "J1 AX 2 <");
     assert(menu_source_name(Source{ SourceKind::JoyButton, 3, 0, 0 }) == "J1 BTN 3");
     assert(menu_source_name(Source{ SourceKind::PadAxis, SDL_CONTROLLER_AXIS_TRIGGERLEFT, 1 }) == "LT");
-    assert(menu_source_name(Source{ SourceKind::PadAxis, SDL_CONTROLLER_AXIS_RIGHTX, -1 }) == "RS X <");
+    assert(menu_source_name(Source{ SourceKind::PadAxis, SDL_CONTROLLER_AXIS_RIGHTX, -1 }) == "RS LEFT");
+    assert(menu_source_name(Source{ SourceKind::PadAxis, SDL_CONTROLLER_AXIS_LEFTY, -1 }) == "LS UP");
+    assert(menu_source_name(Source{ SourceKind::PadAxis, SDL_CONTROLLER_AXIS_LEFTY, 0 }) == "LS Y");
+    assert(menu_source_name(Source{ SourceKind::JoyAxis, 1, 1, 0 }) == "J1 DOWN");
+    assert(menu_source_name(Source{ SourceKind::JoyAxis, 2, 0, 0 }) == "J1 AX 2");
+    assert(menu_source_name(Source{ SourceKind::VrAxis, 1, 1 }) == "STICK UP");
     assert(menu_source_name(Source{}) == "--");
     assert(font_safe(menu_source_name(key(SDL_SCANCODE_KP_PLUS))));
 
@@ -682,6 +690,31 @@ int main() {
         }
     }
     assert(source_label(r.targets[(int)Target::LookUp][0]) == "J1 hat0 up");
+
+    // VIEW IN / VIEW OUT: the wheel by default, down only for the poll its notches arrive in, kept through a save.
+    const Source wheel_down{ SourceKind::MouseWheel, 0, -1 };
+    const Source wheel_up{ SourceKind::MouseWheel, 0, +1 };
+
+    assert(holds(kb, Target::ViewIn, wheel_down) && holds(kb, Target::ViewOut, wheel_up));
+    assert(device_of(wheel_up) == Device::Keyboard);
+    assert(menu_source_name(wheel_down) == "WHEEL DOWN" && font_safe(menu_source_name(wheel_up)));
+    assert(view_step(kb, st) == 0);
+    st.mouse_wheel = -2;
+    assert(view_step(kb, st) == -1);
+    st.mouse_wheel = 1;
+    assert(view_step(kb, st) == 1);
+    st.mouse_wheel = 0;
+
+    kb.targets[(int)Target::ViewIn].push_back(key(SDL_SCANCODE_PAGEDOWN));
+    keys[SDL_SCANCODE_PAGEDOWN] = 1;
+    assert(view_step(kb, st) == -1);
+    keys[SDL_SCANCODE_PAGEDOWN] = 0;
+
+    assert(save_bindings(kb, path));
+    Bindings wr;
+    assert(load_bindings(wr, path));
+    remove(path);
+    assert(holds(wr, Target::ViewIn, wheel_down) && holds(wr, Target::ViewIn, key(SDL_SCANCODE_PAGEDOWN)) && holds(wr, Target::ViewOut, wheel_up));
 
     // A click into the window is held back until released, even when its button-down lands polls after the focus change.
     FocusClickFilter fc;

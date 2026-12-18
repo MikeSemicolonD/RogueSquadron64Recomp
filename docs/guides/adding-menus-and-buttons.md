@@ -81,7 +81,7 @@ Page entries also take:
 | `label_src` | Name of a live text source; the label follows it every frame (see [Live labels](#live-labels)). |
 | `input` | On an `action` with `label_src`: draw the entry as a text field, a box this many units wide centered on `x` (1 unit is 1.25 px of the 640 x 480 screen). The text starts at the left edge, and its start is cut when it gets too long. The mod takes the typing itself (`add_key_handler`, `text_input`) and returns the text so far, with `\|` at its end for the caret. Put a `label` in the same `row` to name the field. Example: the ACCOUNT page in [mods/retroachievements](../../mods/retroachievements/roguesq_menu.json). |
 | `left_action`, `right_action` | On an `action`: actions fired by left / right while the entry is selected (A still fires `action`), for a pager line such as the multiplayer list's `< REFRESH >`. While the line starts with `<`, a tap or click on its left half fires `left_action`. |
-| `note` | On a `label`: draw it as small white text instead of a line, so it does not use one of the page's 12 entries. One a page, its `requires` checked every frame; `y` places it (default under the title). Caps, digits and `:;.,?!-'&()/%` only. |
+| `note` | On a `label`: draw it as small white text instead of a line, so it does not use one of the page's 12 entries. One a page, its `requires` checked every frame; `y` places it (default -146, under the title, where the lines move down to make room for it; at -160 or above it sits between the title and the first line and they don't). Front end only: the pause menu leaves it out. Caps, digits and `:;.,?!-'&()/%` only. |
 
 In the front end every page has its title near the top and BACK near the bottom, with its lines centered between them. A page with more lines than fit draws them closer and smaller. The button that opens a page can set `title_y` to move the title: the offset counts from a place 18 pixels lower for each entry fewer than 8.
 
@@ -203,8 +203,8 @@ Labels use the front-end font: upper-case `A`-`Z`, `0`-`9`, spaces and `;:_'/&",
 ### Gotchas for mod authors
 
 - A folder mod needs a `mod.json`, or its menu file is never read.
-- The front-end menus hold at most 12 entries. Past 9 lines BACK leaves the screen, so the host drops spacer lines first, then entries past 12. The main menu fits three entries under the logo; past three the list moves up one line per extra entry.
-- The pause menus show at most 16 lines and about 300 characters per menu. The root `pause` menu, `pause_game_settings` and pages take as many buttons as fit.
+- The front-end menus hold at most 12 entries. Past 9 lines BACK leaves the screen, so the host drops spacer lines first, then entries past 12. The main menu keeps its last entry just above the bottom edge, so the list moves up as entries are added, from four with every mod off.
+- The pause menus show at most 28 lines and about 500 characters per menu, but past about 18 lines a page runs off the emblem. A slider takes 4 lines. The root `pause` menu, `pause_game_settings` and pages take as many buttons as fit, and the log names each button left out.
 - A page opens from the pause menu too: a `submenu` button on `pause_game_settings` (or on a page) opens the same page in a mission, with the same entries. B goes back one level.
 - Mods that ship with the game are listed in [mods/platforms.json](../../mods/platforms.json); see [modding.md](modding.md#shipping-a-mod-with-the-game).
 
@@ -395,15 +395,15 @@ Abort Level does not tear down the mission directly. It sets `D_80130B14` (`0x80
 
 #### Rendering limits
 
-`func_800C298C` renders each entry into a fixed `menu_elements[16]` (HUD +0x264) with glyph pools of `0x12C`, so a pause menu shows at most 16 lines and `0x12C` glyphs in total. The four arrays are contiguous in rodata, so one can't grow in place: point `current_menu` at an extended copy, or append before the terminator of an array with slack.
+`runPauseMenuStateMachine` (`func_800C298C`) lays each drawn entry out as a 0x30-byte element at HUD +0x264 + 0x30 i, linked into the HUD's draw list, with no count check of its own. Each element's glyphs follow the previous one's in two pools, which the game keeps in the HUD right after `menu_elements[16]` (+0x564 ids, +0x7C6 x/y pairs, 0x12C glyphs). Hooks at `0x800C2B0C` and `0x800C2B30` start the pools in host RAM instead (`RS64_HR_PAUSE_GLYPHS`, 0x280 glyphs), so the elements grow into the pools' old room up to the menu state at HUD +0x7BC: 28 lines (`kPauseMaxLines` in `menu_layout.h`). The four rodata arrays are contiguous, so one can't grow in place: point `current_menu` at an extended copy, or append before the terminator of an array with slack.
 
 #### How pause buttons are wired
 
 `rs64_pause_install` (`pause_menu.cpp`), hooked at `initOrUpdatePauseScreenDim`, builds pause buttons only while the menu is open (`D_8010CA20 == 5`), so it never touches the arrays during level load or briefing (which starves the audio scheduler). It runs every paused frame:
 
-- The root (id 0, `pauseMenuMissionObjectives` `0x80109DD4`) is copied to host RAM at `0x80C43F80` with the `pause` buttons merged in by the same placement rules as the front end (natives by text id); the entries above CONTINUE stay on top and unplaced buttons go at the end.
-- GAME SETTINGS (id 1) is copied to `0x80C43000` the same way with the `pause_game_settings` buttons; unplaced buttons take the spacer's place (`0x80109E54`).
-- Each mod page gets an array at `0x80C43080 + 0x80 * (id - 4)`, ids 4 and up (page order as in the front end): a title line (flags `0x2000`), the entries, and a BACK link (`0x4021`, textId `0x39`) whose `nextMenu` is the parent. A `submenu` button is a link entry (`0x4021`) whose `nextMenu` is the page id.
+- The root (id 0, `pauseMenuMissionObjectives` `0x80109DD4`) is copied to host RAM at `0x80B2FF00` with the `pause` buttons merged in by the same placement rules as the front end (natives by text id); the entries above CONTINUE stay on top and unplaced buttons go at the end.
+- GAME SETTINGS (id 1) is copied to `0x80B2C000` the same way with the `pause_game_settings` buttons; unplaced buttons take the spacer's place (`0x80109E54`).
+- Each mod page gets an array at `0x80B2C100 + 0x100 * (id - 4)`, ids 4 and up (page order as in the front end): a title line (flags `0x2000`), the entries, and a BACK link (`0x4021`, textId `0x39`) whose `nextMenu` is the parent. A `submenu` button is a link entry (`0x4021`) whose `nextMenu` is the page id.
 
 The game picks an array by an inline if-chain (0 root, 1 GAME SETTINGS, 2 audio, anything else ABORT) at four places; a `before_vram` hook at each join replaces the result for the root, id 1 and pages: `initOrUpdatePauseScreenDim` `0x800C214C` (`$s2`, by HUD+0xD6A) and `0x800C24A8` (`$s0`, by the confirmed link's `nextMenu`), `runPauseMenuStateMachine` `0x800C2A74` and `0x800C3794` (`$s7`). After a link the game places the cursor on the target's first selectable link whose `nextMenu` is the menu it came from (so a page opens on BACK, as native GAME SETTINGS does). B (`0x800C23D4`) always resets HUD+0xD6A to the root at `0x800C2400`; hooks at `0x800C23EC` and `0x800C240C` record the page and then set the parent and its cursor instead.
 

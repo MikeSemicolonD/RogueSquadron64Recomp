@@ -1,0 +1,16 @@
+[manifest]
+id = "naboo_unlock"
+version = "1.0.0"
+display_name = "Naboo Starfighter Unlocked"
+description = "The Naboo starfighter is in the hangar without its passcodes, on every level that offers it."
+short_description = "The Naboo starfighter is unlocked."
+authors = ["RogueSquadron64Recomp"]
+game_id = "rs64"
+minimum_recomp_version = "0.0.0"
+enabled_by_default = false
+
+[inputs]
+elf_path = "build/mod.elf"
+mod_filename = "naboo_unlock"
+func_reference_syms_file = "../../syms/rogue_squadron.syms.toml"
+data_reference_syms_files = [ "../../syms/rogue_squadron.datasyms.toml" ]
