@@ -1129,6 +1129,12 @@ func = "initPlayerCraftMovementMode"
 before_vram = 0x800B3838
 text = '{ rs64_th_initPlayerCraftMovementMode_800B3838(rdram, ctx); }'
 
+# VIEW IN / VIEW OUT: the view-switch handler's exit, where a blend it just started from one of their presses is finished so the camera snaps.
+[[patches.hook]]
+func = "updateMultiNodeAudioListeners"
+before_vram = 0x80050A98
+text = '{ rs64_th_updateMultiNodeAudioListeners_80050A98(rdram, ctx); }'
+
 # AUTO BANK off: the stick turn's roll rate is dropped, and so is the bank it asks for when the pilot's profile has the game's bank-to-stick option bit.
 [[patches.hook]]
 func = "updatePlayerCraftPhysics"

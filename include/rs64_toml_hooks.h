@@ -114,6 +114,8 @@ void rs64_th_refreshEffectObjectCamerasAndState_80053090(uint8_t* rdram, recomp_
 void rs64_vr_death_camera(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_initPlayerCraftMovementMode_800B3838(uint8_t* rdram, recomp_context* ctx);
 void rs64_start_view(uint8_t* rdram, recomp_context* ctx);
+void rs64_th_updateMultiNodeAudioListeners_80050A98(uint8_t* rdram, recomp_context* ctx);
+void rs64_view_snap(uint8_t* rdram);
 void rs64_th_updatePlayerCraftPhysics_800B20D4(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_updatePlayerCraftPhysics_800B22B8(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_updatePlayerCraftPhysics_800B31A0(uint8_t* rdram, recomp_context* ctx);

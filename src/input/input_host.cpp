@@ -1721,6 +1721,10 @@ static void flight_invert(float* x, float* y)
     if (g_bindings.flight_invert_y) *y = -*y;
 }
 
+// When VIEW IN / VIEW OUT last pressed a view button (SDL ticks, 0 = never), for the snap in rs64_view_snap.
+constexpr uint32_t kViewHoldMs = 100u;
+static std::atomic<uint32_t> g_view_press_ms{0};
+
 // VIEW IN / VIEW OUT in flight (view_step -1 / +1): one view in (FAR, STANDARD, CLOSE, COCKPIT) or out per press, by holding the game's own view button.
 // A press during a switch's blend is dropped so a wheel flick moves one view. FARTHEST steps in to STANDARD, as no button reaches FAR directly.
 static uint16_t view_step_buttons(rs64::touch::Context ctx, int step)
@@ -1731,7 +1735,7 @@ static uint16_t view_step_buttons(rs64::touch::Context ctx, int step)
     constexpr uint32_t kSwitchView = 0x2u;
     constexpr uint32_t kCockpit = 0x8u;
     constexpr uint32_t kFar = 3u;
-    constexpr uint32_t kHoldMs = 100u;
+    constexpr uint32_t kHoldMs = kViewHoldMs;
     constexpr uint32_t kRestMs = 350u;
     static uint16_t s_mask = 0;
     static uint32_t s_pressed_ms = 0;
@@ -1769,8 +1773,35 @@ static uint16_t view_step_buttons(rs64::touch::Context ctx, int step)
 
     s_mask = rs64::mips::rh(rd, kLayout + button);
     s_pressed_ms = now;
+    g_view_press_ms.store(now);
 
     return s_mask;
+}
+
+// End of the view-switch handler (0x80050A98): a blend the handler just started (mode 4, elapsed 0) from a VIEW IN / VIEW OUT press is finished at once, so the camera snaps.
+// Elapsed (+0xC4) over blend time (+0xC8) is the blend's progress, clamped at the end by the camera update. Replays never set the press, so they blend as recorded.
+extern "C" void rs64_view_snap(uint8_t* rdram)
+{
+
+    constexpr uint32_t kTransition = 0x80138930u;
+    constexpr uint16_t kBlendMode = 4;
+
+    const uint32_t pressed = g_view_press_ms.load();
+
+    if (!pressed || SDL_GetTicks() - pressed > kViewHoldMs * 2)
+    {
+        return;
+    }
+
+    const uint32_t node = rs64::ls::relocated(kTransition);
+
+    if (rs64::mips::rh(rdram, node + 2) != kBlendMode || rs64::mips::rw(rdram, node + 0xC4) != 0)
+    {
+        return;
+    }
+
+    rs64::mips::ww(rdram, node + 0xC4, rs64::mips::rw(rdram, node + 0xC8));
+    g_view_press_ms.store(0);
 }
 
 static bool get_n64_input_live(int controller_num, uint16_t* buttons, float* x, float* y)
