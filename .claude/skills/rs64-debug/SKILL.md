@@ -19,9 +19,8 @@ and produces unfalsifiable conclusions. Every claim must rest on a diff, a symbo
 DL, decoded bytes, or a golden comparison. A screenshot is a *lead* (something looks off), never a
 *verdict*. When you must look at a frame, immediately convert the lead into a byte-level check below.
 
-Corollary learned this session: **never trust a remembered address across a rebuild.** An av_rva that
-mapped to function X in one binary maps elsewhere after any regen/relink. Re-symbolize every time
-(see below). A whole "fix validated" conclusion was once wrong because it grep'd a stale RVA.
+**Never trust a remembered address across a rebuild.** An av_rva that mapped to function X in one binary
+maps elsewhere after any regen/relink. Re-symbolize every time (see below).
 
 ## Running and killing the game
 
@@ -152,9 +151,8 @@ python tools/debug/validate/f5_dl_walk.py dumps/foo.bin --json         # normali
 ```
 `--tex` prints, per bound texture: `timg fmt siz tile WxH cms/cmt mask faces` and the UV range. Face
 count + `end=clean/unknown` tells you the DL is structurally healthy. The `[vi] ... screen=N` log line
-tells you what you dumped: `screen=4` = in-mission gameplay, `screen>=6` = cinematic. A gameplay dump is
-now reachable because the structure-destruction demo freeze is fixed — earlier notes that say "can't
-reach a demo frame" are stale.
+tells you what you dumped: `screen=4` = in-mission gameplay, `screen>=6` = cinematic. Attract-demo
+gameplay frames can be dumped.
 
 The N64 format enum (do not misread): **0=RGBA, 1=YUV, 2=CI, 3=IA, 4=I**. `fmt=2 siz=0` = CI4 (the
 dominant model format, palette bank 15), NOT RGBA16.
@@ -164,12 +162,10 @@ Decode the exact texel bytes from the RDRAM dump and inspect the pixels directly
 rendered frame. Read `dump[physAddr]` (physAddr = guest & 0xFFFFFF); CI4/I4 are 4bpp, 2px/byte, 32
 bytes/row for a 64-wide tile; TLUT entries are RGBA5551 big-endian.
 - **Get the palette address from evidence, not a guess.** The TLUT source is in the `loadTLUT` SETTIMG
-  record (see the TMEM trace below); a wrong palette base makes a correct texture look like noise. This
-  session wasted a decode on `0x627200` when the real bank was `0x6272A0`.
+  record (see the TMEM trace below); a wrong palette base makes a correct texture look like noise.
 - To test the N64 odd-line swizzle: decode twice, once linear and once with odd rows' 32-bit (4-byte)
   halves swapped (`byte_in_row ^= 4` when `y & 1`). The version that yields a coherent image tells you
-  the correct interpretation. A working reference generator lives in the scratchpad
-  (`ci4_decode.py` / `i4_decode.py`) — copy and retarget `TEX`/`PAL`/`W`/`H`.
+  the correct interpretation.
 
 ### 4. TMEM-state trace (settle load vs palette vs sample)
 `ROGUESQ_LOG_CI4_TMEM=1` (target `ROGUESQ_CI4_TMEM_SRC=0xADDR`, default the hull CI4 `0x555490`) in
@@ -178,7 +174,7 @@ params (src/tile/dxt/imgsiz/words), the load-tile descriptor, where `loadTLUT` d
 (`tmem=` word), the RENDER-TILE descriptor (fmt/siz/line/tmem/**pal bank**/mask/cms/cmt), and the first
 CI4 rows of SRC vs the loaded TMEM. Use it to answer, with hard state:
 - Is the palette bank right? N64 CI4 bank *b* is at TMEM word `256 + b*16`; compare to where loadTLUT
-  landed. (Session result: bank 15 -> word 496, matched -> palette was NEVER the bug.)
+  landed (bank 15 = word 496).
 - Is the source pre-swizzled, and does RT64's decoder handle it? RT64's `TextureDecoder.hlsli`
   (`implLoadTMEM`, `sampleTMEM`) already applies the odd-line `wordIndex ^ 1` swap with
   `stride = line<<3`; decode params are built in `rt64_texture_cache.cpp:~1199` (`decodeCB.stride =
@@ -216,7 +212,7 @@ Capture many frames and count a per-frame quantity (magenta pixels in `ROGUESQ_R
    re-run, and validate with the SAME byte/address-level check — not a new screenshot.
 
 ## Known dead ends (don't re-derive)
-AGENTS.md "Avoid these dead ends" is authoritative. Session-specific additions: link-time overrides
+AGENTS.md "Avoid these dead ends" is authoritative. Debugging-specific additions: link-time overrides
 of recompiled functions (indirect calls silently missed them; use hooks); blanket CI4 deswizzle by address range (breaks terrain);
 trusting a memorized `av_rva` across a rebuild; treating a screenshot as a verdict; a Y-flip or component
 swap on model textures (the cause was the missing `03 82` texcoord scale); and a `cv.wait` rewrite of RT64's
@@ -226,5 +222,3 @@ present-queue busy-wait (`advanceToNextPresent`), which regressed the natural-ex
 - **`op_80` as a sub-DL call** — treating its 24-bit w0 as a call target infinite-loops and hangs after ~200 DLs. It's a state/param load.
 - **Re-investigating a "missing state-1 writer" in the 5-slot table at `D_80154620`** — that's the speech/streamed-voice playback slots, not cinematic stages. The demo freeze it seemed to gate was the `bltzal` codegen bug.
 - **Shadowing `osPiStartDma_recomp` in `upstream_compat.cpp` with only the ROM-read branch** — boot needs the SRAM-read path too. Replicate `do_dma` in full or it regresses.
- The KSEG0 pointer
-guards are a tracked retirement, not cleanup fodder — leave them until the toml+regen migration.

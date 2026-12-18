@@ -31,7 +31,7 @@ Audience: AI agents. Read `AGENTS.md` first (rules, dead ends, doc links), then 
    cutout casters), shadow casters, soft shadow, ambient occlusion, indirect light, reflection strength / hit colour /
    hit instance, view distance, **light reach** (magenta where each light reaches: where is it, how big), **light
    visibility** (green = lit, red = shadowed). Turn it back to "off" before judging the final image. A new MCP tool needs
-   the MCP server restarted; until then `call(method="rt_debug_view", params={...})` reaches it.
+   the MCP server restarted; until then `call(method="<tool>", params={...})` reaches it.
 5. **Measure, do not eyeball**: `ROGUESQ_LOG_RT_LIGHTS=1` prints every new sprite key (`[rt-lights] sprite spr:...
    prim=`), mesh registry contents, and lamp matching (`lamps: N drawn, M lamp lights, K lit`). Grep the session log
    (`status().log_path`) instead of waiting on regexes that may never match.
@@ -52,11 +52,12 @@ render thread: FramebufferRenderer::fillRS64Lights (render/rt64_framebuffer_rend
   -> resolve each Candidate to camera space (world[transformIndex], or CameraSpace)
   -> level presets (map space -> camera via the terrain frame), mesh/sprite presets already candidates
   -> lamp gating (lamp presets vs lamp marks), dedupe (same colour within 1 unit), keep 64 (`MaxLights`; `selectLights`: priority pools, nearest edge first, projectiles capped at `maxProjectileLights`)
-  -> RS64LightsCB (shared/rt64_rs64_lights_cb.h) -> shaders/RS64LightsPS.hlsl (additive over the prelit frame)
+  -> RS64LightsCB (shared/rt64_rs64_lights_cb.h) -> shaders/RS64LightsPS.hlsl (tints the prelit frame)
 ```
 
 - Light formula (RS64LightsPS): `sum += colour * intensity * (1 - d/r)^falloff * saturate((N.L + wrap)/(1 + wrap)) * spot`,
-  output `sum * gain`, added to the frame (NOT multiplied by albedo). Defaults gain 1, wrap 0.3
+  output `sum * gain`. The pass blends DEST_COLOR + ONE, so the frame becomes frame x (1 + light): it tints what is
+  drawn and can't add colour on black (`rt64_shader_library.cpp`). Defaults gain 1, wrap 0.3
   (`ROGUESQ_RT_LIGHTS_GAIN/WRAP`). Spot uses RT64's convention: negative cosines, lit where
   `dot(surface->light, dir) <= spotMaxCos`, fading from `spotFalloffCos`; 1 = no cone.
 - Flicker: `rs64lights::flickerGain` (smooth value noise, 12 Hz, per-light seed). It dims; it cannot switch off.

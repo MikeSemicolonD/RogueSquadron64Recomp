@@ -1,14 +1,14 @@
 ---
 name: rs64-menu-drive
-description: Drive RogueSquadron64Recomp through its boot cinematic and front-end MENUS with scripted keyboard input to reach an interactive state the env-var demo shortcuts cannot — profile (pilot) creation, SELECT GAME, ENTER NAME, SELECT LEVEL, AVAILABLE CRAFT, the hangar, or actual in-mission gameplay — and then observe it with a window screenshot plus the ROGUESQ_LOG_GAMESTATE log. Use whenever a bug is reproduced only by navigating the real menus (e.g. "the hangar is black", "crash after selecting a mission", "ship select does X"), when a screenshot of a specific menu/hangar/mission screen is needed, or when the ROGUESQ_BOOT_TARGET / ROGUESQ_FORCE_DEMO attract-demo shortcuts (covered by rs64-debug) don't reach the screen in question. Keyboard input is on by default in this build (no controller needed): drive-input.ps1 posts keys to the game window by PID without focusing it. Provides tools/debug/drive-input.ps1 (send a key sequence) and tools/debug/repro-hangar.ps1 (one-shot launch + full boot->profile->level->craft->hangar navigation). Triggers on: "drive the menu", "get to the hangar/ship select/mission", "press start/create a profile/select a level", scripted keyboard input, SendInput, reproduce an interactive (non-attract) screen. Complements rs64-debug (evidence-first triage; freeze signatures) — use that for the analysis once this skill has you on the screen.
+description: Drive RogueSquadron64Recomp's front-end MENUS with scripted keyboard input to reach a screen ROGUESQ_BOOT_TARGET does not cover — pilot creation, SELECT GAME, ENTER NAME — and then observe it with a window screenshot plus the ROGUESQ_LOG_GAMESTATE log. Use whenever a bug is reproduced only by navigating the real menus (e.g. "the hangar is black", "crash after selecting a mission", "ship select does X"), when a screenshot of a specific menu/hangar/mission screen is needed, or when the ROGUESQ_BOOT_TARGET / ROGUESQ_FORCE_DEMO attract-demo shortcuts (covered by rs64-debug) don't reach the screen in question. Keyboard input is on by default in this build (no controller needed): drive-input.ps1 posts keys to the game window by PID without focusing it. Provides tools/debug/drive-input.ps1 (send a key sequence) and tools/debug/repro-hangar.ps1 (one-shot launch + full boot->profile->level->craft->hangar navigation). Triggers on: "drive the menu", "get to the hangar/ship select/mission", "press start/create a profile/select a level", scripted keyboard input, SendInput, reproduce an interactive (non-attract) screen. Complements rs64-debug (evidence-first triage; freeze signatures) — use that for the analysis once this skill has you on the screen.
 ---
 
 # RogueSquadron64Recomp — driving the front-end menus
 
-Audience: AI agents in this repo. The `rs64-debug` skill reaches **attract demos** via
-env vars (`ROGUESQ_BOOT_TARGET`, `ROGUESQ_FORCE_DEMO`, `ROGUESQ_CINE_FASTFWD`). It cannot reach the
-**interactive** front-end (create a pilot, pick a level, the hangar/ship select, start a mission),
-because those need real button presses. This skill drives those presses. Read `AGENTS.md` first.
+Audience: AI agents in this repo. `ROGUESQ_BOOT_TARGET` (`level:`, `hangar:`, `menu:`) drives the real
+menus to a mission, the hangar or a menu page, and the rs64 MCP's `menu()` reads the page you are on
+(`rs64-mcp-usage`). This skill sends key presses for what those don't cover, such as creating a pilot
+or entering a name.
 
 ## Why keyboard works with no controller
 
@@ -27,8 +27,8 @@ keystrokes land in whatever the user is working in. Window title:
 
 - `tools/debug/drive-input.ps1 -ProcessId <pid> -Keys "esc:100:1500,enter:100:800"` — send a key sequence
   to that game's window. Each token is `name:holdMs:afterMs` (hold/after optional, default 90/400).
-- `tools/debug/repro-hangar.ps1 [-Env "NAME=VAL;NAME2=VAL2"] [-BootMs 13000]` — **one-shot**. It stops every
-  running game by name and sends global input to the focused window, so don't use it while the user may
+- `tools/debug/repro-hangar.ps1 [-Env "NAME=VAL;NAME2=VAL2"] [-BootMs 13000]` — **one-shot**. It focuses the
+  game and sends global input to the focused window, so don't use it while the user may
   be playing or working; `ROGUESQ_BOOT_TARGET=hangar:<lvl>` reaches the hangar without either. It launches (with `ROGUESQ_LOG_GAMESTATE=1 ROGUESQ_LOG_MENU_FIX=1` plus any `-Env`),
   wait for boot, then drive boot -> profile -> level -> craft -> **hangar** in a single input run.
   Writes the redirected log path into `dumps/hangar-session/latest.txt`.

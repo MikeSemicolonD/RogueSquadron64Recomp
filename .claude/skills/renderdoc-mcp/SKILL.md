@@ -14,9 +14,9 @@ bug in one session (proved the sky never rasterizes, then localized the cause to
 ## Setup facts (see `reference_renderdoc_mcp_setup_2026_09_14` memory)
 - The server is configured in **user-scope** `~/.claude.json` (`mcpServers.renderdoc`), Python 3.11 host,
   `mcp<2`. If its tools are missing, the memory has the rebuild recipe.
-- **It is an ANALYSIS server, not a capture trigger.** `open_capture` takes a `.rdc` filepath; the MCP
-  cannot hook the running game. You need a capture first (RenderDoc UI / `renderdoccmd`, or an in-app
-  `TriggerCapture()`). Captures already on disk:
+- **It only analyzes captures.** `open_capture` takes a `.rdc` filepath. To capture the running game, hold
+  the frame with the rs64 MCP and call `renderdoc_capture` (`rs64-mcp-usage`); the RenderDoc UI or
+  `renderdoccmd` also work. Captures already on disk:
   - `dumps/RenderDoc/progress2/*.rdc` — kept flight/cinematic frames (e.g. `*_frame1159` = logo explosion,
     `*_frame2989` = flight with the black sky).
   - `%LOCALAPPDATA%\Temp\RenderDoc\` — RenderDoc's auto/temp captures (ephemeral).
@@ -66,9 +66,9 @@ never-rasterized -> ruled out present/writeback and pointed at cull.
   **y > +1 = below the bottom edge**, y in [-1,1] = on screen. (An X-wing at hw ndc y +0.8 is at the
   bottom.) Get this backwards and you will misread which faces are the sky.
 - **The skybox dome** wraps the camera (verts with negative w / huge NDC, matrix `mv=0x80700040`). Its
-  faces are the inside of a sphere (back faces); RT64 was culling them (root cause found 2026-09-14).
+  faces are the inside of a sphere (back faces), so a cull change can drop it.
 
-## Recipes for the open render bugs
+## Recipes
 - **Skybox / effect-not-appearing:** `pixel_history` the empty region -> only clears => never-rasterized.
   Then check whether faces reach the CPU clip and pass the cull test (`rt64_rsp.cpp` `drawIndexedTri`).
 - **Model texture/UV:** `get_draw_call_state` the model draw for its bound texture, `read_texture_pixels`

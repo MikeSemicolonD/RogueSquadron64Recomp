@@ -83,8 +83,9 @@ Implemented in `lib/N64ModernRuntime/ultramodern/src/events.cpp` right after `se
 - **Multi-task-per-frame.** Match the golden's task by face profile, not by "first task."
 - **Face count animates** (~+5 per cine_iter). To hit the golden's exact count, arm a few iters early
   and `_COUNT` a bracket, then pick the matching task.
-- **`g_current_scene` is never written** at runtime (stays -1); `ROGUESQ_DUMP_RDRAM_ON_SCENE` never
-  fires. Use `g_active_overlay` / `screenState` (0x130B14) / cine_iter.
+- **`g_current_scene`** is set by the menuOverlayInit hook (9 = attribution) and cleared to -1 when the
+  cinematic starts, so `ROGUESQ_DUMP_RDRAM_ON_SCENE` suits front-end scenes only. For cinematic and
+  mission dumps use `g_active_overlay` / `screenState` (0x130B14) / cine_iter.
 - **`ROGUESQ_DUMP_FRAME_DL` is stderr text**, not a byte artifact - don't diff it; dump RDRAM instead.
 - Anchor to a **game-state landmark**, not wall-clock/frame timing - the VI loop is not bit-deterministic,
   but RDRAM content at a landmark is.
