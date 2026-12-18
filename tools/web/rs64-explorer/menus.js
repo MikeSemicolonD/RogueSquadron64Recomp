@@ -303,7 +303,8 @@ async function showMenu(name)
       gap += r.button?.gap_after ?? 0;
     });
 
-    const from = shown.some((r) => r.button?.note) ? MENU_PAGE_NOTE_TOP : MENU_PAGE_TOP;
+    // note_needs_room in menu_layout.h: a note above the first line, between it and the title, takes no room.
+    const from = shown.some((r) => r.button?.note && (r.button.y || -146) + 13 > -144) ? MENU_PAGE_NOTE_TOP : MENU_PAGE_TOP;
 
     pageScale = Math.min(1, (MENU_PAGE_BOTTOM - from) / top);
 

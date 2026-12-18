@@ -2036,6 +2036,22 @@ void rs64_th_runPauseMenuStateMachine_800C3794(uint8_t* rdram, recomp_context* c
     ctx->r23 = (gpr)(int32_t)rs64_pause_array_for(rdram, MEM_BU(0xD6A, ctx->r30), (unsigned)ctx->r23);
 }
 
+// runPauseMenuStateMachine 0x800C2B0C / 0x800C2B30: on the first line ($s6 == 0) $v0 is the HUD's glyph id pool (+0x564) / x/y pool (+0x7C6); later lines
+// chain on from the line before. The pools live in RS64_HR_PAUSE_GLYPHS (0x280 ids, then 0x280 x/y pairs), so menu_elements can use their room.
+_Static_assert(0x280 * 6 <= RS64_HR_PAUSE_GLYPHS_END - RS64_HR_PAUSE_GLYPHS, "pause glyph pools outgrew their host RAM range");
+
+void rs64_th_runPauseMenuStateMachine_800C2B0C(uint8_t* rdram, recomp_context* ctx)
+{
+
+    if (ctx->r22 == 0) ctx->r2 = (gpr)(int32_t)RS64_HR_PAUSE_GLYPHS;
+}
+
+void rs64_th_runPauseMenuStateMachine_800C2B30(uint8_t* rdram, recomp_context* ctx)
+{
+
+    if (ctx->r22 == 0) ctx->r2 = (gpr)(int32_t)(RS64_HR_PAUSE_GLYPHS + 0x280 * 2);
+}
+
 // initOrUpdatePauseScreenDim 0x800C23EC / 0x800C240C: B in a submenu, before and after the game resets HUD+0xD6A to the root.
 void rs64_th_initOrUpdatePauseScreenDim_800C23EC(uint8_t* rdram, recomp_context* ctx) {
 

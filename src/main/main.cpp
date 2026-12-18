@@ -1185,6 +1185,13 @@ int main(int argc, char* argv[])
 
     rs64::menucfg::apply_pending_mods();
 
+    // --no-mods: every mod off for this run, the saved mod list untouched.
+    if (env_on("ROGUESQ_NO_MODS"))
+    {
+        recomp::mods::set_mods_off_for_run(true);
+        fprintf(stderr, "[mods] --no-mods: every mod is off for this run\n");
+    }
+
     recomp::start(recomp::Configuration{
         .project_version = { 0, 1, 0 },
         .window_handle = {},

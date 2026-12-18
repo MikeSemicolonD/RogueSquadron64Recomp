@@ -19,6 +19,7 @@
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 #ifdef _WIN32
 #include "SDL.h"
@@ -58,11 +59,11 @@ constexpr uint32_t PAUSE_GS        = 0x109E24;
 constexpr uint32_t PAUSE_GS_SPACER = 0x109E54;
 constexpr uint32_t PAUSE_HOST      = RS64_HR_PAUSE_MENU - 0x80000000u;
 constexpr uint32_t PAUSE_HOST_END  = RS64_HR_PAUSE_MENU_END - 0x80000000u;
-constexpr uint32_t PAUSE_STRIDE    = 0x80;
+constexpr uint32_t PAUSE_STRIDE    = rs64::menu::kPauseStride;
 constexpr uint8_t  PAUSE_GS_ID     = 1;
 constexpr uint8_t  PAUSE_FIRST_PAGE = 4;
-constexpr int      PAUSE_MAX_LINES = 16;
-constexpr int      PAUSE_MAX_GLYPHS = 0x12C;
+constexpr int      PAUSE_MAX_LINES = rs64::menu::kPauseMaxLines;
+constexpr int      PAUSE_MAX_GLYPHS = rs64::menu::kPauseMaxGlyphs;
 
 // The spacer before a page's BACK when its last line has the usual gap_after of 16.
 constexpr uint16_t kPageBackGap = 2;
@@ -197,12 +198,12 @@ std::vector<const Button*> pause_lines(uint8_t* rdram, const std::string& menu)
 
     std::vector<const Button*> lines;
 
-    // A notice is front end only: the pause menu has no confirm screen.
+    // Notices and page notes are front end only: the pause menu has no confirm screen and no white text slot, and a note must not take a line.
     for (const auto& b : config().buttons)
-        if (b.menu == menu && !b.notice && button_visible(rdram, b, true)) lines.push_back(&b);
+        if (b.menu == menu && !b.notice && !b.note && button_visible(rdram, b, true)) lines.push_back(&b);
 
     for (const auto& b : config().buttons)
-        if (b.menu == menu && !b.notice && b.has_index && button_visible(rdram, b, true))
+        if (b.menu == menu && !b.notice && !b.note && b.has_index && button_visible(rdram, b, true))
         {
             const size_t from = (size_t)(std::find(lines.begin(), lines.end(), &b) - lines.begin());
 
@@ -258,6 +259,18 @@ void add_pause_button(PauseWriter& w, const Button& b, uint8_t self)
     s_pause_marks[mark] = { b.type, b.behavior, b.label, b.label_on, b.label_off,
                             fns.action, fns.toggle_get, fns.toggle_set,
                             b.smin, b.smax, b.sstep, b.bar_width, b.bar_filled, b.bar_empty };
+}
+
+// A row a pause menu has no room for, logged once as the front end's page builder does.
+void log_pause_drop(const std::string& menu, const Button& b)
+{
+
+    static std::unordered_set<std::string> s_logged;
+    const std::string name = b.id.empty() ? b.label : b.id;
+
+    if (!s_logged.insert(menu + "/" + name).second) return;
+
+    fprintf(stderr, "[pause] %s has no room for %s: a pause menu shows %d lines\n", menu.c_str(), name.c_str(), PAUSE_MAX_LINES);
 }
 
 // The selectable index (HUD+0xD68) of the first link (flag 0x20) in an array whose nextMenu is `next`, as the game's own scan finds it, or -1.
@@ -358,7 +371,11 @@ void build_pause_page(uint8_t* rdram, const std::string& page, uint8_t id)
     // A gap_after is a spacer of about 14 front-end gap units to a spacer unit; the last line's widens the spacer before BACK.
     for (const Button* b : lines)
     {
+        const uint32_t before = w.off;
+
         add_pause_button(w, *b, id);
+
+        if (w.off == before) log_pause_drop(page, *b);
 
         if (b != lines.back() && b->gap_after >= 14) w.add(0x1000, (uint16_t)(b->gap_after / 14), 0, std::string{});
     }
@@ -507,7 +524,13 @@ void merge_pause_menu(uint8_t* rdram, uint32_t src, uint32_t spacer, const std::
 
         // Room is kept for the natives still to come (BACK at least).
         w.reserve = (int)std::count_if(rows.begin() + (long)i + 1, rows.end(), [](const Row& r) { return !r.b; });
+
+        const uint32_t before = w.off;
+
         add_pause_button(w, *rows[i].b, self);
+
+        if (w.off == before) log_pause_drop(menu, *rows[i].b);
+
         w.reserve = 0;
     }
 

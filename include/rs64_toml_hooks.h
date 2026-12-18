@@ -198,6 +198,8 @@ void rs64_th_initOrUpdatePauseScreenDim_800C214C(uint8_t* rdram, recomp_context*
 void rs64_th_initOrUpdatePauseScreenDim_800C24A8(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_runPauseMenuStateMachine_800C2A74(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_runPauseMenuStateMachine_800C3794(uint8_t* rdram, recomp_context* ctx);
+void rs64_th_runPauseMenuStateMachine_800C2B0C(uint8_t* rdram, recomp_context* ctx);
+void rs64_th_runPauseMenuStateMachine_800C2B30(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_initOrUpdatePauseScreenDim_800C23EC(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_initOrUpdatePauseScreenDim_800C240C(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_initOrUpdatePauseScreenDim_800C2458(uint8_t* rdram, recomp_context* ctx);

@@ -131,7 +131,8 @@ add_executable(menu_layout_test EXCLUDE_FROM_ALL
     ${RS64_ROOT}/tests/menu_layout_test.cpp
 )
 set_target_properties(menu_layout_test PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
-target_include_directories(menu_layout_test PRIVATE ${RS64_ROOT}/src)
+target_include_directories(menu_layout_test PRIVATE ${RS64_ROOT}/src ${RS64_ROOT}/lib/rt64/src/contrib)
+target_compile_definitions(menu_layout_test PRIVATE RS64_ROOT="${RS64_ROOT}")
 
 # Standalone unit test for the MODS page's list (window, carry, restart notice, row text).
 add_executable(mods_page_test EXCLUDE_FROM_ALL

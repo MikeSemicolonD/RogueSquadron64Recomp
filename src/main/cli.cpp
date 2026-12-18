@@ -158,6 +158,7 @@ static const CliFlag kCliFlags[] = {
     {"texture-dump-dir", "ROGUESQ_TEXTURE_DUMP_DIR", CliFlag::Value, "",  "",  "same as --texture-dump"},
     {"force-level",      "ROGUESQ_FORCE_LEVEL",      CliFlag::Value, "",  "",  "missions you launch from the menus are level N (0-18)"},
     {"force-craft",      "ROGUESQ_FORCE_CRAFT",      CliFlag::Value, "",  "",  "missions you launch from the menus use craft N (0-8)"},
+    {"mods",             "ROGUESQ_NO_MODS",          CliFlag::Bool,  "0", "1", "load your enabled mods (default); --no-mods starts with every mod off, without changing your saved mod list"},
 
 #ifdef RS64_MCP
     {"mcp-port",         "ROGUESQ_MCP_PORT",         CliFlag::Value, "",  "",  "dev: serve the RT64 MCP bridge on 127.0.0.1:<port> (tools/debug/mcp)"},

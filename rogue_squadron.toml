@@ -1941,6 +1941,17 @@ func = "runPauseMenuStateMachine"
 before_vram = 0x800C3794
 text = '{ rs64_th_runPauseMenuStateMachine_800C3794(rdram, ctx); }'
 
+# The first pause line's glyph id and x/y pools, set in the delay slots before these joins, come from host RAM so menu_elements can grow into their room.
+[[patches.hook]]
+func = "runPauseMenuStateMachine"
+before_vram = 0x800C2B0C
+text = '{ rs64_th_runPauseMenuStateMachine_800C2B0C(rdram, ctx); }'
+
+[[patches.hook]]
+func = "runPauseMenuStateMachine"
+before_vram = 0x800C2B30
+text = '{ rs64_th_runPauseMenuStateMachine_800C2B30(rdram, ctx); }'
+
 # B in a pause submenu always returns to the root (0x800C2400); a mod page returns to its parent instead.
 [[patches.hook]]
 func = "initOrUpdatePauseScreenDim"

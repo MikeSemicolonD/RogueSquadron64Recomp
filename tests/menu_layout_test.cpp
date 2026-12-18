@@ -1,7 +1,139 @@
 #include "game/menus/menu_layout.h"
 #include "check.h"
+#include "json/json.hpp"
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <set>
 #include <vector>
+
+namespace {
+
+using nlohmann::json;
+
+std::string en_text(const json& v)
+{
+    return v.is_object() ? v.value("en", std::string{}) : v.is_string() ? v.get<std::string>() : std::string{};
+}
+
+// Shown on the pause menu: not a notice or page note, and not front end only.
+bool on_pause(const json& b)
+{
+
+    if (b.value("notice", false) || b.value("note", false)) return false;
+
+    const json r = b.value("requires", json{});
+
+    if (r.is_string()) return r != "front_end";
+
+    return !r.is_array() || std::find(r.begin(), r.end(), "front_end") == r.end();
+}
+
+// Every page a platform's shipped mods (mods/platforms.json) reach from the pause menu fits it, all rows shown (each `requires` but front_end assumed to hold).
+void pause_pages_fit(const std::string& platform, const json& mods, const std::set<std::string>& known)
+{
+
+    std::map<std::string, json> by_id;
+    std::vector<std::string> order;
+
+    for (const json& name : mods)
+    {
+        std::ifstream in(std::filesystem::path(RS64_ROOT "/mods") / name.get<std::string>() / "roguesq_menu.json");
+
+        if (!in) continue;
+
+        const json file = json::parse(in, nullptr, true, true);
+
+        for (const json& b : file.value("buttons", json::array()))
+        {
+            const std::string id = b.value("id", name.get<std::string>() + "#" + std::to_string(order.size()));
+
+            if (!by_id.count(id)) order.push_back(id);
+
+            by_id[id] = b;
+        }
+    }
+
+    std::set<std::string> pages;
+    std::vector<std::string> todo = { "pause", "pause_game_settings" };
+
+    while (!todo.empty())
+    {
+        const std::string menu = todo.back();
+
+        todo.pop_back();
+
+        for (const std::string& id : order)
+        {
+            const json& b = by_id[id];
+
+            if (b.value("menu", "") == menu && b.value("type", "") == "submenu" && on_pause(b) && pages.insert(b.value("page", "")).second) todo.push_back(b.value("page", ""));
+        }
+    }
+
+    for (const std::string& page : pages)
+    {
+        std::string title = page;
+        std::vector<const json*> lines;
+
+        for (const std::string& id : order)
+        {
+            const json& b = by_id[id];
+
+            if (b.value("page", "") == page && b.value("menu", "") != page && title == page) title = en_text(b.contains("title") ? b["title"] : b.value("label", json{}));
+            if (b.value("menu", "") == page && on_pause(b)) lines.push_back(&b);
+        }
+
+        for (const std::string& id : order)
+        {
+            const json& b = by_id[id];
+
+            if (b.value("menu", "") == page && b.contains("index") && on_pause(b))
+            {
+                const size_t from = (size_t)(std::find(lines.begin(), lines.end(), &b) - lines.begin());
+
+                rs64::menu::move_to_index(lines, from, b["index"].get<int>());
+            }
+        }
+
+        std::vector<rs64::menu::PauseRow> rows;
+
+        for (const json* b : lines)
+        {
+            const std::string type = b->value("type", "");
+            const bool slider = type == "slider" && !b->contains("confirm");
+
+            rows.push_back({ slider, b->value("gap_after", 0), slider || type == "submenu" ? en_text(b->value("label", json{})) : std::string{} });
+        }
+
+        const std::vector<size_t> dropped = rs64::menu::pause_page_dropped(title, rows);
+
+        for (const size_t i : dropped)
+        {
+            std::printf("menu_layout_test: %s pause page %s drops %s%s\n", platform.c_str(), page.c_str(), lines[i]->value("id", "?").c_str(), known.count(page) ? " (known)" : "");
+        }
+
+        CHECK(dropped.empty() == !known.count(page));
+    }
+}
+
+void pause_pages_fit()
+{
+
+    std::ifstream in(RS64_ROOT "/mods/platforms.json");
+    const json platforms = json::parse(in, nullptr, true, true);
+
+    // Pages that overflow today; a fix takes its page off the list.
+    const std::set<std::string> known = {};
+
+    for (const char* platform : { "desktop", "android", "web" })
+    {
+        pause_pages_fit(platform, platforms.value(platform, json::array()), known);
+    }
+}
+
+} // namespace
 
 int main() {
 
@@ -151,7 +283,45 @@ int main() {
 
             CHECK(full.scale < 1.0f && full.first >= (note ? -104 : -144) && full.first + (int)(360 * full.scale) <= 122);
         }
+
+        // A note at the default spot or the status lines' -150 needs room; RESTART REQUIRED's -160, between the title and the first line, does not.
+        CHECK(note_needs_room(-146) && note_needs_room(-150) && !note_needs_room(-160));
     }
+
+    // CONTROLS with every row (device, three native sliders, gyro, rumble, advanced) fits; a page of title, 26 rows and BACK fills the 28 lines and one more row does not.
+    {
+        using namespace rs64::menu;
+
+        const std::vector<PauseRow> controls{ { false, 0, "" }, { true, 0, "MOUSE SENSITIVITY" }, { true, 0, "MOUSE SMOOTHING" }, { true, 0, "DEAD ZONE" },
+                                              { false, 0, "" }, { false, 0, "" }, { false, 24, "ADVANCED" } };
+        std::vector<PauseRow> full(26, { false, 0, "" });
+
+        CHECK(kPauseMaxLines == 28);
+        CHECK(pause_page_dropped("CONTROLS", controls).empty());
+
+        // A page array holds 42 entries: title, spacer, 26 rows, spacer and BACK leave room for 12 more.
+        CHECK(pause_page_dropped("FULL", full).empty());
+
+        full.push_back({ false, 0, "" });
+
+        CHECK((pause_page_dropped("FULL", full) == std::vector<size_t>{ 26 }));
+    }
+
+    // The main menu's last entry stays where the six-entry menu (multiplayer and achievements on) has it at every count: every mod off leaves four.
+    {
+        using namespace rs64::menu;
+
+        const auto last_row = [](int count) { return 18 * count - 36 - main_menu_lift(count); };
+
+        CHECK(main_menu_lift(6) == 70);
+
+        for (int count = 3; count <= 12; ++count)
+        {
+            CHECK(last_row(count) == last_row(6));
+        }
+    }
+
+    pause_pages_fit();
 
     std::printf("menu_layout_test: ok\n");
 
