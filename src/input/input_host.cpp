@@ -404,6 +404,10 @@ static float                 g_mouse_ax = 0.0f;   // accumulated relative motion
 static float                 g_mouse_ay = 0.0f;
 static uint32_t              g_mouse_btn = 0;
 
+// Mouse wheel notches from the SDL thread (up positive), for the bindings and for a rebind capture.
+static std::atomic<int> g_bind_wheel{0};
+static std::atomic<int> g_cap_wheel{0};
+
 // AT-ST head aim from the mouse, as a held stick position (-1..1); about 200 px across the full range at the default sensitivity.
 constexpr float kAtStHeadPerPixel = 0.1f;
 static float g_atst_head_x = 0.0f;
@@ -1358,6 +1362,13 @@ void poll_input()
         case SDL_MOUSEWHEEL:
             rs64_controls_wheel(e.wheel.y);
             menu_wheel_x(e.wheel.x);
+
+            if (e.wheel.which != SDL_TOUCH_MOUSEID && !g_touch.config().enabled)
+            {
+                g_bind_wheel.fetch_add(e.wheel.y);
+                g_cap_wheel.fetch_add(e.wheel.y);
+            }
+
             break;
         case SDL_DROPFILE:
             if (!rs64_texture_pack_dropped(e.drop.file)) rs64_mods_dropped(e.drop.file);
@@ -1710,6 +1721,58 @@ static void flight_invert(float* x, float* y)
     if (g_bindings.flight_invert_y) *y = -*y;
 }
 
+// VIEW IN / VIEW OUT in flight (view_step -1 / +1): one view in (FAR, STANDARD, CLOSE, COCKPIT) or out per press, by holding the game's own view button.
+// A press during a switch's blend is dropped so a wheel flick moves one view. FARTHEST steps in to STANDARD, as no button reaches FAR directly.
+static uint16_t view_step_buttons(rs64::touch::Context ctx, int step)
+{
+
+    constexpr uint32_t kLayout = 0x8010BE18u;
+    constexpr uint32_t kPlayerView = 0x80137F84u;
+    constexpr uint32_t kSwitchView = 0x2u;
+    constexpr uint32_t kCockpit = 0x8u;
+    constexpr uint32_t kFar = 3u;
+    constexpr uint32_t kHoldMs = 100u;
+    constexpr uint32_t kRestMs = 350u;
+    static uint16_t s_mask = 0;
+    static uint32_t s_pressed_ms = 0;
+    static int s_prev_step = 0;
+
+    const bool pressed = step != 0 && step != s_prev_step;
+    const uint32_t now = SDL_GetTicks();
+    const uint8_t* rd = (const uint8_t*)g_recomp_rdram_for_wp_raw;
+
+    s_prev_step = step;
+
+    if (ctx != rs64::touch::Context::Flight || !rd || rs64_vr_active() || rs64::host::flag("atst_active"))
+    {
+        s_mask = 0;
+
+        return 0;
+    }
+
+    if (s_mask && now - s_pressed_ms < kHoldMs) return s_mask;
+
+    s_mask = 0;
+
+    if (!pressed || now - s_pressed_ms < kRestMs) return 0;
+
+    const uint32_t view = rs64::mips::rw(rd, rs64::ls::relocated(kPlayerView));
+    uint32_t button = 0;
+
+    if (step > 0 && view < kFar) {
+        button = kSwitchView;
+    } else if (step < 0 && view > 0 && view <= 4u) {
+        button = kCockpit + (std::min(view, kFar) - 1u) * 2u;
+    }
+
+    if (!button) return 0;
+
+    s_mask = rs64::mips::rh(rd, kLayout + button);
+    s_pressed_ms = now;
+
+    return s_mask;
+}
+
 static bool get_n64_input_live(int controller_num, uint16_t* buttons, float* x, float* y)
 {
 
@@ -1727,6 +1790,7 @@ static bool get_n64_input_live(int controller_num, uint16_t* buttons, float* x, 
     // While the controls window is open, suppress gameplay input so rebinding
     // or navigating the UI doesn't also drive the ship. Still report connected.
     if (g_show_controls.load()) {
+        g_bind_wheel.store(0);
         *buttons = 0;
         *x = 0.0f;
         *y = 0.0f;
@@ -1911,6 +1975,7 @@ static bool get_n64_input_live(int controller_num, uint16_t* buttons, float* x, 
     s_sm_dy += (raw_dy - s_sm_dy) * alpha;
     st.mouse_dx = s_sm_dx;
     st.mouse_dy = s_sm_dy;
+    st.mouse_wheel = g_bind_wheel.exchange(0);
     st.joys = g_joy_by_dev.data();
     st.joys_len = (int)g_joy_by_dev.size();
     fill_vr_state(st);
@@ -1942,6 +2007,9 @@ static bool get_n64_input_live(int controller_num, uint16_t* buttons, float* x, 
 
     active = rs64::input::resolve(g_bindings, st, &btn, x, y);
     g_throttle.store(rs64::input::throttle_position(g_bindings, st));
+
+    const int view_step = rs64::input::view_step(g_bindings, st);
+
     bind_lk.unlock();
 
     // The chosen device unplugged: pause while flying, and say so until it is back.
@@ -1965,6 +2033,8 @@ static bool get_n64_input_live(int controller_num, uint16_t* buttons, float* x, 
 
     // Rebinding flight actions never takes away menu confirm/back/navigation.
     if (mouse_menu_context(menu_ctx)) btn = rs64::input::menu_buttons(btn, rs64::input::menu_fixed_mask(st, menu_ctx == rs64::touch::Context::PauseMenu));
+
+    btn |= view_step_buttons(menu_ctx, view_step);
 
     // The layout's THRUST (+0x18) and BRAKES1 (+0x12) masks (D_8010BE18) walk forward / back; BRAKES1 is dropped since the walker would stop to aim the head with the stick.
     if (atst && g_recomp_rdram_for_wp_raw)
@@ -2220,6 +2290,7 @@ void capture_begin(const rs64::input::CaptureFilter& f)
     s_cap.pad = pad_buttons_now();
     s_cap.mouse = SDL_GetMouseState(nullptr, nullptr);
     s_cap.touch = g_touch_buttons.load();
+    g_cap_wheel.store(0);
 
     for (int a = 0; controller && a < SDL_CONTROLLER_AXIS_MAX; ++a) s_cap.pad_axes[a] = SDL_GameControllerGetAxis(controller, (SDL_GameControllerAxis)a) / 32767.0f;
 
@@ -2322,6 +2393,10 @@ int capture_poll(rs64::input::Source* out)
     }
 
     s_cap.mouse = mb;
+
+    const int wheel = g_cap_wheel.exchange(0);
+
+    if (wheel) offer({ ri::SourceKind::MouseWheel, 0, (int8_t)(wheel > 0 ? 1 : -1) });
 
     for (int b = 0; b < ri::VrButtonCount; ++b)
     {

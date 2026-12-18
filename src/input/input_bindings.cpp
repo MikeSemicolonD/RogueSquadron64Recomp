@@ -141,6 +141,8 @@ float source_value(const Source& s, const RawState& st, const Bindings& b) {
             return (st.vr && (st.vr_buttons >> s.code & 1u)) ? 1.0f : 0.0f;
         case SourceKind::VrAxis:
             return st.vr ? past_deadzone(((s.code == 0) ? st.vr_x : st.vr_y) * (float)s.dir, b.pad_deadzone) : 0.0f;
+        case SourceKind::MouseWheel:
+            return (st.mouse_wheel * s.dir > 0) ? 1.0f : 0.0f;
         default:
             return 0.0f;
     }
@@ -366,6 +368,8 @@ Bindings default_bindings()
     add(Target::B,     mb(SDL_BUTTON_LEFT));        // fire blasters
     add(Target::CLeft, mb(SDL_BUTTON_RIGHT));       // fire secondary
     add(Target::A,     mb(SDL_BUTTON_MIDDLE));      // menu confirm
+    add(Target::ViewIn,  Source{ SourceKind::MouseWheel, 0, -1 });
+    add(Target::ViewOut, Source{ SourceKind::MouseWheel, 0, +1 });
 
     // --- Gamepad (menus read pad A/B as confirm/back through menu_fixed_mask) ---
     add(Target::B,     pb(SDL_CONTROLLER_BUTTON_A));
@@ -506,6 +510,19 @@ bool resolve(const Bindings& b, const RawState& s, uint16_t* buttons, float* x, 
     return true;
 }
 
+int view_step(const Bindings& b, const RawState& s)
+{
+
+    const auto down = [&](Target t) {
+
+        return std::any_of(b.targets[(int)t].begin(), b.targets[(int)t].end(), [&](const Source& src) {
+            return (src.with.kind == SourceKind::None || input_down(b, s, held_source(src.with))) && input_down(b, s, src);
+        });
+    };
+
+    return (down(Target::ViewOut) ? 1 : 0) - (down(Target::ViewIn) ? 1 : 0);
+}
+
 // --- Persistence (roguesq_input.json) --------------------------------------
 namespace {
 using nlohmann::json;
@@ -548,6 +565,7 @@ const char* target_name(Target t) {
         case Target::LookLeft: return "LookLeft";   case Target::LookRight: return "LookRight";
         case Target::Throttle: return "Throttle";
         case Target::RollLeft: return "RollLeft";   case Target::RollRight: return "RollRight";
+        case Target::ViewIn: return "ViewIn";       case Target::ViewOut: return "ViewOut";
         default: return "";
     }
 }
@@ -709,6 +727,10 @@ bool input_to_json(const Source& s, json& o) {
             o = { {"kind","vraxis"}, {"name", s.code == 0 ? "x" : "y"}, {"dir", (int)s.dir} };
 
             return true;
+        case SourceKind::MouseWheel:
+            o = { {"kind","mousewheel"}, {"name", s.dir >= 0 ? "up" : "down"} };
+
+            return true;
         default:
             return false;
     }
@@ -793,6 +815,10 @@ bool input_from_json(const json& o, Source& s)
         if (dir != 1 && dir != -1) return false;
 
         s = { SourceKind::VrAxis, (name == "y") ? 1 : 0, (int8_t)dir };
+    } else if (kind == "mousewheel") {
+        if (name != "up" && name != "down") return false;
+
+        s = { SourceKind::MouseWheel, 0, (int8_t)(name == "up" ? 1 : -1) };
     } else {
         return false;
     }
@@ -847,6 +873,8 @@ std::string source_label(const Source& s) {
             return std::string("vr:") + ((s.code >= 0 && s.code < VrButtonCount) ? kVrButtonNames[s.code] : "?");
         case SourceKind::VrAxis:
             return std::string("vrStick") + (s.code == 0 ? "X" : "Y") + (s.dir >= 0 ? "+" : "-");
+        case SourceKind::MouseWheel:
+            return std::string("wheel") + (s.dir >= 0 ? "Up" : "Down");
         default:
             return "?";
     }
@@ -885,6 +913,8 @@ std::vector<ControlRow> control_rows(Device d)
         { Target::DpadRight,  "CLOSE VIEW" },
         { Target::DpadDown,   "STANDARD VIEW" },
         { Target::DpadLeft,   "DROP CAMERA" },
+        { Target::ViewIn,     "VIEW IN" },
+        { Target::ViewOut,    "VIEW OUT" },
         { Target::StickUp,    "PITCH DOWN" },
         { Target::StickDown,  "PITCH UP" },
         { Target::StickLeft,  "TURN LEFT" },
@@ -1092,6 +1122,7 @@ std::string menu_source_name(const Source& s)
         case SourceKind::JoyHat:      return joy + "HAT " + font_text(hat_dir_name(s.dir));
         case SourceKind::VrButton:    return (s.code >= 0 && s.code < VrButtonCount) ? kVrMenuNames[s.code] : "--";
         case SourceKind::VrAxis:      return std::string("STICK ") + (s.code == 0 ? "X" : "Y") + arrow;
+        case SourceKind::MouseWheel:  return s.dir >= 0 ? "WHEEL UP" : "WHEEL DOWN";
         default:                      return "--";
     }
 }
@@ -1182,6 +1213,7 @@ bool lock_device(RawState& s, const std::string& device, _SDL_GameController* pa
         s.keys_len = SDL_NUM_SCANCODES;
         s.mouse_active = false;
         s.mouse_buttons = 0;
+        s.mouse_wheel = 0;
         s.mouse_dx = 0.0f;
         s.mouse_dy = 0.0f;
     }

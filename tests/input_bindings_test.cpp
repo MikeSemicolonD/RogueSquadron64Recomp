@@ -683,6 +683,31 @@ int main() {
     }
     assert(source_label(r.targets[(int)Target::LookUp][0]) == "J1 hat0 up");
 
+    // VIEW IN / VIEW OUT: the wheel by default, down only for the poll its notches arrive in, kept through a save.
+    const Source wheel_down{ SourceKind::MouseWheel, 0, -1 };
+    const Source wheel_up{ SourceKind::MouseWheel, 0, +1 };
+
+    assert(holds(kb, Target::ViewIn, wheel_down) && holds(kb, Target::ViewOut, wheel_up));
+    assert(device_of(wheel_up) == Device::Keyboard);
+    assert(menu_source_name(wheel_down) == "WHEEL DOWN" && font_safe(menu_source_name(wheel_up)));
+    assert(view_step(kb, st) == 0);
+    st.mouse_wheel = -2;
+    assert(view_step(kb, st) == -1);
+    st.mouse_wheel = 1;
+    assert(view_step(kb, st) == 1);
+    st.mouse_wheel = 0;
+
+    kb.targets[(int)Target::ViewIn].push_back(key(SDL_SCANCODE_PAGEDOWN));
+    keys[SDL_SCANCODE_PAGEDOWN] = 1;
+    assert(view_step(kb, st) == -1);
+    keys[SDL_SCANCODE_PAGEDOWN] = 0;
+
+    assert(save_bindings(kb, path));
+    Bindings wr;
+    assert(load_bindings(wr, path));
+    remove(path);
+    assert(holds(wr, Target::ViewIn, wheel_down) && holds(wr, Target::ViewIn, key(SDL_SCANCODE_PAGEDOWN)) && holds(wr, Target::ViewOut, wheel_up));
+
     // A click into the window is held back until released, even when its button-down lands polls after the focus change.
     FocusClickFilter fc;
     const uint32_t L = SDL_BUTTON(SDL_BUTTON_LEFT);
