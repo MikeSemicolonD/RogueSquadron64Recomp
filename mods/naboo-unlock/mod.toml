@@ -9,6 +9,22 @@ game_id = "rs64"
 minimum_recomp_version = "0.0.0"
 enabled_by_default = false
 
+[[manifest.config_options]]
+id = "exhaust"
+name = "Exhaust color"
+description = "Pink as in the first US release, blue as in later releases. Applies from the next level load."
+type = "Enum"
+options = ["Pink", "Blue"]
+default = "Pink"
+
+[[manifest.config_options]]
+id = "shot"
+name = "Shot sound"
+description = "Raised keeps the laser sound from cutting off in busy fights."
+type = "Enum"
+options = ["Original", "Raised"]
+default = "Original"
+
 [inputs]
 elf_path = "build/mod.elf"
 mod_filename = "naboo_unlock"

@@ -372,6 +372,12 @@ Stored as CRC32 hashes in `gCheatCodeCrc32Table` (0x800A0ED0). Active flags in `
 | `rs_crc32` (0x800824F8) / `make_crc32_lut` (0x80082544) | Reflected CRC32 |
 | `decrypt_ns_hmt` (0x8006AFC0) / `load_naboo_starfighter` (0x8006C780) | Naboo Starfighter (cheat-unlock craft) HMT decrypt + load |
 
+Wrong names around the Naboo starfighter's fire code:
+
+- `triggerNabooEngineEffect` (0x800BE228) is the Naboo starfighter's fire function, the counterpart of `playerXwingFireBlaster`. It runs to 0x800BE4A8.
+- `handleNabooActionButtons` (0x800BE3E8) is not a function. It starts inside `triggerNabooEngineEffect`, at its bolt spawn (`dispatchCueByCategory` category 2).
+- `tickPlayerCraftBlinkIndicator` (rizin's mission-overlay name at 0x800BE5F8) is the Naboo fire-button code. It calls the fire function and plays shot sound 0x71 with `play3DSoundEvent`, as `playXwingEngineSound` (0x800B4F54, really the X-wing's fire-button code) plays sound 4.
+
 ### 15. Text subsystem
 
 3 categories: Front (menus), Game (in-mission), Voice (subtitles). Header at `txtFileHeader` (0x80138E60). All text XOR-obfuscated with a rolling key seeded at 0xF5.
@@ -735,6 +741,8 @@ These come from the original game or are kept on purpose. Don't chase them as bu
 - In the intro's trench shot, the proton torpedo's red trail ends short of the torpedo in 4:3 at 30 fps too. The camera sits close behind it, so the trail's newest segment, a fraction of a frame old, shows as a gap.
 - Trench Run walls are shaded in full detail by the whole-map terrain pass, where the original's coarse color grid blends floor light onto them.
 - Aborting a mission costs a life, and lives carry over until a mission is completed or a new pilot is made. The main loop (`func_8003DFA0`) takes one on an abort or a failure and ends the game at none. The Free Abort mod refunds the abort's ([free_abort.c](../../mods/free-abort/src/free_abort.c)).
+- The Naboo starfighter's exhaust is pink (red to a white core) in US 1.0, the version this project uses. US Rev 1, Europe and Japan color it blue. The Naboo Starfighter Unlocked mod's Exhaust color setting picks the blue ([asset_overrides.cpp](../../src/game/mod_content/asset_overrides.cpp)).
+- A busy fight cuts the Naboo starfighter's shot sound short. Its effect (0x71 in the sound effect table at 0x8013CC80) has priority 0x28, as the X-wing's shot (4) does, so louder sounds take its voice. The same mod's Shot sound setting raises it to 0x40 ([naboo_unlock.c](../../mods/naboo-unlock/src/naboo_unlock.c)).
 - NPC context `+0x1A` is the dispatcher's re-entrancy guard (`slotDispatcherIter` raises it around each handler call, and a destroy is deferred while it is non-zero). It is not a reference count.
 
 ---
