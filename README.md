@@ -326,6 +326,8 @@ Bindings are saved to `roguesq_input.json` next to the executable.
 
 - Textures that are tiled or used in a gridlike form look smoother and lighter than the ones around them, almost like a faint shadow and/or they don't align perfectly. This is because of the textures themselves, not the recomp.
 
+- Aborting a mission costs a life, and lives only refill after a completed mission. The Free Abort mod turns this off.
+
 - The select craft text and description font changes when it fades in/out making the text look a little more aliased than the text that displays normally.
 
 - Button doesn't respond to input during the first few frames when it is highlighted.
