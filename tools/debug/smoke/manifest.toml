@@ -13,7 +13,7 @@ cutscene = [60, 200, 350, 500, 650, 800, 950, 1100]
 # 19 is the front end's map, not a mission.
 ids = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 20]
 frames = [30, 150, 300]
-# After the shots, each level pauses and steps every setting row of these pause pages through all its values, a shot per value (FULLSCREEN resizes the window).
+# After its shots, the run's first level pauses and steps every setting row of these pause pages through all its values, a shot per value (FULLSCREEN resizes the window).
 pause_pages = ["1/display", "1/display/advanced", "1/display/ray_tracing"]
 pause_skip = ["fullscreen"]
 
@@ -89,7 +89,7 @@ frames = [20, 60]
 # up, then run `seconds` and RT64's last 120 frame times kept in perf.json. Compare fails a preset whose average frame time grew more than PERF_SLOWER.
 # The first seconds after the hold are shader and ray-tracing warm-up (ultra read 4 fps at 4 s, ~15 at 12-22 s), so the wait has to outlast them.
 [perf]
-levels = [3, 15]
+levels = [3, 8, 10, 15, 17, 18]
 presets = ["low", "medium", "high", "ultra", "original"]
 at = 300
 seconds = 15
@@ -107,14 +107,19 @@ ids = [
   "3,2", "19,2",
 ]
 
-# Memory leaks: one fixed-step launch plays `level` `loops` times through the nav chain and reads the game's private bytes on mission frame `at` of each loop
-# into memory.json. Compare fails a run whose median growth per loop from the third loop on is over MEMORY_GROWTH_MB (the first two fill caches, and the median passes the one ~64 MB step level 3 takes when the GPU allocator adds a block, on loop 3 or 4). Windows only.
-# vram_level<id> plays the same level once at MSAA 8X from the boot and records the GPU memory allocated as its mission ends into vram.json; compare fails it over VRAM_MISSION_MB.
+# Memory leaks: one fixed-step launch plays every level in `levels` in turn, `rounds` times over, through the nav chain and reads the game's private bytes on
+# mission frame `at` of each into memory_chain/memory.json. Compare fails a run whose median growth per mission played (a level's growth from one round to
+# the next over the missions a round plays, the first round left out as it fills caches) is over MEMORY_GROWTH_MB; the median passes the one ~64 MB step
+# the GPU allocator takes when it adds a block.
+# --filter memory_level<id> plays that one level `loops` times instead, into memory_level<id>.
+# vram_level<id> plays `vram_level` once at MSAA 8X from the boot and records the GPU memory allocated as its mission ends into vram.json; compare fails it over VRAM_MISSION_MB.
 # Growth can't see memory held once per screen the session drew, so this one measures size.
 [memory]
-level = 3
+levels = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]
+rounds = 3
 loops = 6
 at = 300
+vram_level = 3
 
 # Chase camera at each frame rate: per run, one fixed-step launch per rate (interpolation off) flies the craft from mission second `at` through the phases,
 # holding each phase's buttons (a = boost, z = brake) and sampling the camera-to-craft distance over its last `settle` seconds into camera.json. Compare fails a
