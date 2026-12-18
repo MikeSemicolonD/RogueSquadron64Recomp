@@ -117,15 +117,12 @@ inline std::vector<Ship> parseShips(const std::string& mod, const std::string& t
         s.name = rs64rules::field(e, "name", std::string(), where, errors);
         s.tmpl = craftId(rs64rules::field(e, "template", std::string(), where, errors));
 
-        // The TIE (its own hangar reveal, its model under imp_stuff/) and the T-16 (no hangar bay) can't be templates.
-        if (s.tmpl == 6 || s.tmpl == 7) s.tmpl = -1;
-
         const auto stop = e.is_object() && e.contains("stop") ? e["stop"] : nlohmann::json::array();
         const bool stopOk = stop.is_array() && stop.size() == 2 && stop[0].is_number() && stop[1].is_number();
 
         if (!validId(s.id) || s.name.empty() || s.tmpl < 0 || !stopOk)
         {
-            errors.push_back(mod + ": ship \"" + s.id + "\" needs an id (1-9 of a-z 0-9 _), a name, a template craft (xwing ywing awing vwing speeder falcon naboo) and a stop [u, v]; skipped");
+            errors.push_back(mod + ": ship \"" + s.id + "\" needs an id (1-9 of a-z 0-9 _), a name, a template craft (xwing ywing awing vwing speeder falcon tie t16 naboo) and a stop [u, v]; skipped");
             continue;
         }
 
@@ -220,6 +217,18 @@ constexpr const char* kExterior[] = { "xwing", "ywing", "awing", "vwing", "snows
 constexpr const char* kCockpit[] = { "c_xwg", "c_ywg", "c_awg", "c_vwg", "c_spdr", "c_fal", "c_tie", "c_t16", "c_kolsch" };
 constexpr const char* kIcon[] = { "ov_xwing", "ov_ywing", "ov_awing", "ov_vwing", "ov_spdr", "ov_falcon", "ov_intercept", "ov_t16", "ov_koelsch" };
 
+// The object an exterior model holds, which the game looks the model up by: its file's name but for the TIE's.
+constexpr const char* kObjectName[] = { "xwing", "ywing", "awing", "vwing", "snowspeeder", "falcon", "tie_inter", "t16", "koelsch" };
+
+inline std::string exteriorPath(int tmpl) {
+    return std::string(tmpl == 6 ? "imp_stuff/" : "pl_crafts/") + kExterior[tmpl];
+}
+
+// The T-16 has no hangar bay: its ships take the X-wing's bay settings (take-off, shadow, crew line).
+constexpr int hangarCraft(int tmpl) {
+    return tmpl == 7 ? 0 : tmpl;
+}
+
 // Craft id -> the per-craft model setup type dispatchOverlaySetupByParentAssetName (0x80053C04) picks by the model's name.
 constexpr int kSetupType[] = { 2, 3, 0, 1, 4, 5, 6, 7, 8 };
 
@@ -252,8 +261,10 @@ inline std::string shipAsset(const std::string& path, const Ship& s, const std::
 
             if (!rest.empty() && rest[0] != '_') continue;
 
-            const std::string plain = dir + own[i] + rest;
-            const std::string oneName = dir + firstToOne(own[i]) + rest;
+            // A ship's exterior is always pl_crafts/<id>, though the TIE's own is under imp_stuff/.
+            const std::string ownDir = i == 0 ? std::string("pl_crafts/") : dir;
+            const std::string plain = ownDir + own[i] + rest;
+            const std::string oneName = ownDir + firstToOne(own[i]) + rest;
 
             if (!one) return have.count(plain) ? plain : std::string();
 

@@ -116,7 +116,7 @@ uint32_t template_bay(uint8_t* rdram, int k)
 
     for (uint32_t bay = 1; bay < (uint32_t)kFirstBay; bay++)
     {
-        if (rb(rdram, kBayCraft + bay) == (uint8_t)s_ships[k].tmpl) return bay;
+        if (rb(rdram, kBayCraft + bay) == (uint8_t)rs64ships::hangarCraft(s_ships[k].tmpl)) return bay;
     }
 
     return 0;
@@ -159,9 +159,34 @@ extern "C" void rs64_ships_init()
     }
 }
 
-// hangarInitialize entry: the stop tables are copied with the custom stops after the stock eight, and the bay table's spare bytes take
-// the ships' template crafts.
-extern "C" void rs64_ships_hangar_begin(uint8_t* rdram)
+// The craft the level would offer with the Falcon, TIE and Naboo starfighter unlocked, which a ship's take-off is tested against; a stock
+// craft's is the level's unlocked craft at 0x800CD6D8.
+static uint32_t s_level_craft = 0;
+constexpr uint32_t kTakeOffMask = 0x800CD6D8u;
+
+// getAvailablePlayerCraftFlagsConsiderUnlocks (0x800C6234) with the Falcon and TIE unlock bits (0x80130B58 bits 2, 3) set for the call,
+// so the level's own limits still apply; the Naboo bit as hangarInitialize adds it (any level whose craft is not the snowspeeder).
+static uint32_t level_craft_all_unlocked(uint8_t* rdram, recomp_context* ctx, uint32_t level)
+{
+
+    constexpr uint32_t kUnlocks = 0x80130B58u;
+    constexpr uint32_t kLevelCraft = 0x8009EC50u;
+    const uint32_t saved = rs64::mips::rw(rdram, kUnlocks);
+
+    ww(rdram, kUnlocks, saved | 0xCu);
+
+    uint32_t mask = rs64::mips::mips_call(rdram, ctx, 0x800C6234u, { level }).v0;
+
+    ww(rdram, kUnlocks, saved);
+
+    if (level < 0x15u && rs64::mips::rw(rdram, kLevelCraft + 4 * level) != 4) mask |= 0x100u;
+
+    return mask;
+}
+
+// hangarInitialize entry (a3 = the level): the stop tables are copied with the custom stops after the stock eight, and the bay table's
+// spare bytes take the ships' template crafts.
+extern "C" void rs64_ships_hangar_begin(uint8_t* rdram, recomp_context* ctx)
 {
 
     s_in_hangar = !s_ships.empty();
@@ -172,6 +197,10 @@ extern "C" void rs64_ships_hangar_begin(uint8_t* rdram)
     s_flying = -1;
 
     if (s_ships.empty()) return;
+
+    s_level_craft = level_craft_all_unlocked(rdram, ctx, (uint32_t)ctx->r7 & 0xFFu);
+
+    fprintf(stderr, "[ships] level %u craft 0x%X\n", (uint32_t)ctx->r7 & 0xFFu, s_level_craft);
 
     if (!s_tables) s_tables = alloc_rdram(rdram, kTblSize);
 
@@ -195,7 +224,7 @@ extern "C" void rs64_ships_hangar_begin(uint8_t* rdram)
 
         for (uint32_t bay = 1; bay < (uint32_t)kFirstBay; bay++)
         {
-            if (rb(rdram, kBayCraft + bay) == (uint8_t)s.tmpl) wb(rdram, s_tables + kTblVoiceBay + stop, (uint8_t)bay);
+            if (rb(rdram, kBayCraft + bay) == (uint8_t)rs64ships::hangarCraft(s.tmpl)) wb(rdram, s_tables + kTblVoiceBay + stop, (uint8_t)bay);
         }
 
         wb(rdram, s_tables + kTblSlotObject + (uint32_t)k, (uint8_t)(kFirstBay + k));
@@ -299,6 +328,35 @@ extern "C" int rs64_ships_bay_craft(uint8_t* rdram, int bay)
     if (bay < 0 || bay >= (int)(kFirstBay + rs64ships::kMaxShips)) return -1;
 
     return rb(rdram, (s_tables ? s_tables + kTblBayCraft : kBayCraft) + (uint32_t)bay);
+}
+
+// The craft mask confirm tests the showing craft against: the level's unlocked craft at a stock stop, its craft unlocked or not at a ship's.
+extern "C" uint32_t rs64_ships_confirm_mask(uint8_t* rdram, uint32_t mask)
+{
+    return ship_at_stop(rb(rdram, kStop)) >= 0 ? s_level_craft : mask;
+}
+
+// load_hmt_and_hob's test whether the HMT is the Naboo starfighter's, decrypted with its passcode's key (0 = decrypt): a ship flying as the
+// Naboo starfighter loads its own HMT in its place, which is plain.
+extern "C" uint32_t rs64_ships_hmt_decrypt_test(uint32_t cmp)
+{
+
+    if (cmp != 0 || s_flying < 0 || s_in_cutscene || s_ships[s_flying].tmpl != 8) return cmp;
+
+    return rs64_mod_files().count("pl_crafts/" + s_ships[s_flying].id + "_HMT") ? 1u : cmp;
+}
+
+// The craft the turn tests to step past a locked Falcon or Naboo starfighter: none at a ship's stop, which it stops at whatever its
+// template's lock (the turn hook always picks the same next stop, so a skip there would never end).
+extern "C" uint32_t rs64_ships_turn_craft(uint8_t* rdram, uint32_t craft)
+{
+    return ship_at_stop(rb(rdram, kStop)) >= 0 ? 0xFFu : craft;
+}
+
+// The craft the pose loop tests to hide a locked TIE or Naboo starfighter: none for a ship's bay, which shows whatever its template's lock.
+extern "C" uint32_t rs64_ships_shown_craft(uint32_t bay, uint32_t craft)
+{
+    return bay >= (uint32_t)kFirstBay ? 0xFFu : craft;
 }
 
 // The turns from the showing bay to a stock craft: positive is presses left (up the stops' u order), negative right. 0 when it shows already or no
@@ -406,7 +464,7 @@ extern "C" uint32_t rs64_ships_slot_extents(uint8_t* rdram, uint32_t addr)
 
     for (uint32_t slot = 0; slot < kStockSlots; slot++)
     {
-        if (rb(rdram, kBayCraft + rb(rdram, kSlotObject + slot)) == (uint8_t)s_ships[k].tmpl) return kSlotExtents + 12 * slot;
+        if (rb(rdram, kBayCraft + rb(rdram, kSlotObject + slot)) == (uint8_t)rs64ships::hangarCraft(s_ships[k].tmpl)) return kSlotExtents + 12 * slot;
     }
 
     return kSlotExtents;
@@ -485,7 +543,7 @@ static uint32_t ship_texture_bytes(const rs64ships::Ship& s)
 
     const auto* hmt = rs64::assets::find("pl_crafts/" + s.id + "_HMT");
     const auto* shadow = rs64::assets::find("pl_crafts/s_" + s.id);
-    uint32_t bytes = hmt ? hmt->size : (uint32_t)rs64::assets::rom_asset(std::string("pl_crafts/") + rs64ships::kExterior[s.tmpl] + "_HMT").size();
+    uint32_t bytes = hmt ? hmt->size : (uint32_t)rs64::assets::rom_asset(rs64ships::exteriorPath(s.tmpl) + "_HMT").size();
 
     if (shadow) bytes += shadow->size;
 
@@ -1356,6 +1414,7 @@ extern "C" void rs64_ships_register_service(uint8_t* rdram)
         [](int bay) { return rs64_ships_bay_craft(s_rdram, bay); },
         []() { return s_flying >= 0 ? s_special_pos : -1.0f; },
         svc_pose_puppet,
+        [](int bay) { return bay >= kFirstBay && bay < kFirstBay + (int)s_ships.size() ? s_level_craft : rs64::mips::rw(s_rdram, kTakeOffMask); },
     };
 
     rs64::host::add_service(RS64_SHIPS_SERVICE, &svc);
@@ -1529,17 +1588,21 @@ static uint32_t bp_name(uint32_t k) {
     return s_bp + kBpName + 16u * k;
 }
 
-// The level's craft mask (0x800C63C0, bit = craft id) with bit 9 + k for each ship whose template it allows, while at most eight show.
-extern "C" uint32_t rs64_ships_craft_mask(uint32_t mask)
+// The level's craft mask (0x800C63C0, bit = craft id) with bit 9 + k for each ship whose template the level offers once unlocked, while at
+// most eight show.
+extern "C" uint32_t rs64_ships_craft_mask(uint8_t* rdram, recomp_context* ctx, uint32_t level, uint32_t mask)
 {
 
+    if (s_ships.empty()) return mask;
+
+    const uint32_t allowed = level_craft_all_unlocked(rdram, ctx, level);
     int shown = 0;
 
     for (uint32_t c = 0; c < kStockCraft; c++) shown += (mask >> c) & 1;
 
     for (size_t k = 0; k < s_ships.size() && shown < kMaxShown; k++)
     {
-        if (!(mask & (1u << s_ships[k].tmpl))) continue;
+        if (!(allowed & (1u << s_ships[k].tmpl))) continue;
 
         mask |= 1u << (kStockCraft + k);
         shown++;
@@ -1685,7 +1748,7 @@ static int template_cut_entry(uint8_t* rdram)
 
     for (uint32_t i = 0; i < 32; i++)
     {
-        if (rs64::mips::rstr(rdram, kCutAssets + i * 0x5C + 0x20, 16) == rs64ships::kExterior[s_ships[s_flying].tmpl]) return (int)i;
+        if (rs64::mips::rstr(rdram, kCutAssets + i * 0x5C + 0x20, 16) == rs64ships::kObjectName[s_ships[s_flying].tmpl]) return (int)i;
     }
 
     return -1;
@@ -1752,7 +1815,7 @@ extern "C" uint32_t rs64_ships_model_name(uint8_t* rdram, uint32_t name)
 
     const auto& s = s_ships[s_flying];
 
-    if (rs64::mips::rstr(rdram, name, 16) != rs64ships::kExterior[s.tmpl] || !rs64_mod_files().count("pl_crafts/" + s.id + "_HOB")) return name;
+    if (rs64::mips::rstr(rdram, name, 16) != rs64ships::kObjectName[s.tmpl] || !rs64_mod_files().count("pl_crafts/" + s.id + "_HOB")) return name;
 
     static uint32_t s_name = 0;
 

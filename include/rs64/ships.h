@@ -9,7 +9,7 @@ extern "C" {
 // get_service. Every call comes from the game thread.
 #define RS64_SHIPS_SERVICE "ships"
 // Bump only when a field is appended; existing fields never change.
-#define RS64_SHIPS_VERSION 3
+#define RS64_SHIPS_VERSION 4
 
 typedef struct rs64_ships {
     uint32_t version;
@@ -27,6 +27,8 @@ typedef struct rs64_ships {
     // Version 3: poses an NPC drawing ship `id` (model = its model instance) at special position t: the ship's clip, else its S-foil
     // wings. Nonzero when `id` is a ship here, 0 when the caller should pose the model itself.
     int (*pose_puppet)(uint8_t* rdram, void* ctx, const char* id, uint32_t model, float t);
+    // Version 4: the craft mask (bit = craft id) the hangar tests bay's craft against to take off: a ship's template counts as unlocked.
+    uint32_t (*take_off_mask)(int bay);
 } rs64_ships;
 
 #ifdef __cplusplus

@@ -3673,6 +3673,20 @@ await check('new ship: ships.json entry, hangar records moved to its spot, model
     for (const [to, from] of RS64.shipAliases({ id: 'a_very_lo', template: t }))
       assert.ok(rom.assets.has(from) && to.split('/').pop().length <= 15, `${t}: ${from} -> ${to}`);
 
+  // A TIE ship stands its own distance from its stop (the TIE itself is 22 units from its nearest one).
+  const tieHangar = await rom.read('data/frontend/hangar/dat');
+  const tieSpot = RS64.SHIP_SPOTS[0];
+  const tieCam = RS64.splineAt(tieHangar, RS64.parseDAT(tieHangar).items.find((i) => i.name === 'camroute_0'))(tieSpot.stop[0]);
+  const tieAt = RS64.shipStandAt(tieHangar, 'tie', tieSpot);
+
+  assert.ok(Math.abs(Math.hypot(tieAt[0] - tieCam[0], tieAt[2] - tieCam[2]) - RS64.SHIP_TEMPLATES.tie.far) < 1e-3);
+  assert.deepEqual(RS64.shipIcons({ template: 'tie' }), ['ov']);
+  assert.ok(RS64.parseDAT(new DataView(RS64.shipHangarAdd(tieHangar, {
+    id: 'hop',
+    template: 't16',
+    stop: tieSpot.stop
+  }).buffer)).items.some((i) => i.name === 'hop_route'));
+
   // An icon takes new pixels as IA8 (intensity, then alpha, a nibble each), its header kept.
   const icon = await rom.read('data/ov/ov_xwing');
   const { w, h } = RS64.hudIconSize(icon);

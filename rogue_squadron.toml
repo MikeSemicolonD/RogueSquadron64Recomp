@@ -2638,6 +2638,17 @@ func = "updateHangarBayScene"
 before_vram = 0x800AC390
 text = '{ rs64_th_updateHangarBayScene_800AC390(rdram, ctx); }'
 
+# The turn steps on past a locked Falcon or Naboo starfighter (v0 = the stop's craft); a ship's stop is never skipped.
+[[patches.hook]]
+func = "updateHangarBayScene"
+before_vram = 0x800AC310
+text = '{ rs64_th_updateHangarBayScene_800AC310(rdram, ctx); }'
+
+[[patches.hook]]
+func = "updateHangarBayScene"
+before_vram = 0x800AC39C
+text = '{ rs64_th_updateHangarBayScene_800AC39C(rdram, ctx); }'
+
 [[patches.hook]]
 func = "updateHangarBayScene"
 before_vram = 0x800ABC84
@@ -2813,6 +2824,24 @@ text = '{ rs64_th_hangarInitialize_800AACE4(rdram, ctx); }'
 func = "composeNpcOrientationMatrix"
 before_vram = 0x800AB40C
 text = '{ rs64_th_composeNpcOrientationMatrix_800AB40C(rdram, ctx); }'
+
+# The Naboo starfighter's HMT is decrypted on load (v0 = 0 when the name matches): a ship's own HMT is plain.
+[[patches.hook]]
+func = "load_hmt_and_hob"
+before_vram = 0x800565FC
+text = '{ rs64_th_load_hmt_and_hob_800565FC(rdram, ctx); }'
+
+# A ship takes off wherever the level allows its template, unlocked or not.
+[[patches.hook]]
+func = "updateHangarBayScene"
+before_vram = 0x800AC120
+text = '{ rs64_th_updateHangarBayScene_800AC120(rdram, ctx); }'
+
+# A ship shows whether or not its template is unlocked.
+[[patches.hook]]
+func = "composeNpcOrientationMatrix"
+before_vram = 0x800AB414
+text = '{ rs64_th_composeNpcOrientationMatrix_800AB414(rdram, ctx); }'
 
 [[patches.hook]]
 func = "updateHangarBayScene"

@@ -668,7 +668,14 @@ void rs64_wait_gfx_parse_yield(uint8_t*, recomp_context*);
 void rs64_wheel_typed(uint8_t* rdram, recomp_context* ctx);
 
 // Custom hangar ships (src/game/mod_content/hangar_ships.cpp).
-void rs64_ships_hangar_begin(uint8_t* rdram);
+void rs64_ships_hangar_begin(uint8_t* rdram, recomp_context* ctx);
+uint32_t rs64_ships_confirm_mask(uint8_t* rdram, uint32_t mask);
+void rs64_th_updateHangarBayScene_800AC120(uint8_t* rdram, recomp_context* ctx);
+uint32_t rs64_ships_hmt_decrypt_test(uint32_t cmp);
+void rs64_th_load_hmt_and_hob_800565FC(uint8_t* rdram, recomp_context* ctx);
+uint32_t rs64_ships_turn_craft(uint8_t* rdram, uint32_t craft);
+void rs64_th_updateHangarBayScene_800AC310(uint8_t* rdram, recomp_context* ctx);
+void rs64_th_updateHangarBayScene_800AC39C(uint8_t* rdram, recomp_context* ctx);
 uint32_t rs64_ships_table(uint32_t original);
 uint32_t rs64_ships_add_objects(uint8_t* rdram, uint32_t count);
 uint32_t rs64_ships_object_bytes(uint32_t bytes);
@@ -724,7 +731,7 @@ uint32_t rs64_ships_cutscene_wing_type(uint8_t* rdram, uint32_t actor, uint32_t 
 void rs64_th_updateXwingFlightControls_800B499C(uint8_t* rdram, recomp_context* ctx);
 void rs64_ships_special_gate(recomp_context* ctx, int craft);
 void rs64_th_allocateAndInitCraftNpcContext_8006BD7C(uint8_t* rdram, recomp_context* ctx);
-uint32_t rs64_ships_craft_mask(uint32_t mask);
+uint32_t rs64_ships_craft_mask(uint8_t* rdram, recomp_context* ctx, uint32_t level, uint32_t mask);
 int rs64_ships_craft_loop(uint32_t i);
 void rs64_ships_bp_name(uint8_t* rdram, recomp_context* ctx);
 void rs64_ships_bp_load_next(uint8_t* rdram, recomp_context* ctx);
@@ -760,6 +767,8 @@ void rs64_th_hangarInitialize_800A945C(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_hangarInitialize_800AAA54(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_hangarInitialize_800AACE4(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_composeNpcOrientationMatrix_800AB40C(uint8_t* rdram, recomp_context* ctx);
+uint32_t rs64_ships_shown_craft(uint32_t bay, uint32_t craft);
+void rs64_th_composeNpcOrientationMatrix_800AB414(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_updateHangarBayScene_800AC038(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_updateHangarBayScene_800AC8FC(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_updateHangarBayScene_800AC9AC(uint8_t* rdram, recomp_context* ctx);
