@@ -7,6 +7,7 @@
 
 #include "librecomp/mods.hpp"
 #include "ultramodern/error_handling.hpp"
+#include "game/mod_content/asset_overrides.h"
 #include "lockstep/lockstep_core.h"
 #include "recomp.h"
 #include "rs64_toml_hooks.h"
@@ -292,6 +293,14 @@ bool installed()
     return !s_languages.empty();
 }
 
+bool reserves_room()
+{
+
+    static const bool s_glyphs = rs64::assets::find("frontend/controller/glyphs_HMT") != nullptr;
+
+    return installed() || s_glyphs;
+}
+
 bool front_text_loaded()
 {
     return s_bank == 0;
@@ -385,7 +394,7 @@ extern "C" void rs64_lang_texture_pool(uint8_t* rdram)
     static int s_last = 1;
 
     // The game never checks the pool's end: the hangar's pool holds the stock craft, so new ships' textures overran it into the heap.
-    const uint32_t extra = (installed() ? kMinExtra : 0u) + rs64_ships_texture_room();
+    const uint32_t extra = (reserves_room() ? kMinExtra : 0u) + rs64_ships_texture_room();
 
     if (!extra) return;
 
@@ -451,7 +460,7 @@ GameRecordTables s_game_tables;
 extern "C" void rs64_lang_record_tables(uint8_t* rdram)
 {
 
-    if (!installed()) return;
+    if (!reserves_room()) return;
 
     s_game_tables = { true, rh(rdram, kCount), rh(rdram, kCount2), rw(rdram, kTable), rw(rdram, kWords2), rw(rdram, kWords3) };
 
@@ -504,7 +513,7 @@ GameSlotTables s_game_slots;
 extern "C" void rs64_lang_slot_tables(uint8_t* rdram)
 {
 
-    if (!installed()) return;
+    if (!reserves_room()) return;
 
     s_game_slots = { true, rh(rdram, kSlotCount), rw(rdram, kSlotTable), rw(rdram, kSlotArrayA), rw(rdram, kSlotArrayB) };
 

@@ -876,7 +876,7 @@ std::string s_img_id;
 bool s_img_has = false;
 
 // The texture record table (*0x80128F08, *0x80128EF0 records of 0x24: name at +0x14, pixels at +0x10).
-uint32_t mod_image_texture(uint8_t* rdram, const std::string& name)
+uint32_t menu_texture(uint8_t* rdram, const std::string& name)
 {
 
     const uint32_t table = (uint32_t)rd_w(rdram, 0x00128F08u) - 0x80000000u;
@@ -895,8 +895,50 @@ uint32_t mod_image_texture(uint8_t* rdram, const std::string& name)
     return 0;
 }
 
-// The tiles' pixels from the mod's thumb.png (each texture stores odd rows with their 4-byte words swapped, as the game's loader leaves them);
-// false when the mod has no image or the model's textures are not loaded.
+// Each texture stores odd rows with their 4-byte words swapped, as the game's loader leaves them.
+void write_menu_texture(uint8_t* rdram, uint32_t data, const uint16_t* px, int w, int h)
+{
+
+    for (int y = 0; y < h; ++y)
+    {
+        for (int x = 0; x < w; ++x)
+        {
+            const uint32_t at = (uint32_t)(y * w + x) * 2 ^ (y & 1 ? 4u : 0u);
+
+            wr_h(rdram, data + at, (int16_t)px[(size_t)y * w + x]);
+        }
+    }
+}
+
+// As loadControllerModel sets up the controller (load_hmt_and_hob, walkMeshdef0List by object name, 0x8005955C); 0 when the mesh is missing.
+uint32_t load_menu_model(uint8_t* rdram, recomp_context* ctx, const std::string& name)
+{
+
+    rs64::mips::mips_call(rdram, ctx, 0x8005645Cu, {alloc_str(rdram, "frontend/controller/" + name), 0u, 0u, 0u});
+
+    const uint32_t mesh = rs64::mips::mips_call(rdram, ctx, 0x80056EB0u, {alloc_str(rdram, name)}).v0;
+
+    if (mesh) rs64::mips::mips_call(rdram, ctx, 0x8005955Cu, {mesh, 0u, 0x01060000u, 0u});
+
+    return mesh;
+}
+
+// The mesh submitted in the controller's place, in the frame's model pass. The third argument is the sway's clock (each tilt is sinf of it):
+// still passes 0, which holds the model in its rest pose.
+void draw_menu_model(uint8_t* rdram, recomp_context* ctx, uint32_t mesh, bool still)
+{
+
+    const float shown = 1.0f;
+    uint32_t shown_bits = 0;
+    const int32_t keep = rd_w(rdram, kMenuModel);
+
+    std::memcpy(&shown_bits, &shown, 4);
+    wr_w(rdram, kMenuModel, (int32_t)mesh);
+    rs64::mips::mips_call(rdram, ctx, 0x800B9994u, {kMenuModelScene, shown_bits, still ? 0u : (uint32_t)rd_w(rdram, kMenuModelArg), 0u});
+    wr_w(rdram, kMenuModel, keep);
+}
+
+// The tiles' pixels from the mod's thumb.png; false when the mod has no image or the model's textures are not loaded.
 bool mod_image_write(uint8_t* rdram, const std::string& id)
 {
 
@@ -912,19 +954,11 @@ bool mod_image_write(uint8_t* rdram, const std::string& id)
 
     for (int t = 0; t < kImgCols * kImgRows; ++t)
     {
-        const uint32_t data = mod_image_texture(rdram, "modimg_" + std::to_string(t));
+        const uint32_t data = menu_texture(rdram, "modimg_" + std::to_string(t));
 
         if (!data) return false;
 
-        for (int y = 0; y < kImgTileH; ++y)
-        {
-            for (int x = 0; x < kImgTileW; ++x)
-            {
-                const uint32_t at = (uint32_t)(y * kImgTileW + x) * 2 ^ (y & 1 ? 4u : 0u);
-
-                wr_h(rdram, data + at, (int16_t)tiles[((size_t)t * kImgTileH + y) * kImgTileW + x]);
-            }
-        }
+        write_menu_texture(rdram, data, &tiles[(size_t)t * kImgTileH * kImgTileW], kImgTileW, kImgTileH);
     }
 
     return true;
@@ -934,21 +968,10 @@ bool mod_image_write(uint8_t* rdram, const std::string& id)
 void mods_image_load(uint8_t* rdram, recomp_context* ctx)
 {
 
-    s_img_mesh = 0;
     s_img_id.clear();
-    rs64::mips::mips_call(rdram, ctx, 0x8005645Cu, {alloc_str(rdram, "frontend/controller/mod_image"), 0u, 0u, 0u});
+    s_img_mesh = load_menu_model(rdram, ctx, "mod_image");
 
-    const uint32_t mesh = rs64::mips::mips_call(rdram, ctx, 0x80056EB0u, {alloc_str(rdram, "mod_image")}).v0;
-
-    if (!mesh)
-    {
-        fprintf(stderr, "[mods] image model not found\n");
-
-        return;
-    }
-
-    rs64::mips::mips_call(rdram, ctx, 0x8005955Cu, {mesh, 0u, 0x01060000u, 0u});
-    s_img_mesh = mesh;
+    if (!s_img_mesh) fprintf(stderr, "[mods] image model not found\n");
 }
 
 // Each front-end frame on a mod page with an image: the model is submitted in the controller's place.
@@ -963,16 +986,7 @@ void mod_image_frame(uint8_t* rdram, recomp_context* ctx)
         s_img_has = mod_image_write(rdram, s_modp.id);
     }
 
-    if (!s_img_has) return;
-
-    const float shown = 1.0f;
-    uint32_t shown_bits = 0;
-    const int32_t keep = rd_w(rdram, kMenuModel);
-
-    std::memcpy(&shown_bits, &shown, 4);
-    wr_w(rdram, kMenuModel, (int32_t)s_img_mesh);
-    rs64::mips::mips_call(rdram, ctx, 0x800B9994u, {kMenuModelScene, shown_bits, (uint32_t)rd_w(rdram, kMenuModelArg), 0u});
-    wr_w(rdram, kMenuModel, keep);
+    if (s_img_has) draw_menu_model(rdram, ctx, s_img_mesh);
 }
 
 // Each front-end frame on the mod page: its description, and the rows and BACK line that changed.

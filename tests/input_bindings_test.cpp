@@ -162,10 +162,18 @@ static void controls_menu_checks()
     assert(menu_source_name(Source{ SourceKind::PadButton, SDL_CONTROLLER_BUTTON_A, 0 }) == "PAD A");
     assert(font_safe(menu_source_name(Source{ SourceKind::PadAxis, SDL_CONTROLLER_AXIS_TRIGGERLEFT, 1 })));
     assert(menu_source_name(Source{ SourceKind::MouseButton, 1, 0 }) == "MOUSE 1");
+    assert(menu_source_name(Source{ SourceKind::MouseAxis, 1, -1 }) == "MOUSE UP");
+    assert(menu_source_name(Source{ SourceKind::MouseAxis, 0, 1 }) == "MOUSE RIGHT");
+    assert(menu_source_name(Source{ SourceKind::MouseAxis, 1, 0 }) == "MOUSE Y");
     assert(menu_source_name(Source{ SourceKind::JoyAxis, 2, -1, 0 }) == "J1 AX 2 <");
     assert(menu_source_name(Source{ SourceKind::JoyButton, 3, 0, 0 }) == "J1 BTN 3");
     assert(menu_source_name(Source{ SourceKind::PadAxis, SDL_CONTROLLER_AXIS_TRIGGERLEFT, 1 }) == "LT");
-    assert(menu_source_name(Source{ SourceKind::PadAxis, SDL_CONTROLLER_AXIS_RIGHTX, -1 }) == "RS X <");
+    assert(menu_source_name(Source{ SourceKind::PadAxis, SDL_CONTROLLER_AXIS_RIGHTX, -1 }) == "RS LEFT");
+    assert(menu_source_name(Source{ SourceKind::PadAxis, SDL_CONTROLLER_AXIS_LEFTY, -1 }) == "LS UP");
+    assert(menu_source_name(Source{ SourceKind::PadAxis, SDL_CONTROLLER_AXIS_LEFTY, 0 }) == "LS Y");
+    assert(menu_source_name(Source{ SourceKind::JoyAxis, 1, 1, 0 }) == "J1 DOWN");
+    assert(menu_source_name(Source{ SourceKind::JoyAxis, 2, 0, 0 }) == "J1 AX 2");
+    assert(menu_source_name(Source{ SourceKind::VrAxis, 1, 1 }) == "STICK UP");
     assert(menu_source_name(Source{}) == "--");
     assert(font_safe(menu_source_name(key(SDL_SCANCODE_KP_PLUS))));
 

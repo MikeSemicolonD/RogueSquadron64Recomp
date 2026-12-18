@@ -245,6 +245,7 @@ Actions are for the game's default **Luke** controller setting. The other contro
 Rebind in-game under **Options > Controller Settings** (the **Controls Menu** mod, on by default), which lists the actions for the keyboard, gamepad, joystick or VR controller you open it with:
 
 - Every action takes two bindings. Press left or right to pick a column; the selected one is shown in braces.
+- Icons beside each action show its original control: the N64 controller's for a gamepad or VR controller, the 1999 PC version's keys and mouse for a keyboard or joystick.
 - **Combos:** hold one input and press another while rebinding to bind the pair, shown as `A - B`. While both are held, the combo replaces the second input's own binding.
 - **Delete**, **Backspace** or holding **A** for 2 seconds clears a binding.
 

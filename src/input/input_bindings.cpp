@@ -1062,6 +1062,17 @@ const char* pad_axis_menu_name(int code) {
     }
 }
 
+// A stick's axis by the way it is pushed ("LS UP"), or "LS X" / "LS Y" for both ways. Up is negative as SDL reports it, unless y_up.
+std::string stick_axis_menu_name(const std::string& stick, bool x, int dir, bool y_up)
+{
+
+    if (dir == 0) return stick + (x ? " X" : " Y");
+
+    if (x) return stick + (dir < 0 ? " LEFT" : " RIGHT");
+
+    return stick + ((dir < 0) != y_up ? " UP" : " DOWN");
+}
+
 } // namespace
 
 std::string menu_source_name(const Source& s)
@@ -1111,17 +1122,24 @@ std::string menu_source_name(const Source& s)
             return "PAD " + (m ? std::string(m) : font_text(n ? n : "?"));
         }
         case SourceKind::PadAxis: {
-            const bool trigger = s.code == SDL_CONTROLLER_AXIS_TRIGGERLEFT || s.code == SDL_CONTROLLER_AXIS_TRIGGERRIGHT;
+            if (s.code == SDL_CONTROLLER_AXIS_TRIGGERLEFT || s.code == SDL_CONTROLLER_AXIS_TRIGGERRIGHT) return pad_axis_menu_name(s.code);
 
-            return pad_axis_menu_name(s.code) + (trigger ? std::string() : arrow);
+            if (s.code > SDL_CONTROLLER_AXIS_RIGHTY) return pad_axis_menu_name(s.code) + arrow;
+
+            return stick_axis_menu_name(s.code <= SDL_CONTROLLER_AXIS_LEFTY ? "LS" : "RS", s.code == SDL_CONTROLLER_AXIS_LEFTX || s.code == SDL_CONTROLLER_AXIS_RIGHTX, s.dir, false);
         }
         case SourceKind::MouseButton: return "MOUSE " + std::to_string(s.code);
-        case SourceKind::MouseAxis:   return std::string("MOUSE ") + (s.code == 0 ? "X" : "Y") + arrow;
+        case SourceKind::MouseAxis:   return stick_axis_menu_name("MOUSE", s.code == 0, s.dir, false);
         case SourceKind::JoyButton:   return joy + "BTN " + std::to_string(s.code);
-        case SourceKind::JoyAxis:     return joy + "AX " + std::to_string(s.code) + arrow;
+        case SourceKind::JoyAxis: {
+            // Only a joystick's first two axes are known to be its stick; a throttle or twist is just a numbered axis.
+            if (s.code <= 1) return stick_axis_menu_name(joy.substr(0, joy.size() - 1), s.code == 0, s.dir, false);
+
+            return joy + "AX " + std::to_string(s.code) + (s.dir == 0 ? std::string() : arrow);
+        }
         case SourceKind::JoyHat:      return joy + "HAT " + font_text(hat_dir_name(s.dir));
         case SourceKind::VrButton:    return (s.code >= 0 && s.code < VrButtonCount) ? kVrMenuNames[s.code] : "--";
-        case SourceKind::VrAxis:      return std::string("STICK ") + (s.code == 0 ? "X" : "Y") + arrow;
+        case SourceKind::VrAxis:      return stick_axis_menu_name("STICK", s.code == 0, s.dir, true);
         case SourceKind::MouseWheel:  return s.dir >= 0 ? "WHEEL UP" : "WHEEL DOWN";
         default:                      return "--";
     }
