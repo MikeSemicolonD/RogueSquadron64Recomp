@@ -1055,6 +1055,14 @@ extern "C" void rs64_nav_menu_next(const char* path)
     s_menu_next_set = true;
 }
 
+static bool menu_next_pending()
+{
+
+    std::lock_guard<std::mutex> lk(s_menu_next_mtx);
+
+    return s_menu_next_set;
+}
+
 // A path queued by rs64_nav_menu_next replaces the finished one, starting with a walk back to the main menu.
 static void take_menu_next()
 {
@@ -1612,7 +1620,7 @@ extern "C" void rs64_nav_tick(uint8_t* rdram, int overlay)
     apply_cheats(rdram);
     apply_subtitles(rdram);
 
-    if (g_target.kind == NAV_NONE || !rdram) return;
+    if (!rdram || (g_target.kind == NAV_NONE && !menu_next_pending())) return;
 
     // Step timings and the watchdog count 60 Hz ticks; above 30 fps the VI clock runs at TARGET FPS times its subticks (960 Hz at 240).
     static uint32_t s_vi_phase = 0;
