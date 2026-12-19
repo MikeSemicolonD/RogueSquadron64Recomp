@@ -1,5 +1,23 @@
 # Contributing
 
+## Receiving Credit
+
+I like to make the effort to try and include/credit others for helping to make the recomp better. There are different levels to which credit is given/displayed.
+
+> [!NOTE]
+> Given the anonymous nature of **RecompLauncher / Quiver reviews, users reporting bugs there will NOT receive credit.** They must be reported through Github to receive proper credit.
+
+### 'Tester'
+
+If you experienced an issue and reported it on Github you're a tester. **If you assist in verifying the fix after me or someone has produced a fix you'll be given credit with finding the bug and verifying the fix.**
+
+> [!NOTE]
+> Simply reporting the issue *without verifying the fix OR submitting a recording **with** a log* will **NOT** give you your credit.
+
+### 'Contributor'
+
+If you created a pull request with some addition. And it's denied BUT yet I agree with the addition it will be added by me personally while making you co-author to the commit which'll mark you as a contributor. The reason a pull request gets denied usually relates to *where* the changes get made in the code base.
+
 > [!WARNING]
 > There's **no guarantee** that every pull request submitted will be accepted.
 > It's up to you to **make your case** and to make a ***convincing* argument** for why your pull request should be accepted.
@@ -48,6 +66,15 @@ These are issues that are external to the base game relating to how the mod itse
 A pull request will be considered *stale* if it's open for a week or more with little to no work or word from the original contributor.
 
 Stale pull requests will be closed after a certain amount of time.
+
+### Patch Files
+
+**Don't submit `.patch` / `.diff` files**, whether in the repo, attached to an issue or inside a pull request.
+
+**They can't be reviewed line by line, they go stale as soon as `main` moves, and they can't credit you as a contributor.**
+
+- Changes to this repo go in a pull request.
+- Changes to a forked library under `lib/` (rt64, N64ModernRuntime, N64Recomp) go in a pull request to **that fork**, and then the submodule bump comes here.
 
 ## AI Usage
 
