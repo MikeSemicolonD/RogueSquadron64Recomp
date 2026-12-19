@@ -362,6 +362,14 @@ static void testBuildTerrainMesh() {
     CHECK(idx[shoreIdx] == shore && idx[shoreIdx + 1] == shore + 3 && idx[shoreIdx + 2] == shore + 2);
 }
 
+static void testTerrainSceneLight() {
+
+    CHECK(terrainSceneLight(0.0f, 0.0f) == 1.0f);
+    CHECK(terrainSceneLight(300.0f, 200.0f) == 1.0f);
+    CHECK(near(terrainSceneLight(50.0f, 200.0f), 0.25f, 1e-6f));
+    CHECK(terrainSceneLight(0.0f, 200.0f) == 0.0f);
+}
+
 static void testTerrainHitColors() {
 
     // Two present cells, the second also water: header, both ground cells in order, then the water quad.
@@ -1757,6 +1765,7 @@ int main() {
     testTerrainTileMesh();
     testBuildTerrainMesh();
     testTerrainHitColors();
+    testTerrainSceneLight();
     testSolveTerrainOrigin();
     testTerrainInstanceTransform();
     testNoteTerrainTransform();
