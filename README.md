@@ -658,6 +658,8 @@ Here's a list of MCPs that could be useful for this project:
 
 - **[Vladabdf](https://github.com/Vladabdf)**: For reporting the Any Craft, Any Mission mod failing to load and verifying the fix.
 
+- **[JoHElB](https://github.com/JoHElB)**: For reporting a black screen after skipping an attract demo and verifying the fix.
+
 ## Acknowledgements
 
 - **[Dávid Pethes](https://github.com/dpethes/rerogue)**: the rerogue tools and the [satd.sk write-up](https://satd.sk/pages/rs/) documenting the PC build's HOB, HMT, HMP, and MORT formats, which the N64 build shares.
