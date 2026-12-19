@@ -122,8 +122,13 @@ std::unordered_map<std::string, std::vector<uint8_t>> rom_assets(std::span<const
     return out;
 }
 
-// Tint the vertex colours of a HOB's eng_* parts (layout as tools/web/rs64-explorer parseHOB/parseFaces). The white core stays white: only the coloured part (max - min) takes the tint.
-bool tint_exhaust(std::vector<uint8_t>& hob, uint32_t tint) {
+// The Naboo starfighter's exhaust as the later releases (US Rev 1, Europe, Japan) colour it: blue fading to light blue in place of red to white.
+AssetOverride s_naboo_blue{};
+constexpr const char* kNabooMod = "naboo_unlock";
+constexpr const char* kNabooHob = "pl_crafts/koelsch_HOB";
+
+// Recolour the vertex colours of a HOB's eng_* parts (layout as tools/web/rs64-explorer parseHOB/parseFaces).
+bool recolor_exhaust(std::vector<uint8_t>& hob, const std::function<void(uint8_t*)>& recolor) {
 
     const size_t n = hob.size();
     auto ok = [&](size_t o, size_t len) { return o + len <= n; };
@@ -158,11 +163,7 @@ bool tint_exhaust(std::vector<uint8_t>& hob, uint32_t tint) {
 
                 for (uint32_t k = 0; k < nc && ok(c, 4); k++, c += 4)
                 {
-                    uint8_t* rgb = &hob[c];
-                    const int lo = std::min({ rgb[0], rgb[1], rgb[2] }), hi = std::max({ rgb[0], rgb[1], rgb[2] });
-
-                    for (int ch = 0; ch < 3; ch++) rgb[ch] = (uint8_t)(lo + (hi - lo) * ((tint >> (16 - ch * 8)) & 0xFF) / 255);
-
+                    recolor(&hob[c]);
                     changed = true;
                 }
 
@@ -174,6 +175,40 @@ bool tint_exhaust(std::vector<uint8_t>& hob, uint32_t tint) {
     }
 
     return changed;
+}
+
+// The white core stays white: only the coloured part (max - min) takes the tint.
+bool tint_exhaust(std::vector<uint8_t>& hob, uint32_t tint) {
+
+    return recolor_exhaust(hob, [tint](uint8_t* rgb) {
+
+        const int lo = std::min({ rgb[0], rgb[1], rgb[2] }), hi = std::max({ rgb[0], rgb[1], rgb[2] });
+
+        for (int ch = 0; ch < 3; ch++) rgb[ch] = (uint8_t)(lo + (hi - lo) * ((tint >> (16 - ch * 8)) & 0xFF) / 255);
+    });
+}
+
+// Red 0xFF0000 becomes 0x0000FF and the white core 0x7F7FFF, the later releases' values.
+bool naboo_blue_exhaust(std::vector<uint8_t>& hob) {
+
+    return recolor_exhaust(hob, [](uint8_t* rgb) {
+
+        const uint8_t lo = std::min({ rgb[0], rgb[1], rgb[2] }), hi = std::max({ rgb[0], rgb[1], rgb[2] });
+
+        rgb[0] = rgb[1] = (uint8_t)(lo >> 1);
+        rgb[2] = hi;
+    });
+}
+
+bool naboo_blue_chosen()
+{
+
+    if (!s_naboo_blue.size || !recomp::mods::is_mod_enabled(kNabooMod)) return false;
+
+    const recomp::mods::ConfigValueVariant v = recomp::mods::get_mod_config_value(kNabooMod, "exhaust");
+    const uint32_t* idx = std::get_if<uint32_t>(&v);
+
+    return idx && *idx == 1;
 }
 
 uint32_t exhaust_choice()
@@ -565,6 +600,15 @@ extern "C" void rs64_asset_overrides_init()
         fprintf(stderr, "[assets] exhaust colours for %zu craft models\n", s_exhaust_variants.size());
     }
 
+    // Built up front like the colour variants, so the setting applies at the next level load.
+    if (recomp::mods::is_mod_enabled(kNabooMod))
+    {
+        for (auto& [path, hob] : rom_assets(recomp::get_rom(), [](const std::string& p) { return p == kNabooHob; }))
+        {
+            if (naboo_blue_exhaust(hob)) s_naboo_blue = append(hob);
+        }
+    }
+
     // Language mods: extended fonts get blank cells for their code page glyphs (rs64_lang_font_load raises the glyph count to match).
     if (rs64::lang::installed())
     {
@@ -610,9 +654,10 @@ extern "C" void rs64_asset_overrides_init()
 extern "C" void rs64_asset_overrides_patch(uint8_t* rdram, uint32_t idx)
 {
 
-    if ((s_asset_overrides.empty() && s_exhaust_variants.empty()) || idx >= 4) return;
+    if ((s_asset_overrides.empty() && s_exhaust_variants.empty() && !s_naboo_blue.size) || idx >= 4) return;
 
     const uint32_t exhaust = exhaust_choice();
+    const bool naboo_blue = naboo_blue_chosen();
     const uint32_t slot = 0x80110A80u + idx * 0x50u;
 
     // Loaded slots have +0x4E = 1; findManifestEntryByName also reaches this exit (from 0x800048D0) with a free slot.
@@ -659,6 +704,9 @@ extern "C" void rs64_asset_overrides_patch(uint8_t* rdram, uint32_t idx)
         } else if (const auto ex = s_exhaust_variants.find(path); exhaust && ex != s_exhaust_variants.end() && exhaust < ex->second.size())
         {
             ov = ex->second[exhaust];
+        } else if (naboo_blue && path == kNabooHob)
+        {
+            ov = s_naboo_blue;
         }
 
         if (!ov.size) continue;

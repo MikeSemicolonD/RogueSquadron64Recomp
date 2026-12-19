@@ -1363,12 +1363,29 @@ void rs64_th_initPlayerCraftMovementMode_800B3838(uint8_t* rdram, recomp_context
     rs64_start_view(rdram, ctx);
 }
 
+// updateMultiNodeAudioListeners 0x80050A98 (the view-switch handler's exit): VIEW IN / VIEW OUT snap instead of blending.
+void rs64_th_updateMultiNodeAudioListeners_80050A98(uint8_t* rdram, recomp_context* ctx)
+{
+
+    (void)ctx;
+    rs64_view_snap(rdram);
+}
+
 // updatePlayerCraftPhysics 0x800B20D4: $f20 is the stick turn's roll rate (the R roll takes another path).
 void rs64_th_updatePlayerCraftPhysics_800B20D4(uint8_t* rdram, recomp_context* ctx)
 {
 
     if (rs64_auto_bank_off(rdram)) {
         ctx->f20.fl = 0.0f;
+    }
+}
+
+// updatePlayerCraftPhysics 0x800B22B8: a turn against the bank was just halved ($f22 *= $f0); level wings read as banked right, so a flat turn left would always be.
+void rs64_th_updatePlayerCraftPhysics_800B22B8(uint8_t* rdram, recomp_context* ctx)
+{
+
+    if (rs64_auto_bank_off(rdram)) {
+        ctx->f22.fl /= ctx->f0.fl;
     }
 }
 

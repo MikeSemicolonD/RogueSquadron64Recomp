@@ -57,7 +57,7 @@
     { "id": "ctl_invert_x", "menu": "controls_advanced", "type": "toggle", "toggle": "invert_x",
       "label_on": { "en": "INVERT X: ON", "de": "X UMKEHREN: AN", "fr": "INVERSER X: OUI" }, "label_off": { "en": "INVERT X: OFF", "de": "X UMKEHREN: AUS", "fr": "INVERSER X: NON" } },
     { "id": "ctl_invert_y", "menu": "controls_advanced", "type": "toggle", "toggle": "invert_y",
-      "label_on": { "en": "INVERT Y: ON", "de": "Y UMKEHREN: AN", "fr": "INVERSER Y: OUI" }, "label_off": { "en": "INVERT Y: OFF", "de": "Y UMKEHREN: AUS", "fr": "INVERSER Y: NON" } },
+      "label_on": { "en": "INVERT Y: ON", "de": "Y UMKEHREN: AN", "fr": "INVERSER Y: OUI" }, "label_off": { "en": "INVERT Y: OFF", "de": "Y UMKEHREN: AUS", "fr": "INVERSER Y: NON" }, "gap_after": 16 },
     { "id": "ctl_trigger_resistance", "menu": "controls_advanced", "type": "slider", "slider": "trigger_resistance",
       "label": { "en": "TRIGGER RESISTANCE", "de": "TRIGGER-WIDERSTAND", "fr": "RESISTANCE GACHETTES" },
       "label_off": { "en": "OFF", "de": "AUS", "fr": "NON" }, "label_on": { "en": "HEAVY", "de": "STARK", "fr": "FORTE" },
