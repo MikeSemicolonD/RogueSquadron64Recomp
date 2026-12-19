@@ -652,11 +652,15 @@ Here's a list of MCPs that could be useful for this project:
 
 - **[hosseakm](https://github.com/hosseakm)**: For reporting, and helping to debug and validate a fix for a startup issue experience by linux users.
 
-- **[Vinnems](https://github.com/Vinnems)**: For reporting anti-aliasing crash issues and a recomp issue in the Death Star Trench level and verifying the fix for both of them.
+- **[Vinnems](https://github.com/Vinnems)**: For reporting anti-aliasing crash issues and a recomp issue in the Death Star Trench level, and sending the recording that reproduced it.
 
 - **[envyeleven22](https://github.com/envyeleven22)**: For reporting a crash issue related to HOTAS controller rebinding and validated a fix while also giving feedback to improve control rebinds screen.
 
 - **[Vladabdf](https://github.com/Vladabdf)**: For reporting the Any Craft, Any Mission mod failing to load and verifying the fix.
+
+- **[JoHElB](https://github.com/JoHElB)**: For reporting a black screen after skipping an attract demo and verifying the fix.
+
+- **[jimmkind](https://github.com/jimmkind)**: For reporting white models and text on Android phones with Mali GPUs and verifying the fix.
 
 ## Acknowledgements
 
