@@ -577,8 +577,8 @@ void update_gfx(ultramodern::gfx_callbacks_t::gfx_data_t)
         s_rel = want;
     }
 
-    // A gamepad, stick or VR press hides the cursor over the focused window until the mouse moves.
-    const bool show = !(focused && g_cursor_hidden.load());
+    // A gamepad, stick or VR press hides the cursor over the focused window until the mouse moves, except while the Controls window needs it.
+    const bool show = !(focused && g_cursor_hidden.load() && !g_show_controls.load());
     static bool s_cursor_shown = true;
 
     if (show != s_cursor_shown)

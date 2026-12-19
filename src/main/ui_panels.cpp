@@ -50,10 +50,30 @@ static const char* action_name(rs64::input::Target t)
     return t == rs64::input::Target::Start ? "PAUSE" : rs64::input::target_label(t);
 }
 
+static void save_controls()
+{
+
+    std::lock_guard<std::mutex> lk(g_bindings_mtx);
+
+    rs64::input::save_bindings(g_bindings, rs64::input::default_config_path());
+}
+
 static void draw_controls_ui()
 {
 
-    if (!g_show_controls.load()) return;
+    static bool s_shown = false;
+
+    // Rebinds save at once; slider and checkbox edits save when the window closes.
+    if (!g_show_controls.load())
+    {
+        if (s_shown) save_controls();
+
+        s_shown = false;
+
+        return;
+    }
+
+    s_shown = true;
 
     namespace ri = rs64::input;
 
@@ -67,14 +87,6 @@ static void draw_controls_ui()
     {
         // Action row at the top so it stays visible even if the window is taller
         // than the game viewport.
-        if (ImGui::Button("Save"))
-        {
-            std::lock_guard<std::mutex> lk(g_bindings_mtx);
-            rs64::input::save_bindings(g_bindings, rs64::input::default_config_path());
-        }
-
-        ImGui::SameLine();
-
         if (ImGui::Button("Restore defaults"))
         {
             std::lock_guard<std::mutex> lk(g_bindings_mtx);
@@ -259,11 +271,13 @@ static void draw_controls_ui()
             const int r = capture_poll(&got);
 
             if (r == 1) {
-                std::lock_guard<std::mutex> lk(g_bindings_mtx);
+                std::unique_lock<std::mutex> lk(g_bindings_mtx);
 
                 if (!capture_append) g_bindings.targets[capture_target].clear();
 
                 g_bindings.targets[capture_target].push_back(got);
+                lk.unlock();
+                save_controls();
             }
 
             if (r != 0) capture_target = -1;
@@ -319,7 +333,10 @@ static void draw_controls_ui()
 
             ImGui::SameLine();
 
-            if (ImGui::SmallButton("Clear")) g_bindings.targets[t].clear();
+            if (ImGui::SmallButton("Clear")) {
+                g_bindings.targets[t].clear();
+                rs64::input::save_bindings(g_bindings, rs64::input::default_config_path());
+            }
 
             ImGui::PopID();
         }
@@ -878,7 +895,7 @@ void draw_dev_ui()
     draw_fps_counter();
 
     // RT64's ImGui backend shows the OS cursor every frame unless ImGui asks for none.
-    if (g_window_focused.load() && g_cursor_hidden.load()) {
+    if (g_window_focused.load() && g_cursor_hidden.load() && !g_show_controls.load()) {
         ImGui::SetMouseCursor(ImGuiMouseCursor_None);
     }
 
