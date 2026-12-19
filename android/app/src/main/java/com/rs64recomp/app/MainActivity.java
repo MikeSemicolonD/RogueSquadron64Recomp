@@ -53,9 +53,35 @@ public class MainActivity extends SDLActivity {
     // On-screen keyboard height as a fraction of the window, read by the game to slide the picture up while typing.
     private static volatile float sImeFraction;
 
+    // Created at each launch and deleted by the game once it shows a menu (rs64::android::startup_reached), so finding it means the last launch died before that.
+    private static final String STARTUP_MARKER = "startup_pending";
+
+    // Where the game writes rs64.log: SDL_AndroidGetExternalStoragePath, or internal storage without it.
+    private File dataDir() {
+        File dir = getExternalFilesDir(null);
+        return dir != null ? dir : getFilesDir();
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        // Before the game starts, while rs64.log is still the failed launch's log.
+        final File dir = dataDir();
+        final File marker = new File(dir, STARTUP_MARKER);
+        final File log = new File(dir, "rs64.log");
+        final boolean failed = marker.exists() && log.exists();
+        final Uri saved = failed ? writeLogs(this, new String[] { "last launch", log.getPath() }) : null;
+        final String text = failed && saved == null ? logTail(log, 200 << 10) : null;
+        try {
+            new FileOutputStream(marker).close();
+        } catch (java.io.IOException e) {
+            // No marker: a failed launch just goes unreported.
+        }
         super.onCreate(savedInstanceState);
+        if (saved != null || text != null) {
+            offerLog(saved, text);
+        } else {
+            sLogPrompt.countDown();
+        }
         // The Discord Social SDK is only in APKs built with its .aar, so it is reached by name.
         try {
             Class.forName("com.discord.socialsdk.DiscordSocialSdkInit").getMethod("setEngineActivity", android.app.Activity.class).invoke(null, this);
@@ -339,29 +365,87 @@ public class MainActivity extends SDLActivity {
     }
 
     // SAVE LOG: writes the previous and current run's logs into one new file in Downloads/RS64, which any Files app shows.
-    // shortcut: Android 9 has no MediaStore.Downloads and would need the storage permission, so it reports a failure there.
     public static boolean saveLog(String previousPath, String currentPath) {
         final SDLActivity activity = mSingleton;
-        if (activity == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            return false;
+        return activity != null && writeLogs(activity, new String[] { "previous run", previousPath, "this run", currentPath }) != null;
+    }
+
+    // Held while offerLog's prompt is up, so a game that dies again doesn't take the prompt with it.
+    private static final CountDownLatch sLogPrompt = new CountDownLatch(1);
+
+    // Called from the native thread before the game starts: returns once the log prompt, if any, is answered.
+    public static void waitLogPrompt() {
+        try {
+            sLogPrompt.await();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    // A launch that died before its first menu: offers its log, saved in Downloads (saved) or as text when that failed.
+    private void offerLog(final Uri saved, final String text) {
+        final String where = saved != null ? " Its log is saved in Downloads/RS64." : "";
+        new android.app.AlertDialog.Builder(this)
+            .setOnDismissListener(d -> sLogPrompt.countDown())
+            .setMessage("The game closed before it finished starting." + where + " Send the log to the developers?")
+            .setPositiveButton("Share", (d, w) -> {
+                Intent send = new Intent(Intent.ACTION_SEND);
+                send.setType("text/plain");
+                if (saved != null) {
+                    send.putExtra(Intent.EXTRA_STREAM, saved);
+                    send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                } else {
+                    send.putExtra(Intent.EXTRA_TEXT, text);
+                }
+                startActivity(Intent.createChooser(send, "Share log"));
+            })
+            .setNegativeButton("Not now", null)
+            .show();
+    }
+
+    // The file's last max bytes, or null if it can't be read. A share's text has to stay well under the 1 MB Binder limit.
+    private static String logTail(File file, int max) {
+        try (java.io.RandomAccessFile f = new java.io.RandomAccessFile(file, "r")) {
+            final long start = Math.max(0, f.length() - max);
+            final byte[] buf = new byte[(int) (f.length() - start)];
+            f.seek(start);
+            f.readFully(buf);
+            return new String(buf, StandardCharsets.UTF_8);
+        } catch (java.io.IOException e) {
+            return null;
+        }
+    }
+
+    // Writes the logs, given as heading, path pairs, into one new file in Downloads/RS64. Null on failure.
+    // shortcut: Android 9 has no MediaStore.Downloads and would need the storage permission, so it reports a failure there.
+    private static Uri writeLogs(Context context, String[] parts) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            return null;
         }
         final String name = "rs64-log-" + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date()) + ".txt";
         ContentValues values = new ContentValues();
         values.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
         values.put(MediaStore.MediaColumns.MIME_TYPE, "text/plain");
         values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/RS64");
-        ContentResolver resolver = activity.getContentResolver();
-        Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+        ContentResolver resolver = context.getContentResolver();
+        Uri uri;
+        // Throws while shared storage is unmounted ("Volume external_primary not found").
+        try {
+            uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+        } catch (Exception e) {
+            return null;
+        }
         if (uri == null) {
-            return false;
+            return null;
         }
         try (OutputStream out = resolver.openOutputStream(uri)) {
-            appendLog(out, "previous run", previousPath);
-            appendLog(out, "this run", currentPath);
-            return true;
+            for (int i = 0; i + 1 < parts.length; i += 2) {
+                appendLog(out, parts[i], parts[i + 1]);
+            }
+            return uri;
         } catch (Exception e) {
             resolver.delete(uri, null, null);
-            return false;
+            return null;
         }
     }
 

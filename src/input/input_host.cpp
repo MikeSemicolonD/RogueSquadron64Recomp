@@ -1263,6 +1263,7 @@ void poll_input()
 
 #ifdef __ANDROID__
     rs64::android::update_wifi_direct();
+    rs64::android::startup_reached();
 #endif
 
     static bool s_scanned = false;

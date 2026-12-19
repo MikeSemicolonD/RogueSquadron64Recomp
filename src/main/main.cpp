@@ -850,6 +850,7 @@ int main(int argc, char* argv[])
 #ifdef __ANDROID__
 
     // No console, shell environment, or exe directory on Android: log to logcat, read env from a file, run from the app's files dir.
+    rs64::android::wait_log_prompt();
     rs64::android::start_logcat_pump();
     rs64::android::load_env_file();
     std::filesystem::current_path(rs64::android::data_dir());

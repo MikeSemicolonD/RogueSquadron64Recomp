@@ -75,6 +75,22 @@ tasks.register('bundleNotices') {
     }
 }
 
+// -Prs64Env="NAME=VALUE;NAME=VALUE" bakes environment variables into the APK as assets/roguesq_env.txt, for a diagnostic build sent to a player. Their own roguesq_env.txt wins.
+def envDir = layout.buildDirectory.dir("generated/env")
+def bakedEnv = (findProperty('rs64Env') ?: '').toString()
+tasks.register('bundleEnv') {
+    inputs.property('rs64Env', bakedEnv)
+    outputs.dir(envDir)
+    doLast {
+        def dir = envDir.get().asFile
+        fileOps.fs.delete { delete dir }
+        dir.mkdirs()
+        if (bakedEnv) {
+            new File(dir, 'roguesq_env.txt').text = bakedEnv.split(';').collect { it.trim() }.findAll { it }.join('\n') + '\n'
+        }
+    }
+}
+
 // The closed Discord Social SDK (from the Discord developer portal, never committed): with app/libs/discord_partner_sdk.aar present, the APK gets Discord status and the discord-status mod.
 def discordAar = file('libs/discord_partner_sdk.aar')
 
@@ -171,6 +187,7 @@ android {
         main {
             java.srcDirs += sdlJavaDir
             assets.srcDirs += noticesDir
+            assets.srcDirs += envDir
         }
     }
 
@@ -218,5 +235,5 @@ if (discordAar.exists()) {
 }
 
 tasks.named('preBuild') {
-    dependsOn 'fetchSdlJava', 'bundleNotices'
+    dependsOn 'fetchSdlJava', 'bundleNotices', 'bundleEnv'
 }

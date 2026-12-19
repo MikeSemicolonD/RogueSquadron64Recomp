@@ -10,7 +10,9 @@
 #include <jni.h>
 #include <vector>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
+#include <sstream>
 #include <string>
 #include <thread>
 #include <unistd.h>
@@ -18,6 +20,7 @@
 #include "SDL_system.h"
 #include "host_api/host_api.h"
 #include "main/cli.h"
+#include "game/game_state.h"
 #include "util/debug_logs.h"
 #include "ultramodern/ultramodern.hpp"
 
@@ -215,10 +218,20 @@ namespace rs64::android {
 
     void load_env_file() {
 
-        std::ifstream in(data_dir() / "roguesq_env.txt");
+        std::string baked;
+        std::stringstream text;
+
+        // A diagnostic APK's baked variables (-Prs64Env) come first, so the player's file can override them.
+        if (read_asset("roguesq_env.txt", &baked)) text << baked << '\n';
+
+        std::ifstream own(data_dir() / "roguesq_env.txt");
+
+        // Streaming an empty buffer sets text's failbit, which would drop the baked lines too.
+        if (own && own.peek() != std::ifstream::traits_type::eof()) text << own.rdbuf();
+
         std::string line;
 
-        while (std::getline(in, line)) {
+        while (std::getline(text, line)) {
             if (!line.empty() && line.back() == '\r') {
                 line.pop_back();
             }
@@ -359,6 +372,45 @@ namespace rs64::android {
 
     float display_hdr() {
         return call_activity_float("displayHdr");
+    }
+
+    void wait_log_prompt()
+    {
+
+        JNIEnv* env = static_cast<JNIEnv*>(SDL_AndroidGetJNIEnv());
+        jobject activity = static_cast<jobject>(SDL_AndroidGetActivity());
+
+        if (!env || !activity)
+        {
+            return;
+        }
+
+        jclass cls = env->GetObjectClass(activity);
+        jmethodID mid = env->GetStaticMethodID(cls, "waitLogPrompt", "()V");
+
+        if (mid) env->CallStaticVoidMethod(cls, mid);
+
+        if (env->ExceptionCheck()) env->ExceptionClear();
+
+        env->DeleteLocalRef(cls);
+        env->DeleteLocalRef(activity);
+    }
+
+    void startup_reached()
+    {
+
+        static bool s_done = false;
+
+        if (s_done || std::strncmp(rs64_state_current_id(), "menu", 4) != 0)
+        {
+            return;
+        }
+
+        s_done = true;
+
+        std::error_code ec;
+
+        std::filesystem::remove(data_dir() / "startup_pending", ec);
     }
 
     void update_wifi_direct()
