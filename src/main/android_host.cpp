@@ -5,8 +5,10 @@
 #include <android/log.h>
 #include <android/looper.h>
 #include <android/native_window.h>
+#include <csignal>
 #include <cstdio>
 #include <dlfcn.h>
+#include <fcntl.h>
 #include <jni.h>
 #include <vector>
 #include <cstdlib>
@@ -15,7 +17,9 @@
 #include <sstream>
 #include <string>
 #include <thread>
+#include <ucontext.h>
 #include <unistd.h>
+#include <unwind.h>
 #include "SDL.h"
 #include "SDL_system.h"
 #include "host_api/host_api.h"
@@ -135,6 +139,169 @@ namespace rs64::android {
         }
     }
 
+    namespace {
+        int g_crash_fd = -1;
+        constexpr int kFatalSignals[] = { SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT };
+        struct sigaction g_prev_fatal[sizeof(kFatalSignals) / sizeof(kFatalSignals[0])];
+
+        void crash_line(const char* text)
+        {
+
+            if (g_crash_fd >= 0) write(g_crash_fd, text, strlen(text));
+
+            __android_log_write(ANDROID_LOG_FATAL, "RS64", text);
+        }
+
+        // One frame as library+offset, which addr2line resolves against the unstripped libmain.so.
+        void crash_frame(const char* tag, uintptr_t pc)
+        {
+
+            Dl_info di{};
+            const bool named = dladdr(reinterpret_cast<void*>(pc), &di) && di.dli_fname;
+            const char* slash = named ? strrchr(di.dli_fname, '/') : nullptr;
+            const char* lib = named ? (slash ? slash + 1 : di.dli_fname) : "?";
+            char line[256];
+
+            snprintf(line, sizeof(line), "[crash]   %s %s+0x%zx\n", tag, lib, (size_t)(named ? pc - (uintptr_t)di.dli_fbase : pc));
+            crash_line(line);
+        }
+
+        _Unwind_Reason_Code crash_unwind(_Unwind_Context* ctx, void* count)
+        {
+
+            const uintptr_t pc = _Unwind_GetIP(ctx);
+
+            if (pc == 0 || ++*static_cast<int*>(count) > 40) return _URC_END_OF_STACK;
+
+            crash_frame("at", pc);
+
+            return _URC_NO_REASON;
+        }
+
+        // The bytes at pc and the /proc/self/maps line holding it: tells generated code the system refused to run from a jump into empty memory.
+        void crash_code(uintptr_t pc)
+        {
+
+            unsigned char code[16] = {};
+            char line[512];
+            int fds[2];
+
+            // A pipe write from an unreadable address fails instead of faulting again.
+            if (pipe(fds) == 0)
+            {
+                const bool readable = write(fds[1], reinterpret_cast<const void*>(pc), sizeof(code)) == (ssize_t)sizeof(code) && read(fds[0], code, sizeof(code)) == (ssize_t)sizeof(code);
+                int n = snprintf(line, sizeof(line), "[crash]   code%s", readable ? "" : " unreadable");
+
+                for (size_t i = 0; readable && i < sizeof(code); ++i) {
+                    n += snprintf(line + n, sizeof(line) - n, " %02x", code[i]);
+                }
+
+                snprintf(line + n, sizeof(line) - n, "\n");
+                crash_line(line);
+                close(fds[0]);
+                close(fds[1]);
+            }
+
+            const int maps = open("/proc/self/maps", O_RDONLY | O_CLOEXEC);
+
+            if (maps < 0) return;
+
+            char entry[400];
+            size_t len = 0;
+            char c;
+
+            while (read(maps, &c, 1) == 1)
+            {
+                if (c != '\n')
+                {
+                    if (len < sizeof(entry) - 1) entry[len++] = c;
+
+                    continue;
+                }
+
+                entry[len] = 0;
+                len = 0;
+
+                char* end = nullptr;
+                const uintptr_t lo = strtoull(entry, &end, 16);
+                const uintptr_t hi = (*end == '-') ? strtoull(end + 1, nullptr, 16) : 0;
+
+                if (pc < lo || pc >= hi) continue;
+
+                snprintf(line, sizeof(line), "[crash]   map %s\n", entry);
+                crash_line(line);
+
+                break;
+            }
+
+            close(maps);
+        }
+
+        // Writes the signal and the stack into rs64.log, then hands the signal to the handler before it (debuggerd's tombstone).
+        void crash_handler(int sig, siginfo_t* si, void* uc)
+        {
+
+            char line[160];
+
+            snprintf(line, sizeof(line), "[crash] signal %d code %d addr %p\n", sig, si ? si->si_code : 0, si ? si->si_addr : nullptr);
+            crash_line(line);
+
+#if defined(__aarch64__)
+            // lr names the caller when the stack can't be unwound through generated code.
+            crash_frame("pc", (uintptr_t)static_cast<ucontext_t*>(uc)->uc_mcontext.pc);
+            crash_frame("lr", (uintptr_t)static_cast<ucontext_t*>(uc)->uc_mcontext.regs[30]);
+            crash_code((uintptr_t)static_cast<ucontext_t*>(uc)->uc_mcontext.pc);
+#elif defined(__x86_64__)
+            crash_frame("pc", (uintptr_t)static_cast<ucontext_t*>(uc)->uc_mcontext.gregs[REG_RIP]);
+            crash_code((uintptr_t)static_cast<ucontext_t*>(uc)->uc_mcontext.gregs[REG_RIP]);
+#endif
+
+            int count = 0;
+
+            _Unwind_Backtrace(crash_unwind, &count);
+
+            for (size_t i = 0; i < sizeof(kFatalSignals) / sizeof(kFatalSignals[0]); ++i)
+            {
+                if (kFatalSignals[i] != sig) continue;
+
+                const struct sigaction& prev = g_prev_fatal[i];
+
+                if (prev.sa_flags & SA_SIGINFO)
+                {
+                    prev.sa_sigaction(sig, si, uc);
+
+                    return;
+                }
+
+                if (prev.sa_handler != SIG_DFL && prev.sa_handler != SIG_IGN)
+                {
+                    prev.sa_handler(sig);
+
+                    return;
+                }
+            }
+
+            signal(sig, SIG_DFL);
+            raise(sig);
+        }
+
+        void install_crash_log(FILE* log)
+        {
+
+            g_crash_fd = log ? fileno(log) : -1;
+
+            for (size_t i = 0; i < sizeof(kFatalSignals) / sizeof(kFatalSignals[0]); ++i)
+            {
+                struct sigaction sa{};
+
+                sa.sa_sigaction = crash_handler;
+                sa.sa_flags = SA_SIGINFO | SA_ONSTACK;
+                sigemptyset(&sa.sa_mask);
+                sigaction(kFatalSignals[i], &sa, &g_prev_fatal[i]);
+            }
+        }
+    }
+
     std::filesystem::path data_dir() {
 
         if (const char* ext = SDL_AndroidGetExternalStoragePath())
@@ -161,6 +328,8 @@ namespace rs64::android {
         const std::filesystem::path dir = data_dir();
         std::filesystem::rename(dir / kLogName, dir / kPrevLogName, ec);
         static FILE* s_file = fopen((dir / kLogName).c_str(), "w");
+
+        install_crash_log(s_file);
 
         dup2(fds[1], STDOUT_FILENO);
         dup2(fds[1], STDERR_FILENO);
@@ -394,6 +563,71 @@ namespace rs64::android {
 
         env->DeleteLocalRef(cls);
         env->DeleteLocalRef(activity);
+    }
+
+    void apply_startup_ladder()
+    {
+
+        const char* ladder = recomp::dbg::env_str("ROGUESQ_STARTUP_LADDER");
+
+        if (!ladder) return;
+
+        std::vector<std::string> rungs;
+        std::stringstream steps(ladder);
+
+        for (std::string step; std::getline(steps, step, '/');) {
+            rungs.push_back(step);
+        }
+
+        const int count = (int)rungs.size();
+        const std::filesystem::path file = data_dir() / "startup_rung";
+        int rung = 0;
+        std::string saved_ladder;
+        std::ifstream(file) >> rung >> saved_ladder;
+
+        // Another APK's ladder says nothing about this one, nor does the launch that died under it.
+        const bool same_ladder = saved_ladder == ladder;
+
+        if (!same_ladder) rung = 0;
+
+        JNIEnv* env = static_cast<JNIEnv*>(SDL_AndroidGetJNIEnv());
+        jobject activity = static_cast<jobject>(SDL_AndroidGetActivity());
+        bool failed = false;
+
+        if (env && activity)
+        {
+            jclass cls = env->GetObjectClass(activity);
+            jmethodID mid = env->GetStaticMethodID(cls, "lastLaunchFailed", "()Z");
+
+            failed = mid && env->CallStaticBooleanMethod(cls, mid);
+
+            if (env->ExceptionCheck()) env->ExceptionClear();
+
+            env->DeleteLocalRef(cls);
+            env->DeleteLocalRef(activity);
+        }
+
+        // A rung that reached the menu stays; a launch that died climbs one.
+        failed = failed && same_ladder;
+
+        if (failed && rung <= count) ++rung;
+
+        std::ofstream(file) << rung << ' ' << ladder;
+
+        fprintf(stderr, "[ladder] rung %d of %d%s\n", std::min(rung, count), count, failed ? " (last launch died before the menu)" : "");
+
+        for (int r = 0; r < std::min(rung, count); ++r) {
+            std::stringstream vars(rungs[r]);
+
+            for (std::string kv; std::getline(vars, kv, '+');) {
+                const size_t eq = kv.find('=');
+
+                setenv(kv.substr(0, eq).c_str(), kv.substr(eq + 1).c_str(), 0);
+                fprintf(stderr, "[ladder]   %s\n", kv.c_str());
+            }
+        }
+
+        if (rung > count) fprintf(stderr, "[ladder] every rung failed\n");
     }
 
     void startup_reached()

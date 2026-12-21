@@ -7,6 +7,9 @@
 #include <unordered_map>
 #include <cinttypes>
 #include <filesystem>
+#include <sstream>
+#include <string>
+#include <unordered_set>
 #include <thread>
 #include <chrono>
 #include <atomic>
@@ -853,6 +856,7 @@ int main(int argc, char* argv[])
     rs64::android::wait_log_prompt();
     rs64::android::start_logcat_pump();
     rs64::android::load_env_file();
+    rs64::android::apply_startup_ladder();
     std::filesystem::current_path(rs64::android::data_dir());
     rs64::android::install_bundled_mods();
     rs64::android::start_vsync_source();
@@ -1191,6 +1195,20 @@ int main(int argc, char* argv[])
     {
         recomp::mods::set_mods_off_for_run(true);
         fprintf(stderr, "[mods] --no-mods: every mod is off for this run\n");
+    }
+
+    if (const char* skip = recomp::dbg::env_str("ROGUESQ_SKIP_MODS"))
+    {
+        std::unordered_set<std::string> ids;
+        std::stringstream list(skip);
+
+        for (std::string id; std::getline(list, id, ',');) {
+            if (!id.empty()) ids.insert(id);
+        }
+
+        recomp::mods::set_mods_skipped_for_run(std::move(ids));
+
+        fprintf(stderr, "[mods] off for this run: %s\n", skip);
     }
 
     recomp::start(recomp::Configuration{

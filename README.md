@@ -518,7 +518,7 @@ adb install -r app\build\outputs\apk\release\RogueSquadron64Recomp-release.apk
   - **GYRO STEERING** (Requires [gyro-toggle](mods/gyro-toggle) mod) in Flight Settings turns on tilt steering to allow for fine mouse-like aiming.
   - Touch settings live in `roguesq_touch.json`.
 - **Mods:** the APK will build and include the mods listed under `android` in [mods/platforms.json](mods/platforms.json) installing them into the app's `mods/` folder.
-- **Debugging:** logs go to logcat under the tag `RS64` (the `Logcat (Android)` task filters it) and to `rs64.log` in the app's files folder. Game Settings > EXTRA > SAVE LOG copies it to Downloads/RS64. A launch that closes before the menus show copies its log there on the next launch and offers to share it. Environment variables go one `NAME=VALUE` per line in `roguesq_env.txt` in the app's files folder. To send a player an APK with traces on, build it with `-Prs64Env="NAME=VALUE;NAME=VALUE"`.
+- **Debugging:** logs go to logcat under the tag `RS64` (the `Logcat (Android)` task filters it) and to `rs64.log` in the app's files folder. Game Settings > EXTRA > SAVE LOG copies it to Downloads/RS64. A launch that closes before the menus show copies its log there on the next launch and offers to share it. A native crash writes its signal and stack to the log. Environment variables go one `NAME=VALUE` per line in `roguesq_env.txt` in the app's files folder. To send a player an APK with traces on, build it with `-Prs64Env="NAME=VALUE;NAME=VALUE"`.
 
 - For debugging and fixing hardware issues, Samsung's [Remote Test Lab](https://developer.samsung.com/remote-test-lab) is instrumental for anything that requires a specific set of hardware that emulation itself can't provide.
 

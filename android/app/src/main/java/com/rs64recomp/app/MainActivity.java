@@ -55,6 +55,12 @@ public class MainActivity extends SDLActivity {
 
     // Created at each launch and deleted by the game once it shows a menu (rs64::android::startup_reached), so finding it means the last launch died before that.
     private static final String STARTUP_MARKER = "startup_pending";
+    private static volatile boolean sLastLaunchFailed;
+
+    // Called from the native thread: the last launch died before its first menu (rs64::android::apply_startup_ladder).
+    public static boolean lastLaunchFailed() {
+        return sLastLaunchFailed;
+    }
 
     // Where the game writes rs64.log: SDL_AndroidGetExternalStoragePath, or internal storage without it.
     private File dataDir() {
@@ -68,6 +74,7 @@ public class MainActivity extends SDLActivity {
         final File dir = dataDir();
         final File marker = new File(dir, STARTUP_MARKER);
         final File log = new File(dir, "rs64.log");
+        sLastLaunchFailed = marker.exists();
         final boolean failed = marker.exists() && log.exists();
         final Uri saved = failed ? writeLogs(this, new String[] { "last launch", log.getPath() }) : null;
         final String text = failed && saved == null ? logTail(log, 200 << 10) : null;

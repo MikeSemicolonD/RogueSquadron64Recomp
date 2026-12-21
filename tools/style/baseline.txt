@@ -1,13 +1,10 @@
 src/audio/audio.cpp: comment after code: for (uint32_t k = 0; k < 0x100; k++) if (rdram[(vpp + k) ^ 3
-src/audio/audio.cpp: comment after code: size_t frames = SDL_GetQueuedAudioSize(audio_device) / 4;  /
 src/audio/audio.cpp: comment after code: static volatile uint32_t g_audtask_n = 0;  // M_AUDTASK subm
 src/audio/audio.cpp: comment after code: uint32_t vp2 = vpp + 0x100;                                 
 src/audio/audio.cpp: comment block over 2 lines: // ---------------------------------------------------------
 src/audio/audio.cpp: comment block over 2 lines: // Capture the MusyX audio ucode's OSTask fields once — thes
 src/audio/audio.cpp: comment block over 2 lines: // Catch-all stub for unrecognised task types. Returning Bro
-src/audio/audio.cpp: comment block over 2 lines: // Deepen the game's audio target. ultramodern feeds this to
 src/audio/audio.cpp: comment block over 2 lines: // Did the synth produce ANY internal signal? Scan its DMEM 
-src/audio/audio.cpp: comment block over 2 lines: // Don't churn the device when the rate hasn't changed — eac
 src/audio/audio.cpp: comment block over 2 lines: // MusyX gets its work from the command list at data_ptr (NO
 src/audio/audio.cpp: comment block over 2 lines: // Probe the synth's OWN output buffer right after synthesis
 src/audio/audio.cpp: comment block over 2 lines: // Production-rate gauge: frames/sec actually produced vs th
@@ -68,7 +65,6 @@ src/game/upstream_compat.cpp: comment block over 2 lines: // Wait for the in-fli
 src/game/upstream_compat.cpp: comment block over 2 lines: // __osInitialize_common is HLE'd and never touches the game
 src/game/upstream_compat.cpp: comment block over 2 lines: // libultra _recomp bindings upstream librecomp does not pro
 src/game/upstream_compat.cpp: comment block over 2 lines: // submitGfxFrame reads these as cumulative counters: white 
-src/game/upstream_compat.cpp: comment block over 2 lines: // zmemcpy is stubbed in rogue_squadron.toml (its MIPS body 
 src/game/upstream_compat.h: comment block over 2 lines: // upstream_compat.h — public C-linkage surface of upstream_
 src/input/input_bindings.cpp: comment after code: add(Target::A,     key(SDL_SCANCODE_RETURN));   // menu conf
 src/input/input_bindings.cpp: comment after code: add(Target::A,     key(SDL_SCANCODE_W));        // thrust
