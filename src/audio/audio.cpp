@@ -1,4 +1,5 @@
 #include "audio/audio.h"
+#include "audio/block_ring.h"
 #include "audio/surround.h"
 
 #include <array>
@@ -53,6 +54,9 @@ extern uint8_t dmem[];
 
 namespace rs64::audio {
     static RearBlocks g_rears;
+    static RenderedBlocks g_ring_blocks;
+    static std::atomic<unsigned> g_ring_late{ 0 };
+    static std::atomic<uint32_t> g_ring_ahead_min{ kRingBlocks };
     static std::array<int32_t, kRearSamples> g_mix_rear{};
     static std::array<int16_t, kRearSamples> g_fold_rear{};
     static std::atomic<bool> g_surround_active{ false };
@@ -117,6 +121,7 @@ void rs64_musyx_surround_write(uint32_t dram, uint32_t len)
 
     g_mix_rear.fill(0);
     g_rears.put(dram & 0x00FFFFFFu, g_fold_rear.data());
+    g_ring_blocks.put(dram & 0x00FFFFFFu);
 }
 
 extern "C" uint32_t g_audio_ucode_data_addr;
@@ -524,8 +529,8 @@ static RspExitReason musyx_audio_runner(uint8_t* rdram, uint32_t ucode_addr)
 
     if (recomp::dbg::log_heartbeat() && (s_n <= 6 || (s_n % 64) == 0))
     {
-        fprintf(stderr, "[musyx-run #%d] audio=%.1fms avg=%.1fms max=%.1fms (n=%d) tick-gap max=%.0fms over40=%d underruns=%u\n",
-            s_n, aud_ms, s_sum / s_cnt, s_max, s_cnt, s_gap_max, s_gap_over, g_rs64_audio_underruns);
+        fprintf(stderr, "[musyx-run #%d] audio=%.1fms avg=%.1fms max=%.1fms (n=%d) tick-gap max=%.0fms over40=%d underruns=%u late-blocks=%u ring-min=%u\n",
+            s_n, aud_ms, s_sum / s_cnt, s_max, s_cnt, s_gap_max, s_gap_over, g_rs64_audio_underruns, g_ring_late.load(), g_ring_ahead_min.exchange(kRingBlocks));
         fflush(stderr);
         s_gap_max = 0;
     }
@@ -776,6 +781,16 @@ static uint32_t audio_device_rate = 0;
 static uint32_t audio_device_channels = 2;
 static bool audio_device_for_surround = false;
 
+// The output queue is held near its target, so only a device switch or stall can push it past the most.
+static constexpr double kTargetQueuedMs = 30.0;
+static constexpr double kQueueBandMs = 8.0;
+static constexpr double kMaxQueuedMs = 150.0;
+
+static double queued_ms()
+{
+    return audio_device_rate ? SDL_GetQueuedAudioSize(audio_device) * 1000.0 / (audio_device_channels * sizeof(int16_t) * audio_device_rate) : 0.0;
+}
+
 static bool wants_surround()
 {
     return rs64::audio::kSurroundOutput && rs64::video::surround() && rs64::video::stereo();
@@ -999,7 +1014,7 @@ void queue_samples(int16_t* samples, size_t num_samples)
         {
             s_last = SDL_GetTicks();
 
-            fprintf(stderr, "[Audio] after resume: SDL queued %.1f ms\n", SDL_GetQueuedAudioSize(audio_device) / 4.0 * 1000.0 / audio_sample_rate);
+            fprintf(stderr, "[Audio] after resume: SDL queued %.1f ms\n", queued_ms());
         }
     }
 
@@ -1010,8 +1025,33 @@ void queue_samples(int16_t* samples, size_t num_samples)
         open_audio_device(audio_sample_rate);
     }
 
+    const uint8_t* ram = g_rdram.load();
+
+    // A stall let this block come up before it was mixed: it still holds the sound of its last pass through the ring.
+    if (ram != nullptr && num_bytes == kRingBlockBytes) {
+        g_ring_ahead_min = std::min(g_ring_ahead_min.load(), g_ring_blocks.count());
+
+        if (!g_ring_blocks.take((uint32_t)((const uint8_t*)samples - ram))) {
+            ++g_ring_late;
+
+            std::memset(samples, 0, num_bytes);
+        }
+    }
+
     if (audio_device)
     {
+
+#if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
+
+        // Nothing slows the game's sound down when the output falls behind (a device switch, a slower device clock), so the lag would stay until exit.
+        if (queued_ms() > kMaxQueuedMs)
+        {
+            fprintf(stderr, "[Audio] output was %.0f ms behind, dropped the backlog\n", queued_ms());
+            SDL_ClearQueuedAudio(audio_device);
+        }
+
+#endif
+
         // Underrun gauge: the device queue was already dry when this buffer arrived (audible gap).
         static int warm = 0;
 
@@ -1041,7 +1081,7 @@ void queue_samples(int16_t* samples, size_t num_samples)
 
             for (size_t i = 0; i < n; ++i) { int16_t v = samples[i]; if (v < 0) v = -v; if (v > mx) mx = v; }
 
-            fprintf(stderr, "[queue_samples #%d] %zu bytes, peak_amp=%d %s queued=%u bytes (%.1f ms)\n", s_q, num_bytes, (int)mx, mx ? "<-AUDIBLE" : "(silence)", (unsigned)SDL_GetQueuedAudioSize(audio_device), audio_sample_rate ? SDL_GetQueuedAudioSize(audio_device) / 4.0 * 1000.0 / audio_sample_rate : 0.0);
+            fprintf(stderr, "[queue_samples #%d] %zu bytes, peak_amp=%d %s queued=%u bytes (%.1f ms)\n", s_q, num_bytes, (int)mx, mx ? "<-AUDIBLE" : "(silence)", (unsigned)SDL_GetQueuedAudioSize(audio_device), queued_ms());
             fflush(stderr);
         }
 
@@ -1205,8 +1245,24 @@ void queue_samples(int16_t* samples, size_t num_samples)
 
         // The game clock can run faster or slower than real time (ROGUESQ_SPEED, the MCP speed tool). The game's demand-paced audio loop has to drain at that
         // rate too, or everything that waits on sound (cutscene speech and music) stays at 1x: SDL gets one stereo frame for every `rate` the game made.
-        const double rate = ultramodern::get_speed();
+        double rate = ultramodern::get_speed();
         const int16_t* out = samples;
+
+#if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
+
+        // The device's clock runs a little off the game's, so the queue would drain dry or build up: off its target it plays 0.5% fast or slow
+        // (one frame in 200 dropped or repeated) until it is back.
+        const double queued = queued_ms();
+
+        if (queued > kTargetQueuedMs + kQueueBandMs) {
+            rate *= 1.005;
+        }
+
+        if (queued < kTargetQueuedMs - kQueueBandMs) {
+            rate /= 1.005;
+        }
+
+#endif
 
         // SURROUND: the rear pair goes to the rear speakers.
         if (quad) {
@@ -1249,35 +1305,26 @@ size_t get_frames_remaining()
         frames = (size_t)((uint64_t)frames * audio_sample_rate / audio_device_rate);
     }
 
-    // Deepen the game's audio target. ultramodern feeds this to the demand-paced game
-    // audio loop, which keeps producing small (~96-frame) buffers until the reported
-    // backlog reaches its target. The default target is only ~0.5 VI (~4ms), so host
-    // scheduling jitter underruns it -> crackle. Under-reporting by a cushion makes the
-    // game maintain a DEEPER real queue that rides through jitter. This is the src-side
-    // equivalent of raising ultramodern's buffer_offset_frames (which is wrongly left at
-    // the Godot value 0.5). Tunable via ROGUESQ_AUDIO_LATENCY_MS (default 60; 0 = off). 100 was
-    // audibly late against the picture (2026-09-08); the synth now runs on the retrace thread each VI.
-    static int ms = -1;
+    // In game frames: at a game clock `rate` times real time, each queued SDL frame stands for `rate` of them (queue_samples).
+    return (size_t)((double)frames * ultramodern::get_speed());
+}
 
-    // The browser's threads stall longer than a desktop's (shader compiles, main-thread waits), so it keeps a deeper queue.
-#if defined(__EMSCRIPTEN__)
-    static constexpr int kDefaultLatencyMs = 150;
+// Before musyxSynthFrame compares its write index with where to stop: returns the stop index, and moves *write past a stall.
+extern "C" uint32_t rs64_audio_ring_stop(uint32_t* write, uint32_t play)
+{
+
+    // Phones and browsers stall longer, and at other game speeds the VIs bunch up, so those keep the game's full ring.
+#if defined(__EMSCRIPTEN__) || defined(__ANDROID__)
+    const uint32_t lead = kFullRingLead;
 #else
-    static constexpr int kDefaultLatencyMs = 60;
+    const uint32_t lead = ultramodern::get_speed() == 1.0 ? kShortRingLead : kFullRingLead;
 #endif
 
-    if (ms < 0) {
-        ms = env_int("ROGUESQ_AUDIO_LATENCY_MS", kDefaultLatencyMs);
+    const RingSpan span = ring_span(*write, play, lead);
 
-        if (ms < 0) ms = 0;
-    }
+    *write = span.write;
 
-    size_t cushion = (size_t)audio_sample_rate * (unsigned)ms / 1000u;
-
-    // In game frames: at a game clock `rate` times real time, each queued SDL frame stands for `rate` of them (queue_samples).
-    const double rate = ultramodern::get_speed();
-
-    return frames > cushion ? (size_t)((double)(frames - cushion) * rate) : 0;
+    return span.stop;
 }
 
 #ifdef __ANDROID__

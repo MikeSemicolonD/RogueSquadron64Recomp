@@ -1207,6 +1207,12 @@ func = "musyxSynthFrame"
 before_vram = 0x80091798
 text = '{ rs64_th_musyxSynthFrame_80091798(rdram, ctx); }'
 
+# Where the synth stops filling its 16-block output ring: the game fills it all, which puts every sound about 120 ms behind the picture.
+[[patches.hook]]
+func = "musyxSynthFrame"
+before_vram = 0x8009138C
+text = '{ rs64_th_musyxSynthFrame_8009138C(rdram, ctx); }'
+
 # Runtime overlay registration: boot-time load_overlays only registers
 # .ovl.mission, so calls into the shared VA range keep hitting mission code.
 # Hook loadOverlay past its skip-check (0x80000B3C, s0 = overlay id) to

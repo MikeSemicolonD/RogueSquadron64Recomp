@@ -47,7 +47,6 @@ Use `1` to enable and `0` to disable a default-on switch; unset a variable to re
 | `ROGUESQ_F5_NATIVE` | `--[no-]f5-native` | on | Emit Factor 5 geometry. `0` parses display lists without drawing. |
 | `ROGUESQ_NO_AUDIO_UCODE` | `--no-audio-ucode` | off | `1` replaces the MusyX synth with the silent stub. |
 | `ROGUESQ_AUDIO_GAIN` | `--audio-gain`, `-m`/`--mute` | `masterVolume` in `roguesq_video.json` (100% = 0.35) | Master gain, 0.0-1.0 (out of range = 0.35), replacing the saved master volume. `--mute` sets 0. |
-| `ROGUESQ_AUDIO_LATENCY_MS` | `--audio-latency-ms` | 60 | SDL audio buffer latency; 0 = off. |
 | `ROGUESQ_DUMP_PCM` | `--dump-pcm` | off | Write the synth output to a 22050 Hz WAV, 4 channels (front left, front right, rear left, rear right) when SURROUND is open as it starts; `1` writes `dumps/wav/capture.wav`, any other value is the path. The header is patched every buffer, so a killed run still leaves a valid file. |
 | `ROGUESQ_ROM=<path>` | `--rom` | unset | ROM to import when none is stored yet, tried before the usual file names. RecompLauncher passes the player's copy this way. |
 | `ROGUESQ_FAKE_CONTROLLER` | `--[no-]fake-controller` | off | Report a connected controller (headless runs). |
@@ -439,7 +438,7 @@ One-shot dumps in MIPS byte order (same layout as a PJ64 dump) for `tools/debug/
 
 | Env var | Default | Tags | When to enable |
 | --- | --- | --- | --- |
-| `ROGUESQ_LOG_HEARTBEAT` | on in Debug, off in Release | `[vi] update_screen #N ...`, `[hle send_dl #N] ...`, `[musyx-run #N] ...` | Periodic health lines (first few, then every 64th). `tools/debug/run-stability.ps1` sets it, since its outcome classifier reads them. |
+| `ROGUESQ_LOG_HEARTBEAT` | on in Debug, off in Release | `[vi] update_screen #N ...`, `[hle send_dl #N] ...`, `[musyx-run #N] ...` | Periodic health lines (first few, then every 64th). In `[musyx-run]`, `late-blocks` counts ring blocks that played before they were mixed, and `ring-min` is the fewest mixed blocks waiting since the last line. `tools/debug/run-stability.ps1` sets it, since its outcome classifier reads them. |
 | `ROGUESQ_LOG_VI` | off | `[osViSetMode #N ...]`, `[osViSwapBuffer #N fb=...]`, `[osViSetXScale/YScale]`, `[osViBlack]` | The game's VI mode and swap calls as they reach the libultra shims. |
 | `ROGUESQ_LOG_TRANSITION` | off | `[transition] cpu-clear fb=...`, `[transition] present vi=... chosen=... lastWrite=... branch=... black=... armWid=... drawnWid=...`, `[transition] vi-lum`, `rdp-wrote-white` | White/black flashes on transitions. `vi-lum` is the whiteness of the scanned-out buffer per VI (240 VIs before each mode-change clear and 180 after; more than ~300/768 `white` = a white flash); `rdp-wrote-white` is a mostly-white write-back, throttled per address. Every present for 120 presents after each video-mode change. `lastWrite=2` means a depth buffer was presented. |
 | `ROGUESQ_LOG_THREADS` | off | `[osDestroyThread] t=... queue=... qok=... chain_ok=...`, `[thr] vi=... start/stop/destroy t=... caller=...` | Thread teardown with the queue-chain check (a failed check always prints), plus one line per start/stop/destroy with the symbolized recompiled caller. |

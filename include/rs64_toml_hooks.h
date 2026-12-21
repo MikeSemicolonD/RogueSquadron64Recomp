@@ -141,6 +141,8 @@ int rs64_th_menuOverlayInit_entry(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_mainBootstrapWorker_entry(uint8_t* rdram, recomp_context* ctx);
 void rs64_worker_stack_entry(uint32_t sp);
 int rs64_th_musyxKeyOnVoice_entry(uint8_t* rdram, recomp_context* ctx);
+void rs64_th_musyxSynthFrame_8009138C(uint8_t* rdram, recomp_context* ctx);
+uint32_t rs64_audio_ring_stop(uint32_t* write, uint32_t play);
 void rs64_th_musyxSynthFrame_80091798(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_loadOverlay_80000B3C(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_rs_malloc_80001C74(uint8_t* rdram, recomp_context* ctx);
