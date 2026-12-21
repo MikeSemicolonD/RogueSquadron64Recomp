@@ -557,7 +557,32 @@ int main() {
     SDL_JoystickUpdate();
     resolve(b, st, &btn, &x, &y);
     assert(btn & 0x4000);
+
+    // MENU SELECT / MENU BACK: the trigger fires in flight and selects in a menu, where button 1 goes back.
+    const Source trigger{ SourceKind::JoyButton, 0, 0, 0 };
+    const Source button1{ SourceKind::JoyButton, 1, 0, 0 };
+    const Source button2{ SourceKind::JoyButton, 2, 0, 0 };
+    assert(holds(b, Target::MenuSelect, trigger) && holds(b, Target::MenuBack, button1));
+    assert(menu_bound_mask(b, st) == N64_A_BUTTON);
+    const uint16_t ab = N64_A_BUTTON | N64_B_BUTTON;
+    assert((menu_buttons(btn, menu_fixed_mask(st) | menu_bound_mask(b, st)) & ab) == N64_A_BUTTON);
     SDL_JoystickSetVirtualButton(j, 0, 0);
+    SDL_JoystickSetVirtualButton(j, 1, 1);
+    SDL_JoystickUpdate();
+    resolve(b, st, &btn, &x, &y);
+    assert((menu_buttons(btn, menu_fixed_mask(st) | menu_bound_mask(b, st)) & ab) == N64_B_BUTTON);
+    SDL_JoystickSetVirtualButton(j, 1, 0);
+    SDL_JoystickUpdate();
+    assert(menu_bound_mask(b, st) == 0);
+
+    // A menu action takes a flight action's input without taking it away (thrust keeps button 2), and swaps only with the other menu action.
+    {
+        Bindings mb = b;
+        assert(rebind(mb, Target::MenuSelect, Device::Joystick, button2) == Target::Count);
+        assert(holds(mb, Target::MenuSelect, button2) && holds(mb, Target::A, button2));
+        assert(rebind(mb, Target::MenuSelect, Device::Joystick, button1) == Target::MenuBack);
+        assert(holds(mb, Target::MenuBack, button2) && holds(mb, Target::CLeft, button1));
+    }
 
     // Hat up = look: holds C-Up and points the stick up, overriding steering.
     SDL_JoystickSetVirtualAxis(j, 0, 32767);
@@ -690,6 +715,29 @@ int main() {
         }
     }
     assert(source_label(r.targets[(int)Target::LookUp][0]) == "J1 hat0 up");
+
+    // A file from before MENU SELECT / MENU BACK gets them on its stick; one that saved them empty keeps them empty.
+    {
+        const char* old_path = "input_bindings_menu_test.json";
+        FILE* f = fopen(old_path, "w");
+        assert(f);
+        fputs("{\"joysticks\":[{\"guid\":\"guid-a\",\"name\":\"Test Stick\"}],\"binds\":{\"B\":[]}}", f);
+        fclose(f);
+        Bindings old;
+        assert(load_bindings(old, old_path));
+        assert(holds(old, Target::MenuSelect, trigger) && holds(old, Target::MenuBack, button1));
+        f = fopen(old_path, "w");
+        assert(f);
+        fputs("{\"joysticks\":[{\"guid\":\"guid-a\",\"name\":\"Test Stick\"}],\"binds\":{\"MenuSelect\":[],\"MenuBack\":[]}}", f);
+        fclose(f);
+        Bindings cleared;
+        assert(load_bindings(cleared, old_path));
+        remove(old_path);
+        assert(cleared.targets[(int)Target::MenuSelect].empty() && cleared.targets[(int)Target::MenuBack].empty());
+    }
+
+    // A throttle unit gets no menu buttons.
+    assert(th.targets[(int)Target::MenuSelect].empty() && th.targets[(int)Target::MenuBack].empty());
 
     // VIEW IN / VIEW OUT: the wheel by default, down only for the poll its notches arrive in, kept through a save.
     const Source wheel_down{ SourceKind::MouseWheel, 0, -1 };

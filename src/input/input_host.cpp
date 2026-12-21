@@ -2041,6 +2041,7 @@ static bool get_n64_input_live(int controller_num, uint16_t* buttons, float* x, 
     g_throttle.store(rs64::input::throttle_position(g_bindings, st));
 
     const int view_step = rs64::input::view_step(g_bindings, st);
+    const uint16_t menu_bound = rs64::input::menu_bound_mask(g_bindings, st);
 
     bind_lk.unlock();
 
@@ -2064,7 +2065,7 @@ static bool get_n64_input_live(int controller_num, uint16_t* buttons, float* x, 
     }
 
     // Rebinding flight actions never takes away menu confirm/back/navigation.
-    if (mouse_menu_context(menu_ctx)) btn = rs64::input::menu_buttons(btn, rs64::input::menu_fixed_mask(st, menu_ctx == rs64::touch::Context::PauseMenu));
+    if (mouse_menu_context(menu_ctx)) btn = rs64::input::menu_buttons(btn, rs64::input::menu_fixed_mask(st, menu_ctx == rs64::touch::Context::PauseMenu) | menu_bound);
 
     btn |= view_step_buttons(menu_ctx, view_step);
 

@@ -184,8 +184,8 @@ Actions are for the game's default **Luke** controller setting. The other contro
 | Drop camera | <kbd>Z</kbd> | — | D-Pad Left | D-Pad Left | — | — |
 | View in (closer) | — | Wheel down | — | — | — | — |
 | View out (farther) | — | Wheel up | — | — | — | — |
-| Confirm (Menu) | <kbd>Enter</kbd> / <kbd>Space</kbd> | — | A | A | Button 3 | A |
-| Back | <kbd>Backspace</kbd> | — | B | B | Button 1 | B |
+| Confirm (Menu) | <kbd>Enter</kbd> / <kbd>Space</kbd> | — | A | A | Button 1 (trigger) | A |
+| Back | <kbd>Backspace</kbd> | — | B | B | Button 2 | B |
 | Pause | <kbd>Esc</kbd> | — | Start | Start | — | Menu |
 
 </div>

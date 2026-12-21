@@ -33,6 +33,7 @@ namespace rs64::input {
 // Throttle is a positional axis (full travel, dir picks which end is forward) that sets flight speed directly.
 // Roll* (a twist or rudder axis) drive stick X while the Roll button (R) is held, the game's pure roll; pitch stays on the stick.
 // ViewIn / ViewOut step the flight camera one view closer or farther (COCKPIT, CLOSE, STANDARD, FAR) per press.
+// MenuSelect / MenuBack confirm and go back in menus only, where they win over the flight binding on the same input (a stick's trigger fires and selects).
 enum class Target : int {
     A, B, Z, Start,
     DpadUp, DpadDown, DpadLeft, DpadRight,
@@ -43,6 +44,7 @@ enum class Target : int {
     Throttle,
     RollLeft, RollRight,
     ViewIn, ViewOut,
+    MenuSelect, MenuBack,
     Count
 };
 
@@ -206,6 +208,12 @@ bool resolve(const Bindings& b, const RawState& s, uint16_t* buttons, float* x, 
 // -1 while a VIEW IN input is down, +1 for VIEW OUT, else 0.
 int view_step(const Bindings& b, const RawState& s);
 
+// N64 A while a MENU SELECT input is down and B for MENU BACK, for menu_buttons' fixed inputs.
+uint16_t menu_bound_mask(const Bindings& b, const RawState& s);
+
+// MenuSelect and MenuBack: a menu-only layer, so its inputs never swap with a flight action's.
+bool is_menu_target(Target t);
+
 // Throttle lever position in [0,1] (0 = back, 1 = forward) from the first connected Throttle bind, or -1 if none.
 float throttle_position(const Bindings& b, const RawState& s);
 
@@ -230,6 +238,9 @@ int find_or_add_joy_device(Bindings& b, const std::string& guid, int ordinal, co
 // "throttle", or a stick with exactly three axes (X, Y, throttle), gets its throttle axis bound
 // to Throttle (positional speed). Other axes are left for the Controls window.
 void add_joystick_defaults(Bindings& b, int dev, int num_axes, int num_buttons, int num_hats);
+
+// MENU SELECT on button 0 and MENU BACK on button 1 of a stick (not a throttle unit). Part of add_joystick_defaults; load_bindings adds them to sticks a file saved before they existed.
+void add_joystick_menu_defaults(Bindings& b, int dev, int num_buttons);
 
 // The in-game Controls screen: bindings shown and edited per device (the mouse counts as keyboard).
 enum class Device : uint8_t { Keyboard, Gamepad, Joystick, Vr };

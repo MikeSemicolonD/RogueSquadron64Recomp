@@ -322,6 +322,23 @@ void add_joystick_defaults(Bindings& b, int dev, int num_axes, int num_buttons, 
     {
         add(btn_targets[i], SourceKind::JoyButton, i, 0);
     }
+
+    add_joystick_menu_defaults(b, dev, num_buttons);
+}
+
+void add_joystick_menu_defaults(Bindings& b, int dev, int num_buttons)
+{
+
+    if (dev < 0 || dev >= (int)b.joy_devices.size()) return;
+
+    std::string lname = b.joy_devices[dev].name;
+    std::transform(lname.begin(), lname.end(), lname.begin(), [](unsigned char c) { return (char)std::tolower(c); });
+
+    if (lname.find("throttle") != std::string::npos) return;
+
+    // The trigger (button 0, fire blasters) selects and the next button (secondary) goes back.
+    if (num_buttons > 0) b.targets[(int)Target::MenuSelect].push_back(Source{ SourceKind::JoyButton, 0, 0, (int8_t)dev });
+    if (num_buttons > 1) b.targets[(int)Target::MenuBack].push_back(Source{ SourceKind::JoyButton, 1, 0, (int8_t)dev });
 }
 
 Bindings default_bindings()
@@ -510,17 +527,27 @@ bool resolve(const Bindings& b, const RawState& s, uint16_t* buttons, float* x, 
     return true;
 }
 
-int view_step(const Bindings& b, const RawState& s)
+static bool target_down(const Bindings& b, const RawState& s, Target t)
 {
 
-    const auto down = [&](Target t) {
+    return std::any_of(b.targets[(int)t].begin(), b.targets[(int)t].end(), [&](const Source& src) {
+        return (src.with.kind == SourceKind::None || input_down(b, s, held_source(src.with))) && input_down(b, s, src);
+    });
+}
 
-        return std::any_of(b.targets[(int)t].begin(), b.targets[(int)t].end(), [&](const Source& src) {
-            return (src.with.kind == SourceKind::None || input_down(b, s, held_source(src.with))) && input_down(b, s, src);
-        });
-    };
+int view_step(const Bindings& b, const RawState& s)
+{
+    return (target_down(b, s, Target::ViewOut) ? 1 : 0) - (target_down(b, s, Target::ViewIn) ? 1 : 0);
+}
 
-    return (down(Target::ViewOut) ? 1 : 0) - (down(Target::ViewIn) ? 1 : 0);
+uint16_t menu_bound_mask(const Bindings& b, const RawState& s)
+{
+    return (uint16_t)((target_down(b, s, Target::MenuSelect) ? N64_A_BUTTON : 0) | (target_down(b, s, Target::MenuBack) ? N64_B_BUTTON : 0));
+}
+
+bool is_menu_target(Target t)
+{
+    return t == Target::MenuSelect || t == Target::MenuBack;
 }
 
 // --- Persistence (roguesq_input.json) --------------------------------------
@@ -566,6 +593,7 @@ const char* target_name(Target t) {
         case Target::Throttle: return "Throttle";
         case Target::RollLeft: return "RollLeft";   case Target::RollRight: return "RollRight";
         case Target::ViewIn: return "ViewIn";       case Target::ViewOut: return "ViewOut";
+        case Target::MenuSelect: return "MenuSelect"; case Target::MenuBack: return "MenuBack";
         default: return "";
     }
 }
@@ -929,6 +957,8 @@ std::vector<ControlRow> control_rows(Device d)
         r.push_back({ Target::Throttle,  "THROTTLE" });
         r.push_back({ Target::RollLeft,  "ROLL LEFT" });
         r.push_back({ Target::RollRight, "ROLL RIGHT" });
+        r.push_back({ Target::MenuSelect, "MENU SELECT" });
+        r.push_back({ Target::MenuBack,   "MENU BACK" });
     }
 
     return r;
@@ -977,6 +1007,9 @@ Target rebind(Bindings& b, Target t, Device d, const Source& got, int column)
 
     for (int u = 0; u < (int)Target::Count && !found; ++u)
     {
+        // A menu action shares its input with a flight action, so the two layers never take one from the other.
+        if (is_menu_target((Target)u) != is_menu_target(t)) continue;
+
         std::vector<Source>& v = b.targets[u];
 
         for (size_t k = 0; k < v.size(); ++k)
@@ -1485,6 +1518,13 @@ bool load_bindings(Bindings& b, const std::string& path) {
                 b.targets[t].push_back(s);
             }
         }
+    }
+
+    // A file saved before MENU SELECT and MENU BACK existed gets their stick defaults; one that lists them, even empty, is kept as it is.
+    const bool menu_saved = j.contains("binds") && j["binds"].is_object() && j["binds"].contains(target_name(Target::MenuSelect));
+
+    for (int d = 0; !menu_saved && d < (int)b.joy_devices.size(); ++d) {
+        add_joystick_menu_defaults(b, d, 2);
     }
 
     return true;
