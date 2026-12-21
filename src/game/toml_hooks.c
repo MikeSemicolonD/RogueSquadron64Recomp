@@ -3859,12 +3859,6 @@ void rs64_th_updatePlayerVehicleByControlMode_8004DAE0(uint8_t* rdram, recomp_co
     s_cam_step_owner = 0;
 }
 
-// npcTurretUpdate 0x800C96BC: destruction countdown
-void rs64_th_npcTurretUpdate_800C96BC(uint8_t* rdram, recomp_context* ctx) {
-
-    if (!rs64_rate_tick()) ctx->r2 += 1;
-}
-
 // npcGroundTroopUpdate 0x800E830C: $v1 = the shooting keyframe (4 fires)
 void rs64_th_npcGroundTroopUpdate_800E830C(uint8_t* rdram, recomp_context* ctx) {
 

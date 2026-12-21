@@ -3501,13 +3501,6 @@ func = "updatePlayerVehicleByControlMode"
 before_vram = 0x8004DAE0
 text = '{ rs64_th_updatePlayerVehicleByControlMode_8004DAE0(rdram, ctx); }'
 
-
-# 60 fps missions: the turret's destruction countdown counts frames.
-[[patches.hook]]
-func = "npcTurretUpdate"
-before_vram = 0x800C96BC
-text = '{ rs64_th_npcTurretUpdate_800C96BC(rdram, ctx); }'
-
 # Above 30 fps: troops fire on every frame their shooting keyframe shows, so allow a shot only on 30 Hz ticks.
 [[patches.hook]]
 func = "npcGroundTroopUpdate"
