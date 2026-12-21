@@ -260,6 +260,8 @@ const char* n64_glyphs(ri::Target t)
     case ri::Target::LookDown:   return "n64_c_up + n64_stick_down";
     case ri::Target::LookLeft:   return "n64_c_up + n64_stick_left";
     case ri::Target::LookRight:  return "n64_c_up + n64_stick_right";
+    case ri::Target::MenuSelect: return "n64_a";
+    case ri::Target::MenuBack:   return "n64_b";
     default:                     return "";
     }
 }
@@ -291,6 +293,8 @@ const char* pc_glyphs(ri::Target t)
     case ri::Target::LookDown:   return "key_end";
     case ri::Target::LookLeft:   return "key_del";
     case ri::Target::LookRight:  return "key_pgdn";
+    case ri::Target::MenuSelect: return "key_space mouse_b1";
+    case ri::Target::MenuBack:   return "key_lalt mouse_b2";
     default:                     return "";
     }
 }

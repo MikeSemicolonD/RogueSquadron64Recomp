@@ -1935,8 +1935,8 @@ static bool get_n64_input_live(int controller_num, uint16_t* buttons, float* x, 
     static rs64::input::FocusClickFilter s_focus_click;
     const uint32_t mouse_btn = rs64::input::filter_focus_click(s_focus_click, g_window_focused.load(), g_mouse_btn, SDL_GetTicks());
 
-    // Fire buttons only while steering; middle (Start) works in menus too.
-    st.mouse_buttons = st.mouse_active ? mouse_btn : (mouse_btn & SDL_BUTTON_MMASK);
+    // Off the steering capture, left and right clicks belong to the menu click layer (select the item under the cursor, back); other buttons still drive their bindings.
+    st.mouse_buttons = st.mouse_active ? mouse_btn : (mouse_btn & ~(SDL_BUTTON_LMASK | SDL_BUTTON_RMASK));
     float raw_dx = st.mouse_active ? g_mouse_ax : 0.0f;
     float raw_dy = st.mouse_active ? g_mouse_ay : 0.0f;
     g_mouse_ax = g_mouse_ay = 0.0f;  // consume this frame's accumulated motion

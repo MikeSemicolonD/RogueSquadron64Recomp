@@ -184,8 +184,8 @@ Actions are for the game's default **Luke** controller setting. The other contro
 | Drop camera | <kbd>Z</kbd> | — | D-Pad Left | D-Pad Left | — | — |
 | View in (closer) | — | Wheel down | — | — | — | — |
 | View out (farther) | — | Wheel up | — | — | — | — |
-| Confirm (Menu) | <kbd>Enter</kbd> / <kbd>Space</kbd> | — | A | A | Button 1 (trigger) | A |
-| Back | <kbd>Backspace</kbd> | — | B | B | Button 2 | B |
+| Menu select | <kbd>Space</kbd> / <kbd>Enter</kbd> | <kbd>LMB</kbd> on an item | A | A (South) | Button 1 (trigger) | A |
+| Menu back | <kbd>Alt</kbd> / <kbd>Backspace</kbd> / <kbd>Esc</kbd> | <kbd>RMB</kbd> | B | B (East) | Button 2 | B |
 | Pause | <kbd>Esc</kbd> | — | Start | Start | — | Menu |
 
 </div>
@@ -248,6 +248,7 @@ Rebind in-game under **Options > Controller Settings** (the **Controls Menu** mo
 - Icons beside each action show its original control: the N64 controller's for a gamepad or VR controller, the 1999 PC version's keys and mouse for a keyboard or joystick.
 - **Combos:** hold one input and press another while rebinding to bind the pair, shown as `A - B`. While both are held, the combo replaces the second input's own binding.
 - **Delete**, **Backspace** or holding **A** for 2 seconds clears a binding.
+- **Menu select** and **Menu back** pick the buttons that confirm and go back in menus, separate from flying. They start on fire blasters and fire secondary. **Esc** always goes back.
 
 Or press **F6** for the **Controls** window:
 

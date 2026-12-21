@@ -208,7 +208,7 @@ bool resolve(const Bindings& b, const RawState& s, uint16_t* buttons, float* x, 
 // -1 while a VIEW IN input is down, +1 for VIEW OUT, else 0.
 int view_step(const Bindings& b, const RawState& s);
 
-// N64 A while a MENU SELECT input is down and B for MENU BACK, for menu_buttons' fixed inputs.
+// N64 A while a MENU SELECT input is down and B for MENU BACK: the only A and B a menu gets besides Esc (menu_buttons).
 uint16_t menu_bound_mask(const Bindings& b, const RawState& s);
 
 // MenuSelect and MenuBack: a menu-only layer, so its inputs never swap with a flight action's.
@@ -268,10 +268,10 @@ void clear_binding(Bindings& b, Target t, Device d, int column);
 // Upper-case, menu-font-safe name ("LEFT SHIFT", "PAD A", "J1 AXIS 2 <", a combo "L GRIP - R GRIP"); "--" for no source.
 std::string menu_source_name(const Source& s);
 
-// N64 buttons from inputs that always work in menus, whatever the bindings say: Return/Enter, Space, Backspace, Esc, arrows; pad A, B, Start, D-pad; VR A, B, Menu. Esc is B (back), or START on the pause menu so it resumes.
+// N64 buttons from inputs that always work in menus, whatever the bindings say: Esc, arrows; pad Start, D-pad; VR Menu. Esc is B (back), or START on the pause menu so it resumes.
 uint16_t menu_fixed_mask(const RawState& s, bool esc_is_start = false);
 
-// A menu's buttons: while a fixed menu input is held, its button replaces the menu buttons the bindings add (Return bound to fire is only A).
+// A menu's buttons: A and B only from fixed (MENU SELECT, MENU BACK, Esc), and while a fixed input is held it replaces the bindings' other menu buttons.
 uint16_t menu_buttons(uint16_t bound, uint16_t fixed);
 
 // Mouse buttons with none while unfocused, and any pressed just after the window gains focus (the click into it) held back until released.

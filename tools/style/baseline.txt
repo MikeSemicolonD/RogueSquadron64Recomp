@@ -66,9 +66,7 @@ src/game/upstream_compat.cpp: comment block over 2 lines: // __osInitialize_comm
 src/game/upstream_compat.cpp: comment block over 2 lines: // libultra _recomp bindings upstream librecomp does not pro
 src/game/upstream_compat.cpp: comment block over 2 lines: // submitGfxFrame reads these as cumulative counters: white 
 src/game/upstream_compat.h: comment block over 2 lines: // upstream_compat.h — public C-linkage surface of upstream_
-src/input/input_bindings.cpp: comment after code: add(Target::A,     key(SDL_SCANCODE_RETURN));   // menu conf
 src/input/input_bindings.cpp: comment after code: add(Target::A,     key(SDL_SCANCODE_W));        // thrust
-src/input/input_bindings.cpp: comment after code: add(Target::A,     mb(SDL_BUTTON_MIDDLE));      // menu conf
 src/input/input_bindings.cpp: comment after code: add(Target::B,     key(SDL_SCANCODE_SPACE));    // fire blas
 src/input/input_bindings.cpp: comment after code: add(Target::B,     mb(SDL_BUTTON_LEFT));        // fire blas
 src/input/input_bindings.cpp: comment after code: add(Target::CDown, key(SDL_SCANCODE_X));        // fire mode
