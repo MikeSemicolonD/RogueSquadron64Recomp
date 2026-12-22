@@ -530,14 +530,17 @@ void rumble_thread_main() {
 
         const bool in_mission = st && std::strcmp(st, "mission") == 0;
 
+        // A recording or a fake controller plays the game, so a real pad gets no rumble or trigger resistance. A replay's game still sees its Rumble Pak, so it keeps in sync.
+        static const bool s_automated = recomp::dbg::env_str("ROGUESQ_LS_REPLAY") != nullptr || recomp::dbg::env_on("ROGUESQ_FAKE_CONTROLLER");
+
         // The demo craft's speed updates run a few frames past the demo flag, so trigger resistance follows the mission state.
-        trigger_feel_tick(tick_dt, in_mission);
+        trigger_feel_tick(tick_dt, in_mission && !s_automated);
 
         // The game plays an attract demo itself, so the pad gets no rumble.
         const bool demo = rd && rs64::ls::demo_active(rd);
         rs64::rumble::Output out = rs64::rumble::tick(cfg, rd, in_mission);
 
-        if (demo) out = {};
+        if (demo || s_automated) out = {};
 
         const bool any = out.lo > 0.0f || out.hi > 0.0f;
 

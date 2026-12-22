@@ -196,6 +196,7 @@ Actions are for the game's default **Luke** controller setting. The other contro
 
 - **Rumble:** the game's own Rumble Pak effects (hits, collisions, terrain scrapes, weapons, the death spiral, and crashing) play on gamepads and on joysticks supporting rumble or force feedback.
   - Hits get stronger with the damage taken, and the rumble keeps going through the death spiral.
+  - Attract demos and recording replays play without rumble or trigger resistance.
   - Rumble and its individual effects can be tuned in the (**F6**) Controls window, or in the `rumble` section of `roguesq_input.json`.
 
 - **Flight sticks and H.O.T.A.S.:** any devices named "joystick" will be bound as a joystick.
