@@ -640,6 +640,8 @@ Here's a list of MCPs that could be useful for this project:
 
 - **[OmskInfo](https://github.com/OmskInfo)**: For testing and bringing in MacOS Big Sur support with additional graphics fixes.
 
+- **[Xarishark](https://github.com/Xarishark)**: One of the main developers of RecompLauncher. Made the launcher leave Discord status to the game, so players don't see two.
+
 ## Testers
 
 - **[gpeter12](https://github.com/gpeter12)**: Helped to test and verify that the recomp. works on Linux Mint 22.3 - Cinnamon 64-bit in addition to testing and verifying the 'setup.sh' to improve the build process for both developers & non-developers.
@@ -663,6 +665,8 @@ Here's a list of MCPs that could be useful for this project:
 - **[JoHElB](https://github.com/JoHElB)**: For reporting a black screen after skipping an attract demo and verifying the fix.
 
 - **[jimmkind](https://github.com/jimmkind)**: For reporting white models and text on Android phones with Mali GPUs and verifying the fix.
+
+- **[alexanderzzx](https://github.com/alexanderzzx)**: For reporting the Android build closing at startup on Huawei phones and helping to debug it by testing diagnostic builds and sending their logs.
 
 ## Acknowledgements
 
