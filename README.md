@@ -137,7 +137,7 @@ A static recompilation of **Star Wars: Rogue Squadron** (USA v1.0) for the N64 b
   - **Long Tow Cable:** the snowspeeder's tow cable is long enough to wrap an AT-AT several times.
   - **Quit Prompt:** a prompt in the main menu asking if you want to quit.
   - **Extra Menu:** an EXTRA page in Game Settings with SKIP INTRO and SKIP ANY CUTSCENE.
-  - **Sound Test:** SOUND TEST in Sound Settings. A TIE fighter circles a still camera for 5 minutes, to check mono, stereo or surround. START or B leaves, as in any cutscene.
+  - **Sound Test:** SOUND TEST in Sound Settings. A TIE fighter circles a still camera for 5 minutes, to check mono, stereo or surround. START or B leaves to the main menu, as in any cutscene.
   - **Gyro Steering Toggle:** the GYRO STEERING switch in Flight Settings.
   - **AT-ST Crosshair:** the AT-ST on the bonus level aims with the ships' crosshair rings.
   - **Japanese:** the game's text in Japanese, from a Japanese cartridge.
@@ -184,8 +184,8 @@ Actions are for the game's default **Luke** controller setting. The other contro
 | Drop camera | <kbd>Z</kbd> | — | D-Pad Left | D-Pad Left | — | — |
 | View in (closer) | — | Wheel down | — | — | — | — |
 | View out (farther) | — | Wheel up | — | — | — | — |
-| Confirm (Menu) | <kbd>Enter</kbd> / <kbd>Space</kbd> | — | A | A | Button 3 | A |
-| Back | <kbd>Backspace</kbd> | — | B | B | Button 1 | B |
+| Menu select | <kbd>Space</kbd> / <kbd>Enter</kbd> | <kbd>LMB</kbd> on an item | A | A (South) | Button 1 (trigger) | A |
+| Menu back | <kbd>Alt</kbd> / <kbd>Backspace</kbd> / <kbd>Esc</kbd> | <kbd>RMB</kbd> | B | B (East) | Button 2 | B |
 | Pause | <kbd>Esc</kbd> | — | Start | Start | — | Menu |
 
 </div>
@@ -196,6 +196,7 @@ Actions are for the game's default **Luke** controller setting. The other contro
 
 - **Rumble:** the game's own Rumble Pak effects (hits, collisions, terrain scrapes, weapons, the death spiral, and crashing) play on gamepads and on joysticks supporting rumble or force feedback.
   - Hits get stronger with the damage taken, and the rumble keeps going through the death spiral.
+  - Attract demos and recording replays play without rumble or trigger resistance.
   - Rumble and its individual effects can be tuned in the (**F6**) Controls window, or in the `rumble` section of `roguesq_input.json`.
 
 - **Flight sticks and H.O.T.A.S.:** any devices named "joystick" will be bound as a joystick.
@@ -248,6 +249,7 @@ Rebind in-game under **Options > Controller Settings** (the **Controls Menu** mo
 - Icons beside each action show its original control: the N64 controller's for a gamepad or VR controller, the 1999 PC version's keys and mouse for a keyboard or joystick.
 - **Combos:** hold one input and press another while rebinding to bind the pair, shown as `A - B`. While both are held, the combo replaces the second input's own binding.
 - **Delete**, **Backspace** or holding **A** for 2 seconds clears a binding.
+- **Menu select** and **Menu back** pick the buttons that confirm and go back in menus, separate from flying. They start on fire blasters and fire secondary. **Esc** always goes back.
 
 Or press **F6** for the **Controls** window:
 
@@ -518,7 +520,7 @@ adb install -r app\build\outputs\apk\release\RogueSquadron64Recomp-release.apk
   - **GYRO STEERING** (Requires [gyro-toggle](mods/gyro-toggle) mod) in Flight Settings turns on tilt steering to allow for fine mouse-like aiming.
   - Touch settings live in `roguesq_touch.json`.
 - **Mods:** the APK will build and include the mods listed under `android` in [mods/platforms.json](mods/platforms.json) installing them into the app's `mods/` folder.
-- **Debugging:** logs go to logcat under the tag `RS64` (the `Logcat (Android)` task filters it) and to `rs64.log` in the app's files folder. Game Settings > EXTRA > SAVE LOG copies it to Downloads/RS64. Environment variables go one `NAME=VALUE` per line in `roguesq_env.txt` in the app's files folder.
+- **Debugging:** logs go to logcat under the tag `RS64` (the `Logcat (Android)` task filters it) and to `rs64.log` in the app's files folder. Game Settings > EXTRA > SAVE LOG copies it to Downloads/RS64. A launch that closes before the menus show copies its log there on the next launch and offers to share it. A native crash writes its signal and stack to the log. Environment variables go one `NAME=VALUE` per line in `roguesq_env.txt` in the app's files folder. To send a player an APK with traces on, build it with `-Prs64Env="NAME=VALUE;NAME=VALUE"`.
 
 - For debugging and fixing hardware issues, Samsung's [Remote Test Lab](https://developer.samsung.com/remote-test-lab) is instrumental for anything that requires a specific set of hardware that emulation itself can't provide.
 
@@ -638,6 +640,8 @@ Here's a list of MCPs that could be useful for this project:
 
 - **[OmskInfo](https://github.com/OmskInfo)**: For testing and bringing in MacOS Big Sur support with additional graphics fixes.
 
+- **[Xarishark](https://github.com/Xarishark)**: One of the main developers of RecompLauncher. Made the launcher leave Discord status to the game, so players don't see two.
+
 ## Testers
 
 - **[gpeter12](https://github.com/gpeter12)**: Helped to test and verify that the recomp. works on Linux Mint 22.3 - Cinnamon 64-bit in addition to testing and verifying the 'setup.sh' to improve the build process for both developers & non-developers.
@@ -661,6 +665,8 @@ Here's a list of MCPs that could be useful for this project:
 - **[JoHElB](https://github.com/JoHElB)**: For reporting a black screen after skipping an attract demo and verifying the fix.
 
 - **[jimmkind](https://github.com/jimmkind)**: For reporting white models and text on Android phones with Mali GPUs and verifying the fix.
+
+- **[alexanderzzx](https://github.com/alexanderzzx)**: For reporting the Android build closing at startup on Huawei phones and helping to debug it by testing diagnostic builds and sending their logs.
 
 ## Acknowledgements
 

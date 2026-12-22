@@ -21,6 +21,12 @@ namespace rs64::android {
     float ime_fraction();
     // The display's desired peak in nits when it shows HDR (MainActivity.displayHdr), 0 otherwise.
     float display_hdr();
+    // Blocks until MainActivity's prompt to share a failed launch's log is answered; returns at once when there is none.
+    void wait_log_prompt();
+    // ROGUESQ_STARTUP_LADDER (a diagnostic APK): each launch that died before its first menu sets one more of its steps for the next, kept in data_dir()/startup_rung. Before anything reads the environment.
+    void apply_startup_ladder();
+    // Deletes the startup_pending marker MainActivity creates at launch once the game first shows a menu, so only a launch that died before one offers its log. Call once a frame.
+    void startup_reached();
     // Passes the co-op lobby's wifi_direct flag (0 off, 1 host, 2 join, 3 joined) to MainActivity.wifiDirect and its link back as wifi_direct_link (0 none, 1 connecting, 2 linked). Call once a frame.
     void update_wifi_direct();
     // ANativeWindow_setFrameRate(FIXED_SOURCE) at ROGUESQ_ANDROID_FRAME_RATE (default 60, 0 = leave the display alone). API 30+.

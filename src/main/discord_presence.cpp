@@ -28,9 +28,7 @@
 #elif defined(_WIN32)
 #include <windows.h>
 #else
-#include <sys/socket.h>
-#include <sys/un.h>
-#include <unistd.h>
+#include "main/discord_socket.h"
 #endif
 
 namespace rs64::discord {
@@ -246,41 +244,20 @@ private:
 
 #else
 
-        // shortcut: Flatpak and Snap Discord put the socket in a subfolder (app/com.discordapp.Discord, snap.discord); add those if players ask.
-        static const std::string s_base = [] {
+        static const std::string s_dir = [] {
 
             for (const char* var : { "XDG_RUNTIME_DIR", "TMPDIR", "TMP", "TEMP" }) {
                 if (const char* dir = recomp::dbg::env_str(var)) {
-                    return std::string(dir) + "/discord-ipc-";
+                    return std::string(dir);
                 }
             }
 
-            return std::string("/tmp/discord-ipc-");
+            return std::string("/tmp");
         }();
 
-        fd_ = socket(AF_UNIX, SOCK_STREAM, 0);
+        fd_ = open_socket(s_dir, slot);
 
-        if (fd_ < 0)
-        {
-            return false;
-        }
-
-#if defined(SO_NOSIGPIPE)
-        int one = 1;
-        setsockopt(fd_, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
-#endif
-
-        sockaddr_un addr{};
-        addr.sun_family = AF_UNIX;
-        snprintf(addr.sun_path, sizeof(addr.sun_path), "%s%d", s_base.c_str(), slot);
-
-        if (connect(fd_, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) == 0) {
-            return true;
-        }
-
-        close();
-
-        return false;
+        return fd_ >= 0;
 
 #endif
 

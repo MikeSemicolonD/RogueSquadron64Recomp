@@ -322,6 +322,23 @@ void add_joystick_defaults(Bindings& b, int dev, int num_axes, int num_buttons, 
     {
         add(btn_targets[i], SourceKind::JoyButton, i, 0);
     }
+
+    add_joystick_menu_defaults(b, dev, num_buttons);
+}
+
+void add_joystick_menu_defaults(Bindings& b, int dev, int num_buttons)
+{
+
+    if (dev < 0 || dev >= (int)b.joy_devices.size()) return;
+
+    std::string lname = b.joy_devices[dev].name;
+    std::transform(lname.begin(), lname.end(), lname.begin(), [](unsigned char c) { return (char)std::tolower(c); });
+
+    if (lname.find("throttle") != std::string::npos) return;
+
+    // The trigger (button 0, fire blasters) selects and the next button (secondary) goes back.
+    if (num_buttons > 0) b.targets[(int)Target::MenuSelect].push_back(Source{ SourceKind::JoyButton, 0, 0, (int8_t)dev });
+    if (num_buttons > 1) b.targets[(int)Target::MenuBack].push_back(Source{ SourceKind::JoyButton, 1, 0, (int8_t)dev });
 }
 
 Bindings default_bindings()
@@ -343,9 +360,7 @@ Bindings default_bindings()
     add(Target::StickLeft,  key(SDL_SCANCODE_LEFT));  add(Target::StickLeft,  key(SDL_SCANCODE_A));
     add(Target::StickRight, key(SDL_SCANCODE_RIGHT)); add(Target::StickRight, key(SDL_SCANCODE_D));
     add(Target::A,     key(SDL_SCANCODE_W));        // thrust
-    add(Target::A,     key(SDL_SCANCODE_RETURN));   // menu confirm
     add(Target::B,     key(SDL_SCANCODE_SPACE));    // fire blasters
-    add(Target::B,     key(SDL_SCANCODE_BACKSPACE));// menu back
     add(Target::Z,     key(SDL_SCANCODE_S));        // brake
     add(Target::RTrig, key(SDL_SCANCODE_E));        // roll
     add(Target::CLeft, key(SDL_SCANCODE_LALT));     // fire secondary
@@ -362,18 +377,30 @@ Bindings default_bindings()
     add(Target::CUp,      key(SDL_SCANCODE_Q));     // look around (F5 = profiler HUD host hotkey)
     add(Target::DpadLeft, key(SDL_SCANCODE_Z));     // drop camera
 
+    // Menus confirm with fire blasters and go back with fire secondary, plus Enter and Backspace.
+    add(Target::MenuSelect, key(SDL_SCANCODE_SPACE));
+    add(Target::MenuSelect, key(SDL_SCANCODE_RETURN));
+    add(Target::MenuSelect, key(SDL_SCANCODE_KP_ENTER));
+    add(Target::MenuBack,   key(SDL_SCANCODE_LALT));
+    add(Target::MenuBack,   key(SDL_SCANCODE_BACKSPACE));
+    add(Target::MenuBack,   key(SDL_SCANCODE_RALT));
+
     // --- Mouse (flight steering) ---
     add(Target::StickRight, max(0, +1)); add(Target::StickLeft, max(0, -1));
     add(Target::StickDown,  max(1, +1)); add(Target::StickUp,   max(1, -1));  // SDL y-down -> N64 up
     add(Target::B,     mb(SDL_BUTTON_LEFT));        // fire blasters
     add(Target::CLeft, mb(SDL_BUTTON_RIGHT));       // fire secondary
-    add(Target::A,     mb(SDL_BUTTON_MIDDLE));      // menu confirm
+    // In menus the click layer handles these two (input_host), so a click selects the item under the cursor rather than the highlighted one.
+    add(Target::MenuSelect, mb(SDL_BUTTON_LEFT));
+    add(Target::MenuBack,   mb(SDL_BUTTON_RIGHT));
     add(Target::ViewIn,  Source{ SourceKind::MouseWheel, 0, -1 });
     add(Target::ViewOut, Source{ SourceKind::MouseWheel, 0, +1 });
 
-    // --- Gamepad (menus read pad A/B as confirm/back through menu_fixed_mask) ---
+    // --- Gamepad ---
     add(Target::B,     pb(SDL_CONTROLLER_BUTTON_A));
     add(Target::CLeft, pb(SDL_CONTROLLER_BUTTON_B));
+    add(Target::MenuSelect, pb(SDL_CONTROLLER_BUTTON_A));
+    add(Target::MenuBack,   pb(SDL_CONTROLLER_BUTTON_B));
     add(Target::CDown, pb(SDL_CONTROLLER_BUTTON_Y));
     add(Target::CRight,pb(SDL_CONTROLLER_BUTTON_X));
     add(Target::A,     pax(SDL_CONTROLLER_AXIS_TRIGGERRIGHT, +1));
@@ -391,12 +418,14 @@ Bindings default_bindings()
     add(Target::StickUp,    pax(SDL_CONTROLLER_AXIS_LEFTY, -1));
     add(Target::StickDown,  pax(SDL_CONTROLLER_AXIS_LEFTY, +1));
 
-    // --- VR controllers (Luke layout; menus read A/B/Menu through menu_fixed_mask) ---
+    // --- VR controllers (Luke layout) ---
     auto vb = [](int c) { return Source{ SourceKind::VrButton, c, 0 }; };
     auto vax = [](int c, int d) { return Source{ SourceKind::VrAxis, c, (int8_t)d }; };
 
     add(Target::B,      vb(VrA));
     add(Target::CLeft,  vb(VrB));
+    add(Target::MenuSelect, vb(VrA));
+    add(Target::MenuBack,   vb(VrB));
     add(Target::CRight, vb(VrX));
     add(Target::Start,  vb(VrMenu));
     add(Target::LTrig,  vb(VrStickClickL));
@@ -510,17 +539,27 @@ bool resolve(const Bindings& b, const RawState& s, uint16_t* buttons, float* x, 
     return true;
 }
 
-int view_step(const Bindings& b, const RawState& s)
+static bool target_down(const Bindings& b, const RawState& s, Target t)
 {
 
-    const auto down = [&](Target t) {
+    return std::any_of(b.targets[(int)t].begin(), b.targets[(int)t].end(), [&](const Source& src) {
+        return (src.with.kind == SourceKind::None || input_down(b, s, held_source(src.with))) && input_down(b, s, src);
+    });
+}
 
-        return std::any_of(b.targets[(int)t].begin(), b.targets[(int)t].end(), [&](const Source& src) {
-            return (src.with.kind == SourceKind::None || input_down(b, s, held_source(src.with))) && input_down(b, s, src);
-        });
-    };
+int view_step(const Bindings& b, const RawState& s)
+{
+    return (target_down(b, s, Target::ViewOut) ? 1 : 0) - (target_down(b, s, Target::ViewIn) ? 1 : 0);
+}
 
-    return (down(Target::ViewOut) ? 1 : 0) - (down(Target::ViewIn) ? 1 : 0);
+uint16_t menu_bound_mask(const Bindings& b, const RawState& s)
+{
+    return (uint16_t)((target_down(b, s, Target::MenuSelect) ? N64_A_BUTTON : 0) | (target_down(b, s, Target::MenuBack) ? N64_B_BUTTON : 0));
+}
+
+bool is_menu_target(Target t)
+{
+    return t == Target::MenuSelect || t == Target::MenuBack;
 }
 
 // --- Persistence (roguesq_input.json) --------------------------------------
@@ -566,6 +605,7 @@ const char* target_name(Target t) {
         case Target::Throttle: return "Throttle";
         case Target::RollLeft: return "RollLeft";   case Target::RollRight: return "RollRight";
         case Target::ViewIn: return "ViewIn";       case Target::ViewOut: return "ViewOut";
+        case Target::MenuSelect: return "MenuSelect"; case Target::MenuBack: return "MenuBack";
         default: return "";
     }
 }
@@ -915,6 +955,8 @@ std::vector<ControlRow> control_rows(Device d)
         { Target::DpadLeft,   "DROP CAMERA" },
         { Target::ViewIn,     "VIEW IN" },
         { Target::ViewOut,    "VIEW OUT" },
+        { Target::MenuSelect, "MENU SELECT" },
+        { Target::MenuBack,   "MENU BACK" },
         { Target::StickUp,    "PITCH DOWN" },
         { Target::StickDown,  "PITCH UP" },
         { Target::StickLeft,  "TURN LEFT" },
@@ -977,6 +1019,9 @@ Target rebind(Bindings& b, Target t, Device d, const Source& got, int column)
 
     for (int u = 0; u < (int)Target::Count && !found; ++u)
     {
+        // A menu action shares its input with a flight action, so the two layers never take one from the other.
+        if (is_menu_target((Target)u) != is_menu_target(t)) continue;
+
         std::vector<Source>& v = b.targets[u];
 
         for (size_t k = 0; k < v.size(); ++k)
@@ -1149,11 +1194,10 @@ uint16_t menu_fixed_mask(const RawState& s, bool esc_is_start)
 {
 
     static const std::pair<int, uint16_t> keys[] = {
-        { SDL_SCANCODE_RETURN, N64_A_BUTTON }, { SDL_SCANCODE_KP_ENTER, N64_A_BUTTON }, { SDL_SCANCODE_SPACE, N64_A_BUTTON }, { SDL_SCANCODE_BACKSPACE, N64_B_BUTTON },
         { SDL_SCANCODE_UP, N64_U_JPAD }, { SDL_SCANCODE_DOWN, N64_D_JPAD }, { SDL_SCANCODE_LEFT, N64_L_JPAD }, { SDL_SCANCODE_RIGHT, N64_R_JPAD },
     };
     static const std::pair<SDL_GameControllerButton, uint16_t> pad[] = {
-        { SDL_CONTROLLER_BUTTON_A, N64_A_BUTTON }, { SDL_CONTROLLER_BUTTON_B, N64_B_BUTTON }, { SDL_CONTROLLER_BUTTON_START, N64_START_BUTTON },
+        { SDL_CONTROLLER_BUTTON_START, N64_START_BUTTON },
         { SDL_CONTROLLER_BUTTON_DPAD_UP, N64_U_JPAD }, { SDL_CONTROLLER_BUTTON_DPAD_DOWN, N64_D_JPAD },
         { SDL_CONTROLLER_BUTTON_DPAD_LEFT, N64_L_JPAD }, { SDL_CONTROLLER_BUTTON_DPAD_RIGHT, N64_R_JPAD },
     };
@@ -1170,11 +1214,7 @@ uint16_t menu_fixed_mask(const RawState& s, bool esc_is_start)
         if (s.pad && SDL_GameControllerGetButton(s.pad, b)) m |= bit;
     }
 
-    static const std::pair<int, uint16_t> vr[] = { { VrA, N64_A_BUTTON }, { VrB, N64_B_BUTTON }, { VrMenu, N64_START_BUTTON } };
-
-    for (const auto& [b, bit] : vr) {
-        if (s.vr && (s.vr_buttons >> b & 1u)) m |= bit;
-    }
+    if (s.vr && (s.vr_buttons >> VrMenu & 1u)) m |= N64_START_BUTTON;
 
     return m;
 }
@@ -1183,6 +1223,9 @@ uint16_t menu_buttons(uint16_t bound, uint16_t fixed)
 {
 
     constexpr uint16_t kMenuBits = N64_A_BUTTON | N64_B_BUTTON | N64_START_BUTTON | N64_U_JPAD | N64_D_JPAD | N64_L_JPAD | N64_R_JPAD;
+
+    // A and B come only from MENU SELECT, MENU BACK and Esc (in fixed), never from a flight action's binding.
+    bound &= (uint16_t)~(N64_A_BUTTON | N64_B_BUTTON);
 
     return fixed ? (uint16_t)((bound & ~kMenuBits) | fixed) : bound;
 }
@@ -1484,6 +1527,22 @@ bool load_bindings(Bindings& b, const std::string& path) {
 
                 b.targets[t].push_back(s);
             }
+        }
+    }
+
+    // A file saved before MENU SELECT and MENU BACK existed gets their defaults on every device; one that lists them, even empty, is kept as it is.
+    const bool menu_saved = j.contains("binds") && j["binds"].is_object() && j["binds"].contains(target_name(Target::MenuSelect));
+
+    if (!menu_saved)
+    {
+        const Bindings def = default_bindings();
+
+        for (const Target t : { Target::MenuSelect, Target::MenuBack }) {
+            b.targets[(int)t] = def.targets[(int)t];
+        }
+
+        for (int d = 0; d < (int)b.joy_devices.size(); ++d) {
+            add_joystick_menu_defaults(b, d, 2);
         }
     }
 

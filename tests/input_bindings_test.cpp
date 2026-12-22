@@ -6,6 +6,7 @@
 #include "SDL2/SDL.h"
 #endif
 #include "../src/input/input_bindings.h"
+#include <algorithm>
 #include <cassert>
 #include <cctype>
 #include <cmath>
@@ -183,10 +184,11 @@ static void controls_menu_checks()
     assert(menu_source_name(key(SDL_SCANCODE_LEFTBRACKET)) == "L BRACKET");
     assert(menu_source_name(key(SDL_SCANCODE_GRAVE)) == "GRAVE");
 
-    // menu_buttons_fixed_wins: a held menu key's own button replaces what its binding adds (Return bound to fire must not also back out).
+    // menu_buttons_fixed_wins: a held menu key's own button replaces what its binding adds, and a flight action's A or B never reaches a menu.
     assert(menu_buttons(0x4000, 0x8000) == 0x8000);
     assert(menu_buttons(0x4000 | 0x0020, 0x8000) == (0x8000 | 0x0020));
-    assert(menu_buttons(0x4000, 0) == 0x4000);
+    assert(menu_buttons(0x4000, 0) == 0);
+    assert(menu_buttons(0x8000 | 0x0020, 0) == 0x0020);
 
     // capture_filter_keyboard_takes_mouse_buttons_not_motion
     const CaptureFilter kf{ false, Device::Keyboard };
@@ -216,7 +218,7 @@ static void controls_menu_checks()
     assert(capture_accepts(tf, Source{ SourceKind::JoyAxis, 2, -1, 0 }) && capture_accepts(tf, Source{ SourceKind::PadAxis, SDL_CONTROLLER_AXIS_TRIGGERRIGHT, 1 }));
     assert(!capture_accepts(tf, key(SDL_SCANCODE_G)) && !capture_accepts(tf, Source{ SourceKind::JoyButton, 0, 0, 0 }));
 
-    // menu_fixed_mask_keyboard: confirm/back/start/arrows act in menus whatever the bindings say.
+    // menu_fixed_mask_keyboard: Esc and the arrows act in menus whatever the bindings say; confirm and back are MENU SELECT / MENU BACK.
     uint8_t keys[SDL_NUM_SCANCODES] = {0};
     RawState st;
     st.keys = keys;
@@ -224,9 +226,49 @@ static void controls_menu_checks()
     assert(menu_fixed_mask(st) == 0);
     keys[SDL_SCANCODE_RETURN] = 1;
     keys[SDL_SCANCODE_BACKSPACE] = 1;
-    assert(menu_fixed_mask(st) == (0x8000 | 0x4000));
+    assert(menu_fixed_mask(st) == 0);
     keys[SDL_SCANCODE_RETURN] = 0;
     keys[SDL_SCANCODE_BACKSPACE] = 0;
+
+    // menu_select_is_fire: by default fire blasters (Space) and Enter select, fire secondary (Alt) and Backspace go back, and thrust (W) is no menu button.
+    const Bindings kd = default_bindings();
+    const uint16_t ab = N64_A_BUTTON | N64_B_BUTTON;
+    uint16_t kbtn = 0;
+    float kx = 0, ky = 0;
+    const auto in_menu = [&] {
+
+        resolve(kd, st, &kbtn, &kx, &ky);
+
+        return (uint16_t)(menu_buttons(kbtn, menu_fixed_mask(st) | menu_bound_mask(kd, st)) & ab);
+    };
+
+    for (const int sc : { SDL_SCANCODE_SPACE, SDL_SCANCODE_RETURN }) {
+        keys[sc] = 1;
+        assert(in_menu() == N64_A_BUTTON);
+        keys[sc] = 0;
+    }
+
+    for (const int sc : { SDL_SCANCODE_LALT, SDL_SCANCODE_BACKSPACE }) {
+        keys[sc] = 1;
+        assert(in_menu() == N64_B_BUTTON);
+        keys[sc] = 0;
+    }
+
+    // The mouse's fire buttons are its menu buttons too: left click selects, right click goes back.
+    assert(holds(kd, Target::MenuSelect, Source{ SourceKind::MouseButton, SDL_BUTTON_LEFT, 0 }) && holds(kd, Target::MenuBack, Source{ SourceKind::MouseButton, SDL_BUTTON_RIGHT, 0 }));
+
+    keys[SDL_SCANCODE_W] = 1;
+    assert(in_menu() == 0);
+    resolve(kd, st, &kbtn, &kx, &ky);
+    assert(kbtn & N64_A_BUTTON);
+    keys[SDL_SCANCODE_W] = 0;
+
+    // Every device's Controls page lists the two menu rows.
+    for (const Device d : { Device::Keyboard, Device::Gamepad, Device::Joystick, Device::Vr }) {
+        const std::vector<ControlRow> rows = control_rows(d);
+        assert(std::count_if(rows.begin(), rows.end(), [](const ControlRow& r) { return is_menu_target(r.target); }) == 2);
+    }
+
     keys[SDL_SCANCODE_ESCAPE] = 1;
     keys[SDL_SCANCODE_UP] = 1;
     assert(menu_fixed_mask(st) == (0x4000 | 0x0800));
@@ -383,9 +425,12 @@ static void vr_checks()
     assert(shown_source(b, Target::RTrig, Device::Vr) < 0);
     assert(font_safe(menu_source_name(Source{ SourceKind::VrAxis, 0, -1 })));
 
-    // Menus: VR A confirms, B backs out, Menu pauses.
+    // Menus: VR Menu pauses whatever the bindings say; A selects and B backs out through MENU SELECT / MENU BACK.
     st.vr_buttons = (1u << VrA) | (1u << VrMenu);
-    assert(menu_fixed_mask(st) == (N64_A_BUTTON | N64_START_BUTTON));
+    assert(menu_fixed_mask(st) == N64_START_BUTTON);
+    assert(menu_bound_mask(b, st) == N64_A_BUTTON);
+    st.vr_buttons = 1u << VrB;
+    assert(menu_bound_mask(b, st) == N64_B_BUTTON);
     st.vr_buttons = 0;
 
     // A VR capture takes VR inputs only; resetting VR leaves the keyboard alone.
@@ -409,7 +454,7 @@ static void vr_checks()
     assert(r.targets[(int)Target::A][shown_source(r, Target::A, Device::Vr)].code == VrTriggerR);
 }
 
-// menu_fixed_mask_pad: pad A/B/Start and the D-pad.
+// menu_fixed_mask_pad: pad Start and the D-pad; A and B through MENU SELECT / MENU BACK.
 static void menu_fixed_pad_checks()
 {
 
@@ -424,13 +469,15 @@ static void menu_fixed_pad_checks()
     SDL_JoystickSetVirtualButton(pj, SDL_CONTROLLER_BUTTON_B, 1);
     SDL_JoystickSetVirtualButton(pj, SDL_CONTROLLER_BUTTON_START, 1);
     SDL_GameControllerUpdate();
-    assert(menu_fixed_mask(st) == (0x4000 | 0x1000));
+    assert(menu_fixed_mask(st) == 0x1000);
+    assert(menu_bound_mask(default_bindings(), st) == 0x4000);
     SDL_JoystickSetVirtualButton(pj, SDL_CONTROLLER_BUTTON_B, 0);
     SDL_JoystickSetVirtualButton(pj, SDL_CONTROLLER_BUTTON_START, 0);
     SDL_JoystickSetVirtualButton(pj, SDL_CONTROLLER_BUTTON_A, 1);
     SDL_JoystickSetVirtualButton(pj, SDL_CONTROLLER_BUTTON_DPAD_DOWN, 1);
     SDL_GameControllerUpdate();
-    assert(menu_fixed_mask(st) == (0x8000 | 0x0400));
+    assert(menu_fixed_mask(st) == 0x0400);
+    assert(menu_bound_mask(default_bindings(), st) == 0x8000);
 
     // pad_deadzone_is_tunable: a stick at 40% steers at the default dead zone and not at 0.5.
     Bindings b = default_bindings();
@@ -557,7 +604,32 @@ int main() {
     SDL_JoystickUpdate();
     resolve(b, st, &btn, &x, &y);
     assert(btn & 0x4000);
+
+    // MENU SELECT / MENU BACK: the trigger fires in flight and selects in a menu, where button 1 goes back.
+    const Source trigger{ SourceKind::JoyButton, 0, 0, 0 };
+    const Source button1{ SourceKind::JoyButton, 1, 0, 0 };
+    const Source button2{ SourceKind::JoyButton, 2, 0, 0 };
+    assert(holds(b, Target::MenuSelect, trigger) && holds(b, Target::MenuBack, button1));
+    assert(menu_bound_mask(b, st) == N64_A_BUTTON);
+    const uint16_t ab = N64_A_BUTTON | N64_B_BUTTON;
+    assert((menu_buttons(btn, menu_fixed_mask(st) | menu_bound_mask(b, st)) & ab) == N64_A_BUTTON);
     SDL_JoystickSetVirtualButton(j, 0, 0);
+    SDL_JoystickSetVirtualButton(j, 1, 1);
+    SDL_JoystickUpdate();
+    resolve(b, st, &btn, &x, &y);
+    assert((menu_buttons(btn, menu_fixed_mask(st) | menu_bound_mask(b, st)) & ab) == N64_B_BUTTON);
+    SDL_JoystickSetVirtualButton(j, 1, 0);
+    SDL_JoystickUpdate();
+    assert(menu_bound_mask(b, st) == 0);
+
+    // A menu action takes a flight action's input without taking it away (thrust keeps button 2), and swaps only with the other menu action.
+    {
+        Bindings mb = b;
+        assert(rebind(mb, Target::MenuSelect, Device::Joystick, button2) == Target::Count);
+        assert(holds(mb, Target::MenuSelect, button2) && holds(mb, Target::A, button2));
+        assert(rebind(mb, Target::MenuSelect, Device::Joystick, button1) == Target::MenuBack);
+        assert(holds(mb, Target::MenuBack, button2) && holds(mb, Target::CLeft, button1));
+    }
 
     // Hat up = look: holds C-Up and points the stick up, overriding steering.
     SDL_JoystickSetVirtualAxis(j, 0, 32767);
@@ -690,6 +762,31 @@ int main() {
         }
     }
     assert(source_label(r.targets[(int)Target::LookUp][0]) == "J1 hat0 up");
+
+    // A file from before MENU SELECT / MENU BACK gets them on its stick; one that saved them empty keeps them empty.
+    {
+        const char* old_path = "input_bindings_menu_test.json";
+        FILE* f = fopen(old_path, "w");
+        assert(f);
+        fputs("{\"joysticks\":[{\"guid\":\"guid-a\",\"name\":\"Test Stick\"}],\"binds\":{\"B\":[]}}", f);
+        fclose(f);
+        Bindings old;
+        assert(load_bindings(old, old_path));
+        assert(holds(old, Target::MenuSelect, trigger) && holds(old, Target::MenuBack, button1));
+        assert(holds(old, Target::MenuSelect, key(SDL_SCANCODE_SPACE)) && holds(old, Target::MenuBack, key(SDL_SCANCODE_LALT)));
+        assert(holds(old, Target::MenuSelect, Source{ SourceKind::PadButton, SDL_CONTROLLER_BUTTON_A, 0 }) && holds(old, Target::MenuBack, Source{ SourceKind::PadButton, SDL_CONTROLLER_BUTTON_B, 0 }));
+        f = fopen(old_path, "w");
+        assert(f);
+        fputs("{\"joysticks\":[{\"guid\":\"guid-a\",\"name\":\"Test Stick\"}],\"binds\":{\"MenuSelect\":[],\"MenuBack\":[]}}", f);
+        fclose(f);
+        Bindings cleared;
+        assert(load_bindings(cleared, old_path));
+        remove(old_path);
+        assert(cleared.targets[(int)Target::MenuSelect].empty() && cleared.targets[(int)Target::MenuBack].empty());
+    }
+
+    // A throttle unit gets no menu buttons.
+    assert(th.targets[(int)Target::MenuSelect].empty() && th.targets[(int)Target::MenuBack].empty());
 
     // VIEW IN / VIEW OUT: the wheel by default, down only for the poll its notches arrive in, kept through a save.
     const Source wheel_down{ SourceKind::MouseWheel, 0, -1 };

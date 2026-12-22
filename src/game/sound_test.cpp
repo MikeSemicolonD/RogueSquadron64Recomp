@@ -1,9 +1,7 @@
 #include "game/sound_test.h"
-#include "game/nav_sequencer.h"
 
 #include <atomic>
 #include <cstdio>
-#include <string>
 
 namespace rs64::sound_test {
 
@@ -14,9 +12,6 @@ namespace rs64::sound_test {
         Clock s_clock;
         bool s_ending = false;
         float s_last_t = 0.0f;
-
-        // The menu pages the button was pressed from, after the main menu, so the end returns there in any language.
-        std::string s_return_path;
     }
 
     bool active()
@@ -26,15 +21,6 @@ namespace rs64::sound_test {
 
     void arm()
     {
-
-        const RsMenuView view = rs64_nav_menu_view();
-
-        s_return_path.clear();
-
-        for (size_t i = 1; i < view.path.size(); i++) {
-            s_return_path += (s_return_path.empty() ? "" : "/") + view.path[i];
-        }
-
         s_armed = true;
     }
 
@@ -59,8 +45,6 @@ namespace rs64::sound_test {
 
         fprintf(stderr, "[soundtest] ended (%s)\n", why);
         fflush(stderr);
-
-        if (!s_return_path.empty()) rs64_nav_menu_next(s_return_path.c_str());
     }
 
 }

@@ -1447,6 +1447,17 @@ int rs64_th_musyxKeyOnVoice_entry(uint8_t* rdram, recomp_context* ctx)
     return MEM_HU(ctx->r4, 0X60) == 0 ? 1 : 0;
 }
 
+// musyxSynthFrame 0x8009138C: $v1 = the ring write index, $s4 = where to stop
+void rs64_th_musyxSynthFrame_8009138C(uint8_t* rdram, recomp_context* ctx)
+{
+
+    uint32_t write = (uint32_t)ctx->r3;
+
+    ctx->r20 = rs64_audio_ring_stop(&write, MEM_BU(0, (gpr)(int32_t)0x801496F0));
+    ctx->r3 = write;
+    MEM_H(0, (gpr)(int32_t)0x80149988) = (int16_t)write;
+}
+
 // musyxSynthFrame 0x80091798
 void rs64_th_musyxSynthFrame_80091798(uint8_t* rdram, recomp_context* ctx) {
 
@@ -3846,12 +3857,6 @@ void rs64_th_updatePlayerVehicleByControlMode_8004DAE0(uint8_t* rdram, recomp_co
 
     s_cam_drawn_owner = s_cam_step_owner;
     s_cam_step_owner = 0;
-}
-
-// npcTurretUpdate 0x800C96BC: destruction countdown
-void rs64_th_npcTurretUpdate_800C96BC(uint8_t* rdram, recomp_context* ctx) {
-
-    if (!rs64_rate_tick()) ctx->r2 += 1;
 }
 
 // npcGroundTroopUpdate 0x800E830C: $v1 = the shooting keyframe (4 fires)

@@ -29,8 +29,7 @@ icd="$DZN_PREFIX/share/vulkan/icd.d/dzn_icd.x86_64.json"
 export VK_ICD_FILENAMES="$icd"
 export LD_LIBRARY_PATH="/usr/lib/wsl/lib:$DZN_PREFIX/lib/x86_64-linux-gnu:${LD_LIBRARY_PATH:-}"
 
-# Route SDL audio to WSLg's PulseServer (Windows speakers). If it crackles under
-# WSL scheduling jitter, deepen the game's audio queue: --set ROGUESQ_AUDIO_LATENCY_MS=120
+# Route SDL audio to WSLg's PulseServer (Windows speakers).
 export SDL_AUDIODRIVER="${SDL_AUDIODRIVER:-pulseaudio}"
 
 cd "$RS64_BUILD_DIR"
