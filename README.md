@@ -666,7 +666,7 @@ Here's a list of MCPs that could be useful for this project:
 
 - **[jimmkind](https://github.com/jimmkind)**: For reporting white models and text on Android phones with Mali GPUs and verifying the fix.
 
-- **[alexanderzzx](https://github.com/alexanderzzx)**: For reporting the Android build closing at startup on Huawei phones and helping to debug it by testing diagnostic builds and sending their logs.
+- **[alexanderzzx](https://github.com/alexanderzzx)**: For reporting the Android build closing at startup on Huawei phones, helping to debug it by testing diagnostic builds and sending their logs, and verifying the fix.
 
 ## Acknowledgements
 
