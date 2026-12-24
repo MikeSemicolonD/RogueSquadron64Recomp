@@ -30,15 +30,14 @@ A static recompilation of **Star Wars: Rogue Squadron** (USA v1.0) for the N64 b
       srcset="./docs/recomp-launcher/badge-dark.svg"
       media="(prefers-color-scheme: dark)"
     />
-    <img align="top" src="./docs/recomp-launcher/badge-light.svg" alt="Available on Recomp. Launcher" />
+    <img src="./docs/recomp-launcher/badge-light.svg" alt="Available on Recomp. Launcher" />
 </picture>](https://recomplauncher.com/game/roguesquadron64recomp)
-
 [<picture title="Available on Quiver Launcher">
     <source
       srcset="./docs/quiver-launcher/available-on-quiver.png"
       media="(prefers-color-scheme: dark)"
     />
-    <img align="top" src="./docs/quiver-launcher/available-on-quiver.png" alt="Available on Quiver Launcher"/>
+    <img height="64" src="./docs/quiver-launcher/available-on-quiver.png" alt="Available on Quiver Launcher"/>
   </picture>](https://quiverlauncher.com/apps/star-wars-rogue-squadron-rogue-squadron-64-recompiled)
 
 </div>
