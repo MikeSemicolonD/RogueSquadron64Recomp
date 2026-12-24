@@ -35,10 +35,10 @@ A static recompilation of **Star Wars: Rogue Squadron** (USA v1.0) for the N64 b
 
 [<picture title="Available on Quiver Launcher">
     <source
-      srcset="./docs/recomp-launcher/available-on-quiver.png"
+      srcset="./docs/quiver-launcher/available-on-quiver.png"
       media="(prefers-color-scheme: dark)"
     />
-    <img align="top" src="./docs/recomp-launcher/available-on-quiver.png" alt="Available on Quiver Launcher"/>
+    <img align="top" src="./docs/quiver-launcher/available-on-quiver.png" alt="Available on Quiver Launcher"/>
   </picture>](https://quiverlauncher.com/apps/star-wars-rogue-squadron-rogue-squadron-64-recompiled)
 
 </div>
