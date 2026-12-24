@@ -8,7 +8,7 @@
 <a href="https://github.com/MikeSemicolonD/RogueSquadron64Recomp/releases/latest"><img src="https://img.shields.io/github/v/release/MikeSemicolonD/RogueSquadron64Recomp?label=Release&logo=github&color=green" alt="Latest release"></a>
 <a href="https://github.com/MikeSemicolonD/RogueSquadron64Recomp/releases"><img src="https://img.shields.io/github/downloads/MikeSemicolonD/RogueSquadron64Recomp/total?label=Downloads&color=red" alt="Downloads"></a>
 
-<img src="https://img.shields.io/badge/Platform-Windows%2010%2B%20x64%2Fx86%20%7C%20Linux%20x86__64%2Fx86%2FARM64%2Farmhf%20%7C%20Steam%20Deck%20%7C%20macOS%2011%2B%20Apple%20Silicon%2FIntel%20%7C%20Android%209%2B%20ARM64%20%20-orange" alt="Platform: Windows 10 or newer x64 and x86, Linux x86_64, x86, ARM64 and armhf, Steam Deck, macOS 11 or newer on Apple Silicon and Intel, Android 9 or newer ARM64">
+<a href="https://mikesemicolond.github.io/RogueSquadron64Recomp/"><img src="https://img.shields.io/badge/Platform-Windows%2010%2B%20x64%2Fx86%20%7C%20Linux%20x86__64%2Fx86%2FARM64%2Farmhf%20%7C%20Steam%20Deck%20%7C%20macOS%2011%2B%20Apple%20Silicon%2FIntel%20%7C%20Android%209%2B%20ARM64%20%20-orange" alt="Platform: Windows 10+ x64 and x86, Linux x86_64, x86, ARM64 and armhf, Steam Deck, macOS 11+ on Apple Silicon and Intel, Android 9+ ARM64"></a>
 
 </div>
 
@@ -25,13 +25,20 @@ A static recompilation of **Star Wars: Rogue Squadron** (USA v1.0) for the N64 b
 
 ---
   
-[<picture title="Recomp. Launcher">
+[<picture title="Available on Recomp. Launcher">
     <source
       srcset="./docs/recomp-launcher/badge-dark.svg"
       media="(prefers-color-scheme: dark)"
     />
-    <img align="top" src="./docs/recomp-launcher/badge-light.svg" alt="Recomp. Launcher" />
+    <img src="./docs/recomp-launcher/badge-light.svg" alt="Available on Recomp. Launcher" />
 </picture>](https://recomplauncher.com/game/roguesquadron64recomp)
+[<picture title="Available on Quiver Launcher">
+    <source
+      srcset="./docs/quiver-launcher/available-on-quiver.png"
+      media="(prefers-color-scheme: dark)"
+    />
+    <img height="64" src="./docs/quiver-launcher/available-on-quiver.png" alt="Available on Quiver Launcher"/>
+  </picture>](https://quiverlauncher.com/apps/star-wars-rogue-squadron-rogue-squadron-64-recompiled)
 
 </div>
 
@@ -666,7 +673,7 @@ Here's a list of MCPs that could be useful for this project:
 
 - **[jimmkind](https://github.com/jimmkind)**: For reporting white models and text on Android phones with Mali GPUs and verifying the fix.
 
-- **[alexanderzzx](https://github.com/alexanderzzx)**: For reporting the Android build closing at startup on Huawei phones and helping to debug it by testing diagnostic builds and sending their logs.
+- **[alexanderzzx](https://github.com/alexanderzzx)**: For reporting the Android build closing at startup on Huawei phones, helping to debug it by testing diagnostic builds and sending their logs, and verifying the fix.
 
 ## Acknowledgements
 
