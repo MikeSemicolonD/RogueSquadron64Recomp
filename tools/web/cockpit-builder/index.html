@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RS64 Cockpit Builder</title>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1><span>RS64</span> Cockpit Builder</h1>
+    <button id="bRom" title="Open your Rogue Squadron ROM (it stays on your computer)">Open ROM…</button>
+    <div class="sep"></div>
+    <label for="selTarget">Build into</label>
+    <select id="selTarget" disabled title="Which craft's cockpit model this replaces: its HUD anchors and texture slots"></select>
+    <div class="sep"></div>
+    <button id="bUndo" class="icon" title="Undo (Ctrl+Z)" disabled>↶</button>
+    <button id="bRedo" class="icon" title="Redo (Ctrl+Y)" disabled>↷</button>
+    <div class="grow"></div>
+    <button id="bOpen" disabled>Open project…</button>
+    <button id="bSave" disabled>Save project</button>
+    <button id="bCompile" class="primary" disabled>Compile mod…</button>
+  </header>
+  <div id="main">
+    <aside class="side" id="left">
+      <div class="tabs"><button data-tab="lib" class="on">Parts</button><button data-tab="scene">Scene</button><button data-tab="tex">Textures</button></div>
+      <div class="pane on" id="pane-lib">
+        <h3>Take pieces from</h3>
+        <div class="row"><select id="selSrc"></select><button id="bAddAll" class="fixed" title="Add every piece of this cockpit">Add all</button></div>
+        <div class="hint" id="srcInfo"></div>
+        <div class="scrollPart"><div class="grid" id="pieceGrid"></div></div>
+        <div class="hudBox">
+          <h3>HUD &amp; lights</h3>
+          <div class="grid" id="hudGrid"></div>
+          <div class="hint" id="hudInfo"></div>
+        </div>
+      </div>
+      <div class="pane" id="pane-scene">
+        <h3>HUD anchors</h3>
+        <div class="hint">Where the game draws the cockpit HUD. Select a group to move or scale it as one; pick a single part for fine tuning.</div>
+        <ul class="outl" id="outHud"></ul>
+        <h3>Pieces</h3>
+        <ul class="outl" id="outPieces"></ul>
+        <h3>Texture panels</h3>
+        <ul class="outl" id="outDecals"></ul>
+      </div>
+      <div class="pane" id="pane-tex">
+        <h3>Texture source</h3>
+        <div class="row"><select id="selTexSrc"></select><button id="bUpload" class="fixed" title="Use an image of your own">Image…</button></div>
+        <div class="grid" id="texGrid"></div>
+        <h3>Cut sections</h3>
+        <div id="cutWrap"><canvas id="cut" width="1" height="1"></canvas></div>
+        <div class="hint" id="cutInfo">Click a texture above to load it here (double-click places it straight in the view).</div>
+        <div class="row"><button id="bSecPlace" class="primary" disabled title="Put the boxed part (or the whole texture) in the middle of the view">Place in view</button></div>
+        <div class="row"><button id="bSecAdd" disabled title="Keep the boxed part in Your sections without placing it">Save section</button><button id="bSecWhole" disabled title="Keep the whole texture in Your sections">Save whole</button></div>
+        <div class="row"><label class="fixed">Grid</label><input id="gridC" type="number" min="1" max="16" value="2"><span class="fixed">×</span><input id="gridR" type="number" min="1" max="16" value="2"><button id="bSecGrid" class="fixed" disabled>Split</button></div>
+        <h3>Your sections</h3>
+        <div class="hint">Click one to place it in the middle of the view, or drag it onto a surface. <span class="k">Shift</span>-click puts its image on the selected panel or piece; <span class="k">Shift</span> while dropping on a piece repaints that piece.</div>
+        <div class="grid" id="secGrid"></div>
+      </div>
+      <footer class="lic">Part of <a href="https://github.com/MikeSemicolonD/RogueSquadron64Recomp" target="_blank" rel="noopener">RogueSquadron64Recomp</a>, built on the <a href="../rs64-explorer/">RS64 Explorer</a>'s file library. Your ROM never leaves this page.</footer>
+    </aside>
+    <section id="view">
+      <div id="frame" hidden><b>Game view</b></div>
+      <div id="toolbar" hidden>
+        <button id="tPilot" class="on" title="Look from the pilot's seat (game camera)">Pilot view</button>
+        <button id="tOrbit" title="Orbit around the cockpit">Orbit</button>
+        <button id="tReset" title="Put the camera back where it started (Home)">Reset view</button>
+        <select id="selAspect" title="Game screen shape"><option value="1.7778">16:9</option><option value="1.3333">4:3</option><option value="2.3333">21:9</option></select>
+        <span class="sep"></span>
+        <button id="tMove" class="on" title="Move (1)">Move</button>
+        <button id="tRot" title="Rotate (2)">Rotate</button>
+        <button id="tScale" title="Scale (3)">Scale</button>
+        <button id="tSpace" title="World / local axes (X)">World</button>
+        <button id="tSnap" title="Snap moves to 1 unit and turns to 15°">Snap</button>
+        <span class="sep"></span>
+        <button id="tSurface" title="Click a surface to put the selection on it (F)">Put on surface</button>
+        <button id="tLabels" class="on" title="Show HUD labels">Labels</button>
+      </div>
+      <div id="status" hidden></div>
+      <div id="drop"><div class="box">
+        <h2>Drop your Rogue Squadron ROM here</h2>
+        <p>USA v1.0, <code>.z64</code> / <code>.v64</code> / <code>.n64</code>. It's read in this page only and never uploaded.</p>
+        <p>The builder opens the game's cockpit models, splits them into pieces you can mix, and compiles your cockpit into a mod for the recomp.</p>
+        <p><button id="bRom2" class="primary">Choose ROM…</button></p>
+        <p id="romErr" class="bad"></p>
+      </div></div>
+    </section>
+    <aside class="side" id="right">
+      <div class="pane on" style="display:block">
+        <div id="props"></div>
+        <h3>Budget</h3>
+        <div class="stat"><span>Faces</span><span id="bFaces">–</span></div>
+        <div class="meter" id="mFaces"><i style="width:0"></i></div>
+        <div class="stat"><span>Textures</span><span id="bTex">–</span></div>
+        <div class="meter" id="mTex"><i style="width:0"></i></div>
+        <div id="budgetWarn"></div>
+        <div class="row"><button id="bPlan" disabled>Texture slots…</button></div>
+        <h3>Keys</h3>
+        <div class="hint"><span class="k">W</span> <span class="k">A</span> <span class="k">S</span> <span class="k">D</span> fly the camera, <span class="k">Q</span> <span class="k">E</span> down / up, hold <span class="k">Shift</span> for faster · <span class="k">Home</span> reset view · <span class="k">1</span> <span class="k">2</span> <span class="k">3</span> move / rotate / scale · <span class="k">X</span> axes · <span class="k">F</span> put on surface · <span class="k">Ctrl</span>+<span class="k">D</span> duplicate · <span class="k">M</span> mirror copy · <span class="k">Del</span> delete · right-drag to look around (pilot) or orbit · <span class="k">Ctrl</span>+<span class="k">Z</span> undo</div>
+      </div>
+    </aside>
+  </div>
+</div>
+<div class="modal" id="mCompile"><div class="box">
+  <h2>Compile mod</h2>
+  <div class="row props"><label>Replaces</label><select id="cOut"></select></div>
+  <div class="row props" id="cNewRow" hidden><label>Ship id</label><input id="cNewId" type="text" placeholder="myship" maxlength="9"></div>
+  <div class="hint" id="cOutHint"></div>
+  <div class="row props"><label>Mod id</label><input id="cModId" type="text" value="my-cockpit"></div>
+  <div class="row props"><label>Name</label><input id="cName" type="text" value="My Cockpit"></div>
+  <div class="row props"><label>Author</label><input id="cAuthor" type="text" value=""></div>
+  <div id="cReport" class="hint"></div>
+  <div class="row"><button id="cPreview">Preview compiled</button><button id="cBuild" class="primary">Download mod (.zip)</button></div>
+  <div class="hint">The zip holds BPS patches made from your own ROM's files (no game data) and <code>mod.json</code>. Unzip it into the game's <code>mods</code> folder.</div>
+  <div class="row"><button id="cClose">Close</button></div>
+</div></div>
+<div class="modal" id="mPlan"><div class="box">
+  <h2>Texture slots</h2>
+  <div class="hint">Each texture your cockpit uses goes into one of the target cockpit's texture slots and is resized to it. When there are more textures than slots, the extras are packed into one shared atlas. Pin a texture to give it a slot of its own first.</div>
+  <div class="plan" id="planList"></div>
+  <div class="row"><button id="pClose">Close</button></div>
+</div></div>
+<div class="modal" id="mAsk"><div class="box" style="width:min(420px,94vw)">
+  <p id="askText" style="margin:2px 0 14px"></p>
+  <div class="row"><button id="askNo">Cancel</button><button id="askYes" class="primary">OK</button></div>
+</div></div>
+<div class="toast" id="toast"></div>
+<input type="file" id="fRom" accept=".z64,.v64,.n64,.bin,.rom" hidden>
+<input type="file" id="fProj" accept=".json,.rs64cockpit" hidden>
+<input type="file" id="fImg" accept="image/*" hidden>
+<script src="../rs64-explorer/lib/base.js"></script>
+<script src="../rs64-explorer/lib/models.js"></script>
+<script type="module">
+// three.js loads as modules through the import map; the app runs as plain scripts, in order, so the page also opens from file://.
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { TransformControls } from 'three/addons/controls/TransformControls.js';
+
+window.RS64_THREE = { THREE, OrbitControls, TransformControls };
+for (const src of ['core.js', 'ui.js']) await new Promise((ok, fail) => document.body.append(Object.assign(document.createElement('script'), { src: `${src}?v=${Date.now()}`, onload: ok, onerror: fail })));
+</script>
+</body>
+</html>
