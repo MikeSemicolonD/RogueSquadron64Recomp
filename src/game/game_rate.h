@@ -2,6 +2,7 @@
 // Mission frame rate core: a frame's dt becomes a step scale (1 at 30 fps) and a 30 Hz tick for game logic that counts frames.
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 
 namespace rs64::rate {
 
@@ -55,5 +56,27 @@ inline bool keeps_up(float avg_interval, int hz, bool was_keeping_up) {
 // A per-frame multiplier k applied over `scale` 30 Hz steps.
 inline float drag(float k, float scale) {
     return k > 0.0f ? std::pow(k, scale) : k;
+}
+
+// The rest of a 1/30 s step the chase camera's drawn position gets above 30 fps, smoothed per camera.
+struct CameraStep {
+    uint32_t owner = 0;
+    float len = 0.0f;
+};
+
+// A frame of 1/30 s or longer has no rest but still goes through the smoothing: dropping the step for that one frame shakes the craft on a host running at 30-45 fps.
+inline float camera_step(CameraStep& s, uint32_t camera, float speed, float dt)
+{
+
+    const float rest = speed * std::max(1.0f / 30.0f - dt, 0.0f);
+
+    if (s.owner != camera) {
+        s.owner = camera;
+        s.len = rest;
+    }
+
+    s.len += (rest - s.len) * (1.0f - drag(0.9f, dt * 30.0f));
+
+    return s.len;
 }
 }
