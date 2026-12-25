@@ -1,4 +1,4 @@
-# Builds every release package locally into <OutDir>/<version>/ (default build/packages): Windows x64 and x86 zips, Linux x64, arm64, armhf and i386 tarballs plus AppImages and Flatpaks (WSL), the universal macOS .app zip (WSL), the Android APK, and RecompModTool and the relay server for Windows x64 and Linux x64, then a SHA256SUMS.txt over the folder.
+# Builds every release package locally into <OutDir>/<version>/ (default build/packages): Windows x64 and x86 zips, Linux x64, arm64, armhf and i386 tarballs plus AppImages and Flatpaks (WSL), the universal macOS .app zip (WSL), the Android APK, and RecompModTool and the relay server for Windows x64 and Linux x64, then a SHA256SUMS.txt over the folder. The full output goes to <OutDir>/<version>.log.
 # Usage: .\tools\release\bundle-release.ps1 [-Version v1.2] [-OutDir %USERPROFILE%\Desktop\rs64-release] [-Only windows-x64,windows-x86,linux-x64,linux-arm64,linux-armhf,linux-i386,macos,android,modtool,relay] [-WslDistro Ubuntu-24.04] [-ShaderCache fresh|reuse] [-PreRelease]
 # -PreRelease builds a test package to hand to one person: named v<VERSION>-pre-release.<commit> (-dirty with uncommitted changes) in build/packages/pre-release, Windows x64 and a reused shader cache unless given.
 # Windows zips are staged fresh (exe, DLLs, mods from mods/platforms.json), so ROMs, saves and stale mods in build*/dist never ship.
@@ -30,6 +30,11 @@ $OutDir = [Environment]::ExpandEnvironmentVariables($OutDir)
 if (-not [IO.Path]::IsPathRooted($OutDir)) { $OutDir = Join-Path $repo $OutDir }
 $out = Join-Path $OutDir $Version
 New-Item -ItemType Directory -Force -Path $out | Out-Null
+
+# Beside the version folder, so the log is neither checksummed nor uploaded with the packages.
+$log = "$out.log"
+Start-Transcript -Path $log -Force | Out-Null
+
 $results = @()
 $shaderCacheDir = Join-Path $env:TEMP "rs64-bundle-shader-cache"
 # Reuse keeps the compiled shaders and still runs the precompile, which skips what is cached and finishes an interrupted cache.
@@ -225,4 +230,6 @@ Get-ChildItem $out -File | Where-Object { $_.Name -ne "SHA256SUMS.txt" } | Sort-
 
 $results | Format-Table -AutoSize
 Write-Host "Packages in $out"
+Write-Host "Log: $log"
+Stop-Transcript | Out-Null
 if ($results | Where-Object { $_.Outcome -ne "OK" }) { exit 1 }

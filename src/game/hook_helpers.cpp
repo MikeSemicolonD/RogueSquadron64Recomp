@@ -1376,6 +1376,23 @@ extern "C" float rs64_rate_drag(float k) {
     return rs64::rate::drag(k, g_rate.scale);
 }
 
+// The chase camera's drawn step length above 30 fps; returns 0 when the game runs at its own 30.
+extern "C" int rs64_rate_camera_step(uint32_t camera, float speed, float dt, float* len)
+{
+
+    static rs64::rate::CameraStep s_step;
+
+    if (!g_rate.was_on)
+    {
+        s_step = {};
+        return 0;
+    }
+
+    *len = rs64::rate::camera_step(s_step, camera, speed, dt);
+
+    return 1;
+}
+
 // An overlay load starts or ends a mission: back to the game's own 2 VIs per frame.
 extern "C" void rs64_rate_reset(uint8_t* rdram) {
 

@@ -105,6 +105,28 @@ int main() {
     CHECK(drag(0.0f, 0.5f) == 0.0f);
     CHECK(drag(-0.5f, 0.5f) == -0.5f);
 
+    // camera_step_even: a steady rate gets the whole rest of a 30 fps step from the first frame
+    CameraStep even;
+
+    for (int i = 0; i < 5; ++i) {
+        CHECK(std::fabs(camera_step(even, 1, 60.0f, k60) - 1.0f) < 1e-5f);
+    }
+
+    // camera_step_long_frame: frames of 1/30 s and longer among short ones never make the step jump
+    CameraStep slow;
+    float last = camera_step(slow, 1, 60.0f, 1.0f / 40.0f);
+    const float whole = last;
+
+    for (float dt : { k30, 1.0f / 40.0f, 9.0f / 240.0f, 1.0f / 48.0f, k30, 1.0f / 40.0f }) {
+        const float len = camera_step(slow, 1, 60.0f, dt);
+
+        CHECK(std::fabs(len - last) < whole * 0.15f);
+        last = len;
+    }
+
+    // camera_step_new_camera: another camera starts from its own step
+    CHECK(std::fabs(camera_step(slow, 2, 30.0f, k60) - 0.5f) < 1e-5f);
+
     std::printf("game_rate_test: ok\n");
 
     return 0;

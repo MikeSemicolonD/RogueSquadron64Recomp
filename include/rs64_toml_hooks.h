@@ -490,6 +490,7 @@ int rs64_crawl_playing(void);
 float rs64_rate_scale(void);
 int rs64_rate_tick(void);
 float rs64_rate_drag(float k);
+int rs64_rate_camera_step(uint32_t camera, float speed, float dt, float* len);
 float rs64_rate_frame(uint8_t* rdram, float dt);
 void rs64_rate_reset(uint8_t* rdram);
 void rs64_th_updateXwingFlightControls_800B48F4(uint8_t* rdram, recomp_context* ctx);
