@@ -29,6 +29,7 @@
 #include "rs64_toml_hooks.h"
 #include "game/menus/menu_layout.h"
 #include "game/menus/mods_page.h"
+#include "game/mod_content/mod_trust.h"
 #include "util/mips_call.h"
 #include "stb/stb_image.h"
 
@@ -143,6 +144,13 @@ uint32_t s_mods_tab = 0;
 // The mod whose page was opened and the MODS window then, so BACK returns to the same rows with that mod highlighted.
 std::string s_mods_return;
 int s_mods_return_top = 0;
+
+// Mods waiting for the player's yes to their native libraries: asked at the main menu, or on the mod's own page when turned on there.
+std::vector<std::string> s_trust_queue;
+
+bool needs_trust(const std::string& id) {
+    return !rs64::mod_trust::all_allowed(recomp::mods::get_native_library_files(id));
+}
 
 // The order and on/off states when the game started: a page that differs from them shows RESTART REQUIRED.
 bool s_mods_start_taken = false;
@@ -626,6 +634,13 @@ bool mod_page_change(int slot, int dir)
 
     if (slot == kModEnabledSlot)
     {
+        if (!m.enabled && needs_trust(m.id))
+        {
+            s_trust_queue = { m.id };
+
+            return false;
+        }
+
         m.enabled = !m.enabled;
         recomp::mods::enable_mod(m.id, m.enabled);
 
@@ -1670,6 +1685,67 @@ void install_dropped(uint8_t* rdram, ModFile m)
     drop_press(rdram, page_id(kConfirmPage), verb + "?", kInstallAction, name);
 }
 
+// The mod being asked about, whether its prompt came up, and a YES to it.
+std::string s_trust_id;
+bool s_trust_shown = false, s_trust_yes = false;
+
+void mods_trust_yes() {
+    s_trust_yes = true;
+}
+
+void trust_ask(uint8_t* rdram)
+{
+
+    s_trust_id = s_trust_queue.front();
+    s_trust_shown = s_trust_yes = false;
+    s_trust_queue.erase(s_trust_queue.begin());
+
+    const auto d = recomp::mods::get_details_for_mod(s_trust_id);
+    const std::string name = d && !d->display_name.empty() ? d->display_name : s_trust_id;
+
+    fprintf(stderr, "[mods] asking about the native library of %s\n", s_trust_id.c_str());
+
+    drop_press(rdram, page_id(kConfirmPage), mods_text("trust_title", "TURN ON THIS MOD?", "MOD EINSCHALTEN?", "ACTIVER CE MOD?"), kTrustAction,
+               mp::menu_upper(name, mp::kNameMax * 2) + "\n" + mods_text("trust_text", "IT RUNS ITS OWN PROGRAM, WHICH CAN DO ANYTHING ON YOUR DEVICE. ONLY SAY YES IF YOU TRUST IT.",
+               "ER STARTET EIN EIGENES PROGRAMM, DAS ALLES AUF DEINEM GERAET DARF. NUR BEI VERTRAUEN JA.",
+               "IL LANCE SON PROPRE PROGRAMME, QUI PEUT TOUT FAIRE SUR VOTRE APPAREIL. OUI SI VOUS AVEZ CONFIANCE."));
+}
+
+// The prompt is over. One that never came up (the player was already leaving the menu) is no answer: the mod stays held and is asked about next start.
+void trust_answer()
+{
+
+    const std::string id = std::exchange(s_trust_id, {});
+
+    if (!std::exchange(s_trust_shown, false)) return;
+
+    if (s_trust_yes && !rs64::mod_trust::approve(recomp::mods::get_native_library_files(id))) {
+        fprintf(stderr, "[mods] could not save the approval of %s\n", id.c_str());
+    }
+
+    recomp::mods::enable_mod(id, s_trust_yes);
+
+    fprintf(stderr, "[mods] %s %s\n", id.c_str(), s_trust_yes ? "approved: on, applies after a restart" : "not approved: off");
+
+    for (mp::Mod& m : s_mods.list.mods) {
+        if (m.id == id) m.enabled = s_trust_yes;
+    }
+
+    s_modp.dirty |= (1u << kModRows) - 1;
+
+    if (!s_trust_yes) return;
+
+    if (const auto d = recomp::mods::get_details_for_mod(id))
+    {
+        ModFile m{};
+
+        m.id = id;
+        m.name = d->display_name.empty() ? id : d->display_name;
+        m.version = d->version;
+        add_notice(m, mods_text("trust_on", "ON - RESTART TO LOAD", "AN - NEUSTART ZUM LADEN", "ACTIVE - REDEMARRER POUR CHARGER"));
+    }
+}
+
 std::vector<std::pair<std::string, uint32_t>> take_dropped()
 {
 
@@ -1702,7 +1778,11 @@ void mods_drop_pass(uint8_t* rdram)
         for (auto& m : dropped_mods(fs::path(std::u8string((const char8_t*)path.c_str())))) s_drop_queue.push_back(std::move(m));
     }
 
+    if (!s_trust_id.empty() && confirm_prompt_shown()) s_trust_shown = true;
     if (host_press_busy()) return;
+
+    // Answered, but still leaving the prompt.
+    if (s_trust_shown && menu == page_id(kConfirmPage)) return;
 
     if (menu != MENU_MAIN && !at_mods)
     {
@@ -1729,6 +1809,21 @@ void mods_drop_pass(uint8_t* rdram)
 
             return;
         }
+    }
+
+    if (!s_trust_id.empty()) trust_answer();
+
+    static bool s_held_taken = false;
+
+    if (menu == MENU_MAIN && !std::exchange(s_held_taken, true)) {
+        s_trust_queue = recomp::mods::get_held_mods();
+    }
+
+    if (!s_trust_queue.empty() && (menu == MENU_MAIN || mod_page_on_screen(rdram)))
+    {
+        trust_ask(rdram);
+
+        return;
     }
 
     // The main menu draws no description text, so a drop there reports on a page of its own.

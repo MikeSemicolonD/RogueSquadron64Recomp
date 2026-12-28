@@ -717,6 +717,7 @@ std::unordered_map<std::string, std::function<void()>>& actions() {
         { "reset_flight", [] { reset_flight(); } },
         { "open_mods_folder", [] { open_mods_folder(); } },
         { "install_dropped_mod", mods_install_dropped },
+        { kTrustAction, mods_trust_yes },
         { "touch_layout", [] { rs64_touch_layout_request(); } },
         { "sound_test", [] { rs64::sound_test::arm(); } },
         { "save_log", [] { rs64::cli::save_log(); } },
@@ -3239,6 +3240,9 @@ extern "C" int rs64_menu_install_main(uint8_t* rdram)
 
             write_slot(rdram, 1, no);
             s_slot[1].sound = kSfxBack;
+
+            // This one comes up unasked, so an A already being pressed must not accept it.
+            if (s_confirm_action == kTrustAction) wr_b(rdram, GCMD_OFF + 0x94, 1);
         }
 
         wr_b(rdram, GCMD_OFF + 0x95, (uint8_t)count);

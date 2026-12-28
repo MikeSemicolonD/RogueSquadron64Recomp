@@ -133,4 +133,5 @@ if (NOT ANDROID)
         add_custom_command(TARGET multiplayer_native POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E $<IF:$<CONFIG:Release>,copy_directory,true> ${MP_OUT} ${RS64_DIST_DIR}/mods/multiplayer-native)
     endif()
+    rs64_list_libraries(multiplayer_native)
 endif()

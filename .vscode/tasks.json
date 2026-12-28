@@ -662,6 +662,23 @@
             "detail": "Regenerate funcs_*.c then compile the RecompiledFuncs target."
         },
         {
+            "label": "Mods: Check a downloaded mod or texture pack",
+            "type": "process",
+            "command": "python",
+            "args": ["-I", "tools/mods/check_mod.py", "${input:modFile}"],
+            "linux": {
+                "command": "python3"
+            },
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "presentation": {
+                "clear": true
+            },
+            "problemMatcher": [],
+            "detail": "Lists what is inside a .zip, .nrm or .rtz and flags anything to look at before installing it. Runs nothing in it."
+        },
+        {
             "label": "Test: Unit tests",
             "type": "shell",
             "command": "cmake",
@@ -1331,6 +1348,11 @@
                 { "label": "20 CHICKEN (AT-ST)", "value": "20" }
             ],
             "default": "0"
+        },
+        {
+            "id": "modFile",
+            "type": "promptString",
+            "description": "Path to the mod or texture pack (.zip, .nrm or .rtz)"
         },
         {
             "id": "rsRecName",

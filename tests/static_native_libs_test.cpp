@@ -24,6 +24,20 @@ void test_unknown_library_is_absent()
     CHECK(recomp::mods::find_static_native_library("not_linked") == nullptr);
 }
 
+void test_library_name_stays_in_the_mod_folder()
+{
+
+    for (const char* good : { "steam_relay", "native-demo", "my mod v1.2" }) {
+        CHECK(recomp::mods::is_plain_library_name(good));
+    }
+
+    for (const char* bad : { "", "../other", "..\\other", "bin/mod", "/tmp/mod", "C:\\mod", "C:mod", "\\\\host\\share\\mod", "//host/share/mod" }) {
+        CHECK(!recomp::mods::is_plain_library_name(bad));
+    }
+
+    CHECK(!recomp::mods::is_plain_library_name(std::string("mod\0x", 5)));
+}
+
 }
 
 int main()
@@ -31,6 +45,7 @@ int main()
 
     test_registered_library_resolves();
     test_unknown_library_is_absent();
+    test_library_name_stays_in_the_mod_folder();
     std::printf("static_native_libs_test: all passed\n");
     return 0;
 }

@@ -227,7 +227,7 @@ def session(out, env, body, speed, record=None, settings=None, isolate=False):
     game.target_dir = out
 
     # A 16:9 window, so WIDESCREEN has room to widen the picture.
-    full_env = {"ROGUESQ_SPEED": str(speed), "ROGUESQ_FAKE_CONTROLLER": "1", "ROGUESQ_WINDOW_SIZE": "1280x720", "ROGUESQ_MENU_FIXED": "1", "ROGUESQ_SUBTITLES": "1",
+    full_env = {"ROGUESQ_SPEED": str(speed), "ROGUESQ_FAKE_CONTROLLER": "1", "ROGUESQ_TRUST_MODS": "1", "ROGUESQ_WINDOW_SIZE": "1280x720", "ROGUESQ_MENU_FIXED": "1", "ROGUESQ_SUBTITLES": "1",
                 "ROGUESQ_LS_GOD": "1"}
     full_env.update(env)
     error = None

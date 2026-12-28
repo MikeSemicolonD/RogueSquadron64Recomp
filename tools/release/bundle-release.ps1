@@ -85,6 +85,19 @@ function Test-ZipPackage([string]$file, [string]$platform) {
             if ([Text.Encoding]::ASCII.GetString($ms.ToArray()).Contains("rdram_read")) { $problems += "the game was built with the MCP bridge" }
         }
         if ($platform -eq "windows" -and $names -notcontains "recomplauncher.json") { $problems += "no recomplauncher.json" }
+        # The game asks the player before it loads a library this list doesn't have.
+        if ($platform -ne "android") {
+            $listAt = $modsAt -replace 'mods/$', 'shipped_libraries.txt'
+            $entry = $zip.Entries | Where-Object { ($_.FullName -replace '\\', '/').EndsWith($listAt) } | Select-Object -First 1
+            $text = if ($entry) { $r = New-Object IO.StreamReader($entry.Open()); $r.ReadToEnd(); $r.Close() } else { "" }
+            $sha = [Security.Cryptography.SHA256]::Create()
+            foreach ($lib in $zip.Entries | Where-Object { ($_.FullName -replace '\\', '/').Contains($modsAt) -and $_.FullName -match '\.(dll|dylib)$' }) {
+                $s = $lib.Open()
+                $hash = [BitConverter]::ToString($sha.ComputeHash($s)).Replace("-", "").ToLower()
+                $s.Close()
+                if (-not $text.Contains($hash)) { $problems += "$($lib.Name) is not in shipped_libraries.txt" }
+            }
+        }
         if ($problems) { throw "$(Split-Path $file -Leaf): $($problems -join '; ')" }
     }
     finally { $zip.Dispose() }
@@ -110,6 +123,7 @@ function Build-Windows([string]$arch, [string]$buildDir, [string]$cmakeArch) {
     foreach ($f in "RogueSquadron64Recomp.exe", "SDL2.dll", "dxil.dll", "dxcompiler.dll") { Copy-Item "$buildDir\dist\$f" $stage }
     Invoke-Checked "stage mods $arch" { cmake -DSRC="$repo/mods" -DDST="$stage/mods" -DPLATFORM=desktop -DBUILT="$repo/$buildDir/built_mods/Release" -P "$repo/tools/mods/stage_mods.cmake" }
     Remove-Item -Recurse -Force "$stage\mods\steam-relay" -ErrorAction SilentlyContinue
+    Invoke-Checked "list libraries $arch" { cmake -DMODS="$stage/mods" -DOUT="$stage/shipped_libraries.txt" -P "$repo/tools/mods/list_libraries.cmake" }
     # Shader bytecode doesn't depend on the CPU architecture, so the first Windows build of a run compiles the cache and the other reuses it.
     if (-not (Test-Path "$shaderCacheDir.done")) {
         $env:PLUME_D3D11_SHADER_CACHE = $shaderCacheDir

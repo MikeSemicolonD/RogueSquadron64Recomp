@@ -49,6 +49,24 @@ A mod can declare config options (`config_schema` in `mod.json`, or `[[manifest.
 
 The in-game MODS list opens a page per mod with its name, `version`, `authors` and `description` from the manifest. A `thumb.png` at the mod's root is shown on that page, over the menu's photo (drawn at 128x96, 4:3, cropped to fill). A `CREDITS.txt` or `LICENSE.txt` adds a CREDITS or LICENSE entry there that shows the file; a `.nrm` packs these files with `additional_files` under `[inputs]` in `mod.toml`.
 
+### Checking a download
+
+To see what a mod or texture pack from someone else holds before installing it, run this from the repo (needs Python):
+
+```bash
+python -I tools/mods/check_mod.py some-mod.zip
+```
+
+It takes `.zip`, `.nrm` and `.rtz` files and runs nothing in them.
+
+| Result | Meaning |
+| --- | --- |
+| DON'T INSTALL | It holds something no mod needs, such as a disguised program or a file that unpacks outside its folder |
+| NEEDS A LOOK | It holds something that can run, such as a native library, game code or a script, or something that shouldn't be shared, such as a ROM |
+| NOTHING FOUND | It holds only the usual mod files, which doesn't prove it is safe |
+
+Only install native mods from people you trust: a native library can do anything on your PC. The game asks before it first turns one on, and again when the mod's library changes. It loads after a restart. Mods that come with the game don't ask.
+
 ### Shipping a mod with the game
 
 [mods/platforms.json](../../mods/platforms.json) lists which mods in this repo ship with each build. The `desktop` list is copied next to the exe (and into `dist/` for Release) by `tools/mods/stage_mods.cmake`. The `android` list is packed into the APK. The `web` list is packed into the browser build and holds data-only mods, since the browser can't load code mods yet. A mod not listed there ships nowhere. For a code mod, list the built `.nrm` (for example `long_tow_cable.nrm`), not its source folder. Your own mod folders in a build's `mods/` folder are never overwritten, but `dist/mods/` holds only the listed mods: anything else there is removed on each Release build.
@@ -512,7 +530,7 @@ RecompModTool writes the patches into the `.nrm` as `instruction_patches.json` (
 
 ## Native mods
 
-A native mod is a shared library (`.dll` / `.so`) listed under `native_libraries` in its folder's `mod.json`. It can provide menu behavior (`@export` names, below) and take the host API, a table of functions for hooking game code, supplying live menu text, filtering the pad and sharing flags. See [modding-host-api.md](../engine/modding-host-api.md), and [mods/native-demo/](../../mods/native-demo/) for a complete example. A native library must export `uint32_t recomp_api_version = 1`.
+A native mod is a shared library (`.dll` / `.so`) listed under `native_libraries` in its folder's `mod.json`. It can provide menu behavior (`@export` names, below) and take the host API, a table of functions for hooking game code, supplying live menu text, filtering the pad and sharing flags. The library sits next to `mod.json`, and its name there is a plain file name without a folder or extension. A mod that names one anywhere else is not loaded. Every rebuild is a new library to the game, so start it with `--trust-mods` while you work on one and it won't ask. See [modding-host-api.md](../engine/modding-host-api.md), and [mods/native-demo/](../../mods/native-demo/) for a complete example. A native library must export `uint32_t recomp_api_version = 1`.
 
 ## Menu behavior from your own code (`@export`)
 

@@ -44,6 +44,7 @@
 #include "input/touch_config.h"
 #include "game/game_state.h"           // rs64_state_current_id
 #include "game/menus/menu_config.h"
+#include "game/mod_content/mod_trust.h"
 #include "util/debug_logs.h"
 #include "util/settings_file.h"
 #include "host_api/host_api.h"
@@ -1189,6 +1190,17 @@ int main(int argc, char* argv[])
 #endif
 
     rs64::menucfg::apply_pending_mods();
+
+    char* base = SDL_GetBasePath();
+    const std::filesystem::path beside_exe = base ? std::filesystem::path(std::u8string((const char8_t*)base)) : std::filesystem::path{};
+
+    SDL_free(base);
+    rs64::mod_trust::init(beside_exe / "shipped_libraries.txt", recomp::mods::get_mods_directory().parent_path() / "approved_libraries.txt");
+    recomp::mods::set_native_library_check(rs64::mod_trust::allowed);
+
+    if (env_on("ROGUESQ_TRUST_MODS")) {
+        rs64::mod_trust::allow_all();
+    }
 
     // --no-mods: every mod off for this run, the saved mod list untouched.
     if (env_on("ROGUESQ_NO_MODS"))

@@ -368,6 +368,7 @@ set(RS64_MAIN_SOURCES
     ${CMAKE_SOURCE_DIR}/src/game/upstream_compat.cpp
     ${CMAKE_SOURCE_DIR}/src/game/hook_helpers.cpp
     ${CMAKE_SOURCE_DIR}/src/game/mod_content/asset_overrides.cpp
+    ${CMAKE_SOURCE_DIR}/src/game/mod_content/mod_trust.cpp
     ${CMAKE_SOURCE_DIR}/src/game/mod_content/mod_level_hooks.cpp
     ${CMAKE_SOURCE_DIR}/src/game/mod_content/hangar_ships.cpp
     ${CMAKE_SOURCE_DIR}/src/game/static_standins.cpp
@@ -416,6 +417,18 @@ endif()
 
 # Native mods the game's CMake builds, one folder per config; stage_mods.cmake stages a listed mod from here before mods/.
 set(RS64_BUILT_MODS_DIR "${CMAKE_BINARY_DIR}/built_mods" CACHE PATH "Where native mods' finished folders go (Android's Gradle build points it at its own build dir to bundle them)")
+
+# The libraries of the staged mods, which the game loads without asking the player (tools/mods/list_libraries.cmake), beside the exe and in dist.
+function(rs64_list_libraries target)
+    add_custom_command(TARGET ${target} POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -DMODS=$<TARGET_FILE_DIR:RogueSquadron64Recomp>/mods -DOUT=$<TARGET_FILE_DIR:RogueSquadron64Recomp>/shipped_libraries.txt
+            -P "${CMAKE_SOURCE_DIR}/tools/mods/list_libraries.cmake")
+    if (WIN32)
+        add_custom_command(TARGET ${target} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -DMODS=${RS64_DIST_DIR}/mods -DOUT=$<IF:$<CONFIG:Release>,${RS64_DIST_DIR}/shipped_libraries.txt,>
+                -P "${CMAKE_SOURCE_DIR}/tools/mods/list_libraries.cmake")
+    endif()
+endfunction()
 
 # main runs on a worker so the page's thread never blocks; memory is fixed (growth slows JS heap access with threads) at a size mobile Safari accepted in 2025 reports.
 if (EMSCRIPTEN)
@@ -730,6 +743,10 @@ if (WIN32)
             -P "${CMAKE_SOURCE_DIR}/tools/mods/stage_mods.cmake"
         COMMENT "Assembling clean Release folder in ${RS64_DIST_DIR} (Release only)"
         VERBATIM)
+endif()
+
+if (NOT ANDROID AND NOT EMSCRIPTEN)
+    rs64_list_libraries(RogueSquadron64Recomp)
 endif()
 
 # Opt-level bisect: targets listed here compile /Od in RelWithDebInfo.

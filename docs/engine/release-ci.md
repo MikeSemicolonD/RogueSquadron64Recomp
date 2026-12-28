@@ -14,7 +14,7 @@ Every zip and tarball carries `README.txt` ([ci/release-readme.txt](../../ci/rel
 
 ## Package contents
 
-No package holds a ROM. Mods are the `desktop` entries in [mods/platforms.json](../../mods/platforms.json) that built (`steam-relay` needs the Steamworks SDK on the runner).
+No package holds a ROM. Mods are the `desktop` entries in [mods/platforms.json](../../mods/platforms.json) that built (`steam-relay` needs the Steamworks SDK on the runner). `shipped_libraries.txt` holds the SHA-256 of each native library in `mods/`, which the game loads without asking the player. [tools/mods/list_libraries.cmake](../../tools/mods/list_libraries.cmake) writes it, and has to run after anything that changes a library (strip, lipo, signing).
 
 Windows (`RogueSquadron64Recomp-windows-<x64|x86>-<ver>.zip`), files at the zip root with no top folder:
 
@@ -22,7 +22,7 @@ Windows (`RogueSquadron64Recomp-windows-<x64|x86>-<ver>.zip`), files at the zip 
 RogueSquadron64Recomp.exe
 SDL2.dll  dxil.dll  dxcompiler.dll
 d3d11_shader_cache/
-mods/
+mods/  shipped_libraries.txt
 README.txt  LICENSE.txt  NOTICES.txt  recomplauncher.json  portable.txt
 licenses/  video-presets/
 ```
@@ -37,6 +37,7 @@ RogueSquadron64Recomp-linux-x64-<ver>/
   rs64recomp.png
   lib/                       ldd dependencies minus glibc, Vulkan and the GPU/X11/Wayland libraries
   mods/                      .so files stripped
+  shipped_libraries.txt
   README.txt  LICENSE.txt  NOTICES.txt  recomplauncher.json  portable.txt
   licenses/  video-presets/
 ```
@@ -51,6 +52,7 @@ RogueSquadron64Recomp-macos-universal-<ver>/
     MacOS/libSDL2-2.0.0.dylib
     Resources/rs64.icns
     Resources/mods/                  copied to Application Support on launch
+    Resources/shipped_libraries.txt
   README.txt  LICENSE.txt  NOTICES.txt
   licenses/  video-presets/
 ```

@@ -116,6 +116,7 @@ if [ -d "$BUILD_DIR/mods" ]; then
   cmake -DSRC="$repo/mods" -DDST="$stage/mods" -DPLATFORM=desktop -DCLEAN=ON -DBUILT="$BUILD_DIR/built_mods/Release" -P "$repo/tools/mods/stage_mods.cmake"
   rm -rf "$stage/mods/steam-relay"
   find "$stage/mods" -name '*.so' -exec "$STRIP" --strip-unneeded {} +
+  cmake -DMODS="$stage/mods" -DOUT="$stage/shipped_libraries.txt" -P "$repo/tools/mods/list_libraries.cmake"
 fi
 
 case "$OUT" in

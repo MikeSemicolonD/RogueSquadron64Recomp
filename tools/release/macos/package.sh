@@ -81,6 +81,7 @@ if [ -d "${BUILDS[0]}/mods" ]; then
         merge "$app/Resources/$lib" "${BUILDS[@]/%//$lib}"
     done
     rm -rf "$app/Resources/mods/steam-relay"
+    cmake -DMODS="$app/Resources/mods" -DOUT="$app/Resources/shipped_libraries.txt" -P "$REPO/tools/mods/list_libraries.cmake"
 fi
 
 

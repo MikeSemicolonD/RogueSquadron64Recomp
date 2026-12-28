@@ -45,3 +45,4 @@ if (WIN32)
     add_custom_command(TARGET steam_relay POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E $<IF:$<CONFIG:Release>,copy_directory,true> ${SR_OUT} ${RS64_DIST_DIR}/mods/steam-relay)
 endif()
+rs64_list_libraries(steam_relay)

@@ -23,6 +23,7 @@
 #include "game/banner.h"
 #include "game/game_state.h"
 #include "game/menus/menu_config.h"
+#include "game/mod_content/mod_trust.h"
 #include "game/upstream_compat.h"
 #include "util/debug_logs.h"
 #include "host_api/host_api.h"
@@ -430,10 +431,36 @@ static void draw_mods_ui() {
                 s_loaded_state.try_emplace(d.mod_id, enabled);
             }
 
-            if (ImGui::Checkbox("##enabled", &enabled)) {
-                recomp::mods::enable_mod(d.mod_id, enabled);
+            const auto set_enabled = [&d](bool on) {
+                recomp::mods::enable_mod(d.mod_id, on);
 
-                fprintf(stderr, "[mods] %s %s (panel)%s\n", d.mod_id.c_str(), enabled ? "on" : "off", d.runtime_toggleable ? "" : ", applies after a restart");
+                fprintf(stderr, "[mods] %s %s (panel)%s\n", d.mod_id.c_str(), on ? "on" : "off", d.runtime_toggleable ? "" : ", applies after a restart");
+            };
+
+            if (ImGui::Checkbox("##enabled", &enabled))
+            {
+                if (enabled && !rs64::mod_trust::all_allowed(recomp::mods::get_native_library_files(d.mod_id))) {
+                    ImGui::OpenPopup("Turn on this mod?");
+                } else {
+                    set_enabled(enabled);
+                }
+            }
+
+            if (ImGui::BeginPopupModal("Turn on this mod?", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+            {
+                ImGui::TextUnformatted("It runs its own program, which can do anything on your device.\nOnly turn it on if you trust it. It loads after a restart.");
+
+                if (ImGui::Button("Turn on"))
+                {
+                    rs64::mod_trust::approve(recomp::mods::get_native_library_files(d.mod_id));
+                    set_enabled(true);
+                    ImGui::CloseCurrentPopup();
+                }
+
+                ImGui::SameLine();
+                if (ImGui::Button("Keep off")) ImGui::CloseCurrentPopup();
+                ImGui::SetItemDefaultFocus();
+                ImGui::EndPopup();
             }
 
             ImGui::SameLine();

@@ -78,4 +78,6 @@ if (NOT ANDROID)
         add_custom_command(TARGET retroachievements POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E $<IF:$<CONFIG:Release>,copy_directory,true> ${RA_OUT} ${RS64_DIST_DIR}/mods/retroachievements)
     endif()
+
+    rs64_list_libraries(retroachievements)
 endif()

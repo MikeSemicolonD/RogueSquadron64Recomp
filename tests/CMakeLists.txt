@@ -295,6 +295,14 @@ add_executable(static_native_libs_test EXCLUDE_FROM_ALL
 set_target_properties(static_native_libs_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
 target_include_directories(static_native_libs_test PRIVATE ${RS64_ROOT}/tests ${RS64_ROOT}/lib/N64ModernRuntime/librecomp/include ${RS64_ROOT}/lib/N64ModernRuntime/N64Recomp/include)
 
+# Which native mod libraries load without asking the player.
+add_executable(mod_trust_test EXCLUDE_FROM_ALL
+    ${RS64_ROOT}/tests/mod_trust_test.cpp
+    ${RS64_ROOT}/src/game/mod_content/mod_trust.cpp
+)
+set_target_properties(mod_trust_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+target_include_directories(mod_trust_test PRIVATE ${RS64_ROOT}/src ${RS64_ROOT}/tests)
+
 # Shipped .nrm mods don't RECOMP_PATCH a function rogue_squadron.toml patches.
 add_executable(mod_patch_conflict_test EXCLUDE_FROM_ALL ${RS64_ROOT}/tests/mod_patch_conflict_test.cpp)
 set_target_properties(mod_patch_conflict_test PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
@@ -330,7 +338,8 @@ endforeach()
 
 add_custom_target(rs64_unit_tests
     ${RS64_TEST_COMMANDS}
+    COMMAND $<TARGET_FILE:mod_trust_test> ${CMAKE_COMMAND} ${RS64_ROOT}/tools/mods/list_libraries.cmake
     COMMAND $<TARGET_FILE:mod_patch_conflict_test> ${RS64_ROOT}
     COMMAND $<TARGET_FILE:style_check> ${RS64_ROOT}
-    DEPENDS ${RS64_TESTS} mod_patch_conflict_test style_check
+    DEPENDS ${RS64_TESTS} mod_trust_test mod_patch_conflict_test style_check
     COMMENT "Running the unit tests")

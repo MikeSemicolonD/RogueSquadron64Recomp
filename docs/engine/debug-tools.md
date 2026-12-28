@@ -8,6 +8,7 @@ Crash and hang dumps are in [debugging-with-visual-studio.md](debugging-with-vis
 | --- | --- | --- |
 | Unit tests | `cmake --build build --config Release --target rs64_unit_tests` | Host, co-op mod and relay server logic, plus `style_check` |
 | Separate unit tests | `cmake --build build --config Release --target <name>` | `touch_input_test`, `video_config_test`, `transition_gate_test`, `input_bindings_test`, `fault_guard_test` |
+| Mod check | `python tools/mods/test_check_mod.py` | The [download check](../guides/modding.md#checking-a-download) flags made-up bad mods and passes a normal one |
 | Smoke test | `python -I tools/debug/smoke/smoke.py run`, then `compare` | Screenshots, game state, frame rate, memory, chase camera and pause sliders against a baseline run, and RetroAchievements triggers |
 | Replay hashes | `tools/debug/recordings/run-replays.ps1` (`run-replays.sh` on Linux) | Each mission recording still plays out the same, frame hash by frame hash |
 | Explorer | `node tools/web/rs64-explorer/tests/run_all.mjs` | The RS64 Explorer's library and pages, without the game |

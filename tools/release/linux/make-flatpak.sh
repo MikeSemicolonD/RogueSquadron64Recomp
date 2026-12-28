@@ -69,7 +69,7 @@ modules:
     buildsystem: simple
     build-commands:
       - mkdir -p /app/lib/rs64
-      - cp -a RogueSquadron64Recomp lib mods README.txt /app/lib/rs64/
+      - cp -a RogueSquadron64Recomp lib mods shipped_libraries.txt README.txt /app/lib/rs64/
       # The runtime's own copies are newer and are what its GPU drivers expect.
       - for f in /app/lib/rs64/lib/*; do if [ -e "/usr/lib/\${FLATPAK_ARCH}-linux-gnu/\$(basename "\$f")" ]; then rm "\$f"; fi; done
       - install -Dm755 rs64recomp.sh /app/bin/rs64recomp

@@ -204,6 +204,7 @@ export function play(name, { args = [], env = {}, until = [], linger = 0, second
   const gameEnv = {
     ROGUESQ_SPEED: '16',
     ROGUESQ_FAKE_CONTROLLER: '1',
+    ROGUESQ_TRUST_MODS: '1',
     ROGUESQ_AUDIO_GAIN: '0',
     ROGUESQ_UNFOCUSED: '1',
     ROGUESQ_LOG_MISSION: '1',

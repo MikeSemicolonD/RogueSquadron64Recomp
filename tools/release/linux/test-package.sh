@@ -91,6 +91,9 @@ case "$name" in
         # A reused build folder keeps mods that were dropped from platforms.json, and an unlisted mod that starts on blocks achievements.
         unlisted="$(comm -23 <(ls "$tree/mods" | sort) <(python3 -I -c 'import json, sys; print("\n".join(json.load(open(sys.argv[1]))["desktop"]))' "$REPO/mods/platforms.json" | sort) | tr '\n' ' ')"
         [ -z "$unlisted" ] && pass "mods-listed" || fail "mods-listed" "not in platforms.json: $unlisted"
+        # The game asks the player before it loads a library this list doesn't have.
+        unknown="$(find "$tree/mods" -name '*.so' -exec sha256sum {} + | while read -r hash lib; do grep -q "^$hash " "$tree/shipped_libraries.txt" || basename "$lib"; done)"
+        [ -z "$unknown" ] && pass "libraries-listed" || fail "libraries-listed" "not in shipped_libraries.txt: $unknown"
         check_no_rom "$tree"
         (cd "$tree" && LD_LIBRARY_PATH="$tree/lib" $qemu ./RogueSquadron64Recomp --help > "$work/help.txt" 2>&1)
         grep -q "^Options:" "$work/help.txt" && pass "help" || fail "help" "$(head -1 "$work/help.txt")"

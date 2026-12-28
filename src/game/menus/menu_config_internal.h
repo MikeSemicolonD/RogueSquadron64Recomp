@@ -364,6 +364,9 @@ std::string menu_font_text(const std::string& s);
 // Mods dropped on the main menu or MODS install there (each menu pass); YES on a replace prompt runs mods_install_dropped.
 void mods_drop_pass(uint8_t* rdram);
 void mods_install_dropped();
+constexpr const char* kTrustAction = "trust_mod";
+// YES on the question a mod with an unapproved native library asks.
+void mods_trust_yes();
 
 bool mods_on_screen(uint8_t* rdram);
 bool mod_text_on_screen(uint8_t* rdram);
