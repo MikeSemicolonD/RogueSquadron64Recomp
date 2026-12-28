@@ -456,8 +456,11 @@ static void discovery_tick() {
     }
 }
 
-// Craft select: 0 until the hangar takes the confirmed pick, then set for its launch (until the next craft select).
-constexpr uint32_t kHangarTook = 0x800CD6F8u;
+// The hangar's state byte (hangar_took), 0 at each craft select's start.
+constexpr uint32_t kHangarState = 0x800CC3E4u;
+
+// How craft select ended: 0xFFFFFE backed out, else the craft once the mission loads.
+constexpr uint32_t kHangarResult = 0x800CD6D4u;
 
 static void skip_filter(uint16_t* buttons)
 {
@@ -508,13 +511,14 @@ static void skip_filter(uint16_t* buttons)
         s.in_hangar = false;
     }
 
-    // The launch starts once the hangar took the pick (kHangarTook set; the hangar result 0x800CD6D4 only gets the craft once the mission loads); the A that confirms is not a skip.
-    const bool took = s.rdram && rw(s.rdram, kHangarTook) != 0;
+    // The launch starts once the hangar took the pick (its state byte; the hangar result 0x800CD6D4 only gets the craft once the mission loads); the A that confirms is not a skip.
+    const bool took = s.rdram && rs64::ls::hangar_took(rb(s.rdram, kHangarState));
     const bool launching = !timeline && !crawl && s.in_hangar && s.craft.released() && took;
     rs64::mp::set_flag("hangar_launch", launching ? 1 : 0);
 
     // A mission camera sequence (base flag "mission_camera"), skipped on A or START after its first second.
-    const bool camera = !timeline && rs64::mp::flag("mission_camera") != 0;
+    // Only in the mission: the flag stays set when a mission ends during one, and would hold the client's buttons in the debrief and menus.
+    const bool camera = !timeline && s.in_session && rs64::mp::flag("mission_camera") != 0;
     const int scene = timeline ? 2 : crawl ? 3 : camera ? 4 : launching ? 1 : 0;
 
     // A skip seen this poll ended the scene of the last poll (a skipped launch can give way to the crawl at once).
@@ -1059,7 +1063,7 @@ static std::string list_status_line()
         return "NEEDS A RELAY SERVER LINK";
     }
 
-    if (g().started || ((s_list_joined || s_direct_join) && g().lobby.state() == rs64::net::LobbyState::Failed))
+    if (g().started || g().searching || ((s_list_joined || s_direct_join) && g().lobby.state() == rs64::net::LobbyState::Failed))
     {
         return rs64_lobby_status();
     }
@@ -1360,12 +1364,77 @@ void show_status(uint8_t* rdram, recomp_context* ctx, uint32_t font, uint32_t sl
 }
 }
 
+// What getAvailablePlayerCraftFlagsConsiderUnlocks (0x800C6234) decides a level's ships from: the highest mission reached, and the unlock bits for all ships, the Falcon and the TIE (the last two also as passcodes).
+constexpr uint32_t kHighestMission = 0x80130B2Fu;
+constexpr uint32_t kUnlocks = kSettingsWord;
+constexpr uint32_t kPasscodes = 0x80130B58u;
+constexpr uint32_t kUnlockAllShips = 0x80000u;
+constexpr uint32_t kUnlockFalcon = 0x20000u;
+constexpr uint32_t kUnlockTie = 0x40000u;
+
+static uint8_t own_ships(const uint8_t* rdram)
+{
+
+    const uint32_t unlocks = rw(rdram, kUnlocks);
+    const uint32_t codes = rw(rdram, kPasscodes);
+    uint8_t ships = 0;
+
+    if (unlocks & kUnlockAllShips) ships |= rs64::net::kShipAll;
+    if ((unlocks & kUnlockFalcon) || (codes & 4u)) ships |= rs64::net::kShipFalcon;
+    if ((unlocks & kUnlockTie) || (codes & 8u)) ships |= rs64::net::kShipTie;
+
+    return ships;
+}
+
+// The host's progress in the client's settings, only while the hangar works out its ships: these words are saved to the pilot, so rs64_lobby_return_progress takes it out again before anything saves.
+static void lend_progress(uint8_t* rdram)
+{
+
+    Ghost& s = g();
+
+    rs64_lobby_return_progress(rdram);
+
+    uint32_t bits = 0;
+
+    if (s.host_ships & rs64::net::kShipAll) bits |= kUnlockAllShips;
+    if (s.host_ships & rs64::net::kShipFalcon) bits |= kUnlockFalcon;
+    if (s.host_ships & rs64::net::kShipTie) bits |= kUnlockTie;
+
+    const uint32_t own = rw(rdram, kUnlocks);
+
+    s.lent_ships = bits & ~own;
+    ww(rdram, kUnlocks, own | bits);
+
+    if (s.host_highest > rb(rdram, kHighestMission)) {
+        s.own_highest = rb(rdram, kHighestMission);
+        wb(rdram, kHighestMission, s.host_highest);
+    }
+
+    fprintf(stderr, "[lobby] the host's progress for this hangar: ships +%05X, highest mission %d (own %d)\n", s.lent_ships, s.host_highest, s.own_highest);
+}
+
+extern "C" void rs64_lobby_return_progress(uint8_t* rdram)
+{
+
+    Ghost& s = g();
+
+    if (s.lent_ships) {
+        ww(rdram, kUnlocks, rw(rdram, kUnlocks) & ~s.lent_ships);
+        s.lent_ships = 0;
+    }
+
+    if (s.own_highest >= 0) {
+        wb(rdram, kHighestMission, (uint8_t)s.own_highest);
+        s.own_highest = -1;
+    }
+}
+
 // Mission select (menu overlay, 0x800C5D9C) before its init call (0x800C5E84: a2 = highest level shown, a3 = start level): a client that already has the host's pick starts on it.
 extern "C" void rs64_lobby_mission_select_init(uint8_t* rdram, recomp_context* ctx)
 {
 
-    (void)rdram;
     Ghost& s = g();
+    rs64_lobby_return_progress(rdram);
     static const long test_unlock = recomp::dbg::env_int("ROGUESQ_MP_TEST_UNLOCK", -1);
 
     if (!mp_menus())
@@ -1398,9 +1467,11 @@ extern "C" void rs64_lobby_mission_select_init(uint8_t* rdram, recomp_context* c
 
     const int start = s.host_pick >= 0 ? s.host_pick : s.host_cursor;
 
-    // A client shows the host's stock levels up to its cursor; a mod level is placed after this side's own (mod levels follow a2 here).
-    if (s.player == 1 && start >= 0 && !(start & 0x80) && (int)(uint32_t)ctx->r6 < start) {
-        ctx->r6 = (gpr)start;
+    // A client only mirrors the host, so it always lists every stock level: mod levels follow the last one listed (a2), and with fewer unlocked than the host one would sit on a stock level the host can pick.
+    constexpr uint32_t kLastStockLevel = 0x12;
+
+    if (s.player == 1 && (uint32_t)ctx->r6 < kLastStockLevel) {
+        ctx->r6 = (gpr)kLastStockLevel;
     }
 
     s.mod_base = (int)(uint32_t)ctx->r6 + 1;
@@ -1523,13 +1594,25 @@ extern "C" void rs64_lobby_mission_select_tick(uint8_t* rdram, recomp_context* c
             }
         }
 
+        // The screen's first frame, ahead of its first BROWSE: its init has filled in the pilot's highest mission by now.
+        if (s.sent_browse < 0) {
+            const uint8_t highest = rb(rdram, kHighestMission);
+            const uint8_t ships = own_ships(rdram);
+
+            const uint32_t upgrades = rw(rdram, kUnlocks) & rs64::net::kUpgradeMask;
+
+            s.link.send(rs64::net::encode_progress(highest, ships, upgrades), true);
+
+            fprintf(stderr, "[lobby] progress sent: highest mission %u, ships %u, upgrades %05X\n", highest, ships, upgrades);
+        }
+
         const int reported = rs64::ls::browse_report(state, rw(rdram, 0x800CDACCu));
         const int now = (cursor << 8) | reported;
 
         if (now != s.sent_browse)
         {
             s.sent_browse = now;
-            s.link.send(rs64::net::encode_browse(rs64::ls::entry_to_wire(cursor, s.mod_base), (uint8_t)reported), true);
+            s.link.send(rs64::net::encode_browse((uint8_t)(s.round + 1), rs64::ls::entry_to_wire(cursor, s.mod_base), (uint8_t)reported), true);
         }
 
         return;
@@ -1714,6 +1797,10 @@ extern "C" void rs64_lobby_craft_select_init(recomp_context* ctx) {
 
     Ghost& s = g();
 
+    if (s.rdram) {
+        rs64_lobby_return_progress(s.rdram);
+    }
+
     if (!mp_menus())
     {
         return;
@@ -1721,18 +1808,25 @@ extern "C" void rs64_lobby_craft_select_init(recomp_context* ctx) {
 
     ctx->r6 = 4;
     s_cs_slot = true;
-    s.skip_tag = (uint16_t)((s.skip_tag & 0xFF00u) + 0x100u);
+
+    // The skip phase restarts from the round, so sides that entered craft select a different number of times agree again (4 phases a round).
+    s.skip_tag = (uint16_t)(s.round << 10);
     s.crawl_over = false;
-    s.craft.back();
+    s.craft.begin(s.round);
     s.release_cool = 0;
     s.in_hangar = true;
     s.left_sent = false;
     s.follow_out = false;
     s_cs_shown.clear();
+
+    // The game never clears a back-out from the last visit, which would tell the partner this side left again.
+    if (s.rdram) {
+        ww(s.rdram, kHangarResult, 0);
+    }
 }
 
 // Craft select frame, after its pad poll (0x800AADD8): A/Start records the craft (bay 0x800CD6E4 -> table 0x800CC3F8) and sends READY instead of confirming; while waiting only B passes. Leaving (hangar result 0x800CD6D4 = 0xFFFFFE) sends READY 0xFF and the other player follows back.
-// Once both picked, one A is injected (every half second until the hangar takes it); the hangar idle timer (0x800CD714, confirms on its own) is held at 0 until then.
+// Once both picked in this round, one A is injected (every half second until the hangar takes it); the hangar idle timer (0x800CD714, confirms on its own) is held at 0 until then.
 extern "C" void rs64_lobby_craft_select_tick(uint8_t* rdram, recomp_context* ctx)
 {
 
@@ -1756,15 +1850,42 @@ extern "C" void rs64_lobby_craft_select_tick(uint8_t* rdram, recomp_context* ctx
     const uint32_t pressed = 0x8013A960u + 4u * rb(rdram, 0x800CD6D0u);
     uint32_t p = rw(rdram, pressed);
 
-    if (!s.left_sent && rw(rdram, 0x800CD6D4u) == 0xFFFFFEu) {
+    // Test: ROGUESQ_MP_TEST_BACK_OUT=1 backs out of the first craft select once the partner picked, so their pick is stale in the next one.
+    static const bool s_test_back = recomp::dbg::env_on("ROGUESQ_MP_TEST_BACK_OUT");
+    static bool s_backed_out = false;
+
+    if (s_test_back && !s_backed_out) {
+        p = s.craft.remote >= 0 && rb(rdram, kHangarState) == rs64::ls::kHangarAtRest ? 0x4000u : 0u;
+        s_backed_out = p != 0;
+    }
+
+    if (!s.left_sent && rw(rdram, kHangarResult) == 0xFFFFFEu) {
         s.left_sent = true;
         s.craft.back();
 
         if (!s.follow_out) {
-            s.link.send(rs64::net::encode_ready(0xFF), true);
+            s.link.send(rs64::net::encode_ready(s.round, 0xFF), true);
 
             fprintf(stderr, "[lobby] left craft select\n");
         }
+    }
+
+    // On the way out a confirm is no pick.
+    if (s.left_sent)
+    {
+        ww(rdram, pressed, p & ~0x9000u);
+        return;
+    }
+
+    const int hangar = rb(rdram, kHangarState);
+
+    // The partner went back to mission select, or is past this round's mission: follow them there. Read here, not on arrival, since it can arrive while this side still loads.
+    if (!s.follow_out && !rs64::ls::hangar_took(hangar) && (s.craft.left() || (s.player == 1 && rs64::ls::round_newer(s.host_round, s.round))))
+    {
+        s.follow_out = true;
+        s.release_cool = 0;
+
+        fprintf(stderr, "[lobby] following the partner out of craft select\n");
     }
 
     if (s.follow_out) {
@@ -1790,23 +1911,26 @@ extern "C" void rs64_lobby_craft_select_tick(uint8_t* rdram, recomp_context* ctx
     const int here = ships && ships->version >= 2 && ships->size >= offsetof(rs64_ships, bay_craft) + sizeof(ships->bay_craft) ? ships->bay_craft((int)bay) : (int)rb(rdram, 0x800CC3F8u + bay);
     const bool has_mask = ships && ships->version >= 4 && ships->size >= offsetof(rs64_ships, take_off_mask) + sizeof(ships->take_off_mask);
     const uint32_t allowed = has_mask ? ships->take_off_mask((int)bay) : rw(rdram, 0x800CD6D8u);
-    const bool pickable = rb(rdram, 0x800CD6CCu) == 0 && here >= 0 && ((allowed >> ((uint32_t)here & 31u)) & 1u) != 0;
+    const bool pickable = hangar != rs64::ls::kHangarTurning && rb(rdram, 0x800CD6CCu) == 0 && here >= 0 && ((allowed >> ((uint32_t)here & 31u)) & 1u) != 0;
 
     if (s.craft.local < 0 && (p & 0x9000u) && pickable) {
         const int c = here;
         s.craft.pick(c);
-        s.link.send(rs64::net::encode_ready((uint8_t)c), true);
+        s.link.send(rs64::net::encode_ready(s.round, (uint8_t)c), true);
         s.link.send(rs64::net::encode_ship(rs64_ghost_ships() ? rs64_ghost_ships()->shown() : ""), true);
 
         fprintf(stderr, "[lobby] picked craft %d, waiting for partner\n", c);
+        p &= ~0x9000u;
+    } else if (s.craft.local < 0 && !pickable && hangar != rs64::ls::kHangarAtRest) {
+        // The hangar queues a confirm made while it turns, which would launch without the partner.
         p &= ~0x9000u;
     } else if (s.craft.local >= 0 && !s.craft.released()) {
         p &= 0x4000u;
     }
 
-    // Released: the player's own presses pass (A or START skips the launch that follows); the A pulse confirms the pick the barrier held back, and stops once the hangar took it (0x800CD6F8 set), or it would skip the launch too.
+    // Released: the player's own presses pass (A or START skips the launch that follows); the A pulse confirms the pick the barrier held back, and stops once the hangar took it, or it would skip the launch too.
     if (s.craft.released()) {
-        if (rw(rdram, kHangarTook) == 0 && --s.release_cool <= 0) {
+        if (!rs64::ls::hangar_took(hangar) && --s.release_cool <= 0) {
             p |= 0x8000u;
             s.release_cool = 30;
         }
@@ -1838,6 +1962,13 @@ extern "C" void rs64_lobby_debrief_pad(uint8_t* rdram, recomp_context* ctx)
     }
 
     drain();
+
+    // Nobody to wait for: the client never reached this mission, or the host is already back on mission select.
+    if (s.player == 0 ? !s.peer_arrived : rs64::ls::round_newer(s.host_round, s.round))
+    {
+        return;
+    }
+
     uint32_t p = (uint32_t)ctx->r2;
 
     // Test: ROGUESQ_MP_TEST_CONTINUE=<polls> presses continue that many polls into each debrief.
@@ -1887,7 +2018,6 @@ extern "C" void rs64_lobby_front_end(uint8_t* rdram, recomp_context* ctx)
 extern "C" void rs64_lobby_mission_confirmed(uint8_t* rdram, recomp_context* ctx)
 {
 
-    (void)rdram;
     Ghost& s = g();
 
     if (!mp_menus())
@@ -1899,7 +2029,8 @@ extern "C" void rs64_lobby_mission_confirmed(uint8_t* rdram, recomp_context* ctx
 
     if (s.player == 0)
     {
-        s.link.send(rs64::net::encode_pick(rs64::ls::entry_to_wire((int)level, s.mod_base)), true);
+        ++s.round;
+        s.link.send(rs64::net::encode_pick(s.round, rs64::ls::entry_to_wire((int)level, s.mod_base)), true);
 
         fprintf(stderr, "[lobby] host picked level %u (sent)\n", level);
 
@@ -1917,6 +2048,8 @@ extern "C" void rs64_lobby_mission_confirmed(uint8_t* rdram, recomp_context* ctx
     {
         fprintf(stderr, "[lobby] following the host to level %d\n", level_here);
         ctx->r16 = (gpr)level_here;
+        s.round = s.host_round;
+        lend_progress(rdram);
         s.host_pick = -1;
         s.host_cursor = -1;
         s.host_state = 0;

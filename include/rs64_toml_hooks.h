@@ -327,6 +327,7 @@ void rs64_th_cinematicLoopBody_800A6208(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_mainGameLoop_8003E1A0(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_mainGameLoop_8003E1A8(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_runModelViewerLoop_800CA4BC(uint8_t* rdram, recomp_context* ctx);
+void rs64_th_advanceMissionObjectiveStageWhenModeOne_800FBDFC(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_updateEffectObjectOrientationQuat_8004E1C0(uint8_t* rdram, recomp_context* ctx);
 int rs64_th_destroyEffectObjectAndAssets_80052DCC(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_mainGameLoop_8003E10C(uint8_t* rdram, recomp_context* ctx);

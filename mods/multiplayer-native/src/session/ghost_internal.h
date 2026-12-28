@@ -93,6 +93,8 @@ void rs64_lobby_mission_select_fonts(recomp_context*);
 void rs64_lobby_mission_select_tick(uint8_t*, recomp_context*);
 void rs64_lobby_craft_select_init(recomp_context*);
 void rs64_lobby_craft_select_tick(uint8_t*, recomp_context*);
+void rs64_lobby_return_progress(uint8_t*);
+void rs64_ghost_return_upgrades(uint8_t*);
 void rs64_lobby_debrief_pad(uint8_t*, recomp_context*);
 void rs64_lobby_front_end(uint8_t*, recomp_context*);
 void rs64_ghost_craft_assets(uint8_t*, recomp_context*);
@@ -105,6 +107,9 @@ void rs64_ghost_radar(uint8_t*, recomp_context*);
 namespace rs64::ghost {
 
 using namespace rs64::ls;
+
+// gGameSettings+0xC: the pilot's upgrades and ship unlocks, saved to it when a mission is won.
+constexpr uint32_t kSettingsWord = 0x80130B4Cu;
 
 struct Ghost {
     rs64::net::Link link;
@@ -130,6 +135,18 @@ struct Ghost {
     // Client: the host's mission-select cursor and screen state (BROWSE), -1 before the first. Host: what it last sent.
     int host_cursor = -1;
     int host_state = 0;
+
+    // The mission round (CraftBarrier): the host's picks so far, or the last one a client followed. host_round is the one host_pick and host_cursor belong to.
+    uint8_t round = 0;
+    uint8_t host_round = 0;
+
+    // Client: the host's progress (PROGRESS), and what of it is in this pilot's settings while the hangar loads (lend_progress): the ship bits added, and the highest mission to put back (-1 none).
+    uint8_t host_highest = 0;
+    uint8_t host_ships = 0;
+    uint32_t host_upgrades = 0;
+    rs64::ls::LentUpgrades upgrades_lent;
+    uint32_t lent_ships = 0;
+    int own_highest = -1;
 
     // This side's first mod level entry on SELECT LEVEL; host_pick and host_cursor hold the host's link values (entry_to_wire).
     int mod_base = 0xFF;
@@ -282,6 +299,9 @@ struct Ghost {
     Vec3 puppet_up{0.0f, 1.0f, 0.0f};
     int pending_result = -1;
     int host_result = -1;
+
+    // Host: how the mission it just left ended, for a client that only arrives in it now (-1 from the next mission's start).
+    int ended_result = -1;
     int allow_transition = -1;
 
     // End-of-mission voice lines: the host forwards the clips it starts from its end request until its result lands; the client plays them once the host's result applied, skipping any it just played itself.

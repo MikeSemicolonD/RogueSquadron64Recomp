@@ -393,9 +393,11 @@ void sync_dat(uint8_t* rdram, recomp_context* ctx)
 void sync_upgrades(uint8_t* rdram)
 {
 
-    constexpr uint32_t kSettings = 0x80130B4Cu;
+    constexpr uint32_t kSettings = kSettingsWord;
     Ghost& s = g();
-    const uint32_t word = rw(rdram, kSettings);
+    const uint32_t word = s.upgrades_lent.settle(rw(rdram, kSettings));
+
+    ww(rdram, kSettings, word);
 
     if (s.upgrades_base < 0) {
         s.upgrades_base = word & rs64::net::kUpgradeMask;
@@ -421,6 +423,23 @@ void sync_upgrades(uint8_t* rdram)
 
         fprintf(stderr, "[ghost] upgrades %05X picked up; sent to the other player\n", gained);
     }
+}
+
+// The host's upgrades leave the client's settings before the game saves them. Its mission-start copy (gatherActiveUnlockFlags, 0x80130B18) loses them too: a failed mission reverts to that.
+extern "C" void rs64_ghost_return_upgrades(uint8_t* rdram)
+{
+
+    constexpr uint32_t kMissionStartCopy = 0x80130B18u;
+    rs64::ls::LentUpgrades& loan = g().upgrades_lent;
+    const uint32_t lent = loan.lent;
+
+    if (!lent)
+    {
+        return;
+    }
+
+    ww(rdram, kSettingsWord, loan.give_back(rw(rdram, kSettingsWord)));
+    ww(rdram, kMissionStartCopy, rw(rdram, kMissionStartCopy) & ~lent);
 }
 
 // Whether NPC slot holds a tracked DAT item, whose health the other player's DAMAGE mirrors.
@@ -514,6 +533,11 @@ extern "C" void rs64_ghost_powerup_collect(uint8_t* rdram, recomp_context* ctx)
 {
 
     Ghost& s = g();
+
+    if (s.upgrades_lent.lent) {
+        ww(rdram, kSettingsWord, s.upgrades_lent.collect(rw(rdram, kSettingsWord)));
+    }
+
     const uint32_t item = rw(rdram, (uint32_t)ctx->r17 + 4u);
     const auto forced = std::find(s.pickups_forced.begin(), s.pickups_forced.end(), item);
 

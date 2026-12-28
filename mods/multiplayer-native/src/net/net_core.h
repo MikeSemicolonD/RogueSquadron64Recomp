@@ -14,7 +14,7 @@ constexpr uint8_t kProtocol = 1;
 constexpr size_t kMaxPacket = 1200;
 
 // 1 was the lockstep frame packet and 8 a client objective-write event (both retired); keep them unused.
-enum class Msg : uint8_t { Frame = 1, Launch = 2, Bye = 3, State = 4, Result = 5, Presence = 6, Obj = 7, Damage = 9, Life = 10, Mission = 11, Out = 12, Hello = 13, Pick = 14, Ready = 15, Browse = 16, Skip = 17, BriefingDone = 18, Upgrades = 19, Pickup = 20, Trigger = 21, TowTrip = 22, Shot = 23, Auth = 24, Accept = 25, Continue = 26, TowSeg = 27, Pake1 = 28, Pake2 = 29, Pake3 = 30, Name = 31, Hit = 32, Rules = 33, EndClip = 34, Mod = 35, Ship = 36, Mods = 37 };
+enum class Msg : uint8_t { Frame = 1, Launch = 2, Bye = 3, State = 4, Result = 5, Presence = 6, Obj = 7, Damage = 9, Life = 10, Mission = 11, Out = 12, Hello = 13, Pick = 14, Ready = 15, Browse = 16, Skip = 17, BriefingDone = 18, Upgrades = 19, Pickup = 20, Trigger = 21, TowTrip = 22, Shot = 23, Auth = 24, Accept = 25, Continue = 26, TowSeg = 27, Pake1 = 28, Pake2 = 29, Pake3 = 30, Name = 31, Hit = 32, Rules = 33, EndClip = 34, Mod = 35, Ship = 36, Mods = 37, Progress = 38 };
 enum class ByeReason : uint8_t { Finished = 0, Desync = 1, Quit = 2, Mismatch = 3, WrongPassword = 4 };
 
 std::vector<uint8_t> encode_launch(const std::string& header_text);
@@ -102,13 +102,13 @@ bool decode_mission(const uint8_t* data, size_t n, uint8_t* id);
 std::vector<uint8_t> encode_life_lost(uint8_t epoch);
 bool decode_life_lost(const uint8_t* data, size_t n, uint8_t* epoch);
 
-// Lobby mission flow: the host's confirmed mission (level 0..0x12, or 0x80 | a mod level's index), and a player's confirmed craft (0..8; 0xFF = backed out of craft select).
-std::vector<uint8_t> encode_pick(uint8_t level);
-bool decode_pick(const uint8_t* data, size_t n, uint8_t* level);
+// Lobby mission flow: the host's confirmed mission (level 0..0x12, or 0x80 | a mod level's index), and a player's confirmed craft (0..8; 0xFF = backed out of craft select). round = the host's mission pick they belong to (CraftBarrier).
+std::vector<uint8_t> encode_pick(uint8_t round, uint8_t level);
+bool decode_pick(const uint8_t* data, size_t n, uint8_t* round, uint8_t* level);
 
-// The host browsing mission select: its cursor (level) and screen state (2 browse, 3 briefing, 4 exiting), sent on change so the client mirrors it live.
-std::vector<uint8_t> encode_browse(uint8_t level, uint8_t state);
-bool decode_browse(const uint8_t* data, size_t n, uint8_t* level, uint8_t* state);
+// The host browsing mission select: its cursor (level) and screen state (2 browse, 3 briefing, 4 exiting), sent on change so the client mirrors it live. round = the one its pick will start.
+std::vector<uint8_t> encode_browse(uint8_t round, uint8_t level, uint8_t state);
+bool decode_browse(const uint8_t* data, size_t n, uint8_t* round, uint8_t* level, uint8_t* state);
 
 // A player skipped a cutscene; the other side skips its own. scene = skip phase << 8 | skippable scenes entered in that phase (SkipShare).
 std::vector<uint8_t> encode_skip(uint16_t scene);
@@ -117,8 +117,8 @@ bool decode_skip(const uint8_t* data, size_t n, uint16_t* scene);
 // The client ended the mission briefing; the host confirms its own (the client then follows the host out).
 std::vector<uint8_t> encode_briefing_done();
 bool decode_briefing_done(const uint8_t* data, size_t n);
-std::vector<uint8_t> encode_ready(uint8_t craft);
-bool decode_ready(const uint8_t* data, size_t n, uint8_t* craft);
+std::vector<uint8_t> encode_ready(uint8_t round, uint8_t craft);
+bool decode_ready(const uint8_t* data, size_t n, uint8_t* round, uint8_t* craft);
 
 // Ghost co-op, host to client: the client's death took the last shared life, so it is out and spectates until the mission ends.
 std::vector<uint8_t> encode_out(uint8_t epoch);
@@ -152,6 +152,13 @@ std::vector<uint8_t> encode_hit(uint8_t epoch, uint16_t damage);
 bool decode_hit(const uint8_t* data, size_t n, uint8_t* epoch, uint16_t* damage);
 
 // Host -> client, reliable: the host's session rules (HOST SETTINGS), sent on connect and on every change.
+// Host to client, each time its mission select opens: the highest mission it reached, the ships it unlocked (kShip*) and its upgrades (kUpgradeMask bits), which the client gets for the session too.
+constexpr uint8_t kShipAll = 1;
+constexpr uint8_t kShipFalcon = 2;
+constexpr uint8_t kShipTie = 4;
+std::vector<uint8_t> encode_progress(uint8_t highest, uint8_t ships, uint32_t upgrades);
+bool decode_progress(const uint8_t* data, size_t n, uint8_t* highest, uint8_t* ships, uint32_t* upgrades);
+
 std::vector<uint8_t> encode_rules(bool friendly_fire);
 bool decode_rules(const uint8_t* data, size_t n, bool* friendly_fire);
 

@@ -145,7 +145,7 @@ Driven from `update_screen` (`src/video/rt64_render_context.cpp`) and the nav se
 | `ROGUESQ_CINE_FASTFWD` | 400 with any `BOOT_TARGET`, else 0 | Adds N to the submitted-frame counter (`0x8011A890`, +1 per `submitGfxFrame`) each present while the intro cutscene runs and its `gateCtr` (`0x800B0B28`) is below the end threshold (`cutscene[0x44]-0xA`). The intro completes through the game's own logic in seconds. |
 | `ROGUESQ_FORCE_DEMO` | unset | Pins `gGameSettings.demoId` (`0x80130B54`) = N (0-5) and its wrap counter (`0x80130B55`) = 0 every present, so attract mode plays and loops that demo. 0 = Mos Eisley, 1 = Jade Moon, 2 = Kile II, 3 = Taloraan, 4 = Fest, 5 = Trench Run (`dLevelByDemoId` `0x800CD404`). Example: `ROGUESQ_FORCE_DEMO=1 ROGUESQ_CINE_FASTFWD=200` reaches Jade Moon in about 2 min. |
 | `ROGUESQ_NAV_STEP_BUDGET` | 1200 | Presents per nav step; the sequencer gives up only once a step is past this and 20 s of wall time, so `ROGUESQ_SPEED` needs no raise. Raise for slow builds (e.g. `12000` for Linux Debug under WSL). |
-| `ROGUESQ_NAV_WATCH_CUTSCENES` | off | `1`: the nav sequencer presses nothing while a cutscene or opening crawl plays. |
+| `ROGUESQ_NAV_WATCH_CUTSCENES` | off | `1`: the nav sequencer presses nothing while a cutscene or opening crawl plays. `-HostWatch` with `-ClientWatch` checks that the co-op hangar launches both by itself. |
 | `ROGUESQ_NAV_BROWSE` | 0 | `<n>`: a co-op host's mission select first walks n levels past its target, a press as soon as the last one ends, then back to pick it (`run-mp.ps1 -HostBrowse`). |
 | `ROGUESQ_MOD_LEVEL` | unset | Set for you by `--boot-target=level:<id>` (also `hangar:` and `cutscene:`) when `<id>` is a mod level; the nav then picks the level's own SELECT LEVEL entry, so its briefing recording plays as for a player's pick (`[levels] playing <id>`). `<id>` of an installed mod level (a mod's levels.json): whenever its template plays (a `BOOT_TARGET` run, a replay of the template's recording), it plays as that mod level: its files, cutscenes, craft, medals and debrief. Logs the `[levels]` redirects. |
 
@@ -540,6 +540,7 @@ Test knobs used by `tools/debug/lockstep/run-mp.ps1` (flag in brackets):
 - `ROGUESQ_MP_TEST_HOST_SOLO=1` [-HostSolo] — the host ignores the client's world messages (damage, upgrades, pickups, triggers, shots, tow cable, hits, lives, out), spawns no puppet and runs no unit activation or streaming around the client, so its world plays as solo. With `-HostReplay` its hashes match the solo baseline.
 - `ROGUESQ_MP_TEST_CONTINUE=<polls>` [-HostContinue / -ClientContinue] — press continue that many polls into each debrief, to test the both-players hold.
 - `ROGUESQ_MP_TEST_LEAVE_WAIT=1` [-HostLeaveMenus] — the client holds in its first mission select's font setup until the host's leave arrives (up to 5 s), so the host leaving lands while the screen loads.
+- `ROGUESQ_MP_TEST_BACK_OUT=1` [-ClientBackOut] — the client backs out of its first craft select once the host picked, so both must launch together from the second.
 
 ## How to add a new debug trace
 

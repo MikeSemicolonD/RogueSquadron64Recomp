@@ -178,15 +178,50 @@ private:
     double pressing_since_s_ = -1.0;
 };
 
-// Craft select barrier: nobody leaves until both players picked; a player backing out (-1) re-arms it.
+// Whether mission round a comes after b (each mission the host picks is a round; the byte wraps).
+inline bool round_newer(uint8_t a, uint8_t b) { return (int8_t)(uint8_t)(a - b) > 0; }
+
+// Craft select barrier: nobody leaves until both players picked in the same round; a player backing out (-1) re-arms it.
 struct CraftBarrier {
     int local = -1;
     int remote = -1;
+    uint8_t round = 0;
+    uint8_t remote_round = 0;
+    bool remote_left = false;
+
+    // This side enters a round's craft select. The other player may already be in it: their pick or back-out of this round is kept.
+    void begin(uint8_t r);
     void pick(int craft) { local = craft; }
     void back() { local = -1; }
-    void on_remote(int craft) { remote = craft; }
-    bool released() const { return local >= 0 && remote >= 0; }
+
+    // False for a message from a round this side is past.
+    bool on_remote(int craft, uint8_t r = 0);
+    bool released() const { return local >= 0 && remote >= 0 && remote_round == round; }
+
+    // The other player is out of this round's craft select, so this side follows them.
+    bool left() const { return round_newer(remote_round, round) || (remote_round == round && remote_left); }
 };
+
+// The host's upgrades on loan to the client for one mission, in the settings word the game saves to the pilot when the mission is won. One the client picks up while it is on loan becomes its own.
+struct LentUpgrades {
+    uint32_t lent = 0;
+    bool collecting = false;
+
+    // Each takes the word and returns it changed. lend: mission start.
+    uint32_t lend(uint32_t word, uint32_t host);
+
+    // A pickup is about to set its bit: the loan steps aside so the bit shows, and settle (the next frame) puts the rest back.
+    uint32_t collect(uint32_t word);
+    uint32_t settle(uint32_t word);
+
+    // Mission end, before anything is saved.
+    uint32_t give_back(uint32_t word);
+};
+
+// The hangar's state byte (hangarCameraState): 1 pan in, 2 turning to another bay, 3 at rest, 4 the lower bay, 5 and up once it took the pick (6-7 fly out, 8 over).
+constexpr int kHangarTurning = 2;
+constexpr int kHangarAtRest = 3;
+inline bool hangar_took(int state) { return state >= 5; }
 
 // Shared player trigger volumes: both players count as one team, so an effect runs on the first enter and on the last exit; repeats and exits without an enter run nothing. Player 0 = this machine's craft, 1 = the other player.
 class TeamTriggers {

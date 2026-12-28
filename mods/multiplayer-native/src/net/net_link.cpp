@@ -906,6 +906,11 @@ void Link::run() {
             }
         }
 
+        // The host's one slot: a joiner that vanished mid-handshake would hold it for ENet's 30 s, longer than a join waits, so it gets the joiner's own limit.
+        if (cfg_.role == Role::Host && !connected_ && host->peers[0].state != ENET_PEER_STATE_DISCONNECTED) {
+            enet_peer_timeout(&host->peers[0], 0, 1000, 2000);
+        }
+
         std::vector<Out> due;
         {
             std::lock_guard<std::mutex> lock(mu_);

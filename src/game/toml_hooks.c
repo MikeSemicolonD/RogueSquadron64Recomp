@@ -3375,6 +3375,12 @@ void rs64_th_runModelViewerLoop_800CA4BC(uint8_t* rdram, recomp_context* ctx) {
     if (rs64_skip_any_cutscene()) ctx->r2 = 1;
 }
 
+// advanceMissionObjectiveStageWhenModeOne 0x800FBDFC: v0 is the respawn's step, about to be stored plus one.
+void rs64_th_advanceMissionObjectiveStageWhenModeOne_800FBDFC(uint8_t* rdram, recomp_context* ctx) {
+
+    if (ctx->r2 != 0) ctx->r2 -= 1;
+}
+
 // updateEffectObjectOrientationQuat 0x8004E1C0: reached only for the camera shot driving the view (flag 0x20), s2's +0xEC is its remaining hold. A skipped sequence runs it out every frame, so the game cuts through the chain to its own end.
 void rs64_th_updateEffectObjectOrientationQuat_8004E1C0(uint8_t* rdram, recomp_context* ctx) {
 

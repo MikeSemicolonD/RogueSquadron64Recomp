@@ -187,6 +187,70 @@ static void test_craft_barrier() {
     CHECK(!b.released() && b.local == -1);
 }
 
+static void test_craft_barrier_rounds() {
+    // A pick left over from a round both backed out of must not launch the next one alone.
+    CraftBarrier b;
+    b.begin(1);
+    CHECK(b.on_remote(3, 1));
+    b.begin(2);
+    b.pick(0);
+    CHECK(!b.released() && !b.left());
+    CHECK(!b.on_remote(3, 1));
+    CHECK(!b.released());
+    CHECK(b.on_remote(4, 2));
+    CHECK(b.released());
+
+    // A back-out of the last round that arrives late does not back this one out.
+    b.begin(3);
+    CHECK(!b.on_remote(-1, 2));
+    CHECK(!b.left());
+
+    // The partner picked, or backed out, while this side still loads the hangar.
+    CraftBarrier early;
+    CHECK(early.on_remote(2, 1));
+    early.begin(1);
+    CHECK(!early.left());
+    early.pick(0);
+    CHECK(early.released());
+    CHECK(early.on_remote(-1, 2));
+    early.begin(2);
+    CHECK(early.left());
+
+    // The partner is a round ahead: this side leaves the old hangar, and their pick waits for it in the new one.
+    CHECK(early.on_remote(5, 3));
+    early.pick(0);
+    CHECK(early.left() && !early.released());
+    early.begin(3);
+    early.pick(0);
+    CHECK(early.released());
+
+    // The round byte wraps.
+    CHECK(round_newer(0, 255) && !round_newer(255, 0) && !round_newer(7, 7));
+}
+
+static void test_lent_upgrades() {
+    // The client owns 0x200, the host 0x200 and 0xC00; 0x1 stands for the word's other bits.
+    LentUpgrades u;
+    CHECK(u.lend(0x201, 0xE00) == 0xE01 && u.lent == 0xC00);
+    CHECK(u.settle(0xE01) == 0xE01);
+    CHECK(u.give_back(0xE01) == 0x201 && u.lent == 0);
+
+    // Picking up one on loan (0x400) keeps it, and the other stays usable until the mission ends.
+    CHECK(u.lend(0x201, 0xE00) == 0xE01);
+    CHECK(u.collect(0xE01) == 0x201);
+    CHECK(u.settle(0x601) == 0xE01 && u.lent == 0x800);
+    CHECK(u.give_back(0xE01) == 0x601);
+
+    // The mission ends on the pickup's own frame.
+    CHECK(u.lend(0x201, 0xE00) == 0xE01 && u.collect(0xE01) == 0x201);
+    CHECK(u.give_back(0x601) == 0x601);
+}
+
+static void test_hangar_took() {
+    CHECK(!hangar_took(0) && !hangar_took(1) && !hangar_took(kHangarTurning) && !hangar_took(kHangarAtRest) && !hangar_took(4));
+    CHECK(hangar_took(5) && hangar_took(8));
+}
+
 static void test_puppet_model() {
     CHECK(puppet_model(0) == 0);
     CHECK(puppet_model(1) == 1);
@@ -845,6 +909,9 @@ int main() {
     test_glider_angles_round_trip();
     test_craft_frame_round_trip();
     test_craft_barrier();
+    test_craft_barrier_rounds();
+    test_hangar_took();
+    test_lent_upgrades();
     test_browse_report();
     test_hud_message();
     test_interp_puppet_midpoint_and_extrapolation();

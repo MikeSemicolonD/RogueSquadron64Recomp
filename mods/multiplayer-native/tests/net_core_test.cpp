@@ -669,41 +669,42 @@ static void test_address_editor_saved_hostname() {
 }
 
 static void test_browse() {
-    const std::vector<uint8_t> b = encode_browse(4, 3);
+    const std::vector<uint8_t> b = encode_browse(7, 4, 3);
     CHECK(message_type(b.data(), b.size()) == (uint8_t)Msg::Browse);
-    uint8_t level = 0, state = 0;
-    CHECK(decode_browse(b.data(), b.size(), &level, &state) && level == 4 && state == 3);
-    CHECK(!decode_browse(b.data(), b.size() - 1, &level, &state));
-    const std::vector<uint8_t> bad_state = encode_browse(1, 9);
-    CHECK(!decode_browse(bad_state.data(), bad_state.size(), &level, &state));
-    const std::vector<uint8_t> bad_level = encode_browse(0x13, 2);
-    CHECK(!decode_browse(bad_level.data(), bad_level.size(), &level, &state));
+    uint8_t round = 0, level = 0, state = 0;
+    CHECK(decode_browse(b.data(), b.size(), &round, &level, &state) && level == 4 && state == 3 && round == 7);
+    CHECK(!decode_browse(b.data(), b.size() - 1, &round, &level, &state));
+    const std::vector<uint8_t> bad_state = encode_browse(7, 1, 9);
+    CHECK(!decode_browse(bad_state.data(), bad_state.size(), &round, &level, &state));
+    const std::vector<uint8_t> bad_level = encode_browse(7, 0x13, 2);
+    CHECK(!decode_browse(bad_level.data(), bad_level.size(), &round, &level, &state));
 
     // A mod level's entry goes as 0x80 | its index.
-    const std::vector<uint8_t> mod = encode_browse(0x81, 2);
-    CHECK(decode_browse(mod.data(), mod.size(), &level, &state) && level == 0x81);
-    const std::vector<uint8_t> bad_mod = encode_browse(0xFF, 2);
-    CHECK(!decode_browse(bad_mod.data(), bad_mod.size(), &level, &state));
+    const std::vector<uint8_t> mod = encode_browse(7, 0x81, 2);
+    CHECK(decode_browse(mod.data(), mod.size(), &round, &level, &state) && level == 0x81);
+    const std::vector<uint8_t> bad_mod = encode_browse(7, 0xFF, 2);
+    CHECK(!decode_browse(bad_mod.data(), bad_mod.size(), &round, &level, &state));
 }
 
 static void test_pick_and_ready() {
-    const std::vector<uint8_t> p = encode_pick(2);
+    const std::vector<uint8_t> p = encode_pick(7, 2);
     CHECK(message_type(p.data(), p.size()) == (uint8_t)Msg::Pick);
+    uint8_t round = 0;
     uint8_t v = 0xAA;
-    CHECK(decode_pick(p.data(), p.size(), &v) && v == 2);
-    CHECK(!decode_pick(p.data(), p.size() - 1, &v));
-    const std::vector<uint8_t> bad = encode_pick(0x13);
-    CHECK(!decode_pick(bad.data(), bad.size(), &v));
-    const std::vector<uint8_t> mod = encode_pick(0x80);
-    CHECK(decode_pick(mod.data(), mod.size(), &v) && v == 0x80);
-    const std::vector<uint8_t> r = encode_ready(8);
+    CHECK(decode_pick(p.data(), p.size(), &round, &v) && v == 2 && round == 7);
+    CHECK(!decode_pick(p.data(), p.size() - 1, &round, &v));
+    const std::vector<uint8_t> bad = encode_pick(7, 0x13);
+    CHECK(!decode_pick(bad.data(), bad.size(), &round, &v));
+    const std::vector<uint8_t> mod = encode_pick(7, 0x80);
+    CHECK(decode_pick(mod.data(), mod.size(), &round, &v) && v == 0x80);
+    const std::vector<uint8_t> r = encode_ready(7, 8);
     CHECK(message_type(r.data(), r.size()) == (uint8_t)Msg::Ready);
-    CHECK(decode_ready(r.data(), r.size(), &v) && v == 8);
-    const std::vector<uint8_t> back = encode_ready(0xFF);
-    CHECK(decode_ready(back.data(), back.size(), &v) && v == 0xFF);
-    const std::vector<uint8_t> nine = encode_ready(9);
-    CHECK(!decode_ready(nine.data(), nine.size(), &v));
-    CHECK(!decode_ready(p.data(), p.size(), &v));
+    CHECK(decode_ready(r.data(), r.size(), &round, &v) && v == 8 && round == 7);
+    const std::vector<uint8_t> back = encode_ready(7, 0xFF);
+    CHECK(decode_ready(back.data(), back.size(), &round, &v) && v == 0xFF);
+    const std::vector<uint8_t> nine = encode_ready(7, 9);
+    CHECK(!decode_ready(nine.data(), nine.size(), &round, &v));
+    CHECK(!decode_ready(p.data(), p.size(), &round, &v));
 }
 
 static void test_address_editor_input() {
@@ -837,6 +838,15 @@ static void test_hit_and_rules_messages() {
     const std::vector<uint8_t> off = encode_rules(false);
     CHECK(decode_rules(off.data(), off.size(), &ff) && !ff);
     CHECK(!decode_rules(h.data(), h.size(), &ff));
+    const std::vector<uint8_t> p = encode_progress(15, kShipFalcon | kShipTie, 0x10200);
+    CHECK(message_type(p.data(), p.size()) == (uint8_t)Msg::Progress);
+    uint8_t highest = 0, ships = 0;
+    uint32_t upgrades = 0;
+    CHECK(decode_progress(p.data(), p.size(), &highest, &ships, &upgrades) && highest == 15 && ships == 6 && upgrades == 0x10200);
+    const std::vector<uint8_t> bad_ships = encode_progress(15, 8, 0);
+    CHECK(!decode_progress(bad_ships.data(), bad_ships.size(), &highest, &ships, &upgrades));
+    const std::vector<uint8_t> bad_upgrades = encode_progress(15, 0, 0x80000);
+    CHECK(!decode_progress(bad_upgrades.data(), bad_upgrades.size(), &highest, &ships, &upgrades));
     CHECK(!handshake_message((uint8_t)Msg::Hit) && !handshake_message((uint8_t)Msg::Rules));
 }
 

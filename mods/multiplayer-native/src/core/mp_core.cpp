@@ -507,6 +507,67 @@ int browse_report(int state, uint32_t result) {
     return (state == 4 && result == 0xFFFFFEu) ? 2 : state;
 }
 
+uint32_t LentUpgrades::lend(uint32_t word, uint32_t host)
+{
+
+    lent = host & ~word;
+    collecting = false;
+    return word | lent;
+}
+
+uint32_t LentUpgrades::collect(uint32_t word)
+{
+
+    collecting = true;
+    return word & ~lent;
+}
+
+uint32_t LentUpgrades::settle(uint32_t word)
+{
+
+    if (!collecting)
+    {
+        return word;
+    }
+
+    collecting = false;
+    lent &= ~word;
+    return word | lent;
+}
+
+uint32_t LentUpgrades::give_back(uint32_t word)
+{
+
+    word = settle(word) & ~lent;
+    lent = 0;
+    return word;
+}
+
+void CraftBarrier::begin(uint8_t r) {
+
+    local = -1;
+    round = r;
+
+    if (remote_round != r && !round_newer(remote_round, r)) {
+        remote = -1;
+        remote_left = false;
+    }
+}
+
+bool CraftBarrier::on_remote(int craft, uint8_t r)
+{
+
+    if (round_newer(round, r))
+    {
+        return false;
+    }
+
+    remote = craft;
+    remote_round = r;
+    remote_left = craft < 0;
+    return true;
+}
+
 bool TeamTriggers::on_edge(int player, uint16_t event, bool enter) {
 
     const uint8_t bit = (uint8_t)(1u << (player & 1));

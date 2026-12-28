@@ -3113,6 +3113,12 @@ func = "runModelViewerLoop"
 before_vram = 0x800CA4BC
 text = '{ rs64_th_runModelViewerLoop_800CA4BC(rdram, ctx); }'
 
+# The death music's end moves a respawn on from its first step only. Later (the 7 s limit already moved it on) it would count past the last step, and the respawn would never finish.
+[[patches.hook]]
+func = "advanceMissionObjectiveStageWhenModeOne"
+before_vram = 0x800FBDFC
+text = '{ rs64_th_advanceMissionObjectiveStageWhenModeOne_800FBDFC(rdram, ctx); }'
+
 # B (fire) skips a cutscene and the opening crawl too: andi $v0, $v0, 0x9000 (A|START) becomes 0xD000.
 [[patches.instruction]]
 func = "cinematicLoopBody"

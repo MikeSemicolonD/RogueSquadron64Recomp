@@ -328,6 +328,17 @@ void lobby_poll()
         s.lobby.set_local_mods(rs64::mp::gameplay_mods());
         s.lobby.on_connected(now);
         s.session_ff = s.player == 0 && s.friendly_fire;
+
+        // Both sides count mission rounds from the connection.
+        s.round = 0;
+        s.host_round = 0;
+        s.host_highest = 0;
+        s.host_ships = 0;
+        s.host_upgrades = 0;
+        s.craft = rs64::ls::CraftBarrier{};
+        s.host_pick = -1;
+        s.host_cursor = -1;
+        s.host_state = 0;
     }
 
     s.was_connected = c;
@@ -672,6 +683,11 @@ void drain()
                 fprintf(stderr, "[ghost] peer in mission\n");
                 s.peer_arrived = true;
 
+                // The mission is over here: its result, sent before they were in it, ends theirs too, so both meet at the debrief.
+                if (s.player == 0 && s.ended_result >= 0) {
+                    s.link.send(rs64::net::encode_result(s.epoch, (uint8_t)s.ended_result), true);
+                }
+
                 // Whatever this side destroyed or picked up before the peer arrived goes over again.
                 s.resync = true;
                 s.upgrades_shared = 0;
@@ -865,6 +881,19 @@ void drain()
 
             break;
         }
+        case rs64::net::Msg::Progress: {
+            uint8_t highest = 0, ships = 0;
+            uint32_t upgrades = 0;
+
+            if (s.player == 1 && rs64::net::decode_progress(m.data(), m.size(), &highest, &ships, &upgrades))
+            {
+                s.host_upgrades = upgrades;
+                s.host_highest = highest;
+                s.host_ships = ships;
+            }
+
+            break;
+        }
         case rs64::net::Msg::Rules: {
             bool ff = false;
 
@@ -958,10 +987,12 @@ void drain()
             break;
         }
         case rs64::net::Msg::Browse: {
-            uint8_t level = 0, state = 0;
+            uint8_t round = 0, level = 0, state = 0;
 
-            if (s.player == 1 && rs64::net::decode_browse(m.data(), m.size(), &level, &state))
+            // One for the mission this side already followed came late.
+            if (s.player == 1 && rs64::net::decode_browse(m.data(), m.size(), &round, &level, &state) && rs64::ls::round_newer(round, s.round))
             {
+                s.host_round = round;
                 s.host_cursor = level;
                 s.host_state = state;
             }
@@ -969,31 +1000,27 @@ void drain()
             break;
         }
         case rs64::net::Msg::Ready: {
-            uint8_t craft = 0;
+            uint8_t round = 0, craft = 0;
 
-            if (rs64::net::decode_ready(m.data(), m.size(), &craft))
+            if (rs64::net::decode_ready(m.data(), m.size(), &round, &craft) && s.craft.on_remote(craft == 0xFF ? -1 : craft, round))
             {
-                s.craft.on_remote(craft == 0xFF ? -1 : craft);
-
                 if (craft != 0xFF) {
                     s.remote_craft = craft;
                     s.remote_ship.clear();
-                } else if (s.in_hangar && !s.left_sent) {
-                    // They went back to mission select: follow them there.
-                    s.follow_out = true;
-                    s.release_cool = 0;
                 }
 
-                fprintf(stderr, "[lobby] partner %s\n", craft == 0xFF ? "left craft select" : "picked a craft");
+                fprintf(stderr, "[lobby] partner %s (round %u, here %u)\n", craft == 0xFF ? "left craft select" : "picked a craft", round, s.craft.round);
             }
 
             break;
         }
         case rs64::net::Msg::Pick: {
-            uint8_t level = 0;
+            uint8_t round = 0, level = 0;
 
-            if (s.player == 1 && rs64::net::decode_pick(m.data(), m.size(), &level))
+            // This side may have followed the host's exit (BROWSE state 4) before its PICK arrived.
+            if (s.player == 1 && rs64::net::decode_pick(m.data(), m.size(), &round, &level) && rs64::ls::round_newer(round, s.round))
             {
+                s.host_round = round;
                 s.host_pick = level;
 
                 fprintf(stderr, "[lobby] host picked level %u\n", level);
@@ -1508,11 +1535,14 @@ extern "C" void rs64_ghost_mission_init(uint8_t* rdram, recomp_context* ctx)
 
     Ghost& s = g();
     s.rdram = rdram;
+    rs64_lobby_return_progress(rdram);
+    rs64_ghost_return_upgrades(rdram);
     rs64_ghost_hud_reset();
     s.in_session = false;
     s.session_level = -1;
     s.pending_result = -1;
     s.host_result = -1;
+    s.ended_result = -1;
     s.allow_transition = -1;
     s.end_clips_open = false;
     s.end_clips_sent = 0;
@@ -1521,17 +1551,13 @@ extern "C" void rs64_ghost_mission_init(uint8_t* rdram, recomp_context* ctx)
 
     const bool ghost = rs64_ghost_mode() && !demo_active(rdram);
 
-    // Queued messages first, so a PICK or READY that arrived late is cleared with the round below.
     if (ghost) {
         drain();
     }
 
-    // The menus' round state ends here on every path (a mission played alone included): a late PICK or READY belongs to the round that just ended.
-    s.craft = rs64::ls::CraftBarrier{};
+    // The menus' round state ends here on every path (a mission played alone included). Messages of the next round, from a partner already past this mission, are kept.
+    s.craft.back();
     s.debrief = rs64::ls::CraftBarrier{};
-    s.host_pick = -1;
-    s.host_cursor = -1;
-    s.host_state = 0;
     s.in_hangar = false;
     s.follow_out = false;
     s.lives_seen = -1;
@@ -1617,7 +1643,7 @@ extern "C" void rs64_ghost_mission_init(uint8_t* rdram, recomp_context* ctx)
 
         // Scripted sessions (ROGUESQ_MP) skip craft select, so the host learns this player's craft here, ahead of the presence it waits for and before its puppet's model loads.
         if (!rs64_lobby_menu_session()) {
-            s.link.send(rs64::net::encode_ready((uint8_t)running.craft), true);
+            s.link.send(rs64::net::encode_ready(s.round, (uint8_t)running.craft), true);
         }
 
         fprintf(stderr, "[ghost] level %u, craft here %u, host's craft %u\n", running.level, running.craft, h.craft);
@@ -1675,6 +1701,13 @@ extern "C" void rs64_ghost_mission_init(uint8_t* rdram, recomp_context* ctx)
     s.upgrades_base = -1;
     s.upgrades_shared = 0;
     s.upgrades_in = 0;
+
+    if (s.player == 1 && s.host_upgrades) {
+        ww(rdram, kSettingsWord, s.upgrades_lent.lend(rw(rdram, kSettingsWord), s.host_upgrades));
+
+        fprintf(stderr, "[ghost] the host's upgrades for this mission: +%05X\n", s.upgrades_lent.lent);
+    }
+
     s.pickups_forced.clear();
     s.pickups_mine.clear();
     s.team_triggers.reset();
@@ -1714,6 +1747,7 @@ extern "C" void rs64_ghost_mission_end(uint8_t* rdram)
 {
 
     Ghost& s = g();
+    rs64_ghost_return_upgrades(rdram);
 
     if (!s.in_session)
     {
@@ -1726,6 +1760,7 @@ extern "C" void rs64_ghost_mission_end(uint8_t* rdram)
 
     if (s.player == 0) {
         s.link.send(rs64::net::encode_result(s.epoch, result), true);
+        s.ended_result = result;
     }
 
     s.link.send(rs64::net::encode_presence(s.epoch, 0), true);

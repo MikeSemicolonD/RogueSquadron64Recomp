@@ -68,7 +68,7 @@ uint8_t message_type(const uint8_t* data, size_t n)
         return data[1];
     }
 
-    if (data[0] != kProtocol || data[1] < 1 || data[1] > (uint8_t)Msg::Mods)
+    if (data[0] != kProtocol || data[1] < 1 || data[1] > (uint8_t)Msg::Progress)
     {
         return 0;
     }
@@ -662,54 +662,58 @@ static bool level_entry_ok(uint8_t l) {
     return l <= 0x12 || (l >= 0x80 && l < 0x80 + 0x1E);
 }
 
-std::vector<uint8_t> encode_pick(uint8_t level) { return encode_fields(Msg::Pick, (uint8_t)0, level); }
+std::vector<uint8_t> encode_pick(uint8_t round, uint8_t level) { return encode_fields(Msg::Pick, round, level); }
 
-bool decode_pick(const uint8_t* data, size_t n, uint8_t* level)
+bool decode_pick(const uint8_t* data, size_t n, uint8_t* round, uint8_t* level)
 {
 
-    uint8_t e = 0;
+    uint8_t r = 0;
     uint8_t l = 0;
 
-    if (!decode_fields(data, n, Msg::Pick, &e, &l) || !level_entry_ok(l))
+    if (!decode_fields(data, n, Msg::Pick, &r, &l) || !level_entry_ok(l))
     {
         return false;
     }
 
+    *round = r;
     *level = l;
     return true;
 }
 
-std::vector<uint8_t> encode_browse(uint8_t level, uint8_t state) { return encode_fields(Msg::Browse, level, state); }
+std::vector<uint8_t> encode_browse(uint8_t round, uint8_t level, uint8_t state) { return encode_fields(Msg::Browse, round, level, state); }
 
-bool decode_browse(const uint8_t* data, size_t n, uint8_t* level, uint8_t* state)
+bool decode_browse(const uint8_t* data, size_t n, uint8_t* round, uint8_t* level, uint8_t* state)
 {
 
+    uint8_t r = 0;
     uint8_t l = 0;
     uint8_t st = 0;
 
-    if (!decode_fields(data, n, Msg::Browse, &l, &st) || !level_entry_ok(l) || st > 4)
+    if (!decode_fields(data, n, Msg::Browse, &r, &l, &st) || !level_entry_ok(l) || st > 4)
     {
         return false;
     }
 
+    *round = r;
     *level = l;
     *state = st;
     return true;
 }
 
-std::vector<uint8_t> encode_ready(uint8_t craft) { return encode_fields(Msg::Ready, (uint8_t)0, craft); }
+std::vector<uint8_t> encode_ready(uint8_t round, uint8_t craft) { return encode_fields(Msg::Ready, round, craft); }
 
-bool decode_ready(const uint8_t* data, size_t n, uint8_t* craft)
+bool decode_ready(const uint8_t* data, size_t n, uint8_t* round, uint8_t* craft)
 {
 
-    uint8_t e = 0;
+    uint8_t r = 0;
     uint8_t c = 0;
 
-    if (!decode_fields(data, n, Msg::Ready, &e, &c) || (c > 8 && c != 0xFF))
+    if (!decode_fields(data, n, Msg::Ready, &r, &c) || (c > 8 && c != 0xFF))
     {
         return false;
     }
 
+    *round = r;
     *craft = c;
     return true;
 }
@@ -790,6 +794,26 @@ std::vector<uint8_t> encode_hit(uint8_t epoch, uint16_t damage) { return encode_
 bool decode_hit(const uint8_t* data, size_t n, uint8_t* epoch, uint16_t* damage)
 {
     return decode_fields(data, n, Msg::Hit, epoch, damage);
+}
+
+std::vector<uint8_t> encode_progress(uint8_t highest, uint8_t ships, uint32_t upgrades) { return encode_fields(Msg::Progress, highest, ships, upgrades); }
+
+bool decode_progress(const uint8_t* data, size_t n, uint8_t* highest, uint8_t* ships, uint32_t* upgrades)
+{
+
+    uint8_t h = 0;
+    uint8_t s = 0;
+    uint32_t u = 0;
+
+    if (!decode_fields(data, n, Msg::Progress, &h, &s, &u) || h > 0x20 || s > (kShipAll | kShipFalcon | kShipTie) || (u & ~kUpgradeMask) != 0)
+    {
+        return false;
+    }
+
+    *highest = h;
+    *ships = s;
+    *upgrades = u;
+    return true;
 }
 
 std::vector<uint8_t> encode_rules(bool friendly_fire) { return encode_fields(Msg::Rules, (uint8_t)(friendly_fire ? 1 : 0)); }

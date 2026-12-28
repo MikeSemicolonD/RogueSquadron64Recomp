@@ -1,6 +1,7 @@
 #include "net/net_core.h"
 #include "net/net_link.h"
 #include "check.h"
+#include <enet6/enet.h>
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
@@ -248,6 +249,35 @@ static void test_kick() {
     second.stop();
 }
 
+// A joiner that vanishes mid-handshake (its reply lost, or the game closed) leaves the host's only peer slot half open: the next join must still get in well before it gives up (Lobby::kJoinTimeoutMs).
+static void test_abandoned_join() {
+    using clock = std::chrono::steady_clock;
+    Link host;
+    CHECK(host.start(LinkConfig{Role::Host, "127.0.0.1", 27168}));
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+
+    ENetAddress addr = {};
+    CHECK(enet_address_set_host(&addr, ENET_ADDRESS_TYPE_IPV4, "127.0.0.1") == 0);
+    addr.port = 27168;
+    ENetHost* gone = enet_host_create(ENET_ADDRESS_TYPE_IPV4, nullptr, 1, 2, 0, 0);
+    CHECK(gone && enet_host_connect(gone, &addr, 2, 0));
+    enet_host_flush(gone);
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    enet_host_destroy(gone);
+
+    Link client;
+    CHECK(client.start(LinkConfig{Role::Client, "127.0.0.1", 27168}));
+    const auto t0 = clock::now();
+    while (!(host.connected() && client.connected()) && clock::now() - t0 < std::chrono::seconds(40)) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    const double took = std::chrono::duration<double>(clock::now() - t0).count();
+    printf("join after an abandoned one: %.1f s\n", took);
+    CHECK(took < 8.0);
+    client.stop();
+    host.stop();
+}
+
 int main() {
 #ifdef _WIN32
     // Report failed checks on stderr instead of the Debug CRT's modal dialog.
@@ -257,6 +287,7 @@ int main() {
     test_external_transport();
     test_sealed_session();
     test_kick();
+    test_abandoned_join();
     using clock = std::chrono::steady_clock;
     constexpr int kLossPct = 20;
     Link host;

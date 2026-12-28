@@ -1,16 +1,20 @@
 # Ghost co-op pair (run-mp.ps1) on every level's solo recording, both sides flying it, then a summary of how each mission ended.
-# Usage: .\tools\debug\lockstep\run-mp-levels.ps1 [-Mode sweep|deaths|complete] [-Levels 0,16] [-Tag mplv] [-Speed 4] [-Binary .\build\Release\RogueSquadron64Recomp.exe]
+# Usage: .\tools\debug\lockstep\run-mp-levels.ps1 [-Mode sweep|deaths|complete|lobby] [-Levels 0,16] [-Tag mplv] [-Speed 4] [-Port 27064] [-Binary .\build\Release\RogueSquadron64Recomp.exe]
 #   sweep:    both sides invincible; the host ends the mission (success) when its recording runs out, in case co-op drift kept it from finishing.
 #   deaths:   the host invincible, the client shot down at 20/35/50% of the recording (the host's puppet dies and respawns each time), then the host fails the mission at 65%;
 #             passes only when each death was ruled on (a life spent, or out on a level without lives), nothing faulted and the client ends on the host's result.
 #   complete: the host replays its recording as a solo replay does and ignores the client's world messages (run-mp.ps1 -HostReplay -HostSolo), the client invincible, no scripted end;
 #             passes only when the host's mission ends in success, so a level that fails shows where the puppet alone still changes the mission.
+#   lobby:    through the real menus, nobody pressing anything after the craft picks: hangar, mission, a scripted success at frame 200, both continue the debrief;
+#             passes only when both sides flew the mission, ended it in success and are back on mission select.
+# Runs side by side need their own -Tag and -Port.
 # Otherwise a side passes when its mission end reaches a front-end screen; writes logs\mp\<tag>-<mode>-summary.csv and exits 1 if any level fails.
 param(
-    [ValidateSet("sweep", "deaths", "complete")][string]$Mode = "sweep",
+    [ValidateSet("sweep", "deaths", "complete", "lobby")][string]$Mode = "sweep",
     [int[]]$Levels = 0..18,
     [string]$Tag = "mplv",
     [int]$Speed = 4,
+    [int]$Port = 27064,
     [string]$Binary = ".\build\Release\RogueSquadron64Recomp.exe",
     [int]$Timeout = 900
 )
@@ -26,12 +30,14 @@ foreach ($level in $Levels) {
     $frames = [int]((Get-Content $rec.FullName -Tail 1) -split " ")[0] + 1
     $pad = $rec.FullName.Substring($root.Length + 1)
     $run = "$Tag-$Mode-{0:D2}" -f $level
-    $runArgs = @{ Tag = $run; HostPad = $pad; ClientPad = $pad; Speed = $Speed; Binary = $Binary; Timeout = $Timeout; HostInvincible = $true; TestLives = 9 }
+    $runArgs = @{ Tag = $run; HostPad = $pad; ClientPad = $pad; Speed = $Speed; Binary = $Binary; Timeout = $Timeout; Port = $Port; HostInvincible = $true; TestLives = 9 }
     if ($Mode -eq "complete") {
         $runArgs.Remove("HostInvincible")
         $runArgs.ClientInvincible = $true
         $runArgs.HostReplay = $true
         $runArgs.HostSolo = $true
+    } elseif ($Mode -eq "lobby") {
+        $runArgs += @{ Lobby = $true; Level = $level; TestUnlock = 18; HostWatch = $true; ClientWatch = $true; HostSkipCrawl = $true; ClientInvincible = $true; TestEnd = "200:1"; HostContinue = 60; ClientContinue = 120 }
     } elseif ($Mode -eq "sweep") {
         $runArgs.ClientInvincible = $true
         $runArgs.TestEnd = "${frames}:1"
@@ -59,6 +65,10 @@ foreach ($level in $Levels) {
         $faulted = Select-String -Path (Join-Path $root "logs\mp\$run\*\run.log") -Pattern "SEH caught|Access violation" -Quiet
         $handled = Select-String -Path $clientLog -Pattern "life lost \(sent to host\)|out, spectating" -Quiet
         $ok = $ok -and -not $faulted -and $handled -and $clientResult -eq $hostResult
+    }
+    if ($Mode -eq "lobby") {
+        $back = "host", "client" | Where-Object { (Get-Content (Join-Path $root "logs\mp\$run\$_\run.log") -Raw) -match "(?s)\[ghost\] mission ended.*\[gamestate\] -> menu\.level_select" }
+        $ok = $ok -and $hostResult -eq 1 -and $clientResult -eq 1 -and @($back).Count -eq 2
     }
     $rows += [pscustomobject]@{ level = $level; recording = $rec.Name; host_result = $hostResult; client_result = $clientResult; host = $end.host; client = $end.client; result = $(if ($ok) { "ok" } else { "FAIL" }) }
 }
