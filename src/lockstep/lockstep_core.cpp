@@ -312,6 +312,10 @@ float dequantize_throttle(uint8_t q) {
     return (q == 0xFF) ? -1.0f : (float)q / 254.0f;
 }
 
+bool hash_due(uint32_t frame, uint32_t hz) {
+    return frame % std::max(hz / 30u, 1u) == 0;
+}
+
 uint64_t fnv1a(const uint8_t* data, size_t n, uint64_t h) {
 
     for (size_t i = 0; i < n; ++i) {

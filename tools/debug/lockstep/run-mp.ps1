@@ -106,6 +106,9 @@ param(
     [int]$EndHang = 60,
     # The host replays -HostPad as a solo replay does (its seed, audio answers and display settings) and writes host\host.replay.hash, to compare with the recording's .hash baseline.
     [switch]$HostReplay,
+    # Each side's mission logic rate (30-240) instead of 30; its recording then holds each input for a 30 Hz step. Run at -Speed 1.
+    [int]$HostHz = 0,
+    [int]$ClientHz = 0,
     # The host ignores the client's world messages (damage, triggers, pickups, shots, hits, lives), so its world plays as its solo recording did.
     [switch]$HostSolo,
     # Lobby runs: the host quits (sending BYE) while the client's mission select loads; passes if the client gets back to the main menu without a fault.
@@ -120,7 +123,7 @@ $out = Join-Path $root "logs\mp\$Tag"
 if ($Split -or $ClientPage -or $HostPage) { $ClientLive = $true }
 if ($HostLeaveMenus) { $Lobby = [switch]$true }
 $claim = Join-Path $out "claim"
-$vars = "ROGUESQ_MCP_PORT", "ROGUESQ_WIDESCREEN", "ROGUESQ_INPUT_CLAIM", "ROGUESQ_MP","ROGUESQ_MP_ADDR", "ROGUESQ_MP_PORT", "ROGUESQ_MP_PAD", "ROGUESQ_MP_SIM_LATENCY_MS", "ROGUESQ_MP_SIM_LOSS_PCT", "ROGUESQ_MP_SIM_JITTER_MS", "ROGUESQ_BOOT_TARGET", "ROGUESQ_FAKE_CONTROLLER", "ROGUESQ_AUDIO_GAIN", "ROGUESQ_SPEED", "ROGUESQ_NAV_STEP_BUDGET", "ROGUESQ_COOP_LOCAL", "ROGUESQ_LS_PAD2_REPLAY", "ROGUESQ_LS_REPLAY", "ROGUESQ_LS_RECORD", "ROGUESQ_GHOST_TRACE", "ROGUESQ_MP_TEST","ROGUESQ_WINDOW_POS", "ROGUESQ_MP_TEST_LIVES", "ROGUESQ_MP_TEST_VERSION", "ROGUESQ_NET_CONFIG", "ROGUESQ_MP_TEST_UNLOCK", "ROGUESQ_MP_TEST_TRIGGER_SOLO", "ROGUESQ_MP_TEST_ALLCRAFT", "ROGUESQ_NAV_WATCH_CUTSCENES", "ROGUESQ_MP_TEST_NO_SKIP_SHARE", "ROGUESQ_MP_UPNP", "ROGUESQ_FULLSCREEN", "ROGUESQ_RT_LIGHTS", "ROGUESQ_RT_SHADOWS", "ROGUESQ_RT_FOG_SHAFTS", "ROGUESQ_MP_RELAY", "ROGUESQ_INPUT_SEQ", "ROGUESQ_INPUT_DELAY", "ROGUESQ_MP_TEST_SKIP_CRAWL", "ROGUESQ_MP_TEST_CONTINUE", "ROGUESQ_MP_TEST_JOIN_PIN", "ROGUESQ_NAV_BROWSE", "ROGUESQ_LOG_GAMESTATE", "ROGUESQ_UNFOCUSED", "ROGUESQ_LS_HASH_OUT", "ROGUESQ_MP_TEST_HOST_REPLAY", "ROGUESQ_MP_TEST_HOST_SOLO", "ROGUESQ_LS_KEEP_RUNNING", "ROGUESQ_MP_TEST_LEAVE_WAIT", "ROGUESQ_MP_TEST_BACK_OUT", "ROGUESQ_CHEATS", "ROGUESQ_MP_TEST_ANY_MODS"
+$vars = "ROGUESQ_MCP_PORT", "ROGUESQ_WIDESCREEN", "ROGUESQ_INPUT_CLAIM", "ROGUESQ_MP","ROGUESQ_MP_ADDR", "ROGUESQ_MP_PORT", "ROGUESQ_MP_PAD", "ROGUESQ_MP_SIM_LATENCY_MS", "ROGUESQ_MP_SIM_LOSS_PCT", "ROGUESQ_MP_SIM_JITTER_MS", "ROGUESQ_BOOT_TARGET", "ROGUESQ_FAKE_CONTROLLER", "ROGUESQ_AUDIO_GAIN", "ROGUESQ_SPEED", "ROGUESQ_NAV_STEP_BUDGET", "ROGUESQ_COOP_LOCAL", "ROGUESQ_LS_PAD2_REPLAY", "ROGUESQ_LS_REPLAY", "ROGUESQ_LS_RECORD", "ROGUESQ_GHOST_TRACE", "ROGUESQ_MP_TEST","ROGUESQ_WINDOW_POS", "ROGUESQ_WINDOW_SIZE", "ROGUESQ_GAME_HZ", "ROGUESQ_MP_TEST_LIVES", "ROGUESQ_MP_TEST_VERSION", "ROGUESQ_NET_CONFIG", "ROGUESQ_MP_TEST_UNLOCK", "ROGUESQ_MP_TEST_TRIGGER_SOLO", "ROGUESQ_MP_TEST_ALLCRAFT", "ROGUESQ_NAV_WATCH_CUTSCENES", "ROGUESQ_MP_TEST_NO_SKIP_SHARE", "ROGUESQ_MP_UPNP", "ROGUESQ_FULLSCREEN", "ROGUESQ_RT_LIGHTS", "ROGUESQ_RT_SHADOWS", "ROGUESQ_RT_FOG_SHAFTS", "ROGUESQ_MP_RELAY", "ROGUESQ_INPUT_SEQ", "ROGUESQ_INPUT_DELAY", "ROGUESQ_MP_TEST_SKIP_CRAWL", "ROGUESQ_MP_TEST_CONTINUE", "ROGUESQ_MP_TEST_JOIN_PIN", "ROGUESQ_NAV_BROWSE", "ROGUESQ_LOG_GAMESTATE", "ROGUESQ_UNFOCUSED", "ROGUESQ_LS_HASH_OUT", "ROGUESQ_MP_TEST_HOST_REPLAY", "ROGUESQ_MP_TEST_HOST_SOLO", "ROGUESQ_LS_KEEP_RUNNING", "ROGUESQ_MP_TEST_LEAVE_WAIT", "ROGUESQ_MP_TEST_BACK_OUT", "ROGUESQ_CHEATS", "ROGUESQ_MP_TEST_ANY_MODS"
 $saved = @{}
 foreach ($v in $vars) { $saved[$v] = [Environment]::GetEnvironmentVariable($v, "Process") }
 $procs = @{}
@@ -166,6 +169,8 @@ try {
         # An empty mod_order leaves every other mod new, so it keeps its default.
         $invincible = if ($role -eq "host") { $HostInvincible } else { $ClientInvincible }
         if ($invincible) { Set-Content -Encoding ascii -Path (Join-Path $dir "mods.json") -Value '{ "enabled_mods": ["invincibility"], "mod_order": [] }' }
+        # A replaying host needs the mods a solo replay runs with (larger_object_pool changes the simulation).
+        if ($HostReplay -and $role -eq "host" -and -not $invincible) { Copy-Item (Join-Path (Split-Path $exe) "mods.json") $dir }
         $pad = if ($role -eq "host") { $HostPad } else { $ClientPad }
         $env:ROGUESQ_MP = if ($Lobby) { $null } elseif ($role -eq "host") { "host" } else { "join" }
         # Side by side, so either window can be watched: host on the left, client on the right.
@@ -231,6 +236,11 @@ try {
         $env:ROGUESQ_CHEATS = if ($HostCheats -and $role -eq "host") { $HostCheats } else { $null }
         $env:ROGUESQ_MP_TEST_BACK_OUT = if ($ClientBackOut -and $role -eq "client") { "1" } else { $null }
         if ($replay) { $env:ROGUESQ_MP_PAD = $null }
+        # A live=1 recording's on-screen tests depend on the window's shape and on ray-traced shadows, so a replaying host gets a fullscreen game's 16:9 and keeps its settings.
+        $hz = if ($role -eq "host") { $HostHz } else { $ClientHz }
+        $env:ROGUESQ_GAME_HZ = if ($hz -gt 0) { "$hz" } else { $null }
+        $env:ROGUESQ_WINDOW_SIZE = if ($replay) { "960x540" } else { $null }
+        if ($replay) { foreach ($v in "ROGUESQ_RT_LIGHTS", "ROGUESQ_RT_SHADOWS", "ROGUESQ_RT_FOG_SHAFTS") { [Environment]::SetEnvironmentVariable($v, $null, "Process") } }
         $env:ROGUESQ_LS_RECORD = if ($role -eq "client" -and $ClientRecord) { [IO.Path]::GetFullPath((Join-Path $root $ClientRecord)) } else { $null }
         $env:ROGUESQ_MP_SIM_LATENCY_MS = "$Latency"
         $env:ROGUESQ_MP_SIM_LOSS_PCT = "$Loss"

@@ -174,6 +174,22 @@ static void test_fnv1a_known_value() {
     CHECK(fnv1a((const uint8_t*)"a", 1) == 0xaf63dc4c8601ec8cull);
 }
 
+static void test_hash_due_stays_near_30_a_second() {
+
+    for (uint32_t hz : { 0u, 30u, 60u, 144u, 240u }) {
+        const uint32_t frames = hz == 0 ? 30 : hz;
+        int lines = 0;
+
+        CHECK(hash_due(0, hz));
+
+        for (uint32_t f = 0; f < frames; ++f) {
+            lines += hash_due(f, hz) ? 1 : 0;
+        }
+
+        CHECK(lines >= 30 && lines <= 36);
+    }
+}
+
 static void test_hash_is_stable_and_region_sensitive() {
     std::vector<uint8_t> ram(kRdramSpan, 0);
     const FrameHash a = hash_frame(ram.data());
@@ -387,6 +403,7 @@ int main() {
     test_parsers_accept_crlf();
     test_throttle_quantization();
     test_fnv1a_known_value();
+    test_hash_due_stays_near_30_a_second();
     test_hash_is_stable_and_region_sensitive();
     test_hash_ignores_language_byte();
     test_hash_ignores_player_text_id();

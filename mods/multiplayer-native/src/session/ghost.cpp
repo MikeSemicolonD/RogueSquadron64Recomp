@@ -1297,9 +1297,24 @@ extern "C" void rs64_ghost_quit(void) {
 #endif
 }
 
-// Recording-driven test runs keep the harness's fixed 1/30 s step so a recording replays at its own pace; live play keeps the game's dt.
-extern "C" uint32_t rs64_ghost_fixed_dt(void) {
-    return (g().in_session && !g().frames.empty()) ? 1u : 0u;
+// Recording-driven test runs keep the harness's fixed 1/30 s step so a recording replays at its own pace, unless ROGUESQ_GAME_HZ asks for a rate; live play keeps the game's dt.
+extern "C" uint32_t rs64_ghost_fixed_dt(void)
+{
+
+    static const bool s_any_rate = recomp::dbg::env_int("ROGUESQ_GAME_HZ", 0) > 30;
+    return (g().in_session && !g().frames.empty() && !s_any_rate) ? 1u : 0u;
+}
+
+// Each mission frame before anything co-op runs: whether this frame starts a 30 Hz step.
+extern "C" void rs64_ghost_step_clock(void)
+{
+
+    Ghost& s = g();
+    s.tick = s.tick_clock.advance(rs64::mp::frame_seconds());
+}
+
+extern "C" bool rs64_ghost_tick(void) {
+    return g().tick;
 }
 
 extern "C" uint32_t rs64_ghost_is_client(void)
@@ -1540,6 +1555,8 @@ extern "C" void rs64_ghost_mission_init(uint8_t* rdram, recomp_context* ctx)
     rs64_ghost_hud_reset();
     s.in_session = false;
     s.session_level = -1;
+    s.tick_clock.reset();
+    s.prev_pos_s = 0.0f;
     s.pending_result = -1;
     s.host_result = -1;
     s.ended_result = -1;
@@ -1747,6 +1764,9 @@ extern "C" void rs64_ghost_mission_end(uint8_t* rdram)
 {
 
     Ghost& s = g();
+
+    // The co-op menus count frames, so they stay at 30.
+    rs64::mp::set_flag("ghost_any_rate", 0);
     rs64_ghost_return_upgrades(rdram);
 
     if (!s.in_session)
@@ -1823,7 +1843,9 @@ extern "C" void rs64_ghost_solo_frame(uint8_t* rdram, recomp_context* ctx)
         fprintf(stderr, "[ghost] mission continues alone from frame %u\n", s.frame);
     }
 
-    test_ends(rdram, ctx, (long)s.frame++);
+    if (s.tick) {
+        test_ends(rdram, ctx, (long)s.frame++);
+    }
 }
 
 // Frame start (after the pad poll): remote messages in, the host's result applied, local input from a recording if one is set, local state out, remote pad onto port 1.
@@ -1908,7 +1930,7 @@ extern "C" void rs64_ghost_frame(uint8_t* rdram, recomp_context* ctx)
             s.obj_resend = 5;
         }
 
-        if (s.obj_resend > 0 || s.frame % 15 == 0) {
+        if (changed || (s.tick && (s.obj_resend > 0 || s.frame % 15 == 0))) {
             if (s.obj_resend > 0) {
                 s.obj_resend--;
             }
@@ -1924,10 +1946,16 @@ extern "C" void rs64_ghost_frame(uint8_t* rdram, recomp_context* ctx)
         apply_remote_triggers(rdram, ctx);
     }
 
-    sync_dat(rdram, ctx);
+    if (s.tick) {
+        sync_dat(rdram, ctx);
+    }
+
     sync_upgrades(rdram);
-    apply_remote_tows(rdram, ctx);
-    sync_tow_cable(rdram);
+
+    if (s.tick) {
+        apply_remote_tows(rdram, ctx);
+        sync_tow_cable(rdram);
+    }
 
     // The shared pool dropped for the other player's death: show the HUD lives counter the way a local respawn does (HUD NPC slot 0x8010BFD0, action 0xC restarts its show timer HUD+0x228 and refreshes the digit).
     const int lives_now = rb(rdram, kLives);
@@ -1948,7 +1976,7 @@ extern "C" void rs64_ghost_frame(uint8_t* rdram, recomp_context* ctx)
     // ROGUESQ_GHOST_OBJ_TRACE=1: both sides log hashes of the objective state and of DAT health (clamped at 0, overkill differs per world) every 150 frames, to compare the two worlds.
     static const bool obj_trace = recomp::dbg::env_on("ROGUESQ_GHOST_OBJ_TRACE");
 
-    if (obj_trace && s.frame % 150 == 0)
+    if (obj_trace && s.tick && s.frame % 150 == 0)
     {
         rs64::net::ObjSnapshot now;
         read_objectives(rdram, &now);
@@ -1999,7 +2027,7 @@ extern "C" void rs64_ghost_frame(uint8_t* rdram, recomp_context* ctx)
     const long frame = (long)s.frame;
 
     // Test quit: arg 1 takes the menu QUIT path (sends BYE), otherwise the process dies with no goodbye.
-    if (const TestStep* t = test_step("quit", frame)) {
+    if (const TestStep* t = s.tick ? test_step("quit", frame) : nullptr) {
         fprintf(stderr, "[ghost] test quit at frame %u\n", s.frame);
         fflush(stderr);
 
@@ -2019,7 +2047,7 @@ extern "C" void rs64_ghost_frame(uint8_t* rdram, recomp_context* ctx)
     // ROGUESQ_MP_TEST_LIVES=<n>: the host starts the shared pool at n, to reach the last-life rules quickly.
     static const long test_lives = recomp::dbg::env_int("ROGUESQ_MP_TEST_LIVES", -1);
 
-    if (s.player == 0 && test_lives >= 0 && s.frame == 0)
+    if (s.player == 0 && test_lives >= 0 && s.tick && s.frame == 0)
     {
         wb(rdram, kLives, (uint8_t)test_lives);
 
@@ -2027,17 +2055,19 @@ extern "C" void rs64_ghost_frame(uint8_t* rdram, recomp_context* ctx)
     }
 
     // Test upgrade: OR power-up bits into the settings word, the way a pickup does.
-    if (const TestStep* t = test_step("upgrade", frame)) {
+    if (const TestStep* t = s.tick ? test_step("upgrade", frame) : nullptr) {
         const uint32_t bits = (uint32_t)t->arg & rs64::net::kUpgradeMask;
         ww(rdram, 0x80130B4Cu, rw(rdram, 0x80130B4Cu) | bits);
 
         fprintf(stderr, "[ghost] test upgrade: %05X at frame %u\n", bits, s.frame);
     }
 
-    test_ends(rdram, ctx, frame);
+    if (s.tick) {
+        test_ends(rdram, ctx, frame);
+    }
 
     // Test hurt: friendly-fire damage, as if the other player's shot had landed.
-    if (const TestStep* t = test_step("hurt", frame)) {
+    if (const TestStep* t = s.tick ? test_step("hurt", frame) : nullptr) {
         s.ff_damage += (uint32_t)t->arg;
     }
 
@@ -2065,7 +2095,7 @@ extern "C" void rs64_ghost_frame(uint8_t* rdram, recomp_context* ctx)
         if (s.puppet_dying > 0) {
             fprintf(stderr, "[ghost] puppet shot down\n");
         }
-    } else if (s.puppet_dying > 0) {
+    } else if (s.puppet_dying > 0 && s.tick) {
         --s.puppet_dying;
     }
 
@@ -2102,7 +2132,7 @@ extern "C" void rs64_ghost_frame(uint8_t* rdram, recomp_context* ctx)
         }
     }
 
-    // A mission frame's game time: 1/60 when this side runs 60 logic frames a second, so the play clock and sent velocity match the other side's at any rate.
+    // A mission frame's game time, so the play clock and sent velocity match the other side's at any rate.
     const float dt = rs64::mp::frame_seconds();
 
     // Spectating: the craft takes the survivor's pose before the tick pass (player block 0x80137DC0: pos, fwd +0xC, up +0x18, vel +0x24), so the camera follows them; health stays full and the pad keeps START plus the survivor's fire.
@@ -2133,7 +2163,7 @@ extern "C" void rs64_ghost_frame(uint8_t* rdram, recomp_context* ctx)
         // The camera node's position (+0x10) against the craft's (player block 0x80137DC0: pos, fwd +0xC, down +0x18).
         auto vec = [rdram](uint32_t a) { return Vec3{rf(rdram, a), rf(rdram, a + 4u), rf(rdram, a + 8u)}; };
         const Vec3 local = to_craft_frame(vec(s.chase_node + 0x10u), vec(0x80137DC0u), vec(0x80137DCCu), vec(0x80137DD8u));
-        const float k = s.has_cam_offset ? 0.05f : 1.0f;
+        const float k = s.has_cam_offset ? step_blend(0.05f, dt) : 1.0f;
 
         s.cam_offset = {s.cam_offset.x + (local.x - s.cam_offset.x) * k, s.cam_offset.y + (local.y - s.cam_offset.y) * k, s.cam_offset.z + (local.z - s.cam_offset.z) * k};
         s.has_cam_offset = true;
@@ -2196,7 +2226,7 @@ extern "C" void rs64_ghost_frame(uint8_t* rdram, recomp_context* ctx)
     const uint32_t m = 0x8013800Cu;
     const Vec3 pos = {rf(rdram, 0x80137DC0u), rf(rdram, 0x80137DC4u), rf(rdram, 0x80137DC8u)};
 
-    if ((rw(rdram, 0x8010CA20u) == 5 || (pause && (long)s.frame + 150 >= pause->frame)) && s.frame % 30 == 0)
+    if ((rw(rdram, 0x8010CA20u) == 5 || (pause && (long)s.frame + 150 >= pause->frame)) && s.tick && s.frame % 30 == 0)
     {
         // View 0's camera matrix translation (view array 0x80138D18, matrix at +0x34, translation at +0x24).
         fprintf(stderr, "[ghost] %s: frame %u pos %.1f,%.1f,%.1f camera %.1f,%.1f,%.1f\n", rw(rdram, 0x8010CA20u) == 5 ? "paused, world running" : "running", s.frame, pos.x, pos.y, pos.z, rf(rdram, 0x80138D70u), rf(rdram, 0x80138D74u), rf(rdram, 0x80138D78u));
@@ -2205,7 +2235,9 @@ extern "C" void rs64_ghost_frame(uint8_t* rdram, recomp_context* ctx)
     // Until the client has moved itself to its start offset it sits exactly on the host's start, and a puppet spawned there overlaps the host's craft.
     const bool placed = s.player == 0 || s.start_offset_done || s.frame >= 90;
 
-    if (!s.peer_left && placed)
+    s.prev_pos_s += dt;
+
+    if (!s.peer_left && placed && s.tick)
     {
         rs64::net::StatePacket out;
         out.seq = ++s.seq;
@@ -2253,9 +2285,9 @@ extern "C" void rs64_ghost_frame(uint8_t* rdram, recomp_context* ctx)
         // A respawn, teleport or the client's start offset is a jump, not motion.
         if (s.have_prev && d.x * d.x + d.y * d.y + d.z * d.z < kPuppetSnap * kPuppetSnap)
         {
-            out.vel[0] = d.x / dt;
-            out.vel[1] = d.y / dt;
-            out.vel[2] = d.z / dt;
+            out.vel[0] = d.x / s.prev_pos_s;
+            out.vel[1] = d.y / s.prev_pos_s;
+            out.vel[2] = d.z / s.prev_pos_s;
         }
 
         // Paused, the pad drives the pause menu: the other side's puppet gets an idle pad so menu presses don't fire it.
@@ -2269,8 +2301,11 @@ extern "C" void rs64_ghost_frame(uint8_t* rdram, recomp_context* ctx)
         s.link.send(rs64::net::encode_state(out), false);
     }
 
-    s.prev_pos = pos;
-    s.have_prev = true;
+    if (s.tick) {
+        s.prev_pos = pos;
+        s.prev_pos_s = 0.0f;
+        s.have_prev = true;
+    }
 
     // The pad goes idle when the peer stops sending (paused, on a results screen, stalled), so the puppet never keeps firing.
     FrameInput remote;
@@ -2304,7 +2339,7 @@ extern "C" void rs64_ghost_frame(uint8_t* rdram, recomp_context* ctx)
         fflush(s.trace);
     }
 
-    s.frame++;
+    s.frame += s.tick ? 1u : 0u;
 }
 
 // Just before the camera reads view 0's target node (runInMissionFrame 0x800FAAC4): the dead craft's physics rebuilt that node's matrix from its own state after the spectate write, so the camera turned with it instead of with the other player.

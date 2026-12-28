@@ -16,7 +16,10 @@ param(
     [int]$Speed = 4,
     [int]$Port = 27064,
     [string]$Binary = ".\build\Release\RogueSquadron64Recomp.exe",
-    [int]$Timeout = 900
+    [int]$Timeout = 900,
+    # Each side's frame rate (run-mp.ps1 -HostHz / -ClientHz); runs at 1x. Not for complete, whose host replays at its recording's rate.
+    [int]$HostHz = 0,
+    [int]$ClientHz = 0
 )
 $ErrorActionPreference = "Stop"
 $root = (Resolve-Path "$PSScriptRoot\..\..\..").Path
@@ -26,12 +29,17 @@ foreach ($level in $Levels) {
     $folder = Get-ChildItem $recs -Directory | Where-Object { $_.Name -match ("^{0:D2}-" -f $level) } | Select-Object -First 1
     # The level's solo recording: the newest <mission>_<yyyyMMdd_HHmmss>.rec, named after the level's folder where there is one, else one with a .hash baseline.
     $own = ($folder.Name -replace '^\d+-', '') -replace '-', '_'
-    $rec = Get-ChildItem $folder.FullName -Filter "*.rec" | Where-Object { $_.Name -match "_\d{8}_\d{6}\.rec$" -and $_.Name -notmatch "_coop_client_" } | Sort-Object { $_.Name -like "${own}_*" }, Name | Select-Object -Last 1
+    # A recording above 30 Hz only works for complete, where the host replays it at its own rate: elsewhere its input would play one line per 30 Hz frame.
+    $dated = Get-ChildItem $folder.FullName -Filter "*.rec" | Where-Object { $_.Name -match "_\d{8}_\d{6}\.rec$" -and $_.Name -notmatch "_coop_client_" }
+    $fast = @($dated | Where-Object { (Get-Content $_.FullName -TotalCount 40) -match "^hz=(?!30$)" } | ForEach-Object FullName)
+    $rec = $dated | Where-Object { $Mode -eq "complete" -or $_.FullName -notin $fast } | Sort-Object { $_.Name -like "${own}_*" }, Name | Select-Object -Last 1
     if (-not $rec) { $rec = Get-ChildItem $folder.FullName -Filter "*.rec" | Where-Object { Test-Path "$($_.FullName).hash" } | Select-Object -First 1 }
     $frames = [int]((Get-Content $rec.FullName -Tail 1) -split " ")[0] + 1
     $pad = $rec.FullName.Substring($root.Length + 1)
+    # The client follows the clock while a high-rate host is held back by its frame rate, so those run at 1x to keep the two worlds close.
+    $runSpeed = if ($rec.FullName -in $fast -or $HostHz -gt 0 -or $ClientHz -gt 0) { 1 } else { $Speed }
     $run = "$Tag-$Mode-{0:D2}" -f $level
-    $runArgs = @{ Tag = $run; HostPad = $pad; ClientPad = $pad; Speed = $Speed; Binary = $Binary; Timeout = $Timeout; Port = $Port; HostInvincible = $true; TestLives = 9 }
+    $runArgs = @{ Tag = $run; HostPad = $pad; ClientPad = $pad; Speed = $runSpeed; Binary = $Binary; Timeout = $Timeout; Port = $Port; HostInvincible = $true; TestLives = 9; HostHz = $HostHz; ClientHz = $ClientHz }
     if ($Mode -eq "complete") {
         $runArgs.Remove("HostInvincible")
         $runArgs.ClientInvincible = $true

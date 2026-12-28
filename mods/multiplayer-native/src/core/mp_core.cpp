@@ -377,10 +377,11 @@ void imposter_fly(ImposterCraft& c, const ImposterPad& in, const ImposterWorld& 
     }
 }
 
-bool imposter_fire(bool fire, uint16_t* cooldown) {
+bool imposter_fire(bool fire, bool tick, uint16_t* cooldown) {
 
-    if (*cooldown > 0) {
-        --*cooldown;
+    if (*cooldown > 0)
+    {
+        *cooldown -= tick ? 1 : 0;
         return false;
     }
 
@@ -794,6 +795,29 @@ void Puppet::reset(const PuppetState& at) {
     has_target_ = false;
 }
 
+bool TickClock::advance(float dt_s)
+{
+
+    // The first frame is a step whatever its length.
+    if (!first_) {
+        acc_ = std::min(acc_ + dt_s * 30.0f, 2.0f);
+    }
+
+    first_ = false;
+
+    if (acc_ < 1.0f - 1e-3f)
+    {
+        return false;
+    }
+
+    acc_ = std::max(acc_ - 1.0f, 0.0f);
+    return true;
+}
+
+float step_blend(float k, float dt_s) {
+    return 1.0f - std::pow(1.0f - k, dt_s * 30.0f);
+}
+
 double PlayClock::advance(double now_s, double dt_s)
 {
 
@@ -805,7 +829,7 @@ double PlayClock::advance(double now_s, double dt_s)
         return t_;
     }
 
-    t_ = next + (now_s - next) * kEase;
+    t_ = next + (now_s - next) * (double)step_blend((float)kEase, (float)dt_s);
     return t_;
 }
 

@@ -20,6 +20,8 @@ uint32_t rs64_ghost_mode(void);
 uint32_t rs64_ghost_active(void);
 void rs64_ghost_quit(void);
 uint32_t rs64_ghost_fixed_dt(void);
+void rs64_ghost_step_clock(void);
+bool rs64_ghost_tick(void);
 uint32_t rs64_ghost_is_client(void);
 
 // Registers the multiplayer text sources, actions, the key handler and the cutscene-skip input filter with the host registry.
@@ -310,7 +312,14 @@ struct Ghost {
     std::vector<rs64::net::EndClip> end_clips;
     std::vector<std::pair<uint32_t, uint32_t>> own_clips;
     std::vector<FrameInput> frames;
+
+    // Counts 30 Hz steps, not frames; tick is true on a frame that starts one.
     uint32_t frame = 0;
+    rs64::ls::TickClock tick_clock;
+    bool tick = true;
+
+    // Game time since prev_pos was taken, for the sent velocity.
+    float prev_pos_s = 0.0f;
     int missions = 0;
 
     // The level of the last mission played in session (-1: the last one was played alone).

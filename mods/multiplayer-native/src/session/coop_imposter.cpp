@@ -94,8 +94,9 @@ extern "C" void rs64_imposter_frame(uint8_t* rdram, recomp_context* ctx)
         return;
     }
 
-    if (s.wait > 0) {
-        --s.wait;
+    if (s.wait > 0)
+    {
+        s.wait -= rs64_ghost_tick() ? 1 : 0;
         return;
     }
 
@@ -486,7 +487,7 @@ extern "C" void rs64_imposter_tick(uint8_t* rdram, recomp_context* ctx)
     rs64::mp::call(rdram, ctx, 0x80059B50u, {rw(rdram, blk + 0x30) + 0x28, blk, rw(rdram, blk + 0x44)});
     uint16_t cd = rh(rdram, kImposterRec + 0xF2);
 
-    if (imposter_fire(in.fire, &cd))
+    if (imposter_fire(in.fire, rs64_ghost_tick(), &cd))
     {
         rs64::mp::call(rdram, ctx, 0x8005E3B0u, {0u, s.slot, blk, 0x80109730u}, {1u, rw(rdram, 0x800A5918u), 0x3F800000u});
     }

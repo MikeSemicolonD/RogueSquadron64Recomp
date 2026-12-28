@@ -1039,7 +1039,7 @@ extern "C" void rs64_ls_frame_hash(uint8_t* rdram, recomp_context*)
     }
 
     // Hashed next to the input write, so a killed run leaves the two files at most one line apart.
-    if (s.hash)
+    if (s.hash && hash_due(s.frame, s.hz))
     {
         fprintf(s.hash, "%s\n", format_hash_line(s.frame, hash_frame(rdram, rs64::host::hash_parts())).c_str());
         fflush(s.hash);

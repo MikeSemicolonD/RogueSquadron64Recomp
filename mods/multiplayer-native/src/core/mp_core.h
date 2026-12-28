@@ -41,7 +41,8 @@ float poly_cos(float x);
 // The game's asin polynomial (0x8001C400).
 float asin_a(float x);
 void imposter_fly(ImposterCraft& c, const ImposterPad& in, const ImposterWorld& w, float dt);
-bool imposter_fire(bool fire, uint16_t* cooldown);
+// tick: a 30 Hz step starts this frame (TickClock), which the cooldown counts.
+bool imposter_fire(bool fire, bool tick, uint16_t* cooldown);
 
 // The fake subtype-0x27 DAT record the imposter wingman spawns from, at kImposterRec.
 void build_imposter_record(uint8_t* rdram, const Vec3& pos);
@@ -120,9 +121,25 @@ private:
     double offset_ = 0.0;
 };
 
+// A mission's 30 Hz steps at any frame rate: true on a frame that starts one. Countdowns, resends, sends and scripted steps count these.
+class TickClock {
+public:
+    bool advance(float dt_s);
+
+    // Full, so the mission's first frame is a step.
+    void reset() { acc_ = 1.0f; first_ = true; }
+private:
+    float acc_ = 1.0f;
+    bool first_ = true;
+};
+
+// A per-step blend k (at 30 steps a second) as the blend for a frame of dt_s seconds.
+float step_blend(float k, float dt_s);
+
 // The time the streamed pose is sampled at: one game step per frame, eased toward wall time, so uneven frame pacing does not show as judder; a gap over kSnapS (the first frame, a pause, a hitch) jumps to wall time.
 class PlayClock {
 public:
+    // Per 30 Hz step, so the pull toward wall time is the same at any frame rate.
     static constexpr double kEase = 0.1;
     static constexpr double kSnapS = 0.25;
     double advance(double now_s, double dt_s);

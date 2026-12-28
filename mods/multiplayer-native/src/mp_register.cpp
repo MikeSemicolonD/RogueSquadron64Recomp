@@ -140,7 +140,10 @@ int mission_init(uint32_t, uint8_t* rdram, void* c, void*) {
 }
 
 // Recording-driven ghost runs keep the fixed 1/30 s step (the built-in already set it for an active lockstep session).
+// Live co-op runs at any frame rate; the base holds 30 without this flag, as an older version of this mod needs.
 int frame_dt(uint32_t, uint8_t* rdram, void* c, void*) {
+
+    rs64::mp::set_flag("ghost_any_rate", rs64_ghost_fixed_dt() ? 0 : 1);
 
     if (rs64_ghost_fixed_dt() && !rs64::ls::demo_active(rdram)) {
         ((recomp_context*)c)->f20.fl = 1.0f / 30.0f;
@@ -151,6 +154,7 @@ int frame_dt(uint32_t, uint8_t* rdram, void* c, void*) {
 
 int frame_pads(uint32_t, uint8_t* rdram, void* c, void*) {
 
+    rs64_ghost_step_clock();
     pad2_frame(rdram);
 
     if (rs64_ghost_mode()) {

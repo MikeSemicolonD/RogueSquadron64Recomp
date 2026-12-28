@@ -2,6 +2,7 @@
 #include "check.h"
 #include <cmath>
 #include <cstdio>
+#include <map>
 #include <vector>
 
 using namespace rs64lights;
@@ -19,6 +20,42 @@ static Mat4 perspective(float fovY, float aspect, float zn, float zf) {
     p.m[2][3] = 1.0f;
     p.m[3][2] = -zn * zf / (zf - zn);
     return p;
+}
+
+// A collected pickup keeps head pointers into chunks other models reuse: another chain starting there on some frames must not make them its own again.
+static void testChunkOwner() {
+
+    rs64lights::ChunkOwner owner;
+
+    owner.update(0x100, 0x200, false);
+    CHECK(!owner.stale);
+
+    owner.update(0x100, 0x200, true);
+    CHECK(owner.stale);
+
+    owner.update(0x100, 0x200, false);
+    CHECK(owner.stale);
+
+    owner.update(0x300, 0x200, false);
+    CHECK(!owner.stale);
+}
+
+static void testMeshChunkChain() {
+
+    // Chain 0x100 -> 0x200 -> 0x300, and 0x500 on its own.
+    std::map<uint32_t, uint32_t> mem = { { 0x100, 0x200 }, { 0x104, 0 }, { 0x200, 0x300 }, { 0x204, 0x100 }, { 0x300, 0 }, { 0x304, 0x200 }, { 0x500, 0 }, { 0x504, 0 } };
+    const auto read = [&](uint32_t a) { return mem[a]; };
+    const auto valid = [](uint32_t a) { return a != 0; };
+    std::vector<uint32_t> chain;
+
+    CHECK(meshChunkChain(0x100, 0x300, read, valid, chain));
+    CHECK(chain.size() == 3);
+    CHECK(meshChunkChain(0x500, 0x500, read, valid, chain));
+
+    // Two separate heads (a mesh built on the fly), a head inside another chain, and no chunks.
+    CHECK(!meshChunkChain(0x100, 0x500, read, valid, chain));
+    CHECK(!meshChunkChain(0x200, 0x300, read, valid, chain));
+    CHECK(!meshChunkChain(0, 0, read, valid, chain));
 }
 
 static void testInverse() {
@@ -1746,6 +1783,8 @@ static void testRuntimePresets() {
 
 int main() {
     testRuntimePresets();
+    testChunkOwner();
+    testMeshChunkChain();
     testInverse();
     testScreenRoundTrip();
     testSpriteLight();

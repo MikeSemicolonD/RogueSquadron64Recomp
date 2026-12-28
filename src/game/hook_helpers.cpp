@@ -1504,7 +1504,9 @@ extern "C" float rs64_rate_frame(uint8_t* rdram, float dt)
     const int hz = ls_hz > 0 ? ls_hz : rs64_logic_hz();
     // A demo's recorded input holds its gameplay at 30 fps; its opening cutscene reads none, so it runs at the mission rate.
     const bool demo_play = rs64::ls::demo_active(rdram) && !rs64_state_in_cinematic();
-    const bool on = hz > 30 && !demo_play && rs64::host::flag("ghost_mode") == 0;
+    // Co-op holds 30 until its mod says it counts time, not frames (ghost_any_rate). A test host replaying a high-rate solo recording needs the recording's rate.
+    const bool co_op_30 = rs64::host::flag("ghost_mode") != 0 && rs64::host::flag("ghost_any_rate") == 0;
+    const bool on = hz > 30 && !demo_play && (ls_hz > 30 || !co_op_30);
     const int sub = on ? s_sub : 1;
     const auto now = std::chrono::steady_clock::now();
     const float real = std::chrono::duration<float>(now - s_last).count();

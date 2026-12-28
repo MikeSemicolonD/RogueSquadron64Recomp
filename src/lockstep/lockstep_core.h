@@ -98,6 +98,9 @@ uint32_t relocated(uint32_t kseg0);
 void poison_moved(uint8_t* rdram);
 uint32_t first_unpoisoned(const uint8_t* rdram);
 
+// Whether a frame gets a hash line: about 30 a second, so the log does not grow with the logic rate (hz, 0 = 30).
+bool hash_due(uint32_t frame, uint32_t hz);
+
 uint64_t fnv1a(const uint8_t* data, size_t n, uint64_t h = 0xcbf29ce484222325ull);
 
 struct FrameHash {

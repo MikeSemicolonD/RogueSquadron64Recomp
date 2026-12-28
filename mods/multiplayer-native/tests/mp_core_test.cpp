@@ -459,17 +459,53 @@ static void test_imposter_stays_above_ground() {
     }
 }
 
+// The same 30 steps a second and the same smoothing at every frame rate, with a step on the first frame.
+static void test_tick_clock_any_rate() {
+
+    for (int hz : { 30, 60, 144, 240 }) {
+        TickClock clock;
+        const float dt = 1.0f / (float)hz;
+        float blended = 0.0f;
+        int steps = 0;
+
+        CHECK(clock.advance(dt));
+
+        for (int i = 0; i < hz * 10; ++i) {
+            steps += clock.advance(dt) ? 1 : 0;
+        }
+
+        CHECK(steps >= 299 && steps <= 301);
+
+        for (int i = 0; i < hz; ++i) {
+            blended += (1.0f - blended) * step_blend(0.05f, dt);
+        }
+
+        CHECK(std::fabs(blended - 0.7854f) < 0.002f);
+    }
+
+    // The puppet's guns fire as often at 240 as at 30.
+    TickClock clock;
+    uint16_t cooldown = 0;
+    int shots = 0;
+
+    for (int i = 0; i < 240 * 7; ++i) {
+        shots += imposter_fire(true, clock.advance(1.0f / 240.0f), &cooldown) ? 1 : 0;
+    }
+
+    CHECK(shots >= 29 && shots <= 36);
+}
+
 static void test_imposter_fire_cooldown() {
     uint16_t cd = 0;
-    CHECK(imposter_fire(true, &cd));
+    CHECK(imposter_fire(true, true, &cd));
     CHECK(cd == 6);
     int shots = 1;
     for (int i = 0; i < 12; ++i) {
-        shots += imposter_fire(true, &cd) ? 1 : 0;
+        shots += imposter_fire(true, true, &cd) ? 1 : 0;
     }
     CHECK(shots == 2);
     uint16_t idle = 3;
-    CHECK(!imposter_fire(false, &idle));
+    CHECK(!imposter_fire(false, true, &idle));
     CHECK(idle == 2);
 }
 
@@ -884,6 +920,7 @@ int main() {
     test_imposter_brake_opens_sfoils();
     test_imposter_frame_stays_orthonormal();
     test_imposter_stays_above_ground();
+    test_tick_clock_any_rate();
     test_imposter_fire_cooldown();
     test_imposter_record_layout();
     test_imposter_atst_record();

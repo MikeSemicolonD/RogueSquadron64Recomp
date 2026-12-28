@@ -105,6 +105,7 @@ Unit tests (`cmake --build build --config Release --target rs64_unit_tests` buil
 
 - `-Mode sweep`: both sides invincible (the invincibility mod, `run-mp.ps1 -HostInvincible -ClientInvincible`), and the host ends the mission when its recording runs out. A recording drifts once the other player's craft is in the world, so this checks mission start to the next screen on every level.
 - `-Mode deaths`: the client is shot down three times, so the host's puppet dies and respawns, then the host fails the mission.
+- `-Mode complete`: the host replays its recording exactly and ignores the client (`run-mp.ps1 -HostReplay -HostSolo`), which is invincible, so the host has to win the mission itself. A recording above 30 Hz plays at its own rate and at 1x speed. The other modes skip those recordings.
 - `-Mode lobby`: through the real menus with nobody pressing anything after the craft picks, to a scripted success and back to mission select.
 
 `run-mp.ps1` dumps a side whose mission end reaches no front-end screen in `-EndHang` seconds (60) and exits 2.
@@ -253,6 +254,12 @@ All messages ride the ENet link; `Msg` in net_core.h lists them. A session start
 The mod publishes the `mp.channel` host-API service ([include/rs64/mp_channel.h](../../include/rs64/mp_channel.h)), so other mods can keep their own state in step between the two players without a protocol of their own. `send(channel, data, size, reliable)` sends up to 1024 bytes as a MOD message (the channel name, at most 31 characters, then the bytes); `listen(channel, fn, user)` hands each one the other player sends on that channel to `fn` on the game thread, from `drain()`. Prefix the channel with the mod's id. A channel nobody listens to drops its messages, so both players need the mod, and an older build ignores MOD messages. `connected()` and `player()` (0 host, 1 client) say who is on the other end.
 
 `rs64_ghost_quit` (called from the quit path in `input_host.cpp` before `_Exit`) sends BYE (`Quit`) and flushes for up to 200 ms, so the other player is told at once instead of waiting for the connection timeout. The 200 ms wait is acceptable only on that exit path. `ROGUESQ_MP_TEST_QUIT` ends the host abruptly; with `ROGUESQ_MP_TEST_QUIT_CLEAN=1` it takes the menu quit path and sends BYE.
+
+## Frame rate
+
+Each player's game runs at their own TARGET FPS, so one can play at 240 and the other at 60. Co-op code counts time, not frames: `TickClock` ([mp_core.cpp](../../mods/multiplayer-native/src/core/mp_core.cpp)) marks the frames that start a 30 Hz step (`Ghost::tick`), and `Ghost::frame` counts those steps. Countdowns, resends, damage sync, scripted test steps and the position stream run on them, so the traffic is the same at any frame rate. A blend applied every frame goes through `step_blend`. The mod sets the `ghost_any_rate` flag in a mission. Without it (the co-op menus, or an older version of the mod) the base game holds 30.
+
+`run-mp.ps1 -HostHz 240 -ClientHz 60 -Speed 1` tests a mixed pair.
 
 ## Puppet interpolation
 
