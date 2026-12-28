@@ -519,6 +519,7 @@ Inert unless set. Record and replay are active only in real missions (never attr
 Test knobs used by `tools/debug/lockstep/run-mp.ps1` (flag in brackets):
 - `ROGUESQ_MP_TEST=<op>@<frame>[:<arg>],...` — scripted steps on this instance's mission frames, e.g. `die@150,die@450,quit@900:1`:
   - `die` [-HostDie / -ClientDie, comma-separated frames] — this side's craft takes a lethal hit (with `-TestLives`, reaches spectating and the last life on cue).
+  - `diecam` [-ClientSteps diecam@n] — the same, n frames into each mission camera sequence.
   - `end:<result>` [-TestEnd f:r] — end the mission the way the game's abort does (0 abort, 1 success, 2 failed, 3 out of lives).
   - `quit[:1]` [-TestQuit, -TestQuitClean] — exit abruptly, or with `:1` through QUIT (sends BYE).
   - `pause` [-TestPause] — press START; the world and camera keep running.

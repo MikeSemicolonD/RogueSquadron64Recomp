@@ -24,8 +24,9 @@ $recs = Join-Path $root "tools\debug\recordings"
 $rows = @()
 foreach ($level in $Levels) {
     $folder = Get-ChildItem $recs -Directory | Where-Object { $_.Name -match ("^{0:D2}-" -f $level) } | Select-Object -First 1
-    # The level's solo recording: the newest <mission>_<yyyyMMdd_HHmmss>.rec, else one with a .hash baseline.
-    $rec = Get-ChildItem $folder.FullName -Filter "*.rec" | Where-Object { $_.Name -match "_\d{8}_\d{6}\.rec$" -and $_.Name -notmatch "_coop_client_" } | Sort-Object Name | Select-Object -Last 1
+    # The level's solo recording: the newest <mission>_<yyyyMMdd_HHmmss>.rec, named after the level's folder where there is one, else one with a .hash baseline.
+    $own = ($folder.Name -replace '^\d+-', '') -replace '-', '_'
+    $rec = Get-ChildItem $folder.FullName -Filter "*.rec" | Where-Object { $_.Name -match "_\d{8}_\d{6}\.rec$" -and $_.Name -notmatch "_coop_client_" } | Sort-Object { $_.Name -like "${own}_*" }, Name | Select-Object -Last 1
     if (-not $rec) { $rec = Get-ChildItem $folder.FullName -Filter "*.rec" | Where-Object { Test-Path "$($_.FullName).hash" } | Select-Object -First 1 }
     $frames = [int]((Get-Content $rec.FullName -Tail 1) -split " ")[0] + 1
     $pad = $rec.FullName.Substring($root.Length + 1)

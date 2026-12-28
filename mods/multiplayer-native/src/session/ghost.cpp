@@ -1777,6 +1777,17 @@ static void test_ends(uint8_t* rdram, recomp_context* ctx, long frame)
         fprintf(stderr, "[ghost] test die at frame %ld\n", frame);
     }
 
+    // Test: die that many frames into each mission camera sequence.
+    static long s_camera_frames = 0;
+
+    s_camera_frames = rs64::mp::flag("mission_camera") ? s_camera_frames + 1 : 0;
+
+    if (s_camera_frames > 0 && test_step("diecam", s_camera_frames)) {
+        kill_player(rdram, ctx);
+
+        fprintf(stderr, "[ghost] test die at frame %ld, %ld frames into a camera sequence\n", frame, s_camera_frames);
+    }
+
     // Test fail: what level 0's objective check does on a failure (setHudEnableBit4, then playObjectiveVoiceLine2(0x229, 0.3)).
     if (test_step("fail", frame)) {
         rs64::mp::call(rdram, ctx, 0x800C7738u, {});

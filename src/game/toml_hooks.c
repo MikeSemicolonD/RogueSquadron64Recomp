@@ -2549,10 +2549,19 @@ int rs64_th_play3DSoundEvent_entry(uint8_t* rdram, recomp_context* ctx) {
     return rs64_hook(RS64_HOOK_SOUND_3D, rdram, ctx);
 }
 
-// applyPlayerCraftDamage entry
+// applyPlayerCraftDamage entry: a0 = the craft's record (health at +0xC0), a1 = the damage as float bits, v0 = 1 when it dies.
 int rs64_th_applyPlayerCraftDamage_entry(uint8_t* rdram, recomp_context* ctx) {
 
-    return rs64_hook(RS64_HOOK_PLAYER_DAMAGE, rdram, ctx);
+    if (rs64_hook(RS64_HOOK_PLAYER_DAMAGE, rdram, ctx)) return 1;
+
+    // A mission camera sequence (mission mode 7) holds the craft still. Dying there stops the sequence's countdown while the wreck never falls, so neither the sequence nor the respawn would end.
+    union { uint32_t bits; float value; } health = { MEM_W(0xC0, ctx->r4) }, damage = { (uint32_t)ctx->r5 };
+
+    if (MEM_W(-0x35E0, (gpr)(int32_t)0x80110000) != 7 || damage.value < health.value) return 0;
+
+    ctx->r2 = 0;
+
+    return 1;
 }
 
 // Each player craft's laser fire function: one bolt from one hardpoint
