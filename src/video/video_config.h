@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "common/rt64_user_configuration.h"
+#include "game/hud_layout.h"
 #include "hle/rt64_rs64_hud.h"
 #include "hle/rt64_rs64_lights.h"
 #include "json/json.hpp"
@@ -51,6 +52,11 @@ void set_terrain_tessellation(int quads);
 // Where widescreen puts the edge HUD ("hudPlacement" in roguesq_video.json): 0 = the original 4:3 spots, 1 = the screen edges. Applies live.
 float hud_placement();
 void set_hud_placement(float placement);
+
+// Where the player moved a HUD group (rs64::hud::Group) on the HUD LAYOUT page ("hudRadarX", "hudRadarY", "hudRadarSize", ...; default 0, 0, 1). Applies live.
+rs64::hud::Place hud_place(int group);
+void set_hud_place(int group, rs64::hud::Place place);
+void reset_hud_places();
 
 // The TARGET FPS setting in frames a second; display_hz when it is set to DISPLAY.
 int target_fps(int display_hz);

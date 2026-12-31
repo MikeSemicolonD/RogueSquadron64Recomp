@@ -15,7 +15,7 @@ cmake -S mods/native-demo -B mods/native-demo/build
 cmake --build mods/native-demo/build
 ```
 
-The DLL lands beside `mod.json`. Copy the folder into the game's `mods/` directory, enable **Native Demo** in the Mods window (it is off by default), and open MAIN MENU > NATIVE DEMO: the label reads `DEMO FRAMES n` and counts up. The log shows `[native-demo] host API v15 taken` and `[host] mod native-demo took the host API (...)`.
+The DLL lands beside `mod.json`. Copy the folder into the game's `mods/` directory, enable **Native Demo** in the Mods window (it is off by default), and open MAIN MENU > NATIVE DEMO: the label reads `DEMO FRAMES n` and counts up. The log shows `[native-demo] host API v16 taken` and `[host] mod native-demo took the host API (...)`.
 
 How [native_demo.cpp](../../mods/native-demo/native_demo.cpp) works:
 
@@ -34,7 +34,7 @@ A mod exports `rs64_mod_init` (`RS64_MOD_INIT_EXPORT`), listed in its `mod.json`
 | Register | Meaning |
 | --- | --- |
 | `r4` (in) | `const rs64_host_api*`, the table |
-| `r5` (in) | `RS64_HOST_API_VERSION` the host implements (currently 12) |
+| `r5` (in) | `RS64_HOST_API_VERSION` the host implements (currently 16) |
 | `r2` (out) | 0 to accept, non-zero to refuse |
 | `r3` (out) | the `RS64_HOST_API_VERSION` the mod was built against (0 = not set, treated as 1) |
 
@@ -104,6 +104,11 @@ Check `table->size >= sizeof(rs64_host_api)` before using fields, and always ret
 | `camera_view(yaw, pitch, offset)` | v12. Turns and moves what is drawn relative to the game's camera: `yaw` left and `pitch` up in degrees, `offset` in game camera axes and units (x right, y down, z forward); all zero restores the game's view, and it lasts until changed. Only the drawn scene moves: the game still culls and aims from its own camera, so a large turn shows the edge of what it drew, the 2D HUD stays put, and replays stay exact. Ignored while a VR headset or `ROGUESQ_VR_FAKE_YAW` drives the view. Any thread |
 | `banner(text, image_path, seconds)` | v13. Shows one line of `text` at the top of the window for `seconds`, with the 32x32 image at `image_path` (a PNG or JPEG file, scaled to fit; `NULL` or a file that will not load shows the text alone). Banners queue and show one at a time in order, over every screen. Not in the VR headset view. Any thread. 0 queued, -1 for empty text or `seconds` <= 0 |
 | `gameplay_mods()` | v15. The enabled mods that change what happens in a mission, one line each: id, version and display name separated by tabs. Display, menu, input, language and light mods are left out, and so is every mod that leaves achievements counting except Larger Object Pool and Long Tow Cable. Co-op compares the two players' lists. Valid until the next call on the same thread |
+| `hud_text(rdram, ctx, id, text, x, y, align, size, rgb, spacing, font)` | v16. Draws one line of text on the mission HUD in the game's font, for this frame: call it every frame from `RS64_HOOK_HUD_DRAW` (see Drawing on the HUD). Returns 0 drawn or empty text, -1 bad arguments, -2 outside that hook, -3 no line free or the id was already drawn this frame |
+| `hud_box(rdram, id, x, y, width, height, rgb, alpha)` | v16. Draws a solid box on the mission HUD for this frame, from `RS64_HOOK_HUD_DRAW`: `x`, `y` is its top left corner and `alpha` runs from 0 (clear) to 255. Returns as `hud_text` |
+| `hud_world_to_screen(rdram, pos, out)` | v16. Where the map position `pos` (Y down) shows on the HUD, in `hud_text` coordinates. Returns 1 with `out` set, which can lie past the screen's edges, or 0 when `pos` is behind the camera. Missions only |
+| `hud_radar_dot(rdram, pos)` | v16. A purple dot on the radar at the map position `pos`, for this frame, from `RS64_HOOK_RADAR`. Returns 1 drawn, 0 outside the radar's range or when its 64 dots are used, -2 outside that hook |
+| `medal_goal(rdram, tier, out)` | v16. What the current level's medal asks for (`tier` 1 bronze, 2 silver, 3 gold), a mod level's own goals included: at most `out[0]` seconds, then at least `out[1]` kills, `out[2]` accuracy (%), `out[3]` friendlies saved and `out[4]` bonus pickups. Returns 1, or 0 when the level has no such medal: the AT-ST level, and Beggar's Canyon, whose medal is the race's place |
 
 ## Services
 
@@ -169,9 +174,9 @@ Register names below are the game's MIPS registers in `ctx` (`ctx->r2`, `ctx->f2
 
 | Id | Site | Contract |
 | --- | --- | --- |
-| `RS64_HOOK_HUD_FONTS` (29) | `initVoiceSubtitleSystem` 0x80055B08 | Subtitle `fontAlloc`: `a2` = slot count, may be raised |
-| `RS64_HOOK_HUD_DRAW` (30) | `runInMissionFrame` 0x800FAC70 | The 2D overlay list is built for this frame |
-| `RS64_HOOK_RADAR` (31) | `renderRadarMinimap` 0x800C6290 | After `placeRadarDots`: `s0` = radar, `s2` = centre |
+| `RS64_HOOK_HUD_FONTS` (29) | `initVoiceSubtitleSystem` 0x80055B08 | Subtitle `fontAlloc`: `a2` = slot count, may be raised (20 at most). `hud_text` adds its lines after the ones mods take here, so prefer it |
+| `RS64_HOOK_HUD_DRAW` (30) | `runInMissionFrame` 0x800FAC70 | The 2D overlay list is built for this frame. Call `hud_text` here |
+| `RS64_HOOK_RADAR` (31) | `renderRadarMinimap` 0x800C6290 | After `placeRadarDots`: `s0` = radar, `s2` = centre. Call `hud_radar_dot` here |
 | `RS64_HOOK_POWERUP_TOUCH` (34) | `npcPowerUpUpdate` 0x800EBD20 | Before the touch test: `s1` = the power-up (`s1+4` its DAT record), `f4` = squared distance to player 1, `f0` = squared radius; `f4 = 0` collects it. Never RETURN (mid-function) |
 | `RS64_HOOK_POWERUP_COLLECT` (35) | `npcPowerUpUpdate` 0x800EBD34 | A power-up is being collected: `s1` = it, `a1` = its pickup sound position, may be replaced. Never RETURN (mid-function) |
 | `RS64_HOOK_TRIGGER_EFFECT` (36) | `applyDatObjectiveTriggerEffect` 0x80065980 | A DAT trigger volume's effect is about to run: `a0` = the event, `a1` = 1 enter / 0 exit, `s0` = the caller's trigger-list entry (player 1's list is 0x80137DF0, 63 entries). RETURN drops the effect |
@@ -257,6 +262,8 @@ Every hook with a `rogue_squadron.toml` site, and every game event (v9), is also
 | `int rs64_key_down(const char* key)` / `int rs64_save_slot(void)` | As `key_down` / `save_slot`; a code mod's own files go in `recomp_get_mod_folder_path` or the save path from `recompconfig.h` |
 | `int rs64_light_set(const char* name, const char* preset_json)` | As `light_set` (the JSON up to 16 KB) |
 | `int rs64_spawn_unit(const char* template_name, const char* name, const float pos[3])` / `void rs64_camera_view(const float view[5])` | As `spawn_unit` / `camera_view` (`view` = yaw, pitch, then the offset; `NULL` restores the view) |
+| `int rs64_hud_text(const char* id, const char* text, float x, float y, int align, float size, unsigned rgb, int spacing, int font)` / `int rs64_hud_box(const char* id, float x, float y, float width, float height, unsigned rgb, int alpha)` / `int rs64_hud_world_to_screen(const float pos[3], float out[2])` / `int rs64_hud_radar_dot(const float pos[3])` | As `hud_text` (from `rs64_on_hud_draw`, `align` 0 left, 1 center, 2 right) / `hud_box` / `hud_world_to_screen` / `hud_radar_dot` (from `rs64_on_radar`) |
+| `int rs64_medal_goal(int tier, unsigned out[5])` | As `medal_goal` |
 
 Strings and arrays passed to these are the mod's own memory (its globals, stack or `recomp_alloc`).
 
@@ -298,6 +305,37 @@ A parameter's `picker` is one of `area`, `path`, `pathPoint`, `unit`, `camera`, 
 ```json
 { "conditions": [ { "check": "shields", "label": "The player's shields (%)" } ] }
 ```
+
+## Drawing on the HUD
+
+Text sits on the game's 512x448 HUD: `x` and `y` run from the screen center, `y` down, so the corners are at `(-256, -224)` and `(256, 224)`. `align` says which part of the text sits at `x`: `RS64_HUD_LEFT`, `RS64_HUD_CENTER` or `RS64_HUD_RIGHT`. `size` scales the font (1 = the subtitles') `rgb` is `0xRRGGBB` and `spacing` adds font pixels between letters. `font` is `RS64_HUD_FONT_GAME`, the subtitles' font (shaded on its bottom and right, no `%` or `/`), or `RS64_HUD_FONT_PLAIN`, the results screen's (flat, a little narrower, with `%` and `/`).
+
+In widescreen that area stays in the middle of the picture, except that left-aligned text in the left third and right-aligned text in the right third move out with the player's HUD TO EDGES setting, like the game's own HUD.
+
+```cpp
+int draw(uint32_t, uint8_t* rdram, void* ctx, void*)
+{
+
+    const float target[3] = { 120.0f, -4.0f, 80.0f };
+    float at[2];
+
+    api->hud_text(rdram, ctx, "mymod.title", "DEFEND THE CONVOY", 0.0f, -190.0f, RS64_HUD_CENTER, 1.0f, 0xFFFFFF, 0, RS64_HUD_FONT_GAME);
+
+    if (api->hud_world_to_screen(rdram, target, at)) api->hud_text(rdram, ctx, "mymod.target", "CONVOY", at[0], at[1] - 30.0f, RS64_HUD_CENTER, 0.6f, 0x60FF60, 0, RS64_HUD_FONT_GAME);
+
+    return RS64_HOOK_CONTINUE;
+}
+```
+
+- A line lasts one frame. Stop calling `hud_text` and it is gone.
+- `id` names the line. Draw each id once a frame and prefix it with your mod's id.
+- All mods share 12 lines a frame in each font. An id keeps its line while it is drawn, and unchanged text is not laid out again.
+- `\n` starts a new row, 17 font pixels down, and each `~` after it moves the row down one more.
+- To keep text readable over a bright sky, draw a dark `hud_box` at about half alpha first, then plain font text over it. All mods share 4 boxes a frame.
+- Overlapping boxes and plain font text stack in the order they are drawn, the last on top. In the game font the first text is on top.
+- Text is up to 255 characters. A character the font lacks leaves a gap.
+
+Co-op draws its message, the other player's name and their radar dot this way ([ghost_hud.cpp](../../mods/multiplayer-native/src/session/ghost_hud.cpp)). [Medal Goals](../../mods/medal-goals/src/medal_goals.c) is a small `.nrm` example.
 
 ## Text sources
 

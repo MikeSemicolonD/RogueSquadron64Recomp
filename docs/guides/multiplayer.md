@@ -87,7 +87,7 @@ Hooks the registration takes (sites and contracts in [modding-host-api.md](../en
 | Mission frame | `MISSION_INIT`, `MISSION_FRAME_DT`, `MISSION_FRAME_PADS`, `MISSION_FRAME_NPCS`, `MISSION_END`, `CRAFT_ASSETS` |
 | Imposter and streaming | `WINGMAN_TICK`, `WINGMAN_DRAW`, `NPC_ACTIVATION`, `GRID_STREAM` |
 | Shared state | `TRANSITION_REQUEST`, `FREEZE_CHECK_A`, `FREEZE_CHECK_B`, `CUTSCENE_FREEZE_CHECK`, `OBJECTIVE_COUNT`, `RESULT_FAIL`, `RESULT_SUCCESS`, `SPEECH_RESPONSE_1`, `SPEECH_RESPONSE_2`, `TRIGGER_EFFECT`, `WALKER_TRIPPED`, `NPC_HIT` |
-| HUD | `HUD_FONTS`, `HUD_DRAW`, `RADAR` |
+| HUD | `HUD_DRAW`, `RADAR` |
 
 A new base-side need is a flag or a table entry, never a direct call.
 

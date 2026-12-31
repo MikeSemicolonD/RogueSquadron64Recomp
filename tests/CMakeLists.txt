@@ -184,6 +184,7 @@ add_executable(hud_placement_test EXCLUDE_FROM_ALL
     ${RS64_ROOT}/tests/hud_placement_test.cpp
 )
 set_target_properties(hud_placement_test PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
+target_include_directories(hud_placement_test PRIVATE ${RS64_ROOT}/src)
 
 # Standalone unit test for the mission frame rate core.
 add_executable(game_rate_test EXCLUDE_FROM_ALL

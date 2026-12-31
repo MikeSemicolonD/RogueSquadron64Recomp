@@ -22,6 +22,7 @@
     "atst_crosshair.nrm",
     "free_abort.nrm",
     "naboo_unlock.nrm",
+    "medal_goals.nrm",
     "lang-ja"
   ],
   "android": [
@@ -44,6 +45,7 @@
     "atst_crosshair.nrm",
     "free_abort.nrm",
     "naboo_unlock.nrm",
+    "medal_goals.nrm",
     "lang-ja"
   ],
   "web": [

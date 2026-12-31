@@ -26,9 +26,9 @@ endif()
 set(RECOMP_MOD_TOOL "${RS64_MOD_TOOL_DEFAULT}" CACHE FILEPATH "RecompModTool executable")
 set(RS64_MOD_SDK_DIR "${CMAKE_CURRENT_LIST_DIR}/../../syms/include")
 set(RS64_GAME_ROM "${CMAKE_CURRENT_LIST_DIR}/../../build/Debug/rogue_squadron.z64" CACHE FILEPATH "The game ROM (big-endian .z64), if present: instruction patches are checked against it at build time")
-# Also used by the base game's patches ELF (CMakeLists.txt). Sibling calls stay off: a tail j into an import or game function fails LiveRecomp. No stack protector: distro MIPS GCCs (Ubuntu mips-linux-gnu) enable it by default and its guard symbol doesn't exist in the game.
+# Also used by the base game's patches ELF (CMakeLists.txt). The recompiler has no teq, so divisions carry no zero check. Sibling calls stay off: a tail j into an import or game function fails LiveRecomp. No stack protector: distro MIPS GCCs (Ubuntu mips-linux-gnu) enable it by default and its guard symbol doesn't exist in the game.
 set(RS64_MIPS_CFLAGS
-    -mips2 -mabi=32 -O2 -G0 -mno-abicalls -fomit-frame-pointer -fno-builtin -fno-optimize-sibling-calls -fno-stack-protector
+    -mips2 -mabi=32 -O2 -G0 -mno-abicalls -fomit-frame-pointer -fno-builtin -fno-optimize-sibling-calls -fno-stack-protector -mno-check-zero-division
     -nostdinc -I "${RS64_MOD_SDK_DIR}" -Wall -Wextra -Wno-unused-parameter)
 # Clang (named mips-linux-gnu-clang, used where no MIPS GCC is packaged such as arm64 Ubuntu) defaults to PIC and odd single-float registers.
 if (MIPS_GCC MATCHES "clang")

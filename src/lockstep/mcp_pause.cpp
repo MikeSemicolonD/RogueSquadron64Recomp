@@ -957,6 +957,7 @@ extern "C" void rs64_mcp_vr_head(float* yaw, float* pitch, float* pos)
 }
 
 std::string rs64_mod_levels_medals(std::vector<uint8_t>* records);
+bool rs64_medal_goal(uint32_t level, int tier, uint32_t out[5]);
 
 std::string rs64_ach_reason_now();
 
@@ -1065,8 +1066,7 @@ static nlohmann::json mcp_drop_file(const nlohmann::json& p)
     return { { "pushed", SDL_PushEvent(&ev) == 1 } };
 }
 
-// The level's medal thresholds (medal_info: per level bronze, silver, gold records of f32 minutes, then u16 kills, accuracy, friendlies, bonus) and the
-// mission's stats against them as compareStatstoMedalInfo judges them (missionStats 0x80130B78: +0 seconds, +4 shots, +8 hits, +0xC u16 kills, +0xE friendlies, +0xF bonus).
+// The level's medal thresholds and the mission's stats against them as compareStatstoMedalInfo judges them (missionStats 0x80130B78: +0 seconds, +4 shots, +8 hits, +0xC u16 kills, +0xE friendlies, +0xF bonus).
 static nlohmann::json mcp_medals(const nlohmann::json&)
 {
 
@@ -1082,12 +1082,11 @@ static nlohmann::json mcp_medals(const nlohmann::json&)
     }
 
     const uint32_t level = rw(rdram, 0x80130B70u);
-    const std::vector<uint8_t> table = rs64::assets::rom_asset("medal_info");
     std::vector<uint8_t> mod;
     const std::string mod_level = rs64_mod_levels_medals(&mod);
-    const bool stock = (level + 1) * 0x24u <= table.size();
+    uint32_t goal[5];
 
-    if (!stock && mod.empty())
+    if (!rs64_medal_goal(level, 1, goal))
     {
         throw std::runtime_error("level " + std::to_string(level) + " has no medals");
     }
@@ -1102,18 +1101,12 @@ static nlohmann::json mcp_medals(const nlohmann::json&)
 
     for (int t = 0; t < 3; ++t)
     {
-        // A mod level's own records keep the template's bonus (its secret pickups).
-        const uint8_t* r = mod.empty() ? &table[level * 0x24u + t * 0xCu] : &mod[t * 0xCu];
-        const uint8_t* b = stock ? &table[level * 0x24u + t * 0xCu] : r;
-        const uint32_t bits = (uint32_t)r[0] << 24 | (uint32_t)r[1] << 16 | (uint32_t)r[2] << 8 | r[3];
-        float minutes = 0.0f;
+        rs64_medal_goal(level, t + 1, goal);
 
-        memcpy(&minutes, &bits, 4);
-
-        const uint32_t need_kills = (uint32_t)(r[4] << 8 | r[5]), need_acc = r[7], need_friendlies = r[9], need_bonus = b[0xB];
+        const uint32_t need_kills = goal[1], need_acc = goal[2], need_friendlies = goal[3], need_bonus = goal[4];
         nlohmann::json missing = nlohmann::json::array();
 
-        if ((uint32_t)seconds > (uint32_t)(minutes * kSecondsPerMinute)) missing.push_back("time");
+        if ((uint32_t)seconds > goal[0]) missing.push_back("time");
 
         if (kills < need_kills) missing.push_back("kills");
 
@@ -1125,7 +1118,7 @@ static nlohmann::json mcp_medals(const nlohmann::json&)
 
         if (missing.empty()) medal = t + 1;
 
-        tiers[kTiers[t]] = { { "minutes", minutes }, { "kills", need_kills }, { "accuracy", need_acc }, { "friendlies", need_friendlies }, { "bonus", need_bonus }, { "missing", missing } };
+        tiers[kTiers[t]] = { { "minutes", (float)goal[0] / kSecondsPerMinute }, { "kills", need_kills }, { "accuracy", need_acc }, { "friendlies", need_friendlies }, { "bonus", need_bonus }, { "missing", missing } };
     }
 
     nlohmann::json out = {

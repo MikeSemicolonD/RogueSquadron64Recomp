@@ -31,8 +31,11 @@
 #include "game/upstream_compat.h"   // rs64_fb_guards_mask
 #include "game/game_state.h"
 #include "game/game_rate.h"
+#include "game/hud_draw.h"
+#include "game/hud_layout.h"
 #include "game/nav_sequencer.h"
 #include "host_api/host_api.h"
+#include "input/touch_menu.h"
 #include "lockstep/lockstep_core.h"
 #include "game/mod_content/asset_overrides.h"
 #include "game/mod_content/level_environment.h"
@@ -559,15 +562,61 @@ extern "C" void rs64_tgrid_clamp_polygon(uint8_t* rdram)
 
 extern "C" float rs64_aspect_scale(void);
 
-// Native pixels the edge HUD moves outward this frame in a view `width` wide: 0 outside missions, in 4:3 or at placement 0.
 // The results screen and menus (menu overlay) keep numMissionObjectives 0x80130B17 set after the last mission, so the overlay decides too.
+// VR places the HUD itself; a shift moves the radar disc by a different amount than its ring there.
+static bool flat_mission_hud(const uint8_t* rdram) {
+    return g_active_overlay == 0 && rb(rdram, 0x80130B17u) != 0 && !rs64_vr_active();
+}
+
+// Native pixels the edge HUD moves outward this frame in a view `width` wide: 0 outside missions, in 4:3 or at placement 0.
 static float hud_shift(const uint8_t* rdram, float width)
 {
 
-    // VR places the HUD itself; a shift moves the radar disc by a different amount than its ring there.
-    if (g_active_overlay != 0 || rb(rdram, 0x80130B17u) == 0 || rs64_vr_active()) return 0.0f;
+    if (!flat_mission_hud(rdram)) return 0.0f;
 
     return rs64hud::shiftNative(width, rs64::video::hud_placement(), rs64_aspect_scale());
+}
+
+// The element HUD LAYOUT moved for its own draw, and the position and scale to put back.
+static constexpr uint32_t kPlacedFields[4] = { 0x18u, 0x1Cu, 0x24u, 0x28u };
+static uint32_t s_placed_item = 0;
+static uint32_t s_placed_bits[4];
+
+static void hud_place_element(uint8_t* rdram, uint32_t item)
+{
+
+    if (!flat_mission_hud(rdram)) return;
+
+    const int group = rs64::hud::group_of(rs64::touch::find_pause_hud(rdram), item);
+
+    if (group < 0) return;
+
+    const rs64::hud::Place place = rs64::video::hud_place(group);
+
+    if (rs64::hud::is_default(place)) return;
+
+    for (int i = 0; i < 4; ++i) {
+        s_placed_bits[i] = rw(rdram, item + kPlacedFields[i]);
+    }
+
+    s_placed_item = item;
+    wf(rdram, item + 0x18u, rs64::hud::placed(rf(rdram, item + 0x18u), rs64::hud::kMiddle[group][0], place.x, place.scale));
+    wf(rdram, item + 0x1Cu, rs64::hud::placed(rf(rdram, item + 0x1Cu), rs64::hud::kMiddle[group][1], place.y, place.scale));
+    wf(rdram, item + 0x24u, rf(rdram, item + 0x24u) * place.scale);
+    wf(rdram, item + 0x28u, rf(rdram, item + 0x28u) * place.scale);
+}
+
+// drawSubtitleText 0x80016C08, the exit every path takes: the drawn element gets the game's own position and scale back.
+extern "C" void rs64_hud_element_restore(uint8_t* rdram)
+{
+
+    if (s_placed_item == 0) return;
+
+    for (int i = 0; i < 4; ++i) {
+        ww(rdram, s_placed_item + kPlacedFields[i], s_placed_bits[i]);
+    }
+
+    s_placed_item = 0;
 }
 
 // drawSubtitleText 0x80015EF8, before the element's first command goes to the display-list pointer it is already called at (0x8011DC58; s3 = element, s1 = view):
@@ -578,12 +627,19 @@ extern "C" void rs64_hud_mark_element(uint8_t* rdram, recomp_context* ctx)
 
     const float width = (float)(int32_t)rw(rdram, (uint32_t)ctx->r17 + 0x10u);
     const bool shifted = hud_shift(rdram, width) > 0.0f;
+    const uint32_t item = (uint32_t)ctx->r19;
+
+    // The side comes from the game's own spot, so an element moved across the screen keeps following the edge it started at.
+    rs64hud::Side side = shifted ? rs64hud::classify(item, rf(rdram, item + 0x18u), rw(rdram, item + 0x14u), width) : rs64hud::None;
+
+    // Text stays put, except a mod's line set against a screen side.
+    if (const int edge = shifted ? rs64::hud::text_edge(item, width) : 0) side = edge < 0 ? rs64hud::Left : rs64hud::Right;
+
+    hud_place_element(rdram, item);
 
     // VR needs the marker in every display mode: it is how RT64 knows a texrect is HUD.
     if (!shifted && !rs64_vr_active()) return;
 
-    const uint32_t item = (uint32_t)ctx->r19;
-    const rs64hud::Side side = shifted ? rs64hud::classify(item, rf(rdram, item + 0x18u), rw(rdram, item + 0x14u), width) : rs64hud::None;
     const uint32_t p = rw(rdram, 0x8011DC58u);
 
     ww(rdram, p, rs64hud::markerW0(side));
@@ -595,7 +651,7 @@ extern "C" void rs64_hud_mark_element(uint8_t* rdram, recomp_context* ctx)
 // Moving the radar node by the distance RT64 gives the 2D pieces keeps the disc inside its ring.
 static uint32_t s_radar_node = 0;
 static uint32_t s_radar_restore = 0;
-static uint32_t s_radar_restore_bits = 0;
+static uint32_t s_radar_restore_bits[12];
 
 extern "C" void rs64_hud_shift_radar(uint8_t* rdram, recomp_context* ctx)
 {
@@ -608,7 +664,9 @@ extern "C" void rs64_hud_shift_radar(uint8_t* rdram, recomp_context* ctx)
     const uint32_t root = rw(rdram, view);
     const uint32_t div = rw(rdram, 0x8011A838u);
 
-    if (shift <= 0.0f || height <= 0.0f || div == 0 || root < 0x80000000u || root >= 0x80800000u) return;
+    const rs64::hud::Place place = flat_mission_hud(rdram) ? rs64::video::hud_place(rs64::hud::kRadar) : rs64::hud::Place{};
+
+    if ((shift <= 0.0f && rs64::hud::is_default(place)) || height <= 0.0f || div == 0 || root < 0x80000000u || root >= 0x80800000u) return;
 
     // setupCameraMatrices' perspective: fovy at view + 0x20, aspect = W/H * [0x8011A844] / [0x8011A838] * [0x8011A840].
     const float aspect = width / height * (float)rw(rdram, 0x8011A844u) / (float)div * rf(rdram, 0x8011A840u);
@@ -632,23 +690,42 @@ extern "C" void rs64_hud_shift_radar(uint8_t* rdram, recomp_context* ctx)
 
     if (side == rs64hud::None) return;
 
-    // The node's translation in its 3x4 transform at +0x1C; put back by rs64_hud_radar_restore once the pass is drawn.
+    // The node's 3x4 transform (3x3 then translation, y down) at +0x1C; put back by rs64_hud_radar_restore once the pass is drawn.
+    const uint32_t matrix = s_radar_node + 0x1Cu;
     const uint32_t tx = s_radar_node + 0x40u;
-    const float dx = shift * rf(rdram, tx + 8u) / (p00 * halfWidth);
-    const float moved = rf(rdram, tx) + ((side == rs64hud::Right) ? dx : -dx);
+    const float z = rf(rdram, tx + 8u);
+    // One native pixel at the node's depth. The disc's middle is not the node's origin, so the origin is placed like any element's corner.
+    const float unitX = z / (p00 * halfWidth);
+    const float unitY = z / (p00 * aspect * height * 0.5f);
+    const float atX = rf(rdram, tx) / unitX;
+    const float atY = rf(rdram, tx + 4u) / unitY;
+    const float* middle = rs64::hud::kMiddle[rs64::hud::kRadar];
+    const float edge = (side == rs64hud::Right) ? shift : -shift;
 
-    s_radar_restore = tx;
-    s_radar_restore_bits = rw(rdram, tx);
-    wf(rdram, tx, moved);
+    s_radar_restore = matrix;
+
+    for (int i = 0; i < 12; ++i) {
+        s_radar_restore_bits[i] = rw(rdram, matrix + 4u * i);
+    }
+
+    for (int i = 0; i < 9; ++i) {
+        wf(rdram, matrix + 4u * i, rf(rdram, matrix + 4u * i) * place.scale);
+    }
+
+    wf(rdram, tx, (rs64::hud::placed(atX, middle[0], place.x, place.scale) + edge) * unitX);
+    wf(rdram, tx + 4u, rs64::hud::placed(atY, middle[1], place.y, place.scale) * unitY);
 }
 
-// setupCameraMatrices after the scene traversal: the radar node's own translation back.
+// setupCameraMatrices after the scene traversal: the radar node's own transform back.
 extern "C" void rs64_hud_radar_restore(uint8_t* rdram)
 {
 
     if (s_radar_restore == 0) return;
 
-    rs64::mips::ww(rdram, s_radar_restore, s_radar_restore_bits);
+    for (int i = 0; i < 12; ++i) {
+        ww(rdram, s_radar_restore + 4u * i, s_radar_restore_bits[i]);
+    }
+
     s_radar_restore = 0;
 }
 

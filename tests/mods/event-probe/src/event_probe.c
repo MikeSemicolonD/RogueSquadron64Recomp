@@ -85,3 +85,27 @@ RECOMP_CALLBACK("*", rs64_on_mission_frame_pads) void probe_mission_frame(void) 
         EXPORTS[5] = rs64_patches_sanity();
     }
 }
+
+// Expected at 0x80A02070..80: -2 (outside the HUD event), 0, -3 (same id twice), 1 (a dot by the player), -2 (outside the radar event).
+#define HUD_RESULTS ((volatile int*)0x80A02070)
+
+RECOMP_CALLBACK("*", rs64_on_hud_draw) void probe_hud_draw(void) {
+    float here[3] = { 0.0f, 0.0f, 0.0f };
+
+    HUD_RESULTS[1] = rs64_hud_text("event_probe.left", "PROBE LEFT", -200.0f, -60.0f, 0, 1.0f, 0xFFFFFF, 0, 0);
+    HUD_RESULTS[2] = rs64_hud_text("event_probe.left", "PROBE TWICE", 0.0f, 0.0f, 0, 1.0f, 0xFFFFFF, 0, 0);
+    rs64_hud_text("event_probe.center", "PROBE CENTER", 0.0f, -90.0f, 1, 1.0f, 0xFFFFFF, 0, 0);
+    rs64_hud_text("event_probe.right", "PROBE RIGHT", 200.0f, -60.0f, 2, 1.0f, 0xFFFFFF, 0, 0);
+    HUD_RESULTS[4] = rs64_hud_radar_dot(here);
+}
+
+RECOMP_CALLBACK("*", rs64_on_radar) void probe_radar(void) {
+    const float* centre = (const float*)rs64_event_get_gpr(18);
+    float beside[3];
+
+    beside[0] = centre[0] + 4.0f;
+    beside[1] = centre[1];
+    beside[2] = centre[2];
+    HUD_RESULTS[0] = rs64_hud_text("event_probe.outside", "PROBE OUTSIDE", 0.0f, 0.0f, 0, 1.0f, 0xFFFFFF, 0, 0);
+    HUD_RESULTS[3] = rs64_hud_radar_dot(beside);
+}

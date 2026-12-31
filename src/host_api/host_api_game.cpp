@@ -5,6 +5,7 @@
 #include "librecomp/mods.hpp"
 #include "librecomp/overlays.hpp"
 #include "game/banner.h"
+#include "game/hud_draw.h"
 #include "game/achievements_block.h"
 
 #if defined(__ANDROID__)
@@ -55,6 +56,7 @@ extern "C" float rs64_rules_mission_seconds(void);
 extern "C" int rs64_rules_spawn(uint8_t*, void*, const char*, const char*, const float*);
 extern "C" void rs64_set_mod_camera_view(float, float, float, float, float);
 extern "C" int rs64_hook(uint32_t hook, uint8_t* rdram, recomp_context* ctx);
+bool rs64_medal_goal(uint32_t level, int tier, uint32_t out[5]);
 
 namespace {
 // Set once the built-ins and mods are registered; the v9 host-dispatched hooks never start that registration themselves.
@@ -271,6 +273,15 @@ const char* svc_gameplay_mods()
     return s_out.c_str();
 }
 
+int svc_medal_goal(uint8_t* rdram, int tier, uint32_t out[5])
+{
+
+    constexpr uint32_t kBeggarsCanyon = 16;
+    const uint32_t level = rs64::mips::rw(rdram, 0x80130B70u);
+
+    return level != kBeggarsCanyon && rs64_medal_goal(level, tier, out) ? 1 : 0;
+}
+
 int pilot_chosen(uint32_t, uint8_t*, void*, void*)
 {
 
@@ -353,6 +364,11 @@ void init_once(uint8_t* rdram) {
     s.camera_view = rs64_set_mod_camera_view;
     s.banner = rs64::banner::show;
     s.gameplay_mods = svc_gameplay_mods;
+    s.hud_text = rs64::hud::draw_text;
+    s.hud_box = rs64::hud::draw_box;
+    s.hud_world_to_screen = rs64::hud::world_to_screen;
+    s.hud_radar_dot = rs64::hud::radar_dot;
+    s.medal_goal = svc_medal_goal;
     s_rdram = rdram;
     rs64::host::bind_services(s);
     rs64_register_builtin_hooks();
@@ -593,6 +609,83 @@ void ex_destroy_object(uint8_t* rdram, recomp_context* ctx) { ctx->r2 = rs64_rul
 void ex_key_down(uint8_t* rdram, recomp_context* ctx) { ctx->r2 = svc_key_down(arg_str(rdram, ctx, 4).c_str()); }
 void ex_save_slot(uint8_t*, recomp_context* ctx) { ctx->r2 = svc_save_slot(); }
 
+// count floats a .nrm mod passed by pointer; false for a pointer outside its memory.
+bool guest_floats(uint8_t* rdram, uint32_t at, float* out, int count)
+{
+
+    if (!guest_ptr(at, 4u * (uint32_t)count)) return false;
+
+    for (int i = 0; i < count; ++i) out[i] = rs64::mips::rf(rdram, at + 4u * i);
+
+    return true;
+}
+
+// rs64_hud_text(id, text, x, y, align, size, rgb, spacing, font): o32 passes x and y in a2 and a3 as their bits, the rest on the stack.
+void ex_hud_text(uint8_t* rdram, recomp_context* ctx)
+{
+
+    const std::string id = arg_str(rdram, ctx, 4);
+    const std::string text = arg_str(rdram, ctx, 5);
+    const uint32_t bits[2] = { (uint32_t)ctx->r6, (uint32_t)ctx->r7 };
+    float at[2];
+
+    std::memcpy(at, bits, sizeof(at));
+
+    ctx->r2 = rs64::hud::draw_text(rdram, ctx, id.c_str(), text.c_str(), at[0], at[1], (int)MEM_W(0x10, ctx->r29), rs64::mips::rf(rdram, (uint32_t)ctx->r29 + 0x14u), (uint32_t)MEM_W(0x18, ctx->r29), (int)MEM_W(0x1C, ctx->r29), (int)MEM_W(0x20, ctx->r29));
+}
+
+// rs64_hud_box(id, x, y, width, height, rgb, alpha): x, y and width arrive in a1-a3 as their bits, the rest on the stack.
+void ex_hud_box(uint8_t* rdram, recomp_context* ctx)
+{
+
+    const std::string id = arg_str(rdram, ctx, 4);
+    const uint32_t bits[3] = { (uint32_t)ctx->r5, (uint32_t)ctx->r6, (uint32_t)ctx->r7 };
+    float at[3];
+
+    std::memcpy(at, bits, sizeof(at));
+
+    ctx->r2 = rs64::hud::draw_box(rdram, id.c_str(), at[0], at[1], at[2], rs64::mips::rf(rdram, (uint32_t)ctx->r29 + 0x10u), (uint32_t)MEM_W(0x14, ctx->r29), (int)MEM_W(0x18, ctx->r29));
+}
+
+void ex_hud_world_to_screen(uint8_t* rdram, recomp_context* ctx)
+{
+
+    const uint32_t to = (uint32_t)ctx->r5;
+    float pos[3];
+    float out[2];
+
+    ctx->r2 = 0;
+
+    if (!guest_floats(rdram, (uint32_t)ctx->r4, pos, 3) || !guest_ptr(to, 8) || !rs64::hud::world_to_screen(rdram, pos, out)) return;
+
+    rs64::mips::wf(rdram, to, out[0]);
+    rs64::mips::wf(rdram, to + 4u, out[1]);
+    ctx->r2 = 1;
+}
+
+void ex_hud_radar_dot(uint8_t* rdram, recomp_context* ctx)
+{
+
+    float pos[3];
+
+    ctx->r2 = guest_floats(rdram, (uint32_t)ctx->r4, pos, 3) ? rs64::hud::radar_dot(rdram, pos) : 0;
+}
+
+void ex_medal_goal(uint8_t* rdram, recomp_context* ctx)
+{
+
+    const uint32_t to = (uint32_t)ctx->r5;
+    uint32_t goal[5];
+
+    ctx->r2 = 0;
+
+    if (!guest_ptr(to, sizeof(goal)) || !rs64::host::api()->medal_goal(rdram, (int)ctx->r4, goal)) return;
+
+    for (uint32_t i = 0; i < 5; ++i) rs64::mips::ww(rdram, to + 4u * i, goal[i]);
+
+    ctx->r2 = 1;
+}
+
 // rs64_spawn_unit(template_name, name, const float pos[3]): name may be NULL.
 void ex_spawn_unit(uint8_t* rdram, recomp_context* ctx)
 {
@@ -691,6 +784,8 @@ const std::pair<const char*, recomp_func_t*> kNrmExports[] = {
     { "rs64_rule_var_set", ex_rule_var_set }, { "rs64_object_by_name", ex_object_by_name }, { "rs64_object_health", ex_object_health },
     { "rs64_destroy_object", ex_destroy_object }, { "rs64_terrain_get_cell", ex_terrain_get_cell }, { "rs64_terrain_set_cell", ex_terrain_set_cell },
     { "rs64_key_down", ex_key_down }, { "rs64_save_slot", ex_save_slot }, { "rs64_light_set", ex_light_set }, { "rs64_spawn_unit", ex_spawn_unit }, { "rs64_camera_view", ex_camera_view },
+    { "rs64_hud_text", ex_hud_text }, { "rs64_hud_box", ex_hud_box }, { "rs64_hud_world_to_screen", ex_hud_world_to_screen }, { "rs64_hud_radar_dot", ex_hud_radar_dot },
+    { "rs64_medal_goal", ex_medal_goal },
 };
 
 int trigger_hook_event(uint32_t hook, uint8_t* rdram, recomp_context* ctx)
@@ -787,6 +882,12 @@ extern "C" int rs64_hook(uint32_t hook, uint8_t* rdram, recomp_context* ctx)
     if (r == RS64_HOOK_RETURN || !ctx || !s_events_registered || hook >= RS64_HOOK_COUNT || s_event_index[hook] == (size_t)-1) return r;
 
     return trigger_hook_event(hook, rdram, ctx);
+}
+
+// Whether any mod, native or .nrm, draws on the mission HUD.
+extern "C" int rs64_mods_draw_hud(void)
+{
+    return rs64::host::hooked(RS64_HOOK_HUD_DRAW) || (s_events_registered && recomp::mods::event_has_callbacks(s_event_index[RS64_HOOK_HUD_DRAW])) ? 1 : 0;
 }
 
 // The v9 host-dispatched hooks: a copy of the game's registers with a0-a2 set, so handlers read their values there and the game's own registers stay as they were.

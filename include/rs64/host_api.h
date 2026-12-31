@@ -6,7 +6,7 @@ extern "C" {
 #endif
 
 // Bump only when a field is appended to rs64_host_api; existing fields never change.
-#define RS64_HOST_API_VERSION 15
+#define RS64_HOST_API_VERSION 16
 
 // A hook handler returns CONTINUE to fall through to the game's code, RETURN to make the hooked function return now (set ctx->r2 first if it returns a value).
 enum { RS64_HOOK_CONTINUE = 0, RS64_HOOK_RETURN = 1 };
@@ -105,6 +105,11 @@ typedef void (*rs64_rule_action_fn)(uint8_t* rdram, void* ctx, const char* const
 // A level rules check `name(arg)`: its value, compared as written (`shields(player) < 30`) or true when non-zero; arg may be "". On the game thread.
 typedef double (*rs64_rule_condition_fn)(uint8_t* rdram, void* ctx, const char* arg, void* user);
 
+// hud_text: which part of the text sits at x.
+enum { RS64_HUD_LEFT = 0, RS64_HUD_CENTER = 1, RS64_HUD_RIGHT = 2 };
+// hud_text's font: the subtitles' (shaded, no % or /) or the results screen's (flat, a little narrower, with % and /).
+enum { RS64_HUD_FONT_GAME = 0, RS64_HUD_FONT_PLAIN = 1 };
+
 typedef struct rs64_host_api {
     uint32_t version;
     uint32_t size;
@@ -198,6 +203,22 @@ typedef struct rs64_host_api {
     int (*banner)(const char* text, const char* image_path, float seconds);
     // v15: the enabled mods that change what happens in a mission (not display, menu, input, language or light mods), one line each: id, version and display name separated by tabs. Valid until the next call on the same thread.
     const char* (*gameplay_mods)(void);
+    // v16: one line of text on the mission HUD in the game's font, for this frame only: call it every frame from RS64_HOOK_HUD_DRAW. id names the line and is drawn once a frame (prefix it with your mod's id); a line whose text did not change costs almost nothing.
+    // x and y are in the 512x448 HUD from the screen center, y down; align is RS64_HUD_LEFT, _CENTER or _RIGHT; size scales the font (1 = the subtitles', at most 4); rgb is 0xRRGGBB; spacing adds font pixels between letters (0 = the subtitles', at most 32); font is RS64_HUD_FONT_GAME or _PLAIN.
+    // Left-aligned text in the left third and right-aligned text in the right third move out with the player's HUD TO EDGES, like the game's own HUD.
+    // Up to 255 characters, and 12 lines a frame in each font shared by every mod.
+    // 0 drawn (or empty text), -1 bad arguments, -2 not in RS64_HOOK_HUD_DRAW, -3 no line free or this id was drawn already.
+    int (*hud_text)(uint8_t* rdram, void* ctx, const char* id, const char* text, float x, float y, int align, float size, uint32_t rgb, int spacing, int font);
+    // v16: a solid box on the mission HUD for this frame, from RS64_HOOK_HUD_DRAW, in hud_text's coordinates with x and y its top left corner; alpha is 0 (clear) to 255. Draw it before the plain font's text to put it behind.
+    // One whose left edge is in the left or right third follows HUD TO EDGES. 4 a frame, shared by every mod; same id rule and return values as hud_text.
+    int (*hud_box)(uint8_t* rdram, const char* id, float x, float y, float width, float height, uint32_t rgb, int alpha);
+    // v16, missions only: where the map position pos shows on the HUD, in hud_text's coordinates (it can be past the screen's edges). 1 with out set, 0 when it is behind the camera.
+    int (*hud_world_to_screen)(uint8_t* rdram, const float pos[3], float out[2]);
+    // v16: a purple dot on the radar at the map position pos for this frame, from RS64_HOOK_RADAR only. 1 drawn, 0 outside the radar's range (or it is full), -2 not in RS64_HOOK_RADAR.
+    int (*hud_radar_dot)(uint8_t* rdram, const float pos[3]);
+    // v16: what the current level's medal asks for: tier 1 bronze, 2 silver, 3 gold; out = at most seconds, then at least kills, accuracy (%), friendlies saved and bonus pickups. A mod level's own goals included.
+    // 1 with out set, 0 when the level has no such medal (the AT-ST level, and Beggar's Canyon, whose medal is the race's place).
+    int (*medal_goal)(uint8_t* rdram, int tier, uint32_t out[5]);
 } rs64_host_api;
 
 // Mods dispatch after the built-ins, in mod-load order. During rs64_mod_init `call` and `yield` have no usable game ctx and init runs inside rs64_hook's static initializer (yielding can deadlock other game threads entering rs64_hook): do not use them there (alloc is fine).

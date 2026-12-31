@@ -298,7 +298,7 @@ bool reserves_room()
 
     static const bool s_glyphs = rs64::assets::find("frontend/controller/glyphs_HMT") != nullptr;
 
-    return installed() || s_glyphs;
+    return installed() || s_glyphs || rs64_mods_draw_hud();
 }
 
 bool front_text_loaded()

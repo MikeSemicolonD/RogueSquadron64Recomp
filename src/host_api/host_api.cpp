@@ -118,6 +118,17 @@ int spawn_fwd(uint8_t* r, void* c, const char* t, const char* n, const float* p)
 void view_fwd(float yaw, float pitch, const float* o) { if (g_services.camera_view) g_services.camera_view(yaw, pitch, o ? o[0] : 0.0f, o ? o[1] : 0.0f, o ? o[2] : 0.0f); }
 int banner_fwd(const char* t, const char* p, float s) { return !t || !*t || !(s > 0) ? -1 : (g_services.banner ? g_services.banner(t, p, s) : 0); }
 const char* mods_fwd() { return g_services.gameplay_mods ? g_services.gameplay_mods() : ""; }
+int hud_text_fwd(uint8_t* r, void* c, const char* id, const char* t, float x, float y, int align, float size, uint32_t rgb, int spacing, int font)
+{
+    return !r || !c || !id || !t ? -1 : (g_services.hud_text ? g_services.hud_text(r, c, id, t, x, y, align, size, rgb, spacing, font) : -2);
+}
+int hud_box_fwd(uint8_t* r, const char* id, float x, float y, float w, float h, uint32_t rgb, int alpha)
+{
+    return !r || !id ? -1 : (g_services.hud_box ? g_services.hud_box(r, id, x, y, w, h, rgb, alpha) : -2);
+}
+int hud_screen_fwd(uint8_t* r, const float* p, float* out) { return g_services.hud_world_to_screen && r && p && out ? g_services.hud_world_to_screen(r, p, out) : 0; }
+int hud_dot_fwd(uint8_t* r, const float* p) { return g_services.hud_radar_dot && r && p ? g_services.hud_radar_dot(r, p) : -2; }
+int medal_fwd(uint8_t* r, int tier, uint32_t* out) { return g_services.medal_goal && r && out && tier >= 1 && tier <= 3 ? g_services.medal_goal(r, tier, out) : 0; }
 }
 
 int add_hook(uint32_t hook, rs64_hook_fn fn, void* user) {
@@ -141,6 +152,8 @@ int add_hook(uint32_t hook, rs64_hook_fn fn, void* user) {
 
     return 0;
 }
+
+bool hooked(uint32_t hook) { return hook < kMaxHooks && !g_hooks[hook].empty(); }
 
 int dispatch(uint32_t hook, uint8_t* rdram, void* ctx) {
 
@@ -656,6 +669,7 @@ const rs64_host_api* api() {
         light_fwd, spawn_fwd, view_fwd,
         banner_fwd,
         mods_fwd,
+        hud_text_fwd, hud_box_fwd, hud_screen_fwd, hud_dot_fwd, medal_fwd,
     };
 
     return &table;

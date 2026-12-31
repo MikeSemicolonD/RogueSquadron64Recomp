@@ -90,6 +90,15 @@ std::atomic<float> g_vr_scale[3]{ 8.0f, 4.0f, 2.0f };
 constexpr const char* kVrScaleKeys[3] = { "vrScale", "vrScaleMenus", "vrScaleCutscenes" };
 constexpr const char* kGameVolumeKeys[3] = { "musicVolume", "soundFxVolume", "speechVolume" };
 
+// Three values a HUD group: x, y, size.
+std::atomic<float> g_hud_place[rs64::hud::kGroupCount][3] = { { 0.0f, 0.0f, 1.0f }, { 0.0f, 0.0f, 1.0f }, { 0.0f, 0.0f, 1.0f }, { 0.0f, 0.0f, 1.0f } };
+constexpr const char* kHudPlaceKeys[rs64::hud::kGroupCount][3] = {
+    { "hudRadarX", "hudRadarY", "hudRadarSize" },
+    { "hudHealthX", "hudHealthY", "hudHealthSize" },
+    { "hudLivesX", "hudLivesY", "hudLivesSize" },
+    { "hudSecondaryX", "hudSecondaryY", "hudSecondarySize" },
+};
+
 std::atomic<bool> g_legacy_terrain{false};
 
 #if defined(__ANDROID__)
@@ -466,6 +475,33 @@ float hud_placement() {
 
 void set_hud_placement(float placement) {
     g_rs64_hud_placement.store(std::clamp(placement, 0.0f, 1.0f), std::memory_order_relaxed);
+}
+
+rs64::hud::Place hud_place(int group)
+{
+
+    const auto& v = g_hud_place[std::clamp(group, 0, rs64::hud::kGroupCount - 1)];
+
+    return { v[0].load(std::memory_order_relaxed), v[1].load(std::memory_order_relaxed), v[2].load(std::memory_order_relaxed) };
+}
+
+// The limits reach across the whole 512x448 view, and sizes stay readable.
+void set_hud_place(int group, rs64::hud::Place place)
+{
+
+    auto& v = g_hud_place[std::clamp(group, 0, rs64::hud::kGroupCount - 1)];
+
+    v[0].store(std::clamp(place.x, -512.0f, 512.0f), std::memory_order_relaxed);
+    v[1].store(std::clamp(place.y, -448.0f, 448.0f), std::memory_order_relaxed);
+    v[2].store(std::clamp(place.scale, 0.5f, 2.0f), std::memory_order_relaxed);
+}
+
+void reset_hud_places()
+{
+
+    for (int g = 0; g < rs64::hud::kGroupCount; g++) {
+        set_hud_place(g, {});
+    }
 }
 
 bool legacy_terrain() {
@@ -990,6 +1026,14 @@ static void scalar_fields(F&& f)
 
     f("drawDistance", draw_distance, set_draw_distance);
     f("hudPlacement", hud_placement, set_hud_placement);
+
+    for (int g = 0; g < rs64::hud::kGroupCount; g++)
+    {
+        f(kHudPlaceKeys[g][0], [g] { return hud_place(g).x; }, [g](float v) { set_hud_place(g, { v, hud_place(g).y, hud_place(g).scale }); });
+        f(kHudPlaceKeys[g][1], [g] { return hud_place(g).y; }, [g](float v) { set_hud_place(g, { hud_place(g).x, v, hud_place(g).scale }); });
+        f(kHudPlaceKeys[g][2], [g] { return hud_place(g).scale; }, [g](float v) { set_hud_place(g, { hud_place(g).x, hud_place(g).y, v }); });
+    }
+
     f("keepCutsceneDrawDistance", keep_cutscene_draw_distance, set_keep_cutscene_draw_distance);
     f("skipIntro", skip_intro, set_skip_intro);
     f("skipAnyCutscene", skip_any_cutscene, set_skip_any_cutscene);

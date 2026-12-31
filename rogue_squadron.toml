@@ -578,6 +578,23 @@ func = "drawSubtitleText"
 before_vram = 0x80015EF8
 text = '{ rs64_th_drawSubtitleText_80015EF8(rdram, ctx); }'
 
+# HUD LAYOUT: the element the hook above moved goes back once it is drawn.
+[[patches.hook]]
+func = "drawSubtitleText"
+before_vram = 0x80016C08
+text = '{ rs64_th_drawSubtitleText_80016C08(rdram, ctx); }'
+
+# The HUD LAYOUT pause page shows the HUD, which the pause menu fades out, and drops the emblem that covers it.
+[[patches.hook]]
+func = "handleHUD"
+before_vram = 0x800C1424
+text = '{ rs64_th_handleHUD_800C1424(rdram, ctx); }'
+
+[[patches.hook]]
+func = "runPauseMenuStateMachine"
+before_vram = 0x800C3C74
+text = '{ rs64_th_runPauseMenuStateMachine_800C3C74(rdram, ctx); }'
+
 # Widescreen HUD placement: the HUD pass camera shifts the radar model by the same distance.
 [[patches.hook]]
 func = "refreshEffectObjectCamerasAndState"
@@ -3024,21 +3041,21 @@ func = "initMission"
 before_vram = 0x800FA5BC
 text = '{ if (rs64_th_initMission_800FA5BC(rdram, ctx)) return; }'
 
-# Ghost co-op HUD: the mission font gets two more slots (co-op message line, name label).
+# HUD text for mods: the mission font gets more lines, 12 of them shared through hud_text.
 # hook: RS64_HOOK_HUD_FONTS
 [[patches.hook]]
 func = "initVoiceSubtitleSystem"
 before_vram = 0x80055B08
 text = '{ if (rs64_th_initVoiceSubtitleSystem_80055B08(rdram, ctx)) return; }'
 
-# Ghost co-op HUD: after the subtitle is linked into the 2D overlay list, link the co-op message line.
+# HUD text for mods: after the subtitle is linked into the 2D overlay list, their lines join it.
 # hook: RS64_HOOK_HUD_DRAW
 [[patches.hook]]
 func = "runInMissionFrame"
 before_vram = 0x800FAC70
 text = '{ if (rs64_th_runInMissionFrame_800FAC70(rdram, ctx)) return; }'
 
-# Ghost co-op radar: after placeRadarDots, the other player as a purple dot.
+# Radar dots for mods: after placeRadarDots, theirs are plotted the same way.
 # hook: RS64_HOOK_RADAR
 [[patches.hook]]
 func = "renderRadarMinimap"

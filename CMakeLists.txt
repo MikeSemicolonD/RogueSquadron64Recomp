@@ -367,6 +367,7 @@ set(RS64_MAIN_SOURCES
     ${CMAKE_SOURCE_DIR}/src/game/register_patches.cpp
     ${CMAKE_SOURCE_DIR}/src/game/upstream_compat.cpp
     ${CMAKE_SOURCE_DIR}/src/game/hook_helpers.cpp
+    ${CMAKE_SOURCE_DIR}/src/game/hud_draw.cpp
     ${CMAKE_SOURCE_DIR}/src/game/mod_content/asset_overrides.cpp
     ${CMAKE_SOURCE_DIR}/src/game/mod_content/mod_trust.cpp
     ${CMAKE_SOURCE_DIR}/src/game/mod_content/mod_level_hooks.cpp

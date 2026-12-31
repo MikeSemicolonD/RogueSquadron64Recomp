@@ -520,6 +520,22 @@ static void test_hud_placement() {
     std::remove(p.c_str());
 }
 
+// HUD LAYOUT: each group's move and size round-trips, is clamped, and resets.
+static void test_hud_layout() {
+
+    UC uc; uc.validate();
+
+    CHECK(rs64::video::to_friendly(uc).value("hudRadarSize", -1.0f) == 1.0f);
+    rs64::video::apply_friendly(uc, json{ {"schema", 2}, {"hudRadarX", -40}, {"hudSecondaryY", 900}, {"hudLivesSize", 9} });
+    CHECK(rs64::video::hud_place(rs64::hud::kRadar).x == -40.0f);
+    CHECK(rs64::video::hud_place(rs64::hud::kSecondary).y == 448.0f);
+    CHECK(rs64::video::hud_place(rs64::hud::kLives).scale == 2.0f);
+    CHECK(rs64::hud::is_default(rs64::video::hud_place(rs64::hud::kHealth)));
+    CHECK(rs64::video::to_friendly(uc).value("hudRadarX", 0.0f) == -40.0f);
+    rs64::video::reset_hud_places();
+    CHECK(rs64::hud::is_default(rs64::video::hud_place(rs64::hud::kRadar)));
+}
+
 static void test_fullscreen_roundtrip_and_peek() {
     rs64::video::set_fullscreen(false);
     UC uc; uc.validate();
@@ -852,6 +868,7 @@ int main() {
     test_legacy_terrain_caps_draw_distance();
     test_fullscreen_roundtrip_and_peek();
     test_hud_placement();
+    test_hud_layout();
     test_language_code_roundtrip();
     test_effective_draw_distance();
     test_to_friendly_basic();

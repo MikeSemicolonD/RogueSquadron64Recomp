@@ -668,6 +668,24 @@ void rs64_th_drawSubtitleText_80015EF8(uint8_t* rdram, recomp_context* ctx) {
     rs64_hud_mark_element(rdram, ctx);
 }
 
+// drawSubtitleText 0x80016C08
+void rs64_th_drawSubtitleText_80016C08(uint8_t* rdram, recomp_context* ctx) {
+
+    rs64_hud_element_restore(rdram);
+}
+
+// handleHUD 0x800C1424
+void rs64_th_handleHUD_800C1424(uint8_t* rdram, recomp_context* ctx) {
+
+    rs64_hud_layout_show(rdram, ctx);
+}
+
+// runPauseMenuStateMachine 0x800C3C74
+void rs64_th_runPauseMenuStateMachine_800C3C74(uint8_t* rdram, recomp_context* ctx) {
+
+    rs64_hud_layout_hide_emblem(rdram, ctx);
+}
+
 // refreshEffectObjectCamerasAndState 0x80053148
 void rs64_th_refreshEffectObjectCamerasAndState_80053148(uint8_t* rdram, recomp_context* ctx) {
 
@@ -3177,23 +3195,33 @@ int rs64_th_initVoiceSubtitleSystem_80055B08(uint8_t* rdram, recomp_context* ctx
 
     if (rs64_hook(RS64_HOOK_HUD_FONTS, rdram, ctx)) return 1;
 
+    rs64_hud_draw_fonts(rdram, ctx);
+
     return 0;
 }
 
 // runInMissionFrame 0x800FAC70
 int rs64_th_runInMissionFrame_800FAC70(uint8_t* rdram, recomp_context* ctx) {
 
-    if (rs64_hook(RS64_HOOK_HUD_DRAW, rdram, ctx)) return 1;
+    rs64_hud_draw_open(1);
 
-    return 0;
+    const int done = rs64_hook(RS64_HOOK_HUD_DRAW, rdram, ctx);
+
+    rs64_hud_draw_open(0);
+
+    return done;
 }
 
 // renderRadarMinimap 0x800C6290
 int rs64_th_renderRadarMinimap_800C6290(uint8_t* rdram, recomp_context* ctx) {
 
-    if (rs64_hook(RS64_HOOK_RADAR, rdram, ctx)) return 1;
+    rs64_hud_radar_open(ctx);
 
-    return 0;
+    const int done = rs64_hook(RS64_HOOK_RADAR, rdram, ctx);
+
+    rs64_hud_radar_open(0);
+
+    return done;
 }
 
 // npcPowerUpUpdate 0x800EBD20

@@ -691,6 +691,37 @@ std::string rs64_mod_levels_medals(std::vector<uint8_t>* records)
     return l.mod + "/" + l.id;
 }
 
+// What `tier` (1 bronze, 2 silver, 3 gold) asks for on the level being played, as compareStatstoMedalInfo reads it: seconds, kills, accuracy, friendlies, bonus. False for a level without medals.
+// medal_info holds three records per level: f32 minutes, then u16 kills, accuracy, friendlies, bonus. A mod level's own records keep the template's bonus (its secret pickups).
+bool rs64_medal_goal(uint32_t level, int tier, uint32_t out[5])
+{
+
+    constexpr uint32_t kRecord = 0xC;
+    static const std::vector<uint8_t> table = rs64::assets::rom_asset("medal_info");
+    const uint32_t at = (uint32_t)(tier - 1) * kRecord;
+    const uint32_t stock_at = level * 3u * kRecord + at;
+    const bool stock = level <= (uint32_t)rs64levels::kLastStockLevel && stock_at + kRecord <= table.size();
+    std::vector<uint8_t> mod;
+
+    rs64_mod_levels_medals(&mod);
+
+    if (!stock && mod.empty()) return false;
+
+    const uint8_t* r = mod.empty() ? &table[stock_at] : &mod[at];
+    const uint32_t bits = (uint32_t)r[0] << 24 | (uint32_t)r[1] << 16 | (uint32_t)r[2] << 8 | r[3];
+    float minutes = 0.0f;
+
+    memcpy(&minutes, &bits, 4);
+
+    out[0] = (uint32_t)(minutes * 60.0f);
+    out[1] = (uint32_t)(r[4] << 8 | r[5]);
+    out[2] = r[7];
+    out[3] = r[9];
+    out[4] = stock ? table[stock_at + 0xB] : r[0xB];
+
+    return true;
+}
+
 // SELECT LEVEL confirmed a walker level, whose CHICKEN start needs no craft.
 extern "C" int rs64_mod_levels_walker_pick() {
     return s_walker_bit;

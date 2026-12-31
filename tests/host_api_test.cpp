@@ -151,7 +151,8 @@ static void test_api_table() {
     const rs64_host_api* a = api();
     CHECK(a->version == RS64_HOST_API_VERSION && a->size == sizeof(rs64_host_api));
     CHECK(a->add_hook == add_hook && a->add_text_source == add_text_source);
-    CHECK(a->version == 15 && RS64_HOST_API_VERSION == 15);
+    CHECK(a->version == 16 && RS64_HOST_API_VERSION == 16);
+    CHECK(a->hud_text(nullptr, nullptr, "x", "y", 0, 0, RS64_HUD_LEFT, 1, 0, 0, 0) == -1 && a->hud_box(nullptr, "x", 0, 0, 1, 1, 0, 0) == -1 && a->medal_goal(nullptr, 1, nullptr) == 0 && a->hud_world_to_screen(nullptr, nullptr, nullptr) == 0 && a->hud_radar_dot(nullptr, nullptr) == -2);
     CHECK(std::strcmp(a->gameplay_mods(), "") == 0);
     CHECK(std::string(hook_name(RS64_HOOK_LOGIC_FRAME)) == "RS64_HOOK_LOGIC_FRAME");
     CHECK(a->banner(nullptr, nullptr, 3) == -1 && a->banner("x", nullptr, 0) == -1 && a->banner("x", nullptr, 3) == 0);
@@ -194,7 +195,7 @@ static void test_seal_reentrancy_safe() {
 static void test_mod_init_version_gate() {
     CHECK(init_version() == RS64_HOST_API_VERSION);
     CHECK(accept_mod_init(0, 0) && accept_mod_init(0, RS64_HOST_API_VERSION));
-    CHECK(accept_mod_init(0, 1) && accept_mod_init(0, 2) && accept_mod_init(0, 3) && accept_mod_init(0, 4) && accept_mod_init(0, 5) && accept_mod_init(0, 6) && accept_mod_init(0, 7) && accept_mod_init(0, 8) && accept_mod_init(0, 9) && accept_mod_init(0, 10) && accept_mod_init(0, 11) && accept_mod_init(0, 12) && accept_mod_init(0, 13) && accept_mod_init(0, 14) && accept_mod_init(0, 15) && !accept_mod_init(0, 16));
+    CHECK(accept_mod_init(0, 1) && accept_mod_init(0, 2) && accept_mod_init(0, 3) && accept_mod_init(0, 4) && accept_mod_init(0, 5) && accept_mod_init(0, 6) && accept_mod_init(0, 7) && accept_mod_init(0, 8) && accept_mod_init(0, 9) && accept_mod_init(0, 10) && accept_mod_init(0, 11) && accept_mod_init(0, 12) && accept_mod_init(0, 13) && accept_mod_init(0, 14) && accept_mod_init(0, 15) && accept_mod_init(0, 16) && !accept_mod_init(0, 17));
     CHECK(!accept_mod_init(0, RS64_HOST_API_VERSION + 1) && !accept_mod_init(0, 0xFFFFFFFFu));
     CHECK(!accept_mod_init(1, 1) && !accept_mod_init(0xFFFFFFFFu, 0));
 }

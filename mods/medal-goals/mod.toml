@@ -1,0 +1,16 @@
+[manifest]
+id = "medal_goals"
+version = "1.0.0"
+display_name = "Medal Goals"
+description = "Shows what the best medal still open to you asks for, and how you are doing, in a small panel under the health display. A goal turns green once you meet it. When the time for gold runs out, it moves on to silver, then bronze."
+short_description = "The medal's goals on screen while you fly."
+authors = ["RogueSquadron64Recomp"]
+game_id = "rs64"
+minimum_recomp_version = "0.0.0"
+enabled_by_default = false
+
+[inputs]
+elf_path = "build/mod.elf"
+mod_filename = "medal_goals"
+func_reference_syms_file = "../../syms/rogue_squadron.syms.toml"
+data_reference_syms_files = [ "../../syms/rogue_squadron.datasyms.toml" ]

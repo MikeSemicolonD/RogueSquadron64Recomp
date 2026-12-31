@@ -275,7 +275,6 @@ extern "C" void rs64_mp_register(const rs64_host_api* api)
     add_hook(RS64_HOOK_DEBRIEF_PAD, forward, (void*)rs64_lobby_debrief_pad);
     add_hook(RS64_HOOK_FRONT_END, forward, (void*)rs64_lobby_front_end);
     add_hook(RS64_HOOK_CRAFT_ASSETS, forward, (void*)rs64_ghost_craft_assets);
-    add_hook(RS64_HOOK_HUD_FONTS, forward_ctx, (void*)rs64_ghost_hud_fonts);
     add_hook(RS64_HOOK_HUD_DRAW, forward, (void*)rs64_ghost_hud_draw);
     add_hook(RS64_HOOK_RADAR, forward, (void*)rs64_ghost_radar);
     add_hook(RS64_HOOK_POWERUP_TOUCH, forward, (void*)rs64_ghost_powerup_touch);

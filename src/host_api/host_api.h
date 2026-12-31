@@ -9,6 +9,7 @@
 namespace rs64::host {
 int add_hook(uint32_t hook, rs64_hook_fn fn, void* user);
 int dispatch(uint32_t hook, uint8_t* rdram, void* ctx);
+bool hooked(uint32_t hook);
 int add_text_source(const char* name, rs64_text_fn fn, void* user);
 const char* text_source(const char* name);
 int add_input_filter(rs64_input_fn fn, void* user);
@@ -103,6 +104,11 @@ struct Services {
     void (*camera_view)(float, float, float, float, float) = nullptr;
     int (*banner)(const char*, const char*, float) = nullptr;
     const char* (*gameplay_mods)() = nullptr;
+    int (*hud_text)(uint8_t*, void*, const char*, const char*, float, float, int, float, uint32_t, int, int) = nullptr;
+    int (*hud_box)(uint8_t*, const char*, float, float, float, float, uint32_t, int) = nullptr;
+    int (*hud_world_to_screen)(uint8_t*, const float*, float*) = nullptr;
+    int (*hud_radar_dot)(uint8_t*, const float*) = nullptr;
+    int (*medal_goal)(uint8_t*, int, uint32_t*) = nullptr;
 };
 void bind_services(const Services& s);
 const rs64_host_api* api();

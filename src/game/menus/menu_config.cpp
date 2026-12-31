@@ -715,6 +715,7 @@ std::unordered_map<std::string, std::function<void()>>& actions() {
         { "quit", [] { rs64_menu_request_quit(); } },
         { "reset_controls", [] { reset_controls(); } },
         { "reset_flight", [] { reset_flight(); } },
+        { "reset_hud", [] { rs64::video::reset_hud_places(); } },
         { "open_mods_folder", [] { open_mods_folder(); } },
         { "install_dropped_mod", mods_install_dropped },
         { kTrustAction, mods_trust_yes },
@@ -835,6 +836,25 @@ std::unordered_map<std::string, ToggleImpl>& toggles() {
     return r;
 }
 
+// The element the HUD LAYOUT page's sliders move (rs64::hud::Group).
+int s_hud_group = rs64::hud::kRadar;
+
+SliderImpl hud_slider(float& (*field)(rs64::hud::Place&), float units)
+{
+
+    return { [field, units] {
+                 rs64::hud::Place p = rs64::video::hud_place(s_hud_group);
+
+                 return (int)std::lround(field(p) * units);
+             },
+             [field, units](int v) {
+                 rs64::hud::Place p = rs64::video::hud_place(s_hud_group);
+
+                 field(p) = (float)v / units;
+                 rs64::video::set_hud_place(s_hud_group, p);
+             } };
+}
+
 // draw_distance: the roguesq_video.json drawDistance multiplier as a percent (100-800), for mod menus; applies live and is saved.
 std::unordered_map<std::string, SliderImpl>& sliders() {
 
@@ -847,6 +867,11 @@ std::unordered_map<std::string, SliderImpl>& sliders() {
                                [](int v) { rs64::video::set_hdr_paper_white((float)v); } } },
         { "hdr_boost", { [] { return (int)std::lround(rs64::video::hdr_boost()); },
                          [](int v) { rs64::video::set_hdr_boost((float)v); } } },
+
+        // HUD LAYOUT: the picked element's move in native pixels and its size in percent.
+        { "hud_x", hud_slider([](rs64::hud::Place& p) -> float& { return p.x; }, 1.0f) },
+        { "hud_y", hud_slider([](rs64::hud::Place& p) -> float& { return p.y; }, 1.0f) },
+        { "hud_size", hud_slider([](rs64::hud::Place& p) -> float& { return p.scale; }, 100.0f) },
 
         // Mouse sensitivity in thousandths, smoothing and dead zone in percent; the dead zone is the gamepad's and every joystick's.
         { "mouse_sensitivity", { [] { return input_get([](const rs64::input::Bindings& b) { return (int)std::lround(b.mouse_sensitivity * 1000.0f); }); },
@@ -1011,6 +1036,13 @@ std::unordered_map<std::string, CycleImpl>& cycles() {
         { "hud_placement", { [] { return hud_step(); },
                              [] { rs64::video::set_hud_placement((float)((hud_step() + 1) % kHudSteps) / (kHudSteps - 1)); },
                              [](int i) { return hud_step_text(i); } } },
+        { "hud_element", { [] { return s_hud_group; },
+                           [] { s_hud_group = (s_hud_group + 1) % rs64::hud::kGroupCount; },
+                           [](int i) {
+                               static const char* const kText[rs64::hud::kGroupCount] = { "RADAR", "HEALTH", "LIVES", "SECONDARY" };
+
+                               return std::string(kText[i]);
+                           } } },
         { "draw_distance", { [] { return draw_step(); },
                              [] { rs64::video::set_draw_distance(next_draw_step(rs64::video::draw_distance(), rs64::video::draw_distance_max())); },
                              [](int i) { return draw_step_text(i); } } },
@@ -2119,6 +2151,7 @@ bool condition_holds(uint8_t* rdram, const std::string& c, bool pause)
     }
 
     if (c == "front_end") return !pause;
+    if (c == "vr") return rs64_vr_active() != 0;
     if (c == "ray_query") return rs64::video::ray_query_supported();
     if (c == "expansion_pak") return rd_b(rdram, 0x130B63) != 0;
     if (c == "frame_interpolation") return rs64::video::frame_interpolation_on();

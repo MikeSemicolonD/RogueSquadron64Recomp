@@ -40,6 +40,7 @@
 #include "input/touch_config.h"
 #include "util/mips_call.h"
 #include "util/host_ram_map.h"
+#include "util/rdram_words.h"
 #include "host_api/host_api.h"
 #include "util/debug_logs.h"
 
@@ -740,6 +741,9 @@ extern "C" void rs64_pause_confirm(uint8_t* rdram, unsigned marker) {
     } else {
         if (b.action_fn) call_export(rdram, b.action_fn); else fire_action(b.key);
     }
+
+    // What was confirmed may have changed a slider's value (RESET, HUD LAYOUT's ELEMENT), so the bars are read again.
+    s_pause_seeded = false;
 }
 
 // Pause slider edit, initOrUpdatePauseScreenDim: the value byte is loaded at 0x800C2660 ($s2 = the title row, $v0 = the byte its nextMenu picked: a mod
@@ -825,4 +829,38 @@ extern "C" void rs64_pause_slider_ends(uint8_t* rdram, recomp_context* ctx)
 
     ctx->r16 = alloc_str(rdram, ps->off_label);
     ctx->r2 = alloc_str(rdram, ps->on_label);
+}
+
+// The HUD LAYOUT page is up, so the HUD it moves has to be seen: the pause menu hides it and puts the emblem over the view. `hud` is the handleHUD struct.
+static bool hud_layout_open(const uint8_t* rdram, uint32_t hud)
+{
+
+    const uint8_t id = pause_page_id("hud_layout");
+
+    return id != 0xFF && rs64::mips::rb(rdram, hud + 0x258u) == 3 && rs64::mips::rb(rdram, hud + 0xD6Au) == id;
+}
+
+// handleHUD 0x800C1424 (s2 = hud), before it skips the HUD once the pause has faded it out (0x8010BFDC): full brightness, and the lives count, which the
+// game shows for a mission's first seconds, held in the middle of its timer.
+extern "C" void rs64_hud_layout_show(uint8_t* rdram, recomp_context* ctx)
+{
+
+    const uint32_t hud = (uint32_t)ctx->r18;
+
+    if (!hud_layout_open(rdram, hud))
+    {
+        return;
+    }
+
+    rs64::mips::wf(rdram, 0x8010BFDCu, 1.0f);
+    rs64::mips::wh(rdram, hud + 0x228u, 0x400);
+}
+
+// runPauseMenuStateMachine 0x800C3C74 (fp = hud, f28 = the emblem's size): at no size the game leaves the emblem out.
+extern "C" void rs64_hud_layout_hide_emblem(uint8_t* rdram, recomp_context* ctx)
+{
+
+    if (hud_layout_open(rdram, (uint32_t)ctx->r30)) {
+        ctx->f28.fl = 0.0f;
+    }
 }

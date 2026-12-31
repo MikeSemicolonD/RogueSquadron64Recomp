@@ -82,7 +82,7 @@ paths = [
 [pause]
 level = 0
 at = 150
-pages = [0, 1, 2, "1/display", "1/display/ray_tracing", "1/display/advanced", "1/controls"]
+pages = [0, 1, 2, "1/display", "1/display/ray_tracing", "1/display/advanced", "1/display/hud_layout", "1/controls"]
 frames = [20, 60]
 
 # Frame rate per repo video preset (video-presets/<name>, merged over the pinned profile), one real-speed launch each: held on mission frame `at` so the runs line

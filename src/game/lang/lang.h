@@ -23,7 +23,7 @@ const Language* active();
 bool installed();
 
 // The texture pool, texture record table and material slot table get room past the scene's own: for language mods' glyphs, or the controls
-// mod's BINDINGS glyph model (controls_menu.cpp), whose 28 textures the front end's stock tables can't hold.
+// mod's BINDINGS glyph model (controls_menu.cpp), whose 28 textures the front end's stock tables can't hold, or the extra font missions load while a mod draws on the HUD.
 bool reserves_room();
 
 // The loaded text file is the front end's, not the game's: a text id means a different string in each.
