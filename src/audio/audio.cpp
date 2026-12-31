@@ -38,12 +38,6 @@
 #endif
 
 using recomp::dbg::env_on;
-using recomp::dbg::env_int;
-
-static inline uint32_t rdram_be32(const uint8_t* rdram, uint32_t off)
-{
-    return (uint32_t(rdram[(off + 0) ^ 3]) << 24) | (uint32_t(rdram[(off + 1) ^ 3]) << 16) | (uint32_t(rdram[(off + 2) ^ 3]) << 8) | uint32_t(rdram[(off + 3) ^ 3]);
-}
 
 static unsigned g_rs64_audio_underruns = 0;
 
@@ -128,8 +122,6 @@ extern "C" uint32_t g_audio_ucode_data_addr;
 extern "C" uint32_t g_audio_ucode_data_size;
 uint32_t g_audio_ucode_data_addr = 0;
 uint32_t g_audio_ucode_data_size = 0;
-static uint32_t g_audio_boot_addr = 0;
-static uint32_t g_audio_boot_size = 0;
 
 // Snapshot of the last M_AUDTASK OSTask, for the runner to write into
 // DMEM[0xFC0] (the synth reads data_ptr/data_size/output_buff from there).
@@ -137,69 +129,9 @@ static OSTask g_audio_task{};
 static volatile uint32_t g_audtask_n = 0;  // M_AUDTASK submission count (production-rate diag)
 
 namespace rs64::audio {
-static RspExitReason musyx_stub(uint8_t*, uint32_t)
-{
-    // Count audio-task submissions: proves the CPU MusyX sequencer is alive and
-    // dispatching M_AUDTASK (only the RSP synth is stubbed) vs audio never driven.
-    static int s_n = 0;
-    ++s_n;
-
-    if (s_n <= 8 || (s_n & 255) == 0)
-    {
-        fprintf(stderr, "[musyx-stub] M_AUDTASK #%d (sequencer is submitting audio tasks)\n", s_n);
-        fflush(stderr);
-    }
-
-    return RspExitReason::Broke;
-}
-
 // Mimics SP_BOOT (zero DMEM, DMA ucode_data to DMEM[0]) then runs the RSPRecomp'd MusyX synth; the PCM reaches SDL via osAiSetNextBuffer and queue_samples.
 static RspExitReason musyx_audio_runner(uint8_t* rdram, uint32_t ucode_addr)
 {
-    // ROGUESQ_LOG_AUDIO_OUT=1: one-time scan of RDRAM for the .samp waveform signature
-    // (first 8 bytes of samp_SND.bin: FC 97 FF 63 01 58 00 81). Tells us if the sample
-    // bank is loaded in RAM and at what base (= .samp_base for voice sample ptrs).
-    static int s_log_samp_scan = -1, s_samp_found = 0, s_samp_scan_n = 0;
-
-    if (s_log_samp_scan < 0) s_log_samp_scan = env_on("ROGUESQ_LOG_AUDIO_OUT");
-
-    if (s_log_samp_scan && !s_samp_found && ((++s_samp_scan_n) <= 1 || (s_samp_scan_n % 256) == 0))
-    {
-        static const uint8_t sig[8] = { 0xFC,0x97,0xFF,0x63,0x01,0x58,0x00,0x81 };
-        int hitsS = 0, hitsR = 0;
-        uint32_t firstS = 0, firstR = 0;
-
-        for (uint32_t o = 0; o + 8 <= 0x800000u; ++o) {
-            bool ms = true, mr = true;
-
-            for (int k = 0; k < 8; ++k) {
-                if (rdram[(o + k) ^ 3] != sig[k]) ms = false;
-                if (rdram[o + k] != sig[k]) mr = false;
-                if (!ms && !mr) break;
-            }
-
-            if (ms) {
-                if (!hitsS) firstS = o;
-
-                ++hitsS;
-            }
-
-            if (mr) {
-                if (!hitsR) firstR = o;
-
-                ++hitsR;
-            }
-
-            if (hitsS >= 2 && hitsR >= 2) break;
-        }
-
-        fprintf(stderr, "[samp-scan #%d] swizzled hits=%d@0x%08X  raw hits=%d@0x%08X (%s)\n",
-            s_samp_scan_n, hitsS, hitsS ? (0x80000000u | firstS) : 0u, hitsR, hitsR ? (0x80000000u | firstR) : 0u,
-            (hitsS || hitsR) ? "<-LOADED" : "not in RAM");
-        fflush(stderr);
-
-        if (hitsS || hitsR) s_samp_found = 1;
-    }
 
     g_rdram = rdram;
     std::memset(dmem, 0, 0xFC0);
@@ -230,116 +162,6 @@ static RspExitReason musyx_audio_runner(uint8_t* rdram, uint32_t ucode_addr)
     static int s_n = 0;
     ++s_n;
 
-    // Probe the command list the synth will process — does it actually contain voice commands?
-    static int s_log_cmdlist = -1;
-
-    if (s_log_cmdlist < 0) s_log_cmdlist = env_on("ROGUESQ_LOG_AUDIO_OUT");
-
-    if (s_log_cmdlist && (s_n <= 8 || (s_n % 128) == 0))
-    {
-        uint32_t dp = (uint32_t)g_audio_task.t.data_ptr & 0x00FFFFFFu;
-        uint32_t ds = (uint32_t)g_audio_task.t.data_size;
-        char hx[260];
-        int o = 0;
-        uint32_t ca=0x149700;
-        unsigned vcount=((unsigned)rdram[ca^3]<<8)|rdram[(ca+1)^3];
-        uint32_t cb=0x149702;
-        unsigned bcnt=rdram[cb^3];
-
-        fprintf(stderr,"[voicetable #%d] synthVoiceCount@0x80149700=%u  byteCnt@0x80149702=%u\n", s_n, vcount, bcnt);
-
-        // Descriptor-buffer ptrs at 0x80149708 (-0x68F8, double-buffered by activeCount). musyxMixActiveVoices
-        // writes the DSP voice descriptors here. Compare to the command's word[2] to detect a buffer desync.
-        auto rdw=[&](uint32_t a){return rdram_be32(rdram, a);};
-
-        for (int b=0;b<2;b++)
-        {
-            uint32_t bp=rdw(0x149708+b*4);
-            uint32_t bpp=bp&0x00FFFFFFu;
-            int nz=0,nz100=0;
-            char h0[80],h1[80];
-            int o0=0,o1=0;
-
-            if (bpp && bpp+0x300<=0x800000u)
-            {
-                for (uint32_t k=0;k<0x300;k++) if(rdram[(bpp+k)^3]) ++nz;
-                for (uint32_t k=0x100;k<0x130;k++) if(rdram[(bpp+k)^3]) ++nz100;
-                for (int k=0;k<0x18;k++) o0+=snprintf(h0+o0,sizeof(h0)-o0,"%s%02X",(k%4==0)?" ":"",rdram[(bpp+k)^3]);
-                for (int k=0;k<0x18;k++) o1+=snprintf(h1+o1,sizeof(h1)-o1,"%s%02X",(k%4==0)?" ":"",rdram[(bpp+0x100+k)^3]);
-            }
-
-            fprintf(stderr,"[descbuf #%d] [%d]=0x%08X nz=%d @+0x0:%s | nz@+0x100=%d @+0x100:%s\n", s_n, b, bp, nz, h0, nz100, h1);
-        }
-
-        // outBuf array @0x80149758 (-0x68A8), outBuf voice count @0x80149760 (-0x68A0, halfword),
-        // and the per-descBuf active-flag (+0x22) count. word2 should == one of the outBufs.
-        uint32_t ob0=rdw(0x149758), ob1=rdw(0x14975C);
-        unsigned obc=((unsigned)rdram[0x149760^3]<<8)|rdram[0x149761^3];
-        int af0=0,af1=0;
-
-        for (int b=0;b<2;b++)
-        {
-            uint32_t bp=rdw(0x149708+b*4)&0x00FFFFFFu;
-            int*af=b?&af1:&af0;
-
-            if (bp&&bp+20*0x88<=0x800000u) for(int s=0;s<20;s++) if(rdram[(bp+s*0x88+0x22)^3]) ++(*af);
-        }
-
-        fprintf(stderr,"[outbuf #%d] outBuf[0]=0x%08X [1]=0x%08X voiceCount=%u | activeFlag(+0x22) descBuf0=%d descBuf1=%d\n",
-          s_n, ob0, ob1, obc, af0, af1);
-
-        // control-struct globals: word3 of the header should = -0x6898 (0x149768)
-        fprintf(stderr,"[ctrl #%d] -0x6898=0x%08X -0x6894=0x%08X -0x6890=0x%08X -0x689C=0x%08X\n",
-          s_n, rdw(0x149768), rdw(0x14976C), rdw(0x149770), rdw(0x149764));
-
-        // also dump the command's referenced buffer (word[2]) for comparison
-        uint32_t w2=(dp&&dp<0x800000u)?rdw(dp+8):0;
-        uint32_t w2p=w2&0x00FFFFFFu;
-        char hb[160];
-        int ho=0;
-
-        if (w2p&&w2p+0x30<=0x800000u) for(int k=0;k<0x30;k++) ho+=snprintf(hb+ho,sizeof(hb)-ho,"%s%02X",(k%4==0)?" ":"",rdram[(w2p+k)^3]);
-
-        fprintf(stderr,"[cmdw2 #%d] word[2]=0x%08X:%s\n", s_n, w2, hb);
-
-        // is the CPU-written voice data at data_ptr+0x100 (where synth would read if word2==data_ptr)?
-        char hd[160];
-        int hk=0;
-        int nzdp=0;
-
-        if (dp&&dp+0x300<=0x800000u)
-        {
-            for (uint32_t k=0x100;k<0x2A0;k++) if(rdram[(dp+k)^3]) ++nzdp;
-            for (int k=0;k<0x30;k++) hk+=snprintf(hd+hk,sizeof(hd)-hk,"%s%02X",(k%4==0)?" ":"",rdram[(dp+0x100+k)^3]);
-        }
-
-        fprintf(stderr,"[dpdata #%d] data_ptr=0x%08X +0x100 nz(0x1A0)=%d:%s\n", s_n, (uint32_t)g_audio_task.t.data_ptr, nzdp, hd);
-        o += snprintf(hx + o, sizeof(hx) - o, "[cmdlist #%d] data_ptr=0x%08X size=0x%X:", s_n, (uint32_t)g_audio_task.t.data_ptr, ds);
-
-        if (dp && dp < 0x800000u) for (int k = 0; k < 16; k++) o += snprintf(hx + o, sizeof(hx) - o, "%s%02X", (k % 4 == 0) ? " " : "", rdram[(dp + k) ^ 3]);
-
-        // also dump the voice block the command points to (data_ptr+0x08) — is it ever populated?
-        uint32_t vp = dp && dp < 0x800000u ? rdram_be32(rdram, dp+8) : 0;
-        uint32_t vpp = vp & 0x00FFFFFFu;
-        int vnz = 0, vnz2 = 0;
-
-        if (vpp && vpp < 0x800000u)
-        {
-            for (uint32_t k = 0; k < 0x100; k++) if (rdram[(vpp + k) ^ 3]) ++vnz;            // base..+0x100
-
-            uint32_t vp2 = vpp + 0x100;                                                       // where the synth actually reads (r5+0x100)
-
-            if (vp2 + 0x198 <= 0x800000u) for (uint32_t k = 0; k < 0x198; k++) if (rdram[(vp2 + k) ^ 3]) ++vnz2;
-
-            o += snprintf(hx + o, sizeof(hx) - o, " | voiceHdr@0x%08X nz=%d  voiceData@+0x100 nz=%d:", vp, vnz, vnz2);
-
-            for (int k = 0; k < 24; k++) o += snprintf(hx + o, sizeof(hx) - o, "%s%02X", (k % 4 == 0) ? " " : "", rdram[(vp2 + k) ^ 3]);
-        }
-
-        fprintf(stderr, "%s\n", hx);
-        fflush(stderr);
-    }
-
     // Run the shared Factor5 boot ucode first — it's the SAME ucode at 0x800825D0
     // that the GFX task uses (rsp/factor5_boot_rsp.toml), and it initializes the DMEM
     // state the synth depends on (beyond just the ucode_data DMA). Reading the
@@ -348,166 +170,8 @@ static RspExitReason musyx_audio_runner(uint8_t* rdram, uint32_t ucode_addr)
     factor5_boot(rdram, ucode_addr);
     auto t1 = std::chrono::steady_clock::now();
 
-    // ROGUESQ_DUMP_SYNTH_FRAME=<n>: capture the EXACT synth input (post-boot RDRAM + OSTask) at the
-    // n-th M_AUDTASK so tools/musyx_replay can run the synth offline on a POPULATED command list.
-    // Writes <PATH>.bin (plain big-endian image, file[i]=rdram[i^3]) + <PATH>.task (OSTask, 0x40 BE bytes).
-    static int s_tgt = -2;
-
-    if (s_tgt == -2) s_tgt = env_int("ROGUESQ_DUMP_SYNTH_FRAME", -1);
-
-    if (s_tgt >= 0 && s_n == s_tgt)
-    {
-        const char* base = recomp::dbg::env_str("ROGUESQ_DUMP_SYNTH_PATH");
-
-        if (!base) base = "dumps/synth_frame";
-
-        char pb[512];
-        snprintf(pb, sizeof(pb), "%s.bin", base);
-        FILE* f = recomp::os::fopen(pb, "wb");
-
-        if (f) {
-            std::vector<uint8_t> img(0x800000);
-
-            for (uint32_t i = 0; i < 0x800000u; ++i) img[i] = rdram[i ^ 3];
-
-            fwrite(img.data(), 1, img.size(), f);
-            fclose(f);
-        }
-
-        char pt[512];
-        snprintf(pt, sizeof(pt), "%s.task", base);
-        FILE* g = recomp::os::fopen(pt, "wb");
-
-        if (g)
-        {
-            uint8_t tb[0x40];
-            std::memset(tb, 0, sizeof(tb));
-            auto put = [&](int off, uint32_t v){ tb[off]=v>>24; tb[off+1]=v>>16; tb[off+2]=v>>8; tb[off+3]=v; };
-            put(0x00,(uint32_t)t->t.type);        put(0x04,(uint32_t)t->t.flags);
-            put(0x10,(uint32_t)t->t.ucode);       put(0x14,(uint32_t)t->t.ucode_size);
-            put(0x18,(uint32_t)t->t.ucode_data);  put(0x1C,(uint32_t)t->t.ucode_data_size);
-            put(0x28,(uint32_t)t->t.output_buff); put(0x2C,(uint32_t)t->t.output_buff_size);
-            put(0x30,(uint32_t)t->t.data_ptr);    put(0x34,(uint32_t)t->t.data_size);
-            fwrite(tb, 1, sizeof(tb), g);
-            fclose(g);
-        }
-
-        fprintf(stderr, "[synth-frame] dumped task#%d data_ptr=0x%08X size=0x%X -> %s(.bin/.task)\n",
-                s_n, (uint32_t)g_audio_task.t.data_ptr, (uint32_t)g_audio_task.t.data_size, base);
-        fflush(stderr);
-    }
-
-    RspExitReason r = musyx_audio(rdram, ucode_addr);
+    musyx_audio(rdram, ucode_addr);
     auto t2 = std::chrono::steady_clock::now();
-
-    // Did the synth produce ANY internal signal? Scan its DMEM work area (accumulation/voice
-    // buffers live in DMEM 0x600..0xFC0). All-zero => synth bailed early (no active voice). This
-    // isolates "ucode not processing voices" from "output not reaching RDRAM/AI".
-    static int s_dm = -1;
-
-    if (s_dm < 0) s_dm = env_on("ROGUESQ_LOG_DMEM");
-
-    if (s_dm && (s_n <= 8 || (s_n % 64) == 0))
-    {
-        uint32_t nz = 0;
-        int mx = 0;
-
-        for (uint32_t i = 0x600; i < 0xFC0; ++i) {
-            uint8_t b = dmem[i];
-
-            if (b) {
-                ++nz;
-
-                if (b > mx) mx = b;
-            }
-        }
-
-        // also scan the voice block DMEM region 0xCB0..0xE48 specifically (where word2+0x100 was DMA'd)
-        uint32_t nzv = 0;
-
-        for (uint32_t i = 0xCB0; i < 0xE48; ++i) if (dmem[i]) ++nzv;
-
-        fprintf(stderr, "[dmem #%d] work(0x600-0xFC0) nz=%u peak=%d | voiceblk(0xCB0-0xE48) nz=%u  exit=%d\n",
-            s_n, nz, mx, nzv, (int)r);
-        fflush(stderr);
-    }
-
-    // Probe the synth's OWN output buffer right after synthesis: does it write ANY non-zero PCM?
-    // Scans raw bytes so it's swizzle-independent (a non-zero check is order-independent). This
-    // isolates "synth produces silence" from "output buffer never reaches SDL" (queue_samples).
-    static int s_log_synth_out = -1;
-
-    if (s_log_synth_out < 0) s_log_synth_out = env_on("ROGUESQ_LOG_AUDIO_OUT");
-
-    if (s_log_synth_out && (s_n <= 8 || (s_n % 128) == 0))
-    {
-        uint32_t ob  = (uint32_t)g_audio_task.t.output_buff & 0x00FFFFFFu;
-        uint32_t obs = (uint32_t)g_audio_task.t.output_buff_size;
-        uint8_t mx = 0;
-        uint32_t nz = 0;
-
-        if (ob && obs && (uint64_t)ob + obs <= 0x800000u) {
-            for (uint32_t i = 0; i < obs; ++i) {
-                uint8_t b = rdram[ob + i];
-
-                if (b) {
-                    ++nz;
-
-                    if (b > mx) mx = b;
-                }
-            }
-        }
-
-        fprintf(stderr, "[synth-out #%d] outBuf=0x%08X size=0x%X peakByte=%d nonzero=%u %s\n",
-            s_n, (uint32_t)g_audio_task.t.output_buff, obs, (int)mx, nz, nz ? "<-SYNTH HAS SIGNAL" : "(synth silent)");
-        fflush(stderr);
-
-        // MusyX gets its work from the command list at data_ptr (NOT output_buff). RDRAM is stored
-        // byte-swapped, so read words with the ^3 swizzle to get true N64 values. word[2] is a
-        // pointer to the real audio data/output buffer; follow it and scan for non-zero PCM.
-        auto rd_w = [&](uint32_t off) -> uint32_t {
-            return rdram_be32(rdram, off);
-        };
-
-        uint32_t dp = (uint32_t)g_audio_task.t.data_ptr & 0x00FFFFFFu;
-        uint32_t dsz = (uint32_t)g_audio_task.t.data_size;
-
-        if (dp && dp + 0x40 <= 0x800000u)
-        {
-            char line[256];
-            int o = 0;
-            o += snprintf(line + o, sizeof(line) - o, "[synth-cmd #%d] data_ptr=0x%08X size=0x%X words:",
-                s_n, (uint32_t)g_audio_task.t.data_ptr, dsz);
-
-            for (int w = 0; w < 8; ++w) o += snprintf(line + o, sizeof(line) - o, " %08X", rd_w(dp + w * 4));
-
-            fprintf(stderr, "%s\n", line);
-            fflush(stderr);
-
-            // Follow word[2] as a pointer and scan its target for non-zero audio data.
-            uint32_t ptr = rd_w(dp + 8) & 0x00FFFFFFu;
-
-            if (ptr && ptr + 0x100 <= 0x800000u)
-            {
-                uint8_t ptr_peak = 0;
-                uint32_t ptr_nz = 0;
-
-                for (uint32_t i = 0; i < 0x100; ++i) {
-                    uint8_t b = rdram[ptr + i];
-
-                    if (b) {
-                        ++ptr_nz;
-
-                        if (b > ptr_peak) ptr_peak = b;
-                    }
-                }
-
-                fprintf(stderr, "[synth-ptr #%d] target=0x%08X peakByte=%d nonzero=%u/256 %s\n",
-                    s_n, rd_w(dp + 8), (int)ptr_peak, ptr_nz, ptr_nz ? "<-DATA PRESENT" : "(empty)");
-                fflush(stderr);
-            }
-        }
-    }
 
     double aud_ms = std::chrono::duration<double, std::milli>(t2 - t1).count();
     static double s_sum = 0, s_max = 0;
@@ -575,19 +239,15 @@ RspUcodeFunc* get_rsp_microcode(const OSTask* task) {
 
         g_audio_ucode_data_addr = (uint32_t)task->t.ucode_data;
         g_audio_ucode_data_size = (uint32_t)task->t.ucode_data_size;
-        g_audio_boot_addr = (uint32_t)task->t.ucode_boot;
-        g_audio_boot_size = (uint32_t)task->t.ucode_boot_size;
         g_audio_task = *task;
         g_audtask_n = g_audtask_n + 1;
 
-        // Runs the RSPRecomp'd MusyX synth (now functional after the text_address=0x1080
-        // fix). DEFAULT ON; opt out with ROGUESQ_NO_AUDIO_UCODE=1 to fall back to musyx_stub.
         static int s_au = -1;
 
         if (s_au < 0) s_au = env_on("ROGUESQ_NO_AUDIO_UCODE") ? 0 : 1;
         if (s_au) return &musyx_audio_runner;
 
-        return &musyx_stub;
+        return &unknown_task_stub;
     }
     default:
         // Don't crash — log once per distinct type and stub it out.

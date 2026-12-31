@@ -45,7 +45,7 @@ Use `1` to enable and `0` to disable a default-on switch; unset a variable to re
 | `ROGUESQ_HLE_DEV_MODE` | `--[no-]hle-dev-mode` | on in Debug or with `ROGUESQ_TEXTURE_DUMP_DIR`, else off | RT64 ImGui inspector on F1 (F6 = Controls window); wins over `developerMode` in `roguesq_video.json`. |
 | `ROGUESQ_MCP_PORT` | `--mcp-port` | 47064 in Debug, unset otherwise | Dev: serve the RT64 MCP bridge on `127.0.0.1:<port>` for [tools/debug/mcp](../../tools/debug/mcp/README.md) ([rt64-mcp.md](rt64-mcp.md)). A Debug build serves 47064 so the server's `attach` can reach a game started by hand; `0` turns it off. Other builds open no port without it. Debug builds only, unless configured with `-DRS64_MCP=ON`. |
 | `ROGUESQ_F5_NATIVE` | `--[no-]f5-native` | on | Emit Factor 5 geometry. `0` parses display lists without drawing. |
-| `ROGUESQ_NO_AUDIO_UCODE` | `--no-audio-ucode` | off | `1` replaces the MusyX synth with the silent stub. |
+| `ROGUESQ_NO_AUDIO_UCODE` | `--no-audio-ucode` | off | `1` runs no MusyX synth, so the game is silent. |
 | `ROGUESQ_AUDIO_GAIN` | `--audio-gain`, `-m`/`--mute` | `masterVolume` in `roguesq_video.json` (100% = 0.35) | Master gain, 0.0-1.0 (out of range = 0.35), replacing the saved master volume. `--mute` sets 0. |
 | `ROGUESQ_DUMP_PCM` | `--dump-pcm` | off | Write the synth output to a 22050 Hz WAV, 4 channels (front left, front right, rear left, rear right) when SURROUND is open as it starts; `1` writes `dumps/wav/capture.wav`, any other value is the path. The header is patched every buffer, so a killed run still leaves a valid file. |
 | `ROGUESQ_ROM=<path>` | `--rom` | unset | ROM to import when none is stored yet, tried before the usual file names. RecompLauncher passes the player's copy this way. |
@@ -411,9 +411,7 @@ A lost Vulkan device prints the driver's `VK_EXT_device_fault` report under the 
 
 Probes (`src/audio/audio.cpp` unless noted):
 - `ROGUESQ_AUDIO_ASYNC` (ultramodern events.cpp) — run the MusyX synth without blocking the frame.
-- `ROGUESQ_LOG_AUDIO_OUT` (also librecomp ai.cpp) — PCM flow, silence vs content, AI buffer addresses.
-- `ROGUESQ_LOG_DMEM` — synth output buffers in DMEM.
-- `ROGUESQ_DUMP_SYNTH_FRAME=<n>` + `ROGUESQ_DUMP_SYNTH_PATH` — RDRAM image and OSTask of the n-th audio task for `tools/musyx_replay`.
+- `ROGUESQ_LOG_AUDIO_OUT` (also librecomp ai.cpp) — PCM flow into the output device, silence vs content, production rate, AI buffer addresses.
 
 ## Input and menus
 
