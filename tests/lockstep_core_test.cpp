@@ -60,6 +60,8 @@ static void test_mod_events()
     CHECK(!parse_mod_event("S 7 1\n", &kind, &frame, &got) && !parse_mod_event("Q 7 01\n", &kind, &frame, &got) && !parse_mod_event("N x 01\n", &kind, &frame, &got));
 
     CHECK(parse_mod_event("C 0 01\n", &kind, &frame, &got) && kind == 'C');
+    CHECK(parse_mod_event("H 9 0200E8030000\n", &kind, &frame, &got) && kind == 'H' && got.size() == 6);
+    CHECK(parse_mod_event("E 9 01\n", &kind, &frame, &got) && kind == 'E');
 
     SessionHeader h;
 

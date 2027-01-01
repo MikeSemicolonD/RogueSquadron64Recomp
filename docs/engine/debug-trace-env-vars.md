@@ -526,6 +526,7 @@ Test knobs used by `tools/debug/lockstep/run-mp.ps1` (flag in brackets):
   - `pickup` [-TestPickup] — collect the first power-up that ticks from that frame on (needs one spawned near the flown path).
   - `hurt:<damage>` [-ClientSteps] — friendly-fire damage on this side's craft, as if the other player's shot had landed. `-FriendlyFire` turns the real setting on for the host.
   - `die` and `end` also run after the other player left mid-mission [-ClientEnd f:r].
+  - `drop` [-ClientSteps drop@n] — this side's next damage message from that frame on is recorded as sent but never goes out, for testing `compare_coop.py`.
   - `-ClientSteps` passes any steps to the client, e.g. `hurt@600:40`.
 - `ROGUESQ_MP_TEST_VERSION=<n>` [-TestVersion] — send and compare build id n.
 - `ROGUESQ_MP_TEST_JOIN_PIN=<6 digits>` [-ClientPassword] — the password a joining client sends.

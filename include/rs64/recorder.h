@@ -16,7 +16,7 @@ typedef struct rs64_recorder {
     uint32_t size;
     // Nonzero while a co-op mission records.
     int (*recording)(void);
-    // Adds one line to the recording for this mission frame: a kind (C the co-op state the mission starts with, N a message received, O one sent, T the frame's clock, L the link lost or closed) and its bytes.
+    // Adds one line to the recording for this mission frame: a kind (C the co-op state the mission starts with, N a message received, O one sent, T the frame's clock, L the link lost or closed, H a unit's health, E the mission result) and its bytes.
     void (*event)(char kind, const void* data, uint32_t size);
     // The pad this frame really flies with, when the mod replaced the one the game read (a scripted test).
     void (*set_pad)(const uint8_t pad[6]);

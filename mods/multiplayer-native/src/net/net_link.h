@@ -145,6 +145,9 @@ public:
     // A replay has no one to send to.
     bool muted = false;
 
+    // A test: the next message is not sent.
+    bool drop_next = false;
+
     // Host: disconnects the current peer once everything already sent to it has gone out, so the next player can connect.
     void kick();
 

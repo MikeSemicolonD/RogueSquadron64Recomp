@@ -231,6 +231,37 @@ void apply_friendly_fire(uint8_t* rdram, recomp_context* ctx)
     fprintf(stderr, "[ghost] friendly fire: took %.0f from the other player (health %.1f -> %.1f, shield %.2f, god %u)\n", damage, before, rf(rdram, kPlayerHealth), shield, (rw(rdram, 0x80130B4Cu) >> 23) & 1u);
 }
 
+// A DAT item's name in the level file.
+std::string dat_name(const uint8_t* rdram, uint32_t item)
+{
+
+    std::string name;
+
+    for (uint32_t k = 0; k < 24; ++k) {
+        const char c = (char)rb(rdram, rw(rdram, item + 0xC) + k);
+
+        if (!c) break;
+
+        name += c;
+    }
+
+    return name;
+}
+
+// An item's health for the recording: its index, its health and, on the first line, its name.
+void record_health(const rs64_recorder* rec, uint32_t index, int32_t hp, const std::string& name)
+{
+
+    std::vector<uint8_t> bytes = {(uint8_t)index, (uint8_t)(index >> 8)};
+
+    for (int i = 0; i < 4; ++i) {
+        bytes.push_back((uint8_t)((uint32_t)hp >> (8 * i)));
+    }
+
+    bytes.insert(bytes.end(), name.begin(), name.end());
+    rec->event('H', bytes.data(), (uint32_t)bytes.size());
+}
+
 // Shared deaths: the peer's health drops go in through the game's own damage path (dealDamagetoDatItem 0x800C7390: a HIT for a spawned item, a stored-health cut for an unspawned one); then our own drops go out.
 void sync_dat(uint8_t* rdram, recomp_context* ctx)
 {
@@ -315,17 +346,7 @@ void sync_dat(uint8_t* rdram, recomp_context* ctx)
 
             if (s.dat_applied++ < 20)
             {
-                char name[25] = {};
-
-                for (int k = 0; k < 24; ++k) {
-                    name[k] = (char)rb(rdram, rw(rdram, item + 0xC) + k);
-
-                    if (!name[k]) {
-                        break;
-                    }
-                }
-
-                fprintf(stderr, "[ghost] mirrored damage: %s %d -> %d (now %d)\n", name, local, d.second, dat_health(rdram, item));
+                fprintf(stderr, "[ghost] mirrored damage: %s %d -> %d (now %d)\n", dat_name(rdram, item).c_str(), local, d.second, dat_health(rdram, item));
             }
 
             // The item's actual health after the hit, so a damage scale other than 1 can't ratchet the two worlds down.
@@ -355,10 +376,26 @@ void sync_dat(uint8_t* rdram, recomp_context* ctx)
     s.resync = false;
     std::vector<std::pair<uint16_t, int32_t>> batch;
     auto flush = [&s, &batch]() {
+
+        // Test drop: this side's next damage message after that mission frame is recorded as sent but never goes out.
+        static const TestStep* const drop = test_step("drop", -1);
+
+        if (drop && !s.test_drop_done && (long)s.frame >= drop->frame) {
+            s.test_drop_done = true;
+            s.link.drop_next = true;
+
+            fprintf(stderr, "[ghost] test drop: damage to %zu items at frame %u\n", batch.size(), s.frame);
+        }
+
         s.link.send(rs64::net::encode_damage(mission_tag(), batch), true);
         s.dat_sent += (uint32_t)batch.size();
         batch.clear();
     };
+
+    const rs64_recorder* rec = recorder();
+    const bool first_record = rec && s.dat_seen.size() != n;
+
+    if (first_record) s.dat_seen.assign(n, 0);
 
     for (uint32_t i = 0; i < n; ++i) {
         const uint32_t item = dat_item(rdram, i);
@@ -368,6 +405,11 @@ void sync_dat(uint8_t* rdram, recomp_context* ctx)
         }
 
         const int32_t hp = dat_health(rdram, item);
+
+        if (rec && (first_record || (dat_tracked(rdram, item) && hp != s.dat_seen[i]))) {
+            record_health(rec, i, hp, first_record ? dat_name(rdram, item) : std::string());
+            s.dat_seen[i] = hp;
+        }
 
         if (dat_tracked(rdram, item) && (full || hp < s.dat_last[i])) {
             batch.emplace_back((uint16_t)i, hp);

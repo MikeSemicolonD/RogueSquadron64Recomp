@@ -9,7 +9,6 @@
 #include "mp_host.h"
 #include "rs64/camera_shots.h"
 #include "rs64/mp_channel.h"
-#include "rs64/recorder.h"
 #include "json/json.hpp"
 #include <algorithm>
 #include <chrono>
@@ -75,7 +74,7 @@ static const rs64_recorder* recorder_service()
     return svc;
 }
 
-static const rs64_recorder* recorder()
+const rs64_recorder* recorder()
 {
 
     const rs64_recorder* svc = recorder_service();
@@ -2006,6 +2005,7 @@ extern "C" void rs64_ghost_mission_init(uint8_t* rdram, recomp_context* ctx)
     s.obj_ledger.reset();
     s.obj_settled = false;
     s.dat_last.clear();
+    s.dat_seen.clear();
     s.dat_baseline = false;
     s.dat_apply.clear();
     s.dat_retry_frames.clear();
@@ -2072,6 +2072,8 @@ extern "C" void rs64_ghost_mission_end(uint8_t* rdram)
     }
 
     const uint8_t result = rb(rdram, 0x80130B14u);
+
+    if (const rs64_recorder* rec = recorder()) rec->event('E', &result, 1);
 
     fprintf(stderr, "[ghost] mission ended: result %u (objective snapshots applied %u, damage sent %u applied %u)\n", result, s.obj_applied, s.dat_sent, s.dat_applied);
 

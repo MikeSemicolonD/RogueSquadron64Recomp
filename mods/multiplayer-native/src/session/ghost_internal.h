@@ -5,6 +5,7 @@
 #include "net/net_link.h"
 #include "util/rdram_words.h"
 #include "mp_host.h"
+#include "rs64/recorder.h"
 #include "rs64/ships.h"
 #include <cstdint>
 #include <cstdio>
@@ -178,6 +179,7 @@ struct Ghost {
     std::vector<uint32_t> pickups_forced;
     std::vector<uint16_t> pickups_mine;
     bool test_pickup_done = false;
+    bool test_drop_done = false;
 
     // The other player's pilot name from their HELLO (label over their ship).
     std::string remote_name;
@@ -392,6 +394,9 @@ struct Ghost {
     // Shared deaths: last health reported (or applied) per DAT item, and the peer's drops waiting to be applied at frame start.
     std::vector<int32_t> dat_last;
     bool dat_baseline = false;
+
+    // Each item's health as last written to a recording.
+    std::vector<int32_t> dat_seen;
     std::vector<std::pair<uint16_t, int32_t>> dat_apply;
     std::map<uint16_t, int> dat_retry_frames;
     uint32_t dat_sent = 0;
@@ -422,6 +427,8 @@ Ghost& g();
 uint32_t now_ms32();
 double now_s();
 void drain();
+// The game's recorder while this side's co-op mission records, else null.
+const rs64_recorder* recorder();
 void lobby_start(const rs64::net::LinkConfig& cfg);
 rs64::net::LinkConfig link_config();
 

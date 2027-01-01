@@ -272,7 +272,7 @@ bool parse_mod_event(const char* raw, char* kind, uint32_t* frame, std::vector<u
 
     std::string line = normalize_eol(raw);
 
-    if (line.size() < 4 || line.back() != '\n' || line[1] != ' ' || !std::strchr("CNOTL", line[0]))
+    if (line.size() < 4 || line.back() != '\n' || line[1] != ' ' || !std::strchr("CNOTLHE", line[0]))
     {
         return false;
     }
