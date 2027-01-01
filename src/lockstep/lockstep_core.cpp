@@ -31,7 +31,7 @@ std::string format_header(const SessionHeader& h)
         kMagic, h.seed, h.level, h.craft, h.difficulty, h.flags0, h.controller, h.expansion,
         h.cheats0, h.cheats1, h.naboo, h.secondary, h.cruise_bits, h.widescreen, h.draw_pct, h.slot, pilot, h.build.c_str());
 
-    return std::string(buf) + (h.ship.empty() ? "" : "ship=" + h.ship + "\n") + (h.hz ? "hz=" + std::to_string(h.hz) + "\n" : "") + (h.live ? "live=1\n" : "") + (h.skip_any ? "skip_any=1\n" : "") + "---\n";
+    return std::string(buf) + (h.ship.empty() ? "" : "ship=" + h.ship + "\n") + (h.mods.empty() ? "" : "mods=" + h.mods + "\n") + (h.hz ? "hz=" + std::to_string(h.hz) + "\n" : "") + (h.live ? "live=1\n" : "") + (h.skip_any ? "skip_any=1\n" : "") + "---\n";
 }
 
 static bool parse_hex_bytes(const std::string& hex, uint8_t* out, size_t n) {
@@ -119,6 +119,7 @@ bool parse_header(const std::string& text, SessionHeader* out) {
         else if (key == "skip_any") h.skip_any = v;
         else if (key == "build") h.build = val;
         else if (key == "ship") h.ship = val;
+        else if (key == "mods") h.mods = val;
         else if (key == "pilot" && !parse_hex_bytes(val, h.pilot.data(), h.pilot.size())) return false;
     }
 
@@ -249,6 +250,39 @@ std::string format_song_event(uint32_t frame, bool active, char kind) {
     snprintf(buf, sizeof(buf), "%c %u %u", kind, frame, active ? 1u : 0u);
 
     return buf;
+}
+
+static_assert(sizeof(ViewTests) == 7 * sizeof(uint32_t), "a V line holds every ViewTests field");
+
+std::string format_view_event(uint32_t frame, const ViewTests& v)
+{
+
+    uint32_t b[7];
+    char buf[96];
+
+    memcpy(b, &v, sizeof(b));
+    snprintf(buf, sizeof(buf), "V %u %08X %08X %08X %08X %08X %08X %08X", frame, b[0], b[1], b[2], b[3], b[4], b[5], b[6]);
+
+    return buf;
+}
+
+bool parse_view_event(const char* raw, uint32_t* frame, ViewTests* out)
+{
+
+    const std::string line = normalize_eol(raw);
+    uint32_t f = 0;
+    uint32_t b[7] = {};
+    char tail = 0;
+
+    if (sscanf(line.c_str(), "V %u %8x %8x %8x %8x %8x %8x %8x%c", &f, &b[0], &b[1], &b[2], &b[3], &b[4], &b[5], &b[6], &tail) != 9 || tail != '\n')
+    {
+        return false;
+    }
+
+    *frame = f;
+    memcpy(out, b, sizeof(b));
+
+    return true;
 }
 
 bool parse_song_event(const char* raw, uint32_t* frame, bool* active, char* kind)
@@ -671,7 +705,7 @@ std::string attempt_path(const std::string& path, int n) {
     return stem + "_try" + std::to_string(n) + ext;
 }
 
-bool load_replay(const char* path, SessionHeader* h, std::vector<FrameInput>* frames, std::map<uint32_t, std::vector<uint8_t>>* song, std::map<uint32_t, std::vector<uint8_t>>* speech)
+bool load_replay(const char* path, SessionHeader* h, std::vector<FrameInput>* frames, std::map<uint32_t, std::vector<uint8_t>>* song, std::map<uint32_t, std::vector<uint8_t>>* speech, ViewEvents* views)
 {
 
     FILE* f = fopen(path, "rb");
@@ -701,6 +735,7 @@ bool load_replay(const char* path, SessionHeader* h, std::vector<FrameInput>* fr
         uint32_t song_frame = 0;
         bool song_active = false;
         char kind = 0;
+        ViewTests view;
 
         if (parse_frame(line, &fi)) {
             frames->push_back(fi);
@@ -708,6 +743,8 @@ bool load_replay(const char* path, SessionHeader* h, std::vector<FrameInput>* fr
             auto* events = kind == 'P' ? speech : song;
 
             if (events) (*events)[song_frame].push_back(song_active ? 1 : 0);
+        } else if (parse_view_event(line, &song_frame, &view)) {
+            if (views) (*views)[song_frame].push_back(view);
         } else {
             break;
         }

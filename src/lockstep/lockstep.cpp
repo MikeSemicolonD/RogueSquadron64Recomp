@@ -24,10 +24,13 @@
 #include <filesystem>
 #include <functional>
 #include <optional>
+#include <sstream>
 #include <stdexcept>
 #include <thread>
 #include <vector>
 #include <utility>
+
+extern "C" void rs64_view_tests_live(rs64::ls::ViewTests* out);
 
 namespace {
 
@@ -81,6 +84,11 @@ struct State {
 
     // The mission plays with normal play's gameplay widenings (a new recording, or a replay of one); false keeps them stock.
     bool live = false;
+
+    // The view tests' inputs, held for a whole frame: read live and saved while recording, taken from the file in a replay. Unheld in a replay of a file without them.
+    ViewEvents views;
+    ViewTests view;
+    bool view_held = false;
 };
 
 constexpr uint32_t kSettingsFlags = 0x80130B4Cu;
@@ -360,6 +368,50 @@ void end_session(uint8_t* rdram, const char* why)
     rs64_menu_request_quit();
 }
 
+// Holds the view tests' inputs for the coming frame, and saves them when they changed. `load` is the mission load, before frame 0.
+void hold_view(State& s, bool load)
+{
+
+    const bool from_file = s.mode == Mode::Replay && !s.views.empty();
+
+    if (s.mode == Mode::Replay && !from_file && !s.rerecord) return;
+
+    ViewTests now = s.view;
+
+    if (!from_file) {
+        rs64_view_tests_live(&now);
+    } else if (const auto it = s.views.find(s.frame); it != s.views.end()) {
+        now = load ? it->second.front() : it->second.back();
+    }
+
+    if (s.view_held && now == s.view) return;
+
+    s.view = now;
+    s.view_held = true;
+
+    if (s.rec) fprintf(s.rec, "%s\n", format_view_event(s.frame, now).c_str());
+}
+
+// The enabled gameplay mods as "id@version,...", or "none".
+std::string running_mods()
+{
+
+    std::string out;
+    std::istringstream in(rs64::host::api()->gameplay_mods());
+    std::string line;
+
+    while (std::getline(in, line)) {
+        const size_t id = line.find('\t');
+        const size_t version = line.find('\t', id + 1);
+
+        if (id == std::string::npos || version == std::string::npos) continue;
+
+        out += (out.empty() ? "" : ",") + line.substr(0, id) + "@" + line.substr(id + 1, version - id - 1);
+    }
+
+    return out.empty() ? "none" : out;
+}
+
 FILE* open_hash(const std::string& path) {
 
     FILE* f = fopen(path.c_str(), "wb");
@@ -455,6 +507,7 @@ extern "C" void rs64_ls_on_mission_init(uint8_t* rdram, recomp_context*)
         s.cruise = rs64_throttle_cruise_live();
         memcpy(&h.cruise_bits, &s.cruise, 4);
         h.ship = rs64_ships_flying_id();
+        h.mods = running_mods();
         h.hz = ghost ? 30u : (uint32_t)rs64_logic_hz();
         s.hz = h.hz;
         h.live = ghost ? 0u : 1u;
@@ -494,7 +547,7 @@ extern "C" void rs64_ls_on_mission_init(uint8_t* rdram, recomp_context*)
         const char* path = playlist()[entry].c_str();
         SessionHeader h;
 
-        if (!load_replay(path, &h, &s.frames, &s.song.by_frame, &s.speech.by_frame)) {
+        if (!load_replay(path, &h, &s.frames, &s.song.by_frame, &s.speech.by_frame, &s.views)) {
             rs64_menu_request_quit();
 
             return;
@@ -542,6 +595,12 @@ extern "C" void rs64_ls_on_mission_init(uint8_t* rdram, recomp_context*)
             fprintf(stderr, "[ls] the recording flew ship %s, which no enabled mod has: its template craft is shown\n", h.ship.c_str());
         }
 
+        // Older files name no mods.
+        if (const std::string mods = running_mods(); !h.mods.empty() && mods != h.mods)
+        {
+            fprintf(stderr, "[ls] mods differ from the recording's, so the replay may drift: recorded with %s, running %s\n", h.mods.c_str(), mods.c_str());
+        }
+
         s.god = h.flags0 & kGodModeBit;
         s.hz = h.hz ? h.hz : 30u;
         s.live = h.live != 0;
@@ -564,6 +623,8 @@ extern "C" void rs64_ls_on_mission_init(uint8_t* rdram, recomp_context*)
             const long resume = recomp::dbg::env_int("ROGUESQ_LS_RESUME", -1);
             const bool resuming = resume >= 0 && (size_t)resume <= s.frames.size();
             SessionHeader written = h;
+
+            written.mods = running_mods();
 
             // The live part plays with the player's own Skip Any Cutscene.
             if (resuming) written.skip_any = (uint32_t)s.player_skip_any;
@@ -593,7 +654,17 @@ extern "C" void rs64_ls_on_mission_init(uint8_t* rdram, recomp_context*)
         fprintf(stderr, "[ls] replaying %zu frames, level %u craft %u seed %u at %u Hz%s\n", s.frames.size(), h.level, h.craft, h.seed, s.hz, rerec ? " (re-recording)" : "");
     }
 
+    hold_view(s, true);
     s.active = true;
+}
+
+// The view tests' inputs a recording or replay holds this frame, null to read them live.
+const rs64::ls::ViewTests* rs64_ls_view_tests()
+{
+
+    const State& s = st();
+
+    return s.active && s.view_held ? &s.view : nullptr;
 }
 
 extern "C" float rs64_ls_frame_dt(uint8_t* rdram, float dt) {
@@ -969,6 +1040,8 @@ extern "C" void rs64_ls_frame_pads(uint8_t* rdram, recomp_context*) {
 
         fprintf(stderr, "[ls] resumed live recording at frame %u\n", s.frame);
     }
+
+    hold_view(s, false);
 
     if (s.mode == Mode::Record) {
         FrameInput f;

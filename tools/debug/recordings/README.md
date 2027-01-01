@@ -12,6 +12,10 @@ A mission recording `<name>.rec` sits next to its baseline `<name>.rec.hash`, th
 
 Besides input, a mission recording stores the audio thread's answers the simulation branches on: `S` lines (song finished) and `P` lines (speech idle, which gates the mission-end result). A recording made before `P` lines existed plays that answer live, so its last ~33 frames, the mission end, match only when replayed at the speed it was recorded at.
 
+`V` lines store what the player's window and renderer gave the view tests: the view's width, the ray-traced shadow margins and the sun's direction, once at the start and again when they change. Those decide which objects draw, and effects spawn only while enough display list memory is free, so a replay with `V` lines matches in any window and with ray tracing on or off. A `live=1` recording without them matches only in a window of the shape it was recorded in, with the same ray tracing settings. VR is not covered.
+
+`mods=` in the header lists the enabled gameplay mods and their versions, and a replay logs a warning when they differ.
+
 ## Missions
 
 | Id | Mission | Folder | Recordings |

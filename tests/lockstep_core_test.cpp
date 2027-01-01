@@ -37,9 +37,41 @@ static void test_header_roundtrip() {
     CHECK(g.skip_any == 0 && format_header(h).find("skip_any=") == std::string::npos);
     h.skip_any = 1;
     CHECK(parse_header(format_header(h), &g) && g.skip_any == 1 && g.live == 1);
+    CHECK(g.mods.empty() && format_header(h).find("mods=") == std::string::npos);
+    h.mods = "larger_object_pool@1.0.0,multiplayer_native@1.2.0";
+    CHECK(parse_header(format_header(h), &g) && g.mods == h.mods && g.skip_any == 1);
     SessionHeader old;
     CHECK(parse_header("rs64-ls v2\nseed=1\n---\n", &old));
     CHECK(old.draw_pct == 0 && old.ship.empty() && old.slot == 0 && old.hz == 0 && old.live == 0 && old.skip_any == 0);
+}
+
+static void test_view_events()
+{
+
+    ViewTests v;
+
+    v.widen = 1.4f;
+    v.shadow_margin = 1.6f;
+    v.shadow_keep = 4096.0f;
+    v.sun[1] = -0.7f;
+    v.sun_min_tan = 0.26f;
+
+    const std::string line = format_view_event(1200, v) + "\n";
+    uint32_t frame = 0;
+    ViewTests got;
+
+    CHECK(line.compare(0, 7, "V 1200 ") == 0);
+    CHECK(parse_view_event(line.c_str(), &frame, &got) && frame == 1200 && got == v);
+    CHECK(parse_view_event("V 0 3F800000 3F800000 00000000 00000000 00000000 00000000 00000000\r\n", &frame, &got) && frame == 0 && got == ViewTests{});
+
+    // A line cut short by a crash is not a value.
+    CHECK(!parse_view_event("V 0 3F800000 3F800000\n", &frame, &got) && !parse_view_event(line.substr(0, line.size() - 1).c_str(), &frame, &got));
+
+    FrameInput f;
+    bool active = false;
+    char kind = 0;
+
+    CHECK(!parse_frame(line.c_str(), &f) && !parse_song_event(line.c_str(), &frame, &active, &kind));
 }
 
 static void test_attempt_path() {
@@ -394,6 +426,7 @@ int main() {
 #endif
     test_env_parsers();
     test_header_roundtrip();
+    test_view_events();
     test_header_rejects_bad_magic();
     test_attempt_path();
     test_frame_roundtrip();

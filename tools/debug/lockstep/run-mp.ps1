@@ -236,11 +236,8 @@ try {
         $env:ROGUESQ_CHEATS = if ($HostCheats -and $role -eq "host") { $HostCheats } else { $null }
         $env:ROGUESQ_MP_TEST_BACK_OUT = if ($ClientBackOut -and $role -eq "client") { "1" } else { $null }
         if ($replay) { $env:ROGUESQ_MP_PAD = $null }
-        # A live=1 recording's on-screen tests depend on the window's shape and on ray-traced shadows, so a replaying host gets a fullscreen game's 16:9 and keeps its settings.
         $hz = if ($role -eq "host") { $HostHz } else { $ClientHz }
         $env:ROGUESQ_GAME_HZ = if ($hz -gt 0) { "$hz" } else { $null }
-        $env:ROGUESQ_WINDOW_SIZE = if ($replay) { "960x540" } else { $null }
-        if ($replay) { foreach ($v in "ROGUESQ_RT_LIGHTS", "ROGUESQ_RT_SHADOWS", "ROGUESQ_RT_FOG_SHAFTS") { [Environment]::SetEnvironmentVariable($v, $null, "Process") } }
         $env:ROGUESQ_LS_RECORD = if ($role -eq "client" -and $ClientRecord) { [IO.Path]::GetFullPath((Join-Path $root $ClientRecord)) } else { $null }
         $env:ROGUESQ_MP_SIM_LATENCY_MS = "$Latency"
         $env:ROGUESQ_MP_SIM_LOSS_PCT = "$Loss"

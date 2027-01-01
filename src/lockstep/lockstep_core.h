@@ -47,7 +47,34 @@ struct SessionHeader {
 
     // The mod ship (ships.json id) flown as craft, empty for a stock craft: replays show its model.
     std::string ship;
+
+    // The enabled gameplay mods as "id@version,..." or "none"; empty in older files.
+    std::string mods;
 };
+
+// What the player's screen and renderer feed the view tests: which objects draw changes how many display-list chunks are free, and effects spawn only while enough are.
+struct ViewTests {
+    // rs64_cull_widen, rs64_shadow_cull_margin and rs64_shadow_keep_dist.
+    float widen = 1.0f;
+    float shadow_margin = 1.0f;
+    float shadow_keep = 0.0f;
+
+    // The sun the renderer published for shadow casters (all 0 = none yet) and the tangent of its lowest allowed elevation.
+    float sun[3] = {};
+    float sun_min_tan = 0.0f;
+
+    bool operator==(const ViewTests& o) const
+    {
+        return widen == o.widen && shadow_margin == o.shadow_margin && shadow_keep == o.shadow_keep && sun[0] == o.sun[0] && sun[1] == o.sun[1] && sun[2] == o.sun[2] && sun_min_tan == o.sun_min_tan;
+    }
+};
+
+// Per frame, in file order: frame 0 holds the mission load's values first.
+using ViewEvents = std::map<uint32_t, std::vector<ViewTests>>;
+
+// "V <frame> <7 floats as bits, hex>": the view tests' inputs from that frame on, written when they change.
+std::string format_view_event(uint32_t frame, const ViewTests& v);
+bool parse_view_event(const char* line, uint32_t* frame, ViewTests* out);
 
 std::string format_header(const SessionHeader& h);
 bool parse_header(const std::string& text, SessionHeader* out);
@@ -132,8 +159,8 @@ std::string dump_regions(const uint8_t* rdram);
 // The file for mission attempt n of one recording session: the path itself for 1, else "<stem>_try<n>.rec".
 std::string attempt_path(const std::string& path, int n);
 
-// A recording: its header, frames, song events and (when speech is given) speech-idle events. False, with a log line, when the file can't be read or its header is bad.
-bool load_replay(const char* path, SessionHeader* h, std::vector<FrameInput>* frames, std::map<uint32_t, std::vector<uint8_t>>* song, std::map<uint32_t, std::vector<uint8_t>>* speech = nullptr);
+// A recording: its header, frames, song events and (when asked for) speech-idle and view events. False, with a log line, when the file can't be read or its header is bad.
+bool load_replay(const char* path, SessionHeader* h, std::vector<FrameInput>* frames, std::map<uint32_t, std::vector<uint8_t>>* song, std::map<uint32_t, std::vector<uint8_t>>* speech = nullptr, ViewEvents* views = nullptr);
 // An attract demo is playing (gGameSettings flags 0x80130B50 & 0x60).
 bool demo_active(const uint8_t* rdram);
 

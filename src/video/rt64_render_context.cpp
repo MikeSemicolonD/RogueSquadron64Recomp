@@ -841,7 +841,7 @@ extern "C" float rs64_aspect_scale(void)
 // for parts past a model's bounding sphere (the Calamari intro's far-left V-wing vanished while its wingtip showed). ROGUESQ_CULL_WIDEN=0 disables.
 constexpr float kCullEdgeSlack = 1.05f;
 
-extern "C" float rs64_cull_widen(void)
+static float cull_widen_live()
 {
 
     static const bool s_on = env_on("ROGUESQ_CULL_WIDEN", true);
@@ -857,6 +857,16 @@ extern "C" float rs64_cull_widen(void)
     const float widened = std::max(scale, expand ? window * 0.75f : 1.0f);
 
     return std::max(widened, 1.0f) * kCullEdgeSlack;
+}
+
+const rs64::ls::ViewTests* rs64_ls_view_tests();
+
+extern "C" float rs64_cull_widen(void)
+{
+
+    const rs64::ls::ViewTests* held = rs64_ls_view_tests();
+
+    return held ? held->widen : cull_widen_live();
 }
 
 // The same slack on the vertical edges, where a banked or rolled craft's wings or a walker's head reach past its bounding sphere too.
@@ -1065,7 +1075,7 @@ extern "C" int rs64_vr_hand_model(int, const float**, uint32_t*) { return 0; }
 
 // Field-of-view widening for the game's render-side object view tests while RT sun shadows are on, so craft just off screen are drawn and cast
 // this frame's shadow (moving craft never enter the shadow history). Gameplay view tests are untouched. ROGUESQ_RT_SHADOWS_CULL_MARGIN overrides.
-extern "C" float rs64_shadow_cull_margin(void)
+static float shadow_cull_margin_live()
 {
 
     static const float s_margin = std::clamp(rs64lights::envFloat("ROGUESQ_RT_SHADOWS_CULL_MARGIN", 1.6f), 1.0f, 4.0f);
@@ -1075,12 +1085,44 @@ extern "C" float rs64_shadow_cull_margin(void)
 
 // Objects this close to the camera (game units, past their radius) pass the render-side view tests in any direction while RT sun shadows are on,
 // so things behind or beside the player keep casting. 0 while shadows are off. ROGUESQ_RT_SHADOWS_KEEP_DIST overrides (0 = off).
-extern "C" float rs64_shadow_keep_dist(void)
+static float shadow_keep_dist_live()
 {
 
     static const float s_dist = std::max(rs64lights::envFloat("ROGUESQ_RT_SHADOWS_KEEP_DIST", 4096.0f), 0.0f);
 
     return rs64lights::config().shadows.load(std::memory_order_relaxed) ? s_dist : 0.0f;
+}
+
+extern "C" float rs64_shadow_cull_margin(void)
+{
+
+    const rs64::ls::ViewTests* held = rs64_ls_view_tests();
+
+    return held ? held->shadow_margin : shadow_cull_margin_live();
+}
+
+extern "C" float rs64_shadow_keep_dist(void)
+{
+
+    const rs64::ls::ViewTests* held = rs64_ls_view_tests();
+
+    return held ? held->shadow_keep : shadow_keep_dist_live();
+}
+
+// What this PC's window and renderer give the view tests now, for a recording to save.
+extern "C" void rs64_view_tests_live(rs64::ls::ViewTests* out)
+{
+
+    const rs64lights::Sun sun = rs64lights::publishedSun();
+
+    out->widen = cull_widen_live();
+    out->shadow_margin = shadow_cull_margin_live();
+    out->shadow_keep = shadow_keep_dist_live();
+    out->sun_min_tan = std::tan(rs64lights::config().sunMinElevationDeg * 3.14159265f / 180.0f);
+
+    for (int i = 0; i < 3; ++i) {
+        out->sun[i] = sun.levelWorld ? sun.world[i] : 0.0f;
+    }
 }
 
 // Whether an off-screen object within the keep distance can shadow anything on screen. view is the rotation of the matrix that made p, so the sun lands in p's space.
@@ -1092,11 +1134,19 @@ extern "C" int rs64_shadow_caster_reaches_view(const float p[3], float r, const 
         return 1;
     }
 
-    const rs64lights::Sun sun = rs64lights::publishedSun();
-    const float minTan = std::tan(rs64lights::config().sunMinElevationDeg * 3.14159265f / 180.0f);
+    rs64::ls::ViewTests live;
+    const rs64::ls::ViewTests* tests = rs64_ls_view_tests();
+
+    if (!tests)
+    {
+        rs64_view_tests_live(&live);
+        tests = &live;
+    }
+
+    const bool known = tests->sun[0] != 0.0f || tests->sun[1] != 0.0f || tests->sun[2] != 0.0f;
     float toSun[3];
 
-    if (!sun.levelWorld || !rs64lights::sunCameraDir(sun.world, view, toSun, minTan))
+    if (!known || !rs64lights::sunCameraDir(tests->sun, view, toSun, tests->sun_min_tan))
     {
         return 1;
     }
