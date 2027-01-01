@@ -2205,6 +2205,12 @@ int rs64_th_tickSongFadeTimer_800EE82C(uint8_t* rdram, recomp_context* ctx) {
     return 0;
 }
 
+// isRumbleSlotActive 0x80003178
+void rs64_th_isRumbleSlotActive_80003178(uint8_t* rdram, recomp_context* ctx) {
+
+    ctx->r2 = (gpr)(int32_t)rs64_ls_rumble_active(rdram, (uint32_t)ctx->r2);
+}
+
 // requestSpeechResponseMode2 0x800FBB08
 int rs64_th_requestSpeechResponseMode2_800FBB08(uint8_t* rdram, recomp_context* ctx) {
 

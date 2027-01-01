@@ -67,12 +67,29 @@ static double wall_s() {
 }
 
 // The game's recorder while this side's co-op mission records, else null.
-static const rs64_recorder* recorder()
+static const rs64_recorder* recorder_service()
 {
 
     static const auto* svc = (const rs64_recorder*)rs64::mp::service(RS64_RECORDER_SERVICE);
 
+    return svc;
+}
+
+static const rs64_recorder* recorder()
+{
+
+    const rs64_recorder* svc = recorder_service();
+
     return svc && g().in_session && svc->recording() ? svc : nullptr;
+}
+
+// The recorder while a co-op recording replays, else null: messages, clock and session state come from it, and nothing is sent.
+static const rs64_recorder* replay()
+{
+
+    const rs64_recorder* svc = recorder_service();
+
+    return svc && svc->replaying() ? svc : nullptr;
 }
 
 // Sent messages are kept so two recordings of one session can be compared: reliable ones whole, a position only as its type and sequence number.
@@ -95,12 +112,136 @@ static void record_sent(const std::vector<uint8_t>& m, bool reliable)
     }
 }
 
-static void record_lost()
+// What an L line says: the partner was lost, or this side then closed its link and plays on alone.
+enum class LinkEnd : uint8_t { Lost = 0, Closed = 1 };
+
+static void record_link_end(LinkEnd end)
 {
 
-    const uint8_t none = 0;
+    const uint8_t what = (uint8_t)end;
 
-    if (const rs64_recorder* rec = recorder()) rec->event('L', &none, 1);
+    if (const rs64_recorder* rec = recorder()) rec->event('L', &what, 1);
+}
+
+// The session state a mission starts with that came from the lobby and the link, as the C line's bytes (every platform is little-endian); the partner's ship id follows.
+struct SessionStart {
+    uint8_t version;
+    uint8_t player;
+    uint8_t epoch;
+    uint8_t mission_id;
+    int32_t latest_mission;
+    int32_t missions;
+    int32_t remote_craft;
+    int32_t remote_epoch;
+    uint32_t last_seq;
+    uint32_t lent_upgrades;
+    uint8_t friendly_fire;
+    uint8_t remote_in;
+    uint8_t remote_down;
+    uint8_t have_remote;
+    double remote_rx_s;
+    float remote_pos[3];
+    float remote_head[2];
+    float remote_walk;
+    int32_t remote_foil;
+    uint8_t remote_pad[6];
+    uint8_t remote_shots[2];
+    uint16_t skip_tag;
+
+    // Whether the name label draws: the name itself stays out of the file.
+    uint8_t named;
+    uint8_t unused[5];
+};
+
+static_assert(sizeof(SessionStart) == 88, "the C line's layout has no hidden padding");
+
+constexpr uint8_t kSessionStartVersion = 1;
+
+static void record_session_start()
+{
+
+    const rs64_recorder* rec = recorder();
+
+    if (!rec) return;
+
+    const Ghost& s = g();
+    SessionStart c = {};
+
+    c.version = kSessionStartVersion;
+    c.player = s.player;
+    c.epoch = s.epoch;
+    c.mission_id = s.mission_id;
+    c.latest_mission = s.latest_mission;
+    c.missions = s.missions;
+    c.remote_craft = s.remote_craft;
+    c.remote_epoch = s.remote_epoch;
+    c.last_seq = s.last_seq;
+    c.lent_upgrades = s.upgrades_lent.lent;
+    c.friendly_fire = s.session_ff;
+    c.remote_in = s.remote_in;
+    c.remote_down = s.remote_down;
+    c.have_remote = s.have_remote;
+    c.remote_rx_s = s.remote_rx_s;
+    memcpy(c.remote_pos, &s.remote_pos, sizeof(c.remote_pos));
+    memcpy(c.remote_head, s.remote_head, sizeof(c.remote_head));
+    c.remote_walk = s.remote_walk;
+    c.remote_foil = s.remote_foil;
+    memcpy(c.remote_pad, s.remote_pad, sizeof(c.remote_pad));
+    memcpy(c.remote_shots, s.remote_shots, sizeof(c.remote_shots));
+    c.skip_tag = s.skip_tag;
+    c.named = !s.remote_name.empty();
+
+    std::vector<uint8_t> bytes(sizeof(c) + s.remote_ship.size());
+
+    memcpy(bytes.data(), &c, sizeof(c));
+    memcpy(bytes.data() + sizeof(c), s.remote_ship.data(), s.remote_ship.size());
+    rec->event('C', bytes.data(), (uint32_t)bytes.size());
+}
+
+// Puts a replay's session where the recording's stood once its mission began; false when the file has no usable C line.
+static bool take_session_start(const rs64_recorder* rec)
+{
+
+    uint8_t bytes[sizeof(SessionStart) + 64];
+    const int n = rec->next('C', bytes, sizeof(bytes));
+    SessionStart c;
+
+    if (n < (int)sizeof(c) || n > (int)sizeof(bytes)) return false;
+
+    memcpy(&c, bytes, sizeof(c));
+
+    if (c.version != kSessionStartVersion || c.player > 1) return false;
+
+    Ghost& s = g();
+
+    s.player = c.player;
+    s.epoch = c.epoch;
+    s.mission_id = c.mission_id;
+    s.latest_mission = c.latest_mission;
+    s.missions = c.missions;
+    s.remote_craft = c.remote_craft;
+    s.remote_epoch = c.remote_epoch;
+    s.last_seq = c.last_seq;
+    s.upgrades_lent.lent = c.lent_upgrades;
+    s.session_ff = c.friendly_fire != 0;
+    s.remote_in = c.remote_in != 0;
+    s.remote_down = c.remote_down != 0;
+    s.have_remote = c.have_remote != 0;
+    s.remote_rx_s = c.remote_rx_s;
+    memcpy(&s.remote_pos, c.remote_pos, sizeof(c.remote_pos));
+    memcpy(s.remote_head, c.remote_head, sizeof(c.remote_head));
+    s.remote_walk = c.remote_walk;
+    s.remote_foil = c.remote_foil;
+    memcpy(s.remote_pad, c.remote_pad, sizeof(c.remote_pad));
+    memcpy(s.remote_shots, c.remote_shots, sizeof(c.remote_shots));
+    s.skip_tag = c.skip_tag;
+    s.remote_name = c.named ? "AAA" : "";
+    s.remote_ship.assign((const char*)bytes + sizeof(c), (size_t)n - sizeof(c));
+    s.peer_left = false;
+    s.started = true;
+    s.link.muted = true;
+
+    return true;
 }
 
 // The time a mission frame started, which all of that frame's co-op code reads; negative between frames.
@@ -108,6 +249,9 @@ static double s_frame_s = -1.0;
 
 double now_s()
 {
+
+    // A replay has only the recorded times.
+    if (s_frame_s >= 0.0 && replay()) return s_frame_s;
 
     // A frame that never reached its end (a scene that took over) must not stop the clock.
     constexpr double kStaleS = 1.0;
@@ -464,7 +608,7 @@ void lobby_poll()
         // A session in progress loses its peer here, not through link.lost(): the stop below clears that flag.
         if ((had_ready || s.in_session) && !s.peer_left) {
             s.peer_left = true;
-            record_lost();
+            record_link_end(LinkEnd::Lost);
 
             fprintf(stderr, "[ghost] peer left (connection lost)\n");
         }
@@ -477,6 +621,7 @@ void lobby_poll()
         s.link.stop();
         s.started = false;
         s.stop_at_ms = -1;
+        record_link_end(LinkEnd::Closed);
     }
 }
 
@@ -632,10 +777,546 @@ bool client_world_message(rs64::net::Msg type)
     }
 }
 
+// Applies one message, from the other player or from a recording.
+static void apply_message(const std::vector<uint8_t>& m, uint8_t type)
+{
+
+    Ghost& s = g();
+
+    switch ((rs64::net::Msg)type) {
+    case rs64::net::Msg::State: {
+        rs64::net::StatePacket p;
+
+        if (!rs64::net::decode_state(m.data(), m.size(), &p) || !valid_state(p))
+        {
+            return;
+        }
+
+        if (p.epoch != s.remote_epoch) {
+            if (!epoch_newer(p.epoch, s.remote_epoch)) {
+                return;
+            }
+
+            s.remote_epoch = p.epoch;
+            s.last_seq = 0;
+            s.have_remote = false;
+            s.remote_in = true;
+        }
+
+        if (s.have_remote && p.seq <= s.last_seq) {
+            return;
+        }
+
+        s.last_seq = p.seq;
+        s.have_remote = true;
+        s.remote_rx_s = now_s();
+        memcpy(s.remote_pad, p.pad, 6);
+        s.remote_foil = p.foil;
+        memcpy(s.remote_head, p.head, sizeof(p.head));
+        memcpy(s.remote_shots, p.shots, sizeof(p.shots));
+        s.remote_walk = p.walk;
+        s.remote_down = (p.flags & rs64::net::kStateDown) != 0;
+        s.remote_pos = {p.pos[0], p.pos[1], p.pos[2]};
+        PuppetState ps;
+        ps.pos = {p.pos[0], p.pos[1], p.pos[2]};
+        ps.fwd = {p.fwd[0], p.fwd[1], p.fwd[2]};
+        ps.down = {p.down[0], p.down[1], p.down[2]};
+        ps.vel = {p.vel[0], p.vel[1], p.vel[2]};
+        s.puppet.on_state(ps, s.remote_rx_s, p.sent_ms / 1000.0);
+        break;
+    }
+    case rs64::net::Msg::Presence: {
+        uint8_t e = 0, in = 0;
+
+        if (!rs64::net::decode_presence(m.data(), m.size(), &e, &in)) {
+            return;
+        }
+
+        if (in)
+        {
+            fprintf(stderr, "[ghost] peer in mission\n");
+            s.peer_arrived = true;
+
+            // The mission is over here: its result, sent before they were in it, ends theirs too, so both meet at the debrief.
+            if (s.player == 0 && s.ended_result >= 0) {
+                s.link.send(rs64::net::encode_result(s.epoch, (uint8_t)s.ended_result), true);
+            }
+
+            // Whatever this side destroyed or picked up before the peer arrived goes over again.
+            s.resync = true;
+            s.upgrades_shared = 0;
+
+            for (uint16_t i : s.pickups_mine) {
+                s.link.send(rs64::net::encode_pickup(mission_tag(), i), true);
+            }
+
+            for (uint16_t i : s.tows_mine) {
+                const Vec3 at = s.tow_pos[i];
+                const float pos[3] = {at.x, at.y, at.z};
+
+                s.link.send(rs64::net::encode_tow_trip(mission_tag(), i, pos), true);
+            }
+        } else if (s.remote_in && (s.remote_epoch < 0 || e == (uint8_t)s.remote_epoch)) {
+            s.remote_in = false;
+            s.team_triggers.forget(1);
+
+            fprintf(stderr, "[ghost] peer left the mission\n");
+        }
+
+        break;
+    }
+    case rs64::net::Msg::Result: {
+        uint8_t e = 0, r = 0;
+
+        // One result per mission: the host repeats it at its mission end, and applying it again mid-transition re-raises the end request.
+        if (rs64::net::decode_result(m.data(), m.size(), &e, &r) && s.player == 1 && s.in_session && (s.remote_epoch < 0 || e == (uint8_t)s.remote_epoch))
+        {
+            if (s.host_result < 0) {
+                s.pending_result = r;
+                s.host_result = r;
+
+                fprintf(stderr, "[ghost] host result %u received at %.2f s\n", r, now_s());
+            }
+        }
+
+        break;
+    }
+    case rs64::net::Msg::EndClip: {
+        rs64::net::EndClip c;
+
+        if (rs64::net::decode_end_clip(m.data(), m.size(), &c) && s.player == 1 && s.in_session && (s.remote_epoch < 0 || c.epoch == (uint8_t)s.remote_epoch))
+        {
+            s.end_clips.push_back(c);
+        }
+
+        break;
+    }
+    case rs64::net::Msg::Obj: {
+        rs64::net::ObjSnapshot o;
+
+        if (s.player == 1 && s.in_session && rs64::net::decode_obj(m.data(), m.size(), &o) && o.epoch == s.mission_id && o.seq > s.obj_last_seq)
+        {
+            s.obj_last_seq = o.seq;
+            s.obj_pending = o;
+            s.obj_have = true;
+        }
+
+        break;
+    }
+    case rs64::net::Msg::Life: {
+        uint8_t e = 0;
+
+        if (s.player == 0 && s.in_session && s.rdram && rs64::net::decode_life_lost(m.data(), m.size(), &e) && e == s.epoch)
+        {
+            uint8_t& lives = s.rdram[(kLives - 0x80000000u) ^ 3];
+
+            switch (rs64::ls::shared_life(lives, s.remote_out))
+            {
+            case rs64::ls::LifeOutcome::Spend:
+                lives -= 1;
+
+                fprintf(stderr, "[ghost] client lost a life; shared lives now %u\n", lives);
+                break;
+            case rs64::ls::LifeOutcome::Out:
+                lives = 0;
+                s.remote_out = true;
+                s.link.send(rs64::net::encode_out(s.epoch), true);
+
+                fprintf(stderr, "[ghost] client lost the last shared life: out, spectating\n");
+                break;
+            case rs64::ls::LifeOutcome::GameOver:
+                s.pending_result = 3;
+
+                fprintf(stderr, "[ghost] game over: client down with no lives left\n");
+                send_game_over();
+                break;
+            case rs64::ls::LifeOutcome::Ignore:
+                break;
+            }
+        }
+
+        break;
+    }
+    case rs64::net::Msg::Out: {
+        uint8_t e = 0;
+
+        if (s.player == 1 && s.in_session && rs64::net::decode_out(m.data(), m.size(), &e) && e == s.mission_id && !s.out)
+        {
+            s.out = true;
+
+            fprintf(stderr, "[ghost] out of shared lives: spectating\n");
+        }
+
+        break;
+    }
+    case rs64::net::Msg::Damage: {
+        uint8_t e = 0;
+        std::vector<std::pair<uint16_t, int32_t>> items;
+
+        if (s.in_session && s.dat_apply.size() < kMaxDatApply && rs64::net::decode_damage(m.data(), m.size(), &e, &items) && e == mission_tag())
+        {
+            s.dat_apply.insert(s.dat_apply.end(), items.begin(), items.end());
+        }
+
+        break;
+    }
+    case rs64::net::Msg::Upgrades: {
+        uint8_t e = 0;
+        uint32_t bits = 0;
+
+        if (s.in_session && rs64::net::decode_upgrades(m.data(), m.size(), &e, &bits) && e == mission_tag())
+        {
+            s.upgrades_in |= bits;
+        }
+
+        break;
+    }
+    case rs64::net::Msg::Pickup: {
+        uint8_t e = 0;
+        uint16_t i = 0;
+
+        if (s.in_session && s.rdram && rs64::net::decode_pickup(m.data(), m.size(), &e, &i) && e == mission_tag() && i < dat_count(s.rdram))
+        {
+            const uint32_t item = dat_item(s.rdram, i);
+
+            if (item && std::find(s.pickups_forced.begin(), s.pickups_forced.end(), item) == s.pickups_forced.end())
+            {
+                s.pickups_forced.push_back(item);
+
+                fprintf(stderr, "[ghost] the other player collected power-up %u\n", i);
+            }
+        }
+
+        break;
+    }
+    case rs64::net::Msg::Trigger: {
+        uint8_t e = 0;
+        uint16_t idx = 0;
+        bool enter = false;
+
+        if (s.player == 0 && s.in_session && s.trigger_in.size() < kMaxTriggerIn && rs64::net::decode_trigger(m.data(), m.size(), &e, &idx, &enter) && e == mission_tag())
+        {
+            s.trigger_in.emplace_back(idx, enter);
+        }
+
+        break;
+    }
+    case rs64::net::Msg::Shot: {
+        uint8_t e = 0;
+        std::string cam, trig;
+
+        if (s.player == 1 && s.in_session && rs64::net::decode_shot(m.data(), m.size(), &e, &cam, &trig) && e == mission_tag() && camera_shots())
+        {
+            camera_shots()->play(cam.c_str(), trig.c_str());
+        }
+
+        break;
+    }
+    case rs64::net::Msg::TowTrip: {
+        uint8_t e = 0;
+        uint16_t i = 0;
+        float pos[3] = {};
+
+        if (s.in_session && s.rdram && rs64::net::decode_tow_trip(m.data(), m.size(), &e, &i, &pos) && e == mission_tag() && i < dat_count(s.rdram) && std::find(s.tow_in.begin(), s.tow_in.end(), i) == s.tow_in.end())
+        {
+            s.tow_in.push_back(i);
+            s.tow_pos[i] = {pos[0], pos[1], pos[2]};
+        }
+
+        break;
+    }
+    case rs64::net::Msg::Hit: {
+        uint8_t e = 0;
+        uint16_t damage = 0;
+
+        if (s.in_session && s.session_ff && rs64::net::decode_hit(m.data(), m.size(), &e, &damage) && e == mission_tag()) {
+            s.ff_damage += damage;
+        }
+
+        break;
+    }
+    case rs64::net::Msg::Progress: {
+        uint8_t highest = 0, ships = 0;
+        uint32_t upgrades = 0;
+
+        if (s.player == 1 && rs64::net::decode_progress(m.data(), m.size(), &highest, &ships, &upgrades))
+        {
+            s.host_upgrades = upgrades;
+            s.host_highest = highest;
+            s.host_ships = ships;
+        }
+
+        break;
+    }
+    case rs64::net::Msg::Rules: {
+        bool ff = false;
+
+        if (s.player == 1 && rs64::net::decode_rules(m.data(), m.size(), &ff))
+        {
+            s.session_ff = ff;
+
+            fprintf(stderr, "[lobby] host rules: friendly fire %s\n", ff ? "on" : "off");
+        }
+
+        break;
+    }
+    case rs64::net::Msg::Mod:
+        deliver_mod_message(m);
+        break;
+    case rs64::net::Msg::Mission: {
+        uint8_t id = 0;
+
+        if (s.player == 1 && rs64::net::decode_mission(m.data(), m.size(), &id))
+        {
+            s.latest_mission = id;
+        }
+
+        break;
+    }
+    case rs64::net::Msg::Hello: {
+        rs64::net::Hello h;
+
+        if (rs64::net::decode_hello(m.data(), m.size(), &h))
+        {
+            s.lobby.on_hello(h);
+
+            if (!s.lobby.ready() && s.lobby.state() == rs64::net::LobbyState::Failed)
+            {
+                fprintf(stderr, "[lobby] peer build %08X protocol %u, this build %08X protocol %u\n", h.build, h.protocol, s.lobby.local_build(), rs64::net::kProtocol);
+            }
+        }
+
+        break;
+    }
+    case rs64::net::Msg::Skip: {
+        uint16_t scene = 0;
+
+        // The host dictates skips: only a client takes one.
+        if (s.player == 1 && rs64::net::decode_skip(m.data(), m.size(), &scene))
+        {
+            s.skip.on_remote(scene);
+
+            fprintf(stderr, "[ghost] the host skipped cutscene %04X (here %04X) at %.2f s\n", scene, s.skip_tag, now_s());
+        }
+
+        break;
+    }
+    case rs64::net::Msg::TowSeg: {
+        rs64::net::TowSeg t;
+
+        if (s.in_session && s.rdram && rs64::net::decode_tow_seg(m.data(), m.size(), &t) && t.epoch == mission_tag())
+        {
+            apply_tow_seg(s.rdram, t);
+        }
+
+        break;
+    }
+    case rs64::net::Msg::Continue: {
+        if (rs64::net::decode_continue(m.data(), m.size())) {
+            s.debrief.on_remote(0);
+
+            fprintf(stderr, "[lobby] partner pressed continue\n");
+        }
+
+        break;
+    }
+    case rs64::net::Msg::BriefingDone: {
+        if (s.player == 0 && rs64::net::decode_briefing_done(m.data(), m.size()))
+        {
+            s.brief_done_ms = now_ms32();
+        }
+
+        break;
+    }
+    case rs64::net::Msg::Ship: {
+        std::string id;
+
+        if (rs64::net::decode_ship(m.data(), m.size(), &id))
+        {
+            s.remote_ship = id;
+
+            fprintf(stderr, "[lobby] partner's craft is the ship %s\n", id.empty() ? "(stock)" : id.c_str());
+        }
+
+        break;
+    }
+    case rs64::net::Msg::Browse: {
+        uint8_t round = 0, level = 0, state = 0;
+
+        // One for the mission this side already followed came late.
+        if (s.player == 1 && rs64::net::decode_browse(m.data(), m.size(), &round, &level, &state) && rs64::ls::round_newer(round, s.round))
+        {
+            s.host_round = round;
+            s.host_cursor = level;
+            s.host_state = state;
+        }
+
+        break;
+    }
+    case rs64::net::Msg::Ready: {
+        uint8_t round = 0, craft = 0;
+
+        if (rs64::net::decode_ready(m.data(), m.size(), &round, &craft) && s.craft.on_remote(craft == 0xFF ? -1 : craft, round))
+        {
+            if (craft != 0xFF) {
+                s.remote_craft = craft;
+                s.remote_ship.clear();
+            }
+
+            fprintf(stderr, "[lobby] partner %s (round %u, here %u)\n", craft == 0xFF ? "left craft select" : "picked a craft", round, s.craft.round);
+        }
+
+        break;
+    }
+    case rs64::net::Msg::Pick: {
+        uint8_t round = 0, level = 0;
+
+        // This side may have followed the host's exit (BROWSE state 4) before its PICK arrived.
+        if (s.player == 1 && rs64::net::decode_pick(m.data(), m.size(), &round, &level) && rs64::ls::round_newer(round, s.round))
+        {
+            s.host_round = round;
+            s.host_pick = level;
+
+            fprintf(stderr, "[lobby] host picked level %u\n", level);
+        }
+
+        break;
+    }
+    case rs64::net::Msg::Launch:
+        rs64::net::decode_launch(m.data(), m.size(), &s.launch);
+        break;
+    case rs64::net::Msg::Auth:
+        if (s.player == 0 && rs64::net::decode_auth(m.data(), m.size()) && !s.lobby.on_auth())
+        {
+            fprintf(stderr, "[lobby] refused a player: no password\n");
+        }
+
+        break;
+    case rs64::net::Msg::Pake1:
+    case rs64::net::Msg::Pake2:
+    case rs64::net::Msg::Pake3: {
+        uint8_t point[rs64::net::kPakePoint];
+        uint8_t tag[rs64::net::kPakeTag];
+        const rs64::net::Msg t = (rs64::net::Msg)type;
+
+        if (!rs64::net::decode_pake(m.data(), m.size(), t, point, tag))
+        {
+            break;
+        }
+
+        if (t == rs64::net::Msg::Pake1) {
+            s.lobby.on_pake1(point);
+        } else if (t == rs64::net::Msg::Pake2) {
+            s.lobby.on_pake2(point, tag);
+        } else {
+            s.lobby.on_pake3(tag);
+        }
+
+        if (s.lobby.password_failed())
+        {
+            fprintf(stderr, "[lobby] the host has another password\n");
+        }
+
+        break;
+    }
+    case rs64::net::Msg::Name: {
+        char name[3];
+
+        if (rs64::net::decode_name(m.data(), m.size(), name))
+        {
+            s.remote_name = rs64::net::pilot_name(name);
+        }
+
+        break;
+    }
+    case rs64::net::Msg::Mods: {
+        std::string list;
+
+        if (!rs64::net::decode_mods(m.data(), m.size(), &list))
+        {
+            break;
+        }
+
+        // ROGUESQ_MP_TEST_ANY_MODS: scripted pairs differ on purpose (run-mp.ps1 -HostInvincible).
+        static const bool s_any_mods = recomp::dbg::env_on("ROGUESQ_MP_TEST_ANY_MODS");
+        const std::string differ = s.lobby.on_mods(s_any_mods ? std::string(rs64::mp::gameplay_mods()) : list);
+
+        if (!differ.empty()) {
+            const std::string text = (s.player == 0 ? "Refused a player with other mods: " : "Cannot join, the host has other mods: ") + differ;
+
+            fprintf(stderr, "[lobby] %s\n", text.c_str());
+            rs64::mp::banner(text.c_str(), 8.0f);
+        }
+
+        break;
+    }
+    case rs64::net::Msg::Accept:
+        if (s.player == 1 && rs64::net::decode_accept(m.data(), m.size())) {
+            s.lobby.on_accept();
+        }
+
+        break;
+    case rs64::net::Msg::Bye: {
+        rs64::net::ByeReason why = rs64::net::ByeReason::Finished;
+        uint32_t frame = 0;
+
+        if (s.player == 1 && rs64::net::decode_bye(m.data(), m.size(), &why, &frame) && why == rs64::net::ByeReason::WrongPassword)
+        {
+            s.lobby.on_refused(s.join_pin_set);
+            s.pin_mode = true;
+
+            fprintf(stderr, "[lobby] the host refused this player (%s)\n", s.join_pin_set ? "password" : "no password");
+            break;
+        }
+
+        if (!s.peer_left) {
+            s.peer_left = true;
+
+            fprintf(stderr, "[ghost] peer left\n");
+        }
+
+        break;
+    }
+    default:
+        break;
+    }
+}
+
+// A replay's messages and the end of its link, in the order the recorded side had them.
+static void drain_recording(const rs64_recorder* rec)
+{
+
+    Ghost& s = g();
+    std::vector<uint8_t> m(rs64::net::kMaxPacket);
+    int n = 0;
+
+    while ((n = rec->next('N', m.data(), (uint32_t)m.size())) >= 0)
+    {
+        m.resize((size_t)n);
+        apply_message(m, rs64::net::message_type(m.data(), m.size()));
+        m.resize(rs64::net::kMaxPacket);
+    }
+
+    uint8_t end = 0;
+
+    while (rec->next('L', &end, 1) >= 0)
+    {
+        if (end == (uint8_t)LinkEnd::Closed) s.started = false;
+        else s.peer_left = true;
+    }
+}
+
 void drain()
 {
 
     Ghost& s = g();
+
+    if (const rs64_recorder* rec = replay())
+    {
+        drain_recording(rec);
+
+        return;
+    }
 
     // The connect edge first: the peer's HELLO can arrive in the same batch as the connection, and the lobby ignores a HELLO before it knows it is connected.
     // A lost one waits for the poll after the loop: a player who quits closes right behind their last messages, which a lobby that is no longer ready would drop.
@@ -687,508 +1368,12 @@ void drain()
 
         if (const rs64_recorder* rec = rs64::net::recordable_message(type) ? recorder() : nullptr) rec->event('N', m.data(), (uint32_t)m.size());
 
-        switch ((rs64::net::Msg)type) {
-        case rs64::net::Msg::State: {
-            rs64::net::StatePacket p;
-
-            if (!rs64::net::decode_state(m.data(), m.size(), &p) || !valid_state(p))
-            {
-                continue;
-            }
-
-            if (p.epoch != s.remote_epoch) {
-                if (!epoch_newer(p.epoch, s.remote_epoch)) {
-                    continue;
-                }
-
-                s.remote_epoch = p.epoch;
-                s.last_seq = 0;
-                s.have_remote = false;
-                s.remote_in = true;
-            }
-
-            if (s.have_remote && p.seq <= s.last_seq) {
-                continue;
-            }
-
-            s.last_seq = p.seq;
-            s.have_remote = true;
-            s.remote_rx_s = now_s();
-            memcpy(s.remote_pad, p.pad, 6);
-            s.remote_foil = p.foil;
-            memcpy(s.remote_head, p.head, sizeof(p.head));
-            memcpy(s.remote_shots, p.shots, sizeof(p.shots));
-            s.remote_walk = p.walk;
-            s.remote_down = (p.flags & rs64::net::kStateDown) != 0;
-            s.remote_pos = {p.pos[0], p.pos[1], p.pos[2]};
-            PuppetState ps;
-            ps.pos = {p.pos[0], p.pos[1], p.pos[2]};
-            ps.fwd = {p.fwd[0], p.fwd[1], p.fwd[2]};
-            ps.down = {p.down[0], p.down[1], p.down[2]};
-            ps.vel = {p.vel[0], p.vel[1], p.vel[2]};
-            s.puppet.on_state(ps, s.remote_rx_s, p.sent_ms / 1000.0);
-            break;
-        }
-        case rs64::net::Msg::Presence: {
-            uint8_t e = 0, in = 0;
-
-            if (!rs64::net::decode_presence(m.data(), m.size(), &e, &in)) {
-                continue;
-            }
-
-            if (in)
-            {
-                fprintf(stderr, "[ghost] peer in mission\n");
-                s.peer_arrived = true;
-
-                // The mission is over here: its result, sent before they were in it, ends theirs too, so both meet at the debrief.
-                if (s.player == 0 && s.ended_result >= 0) {
-                    s.link.send(rs64::net::encode_result(s.epoch, (uint8_t)s.ended_result), true);
-                }
-
-                // Whatever this side destroyed or picked up before the peer arrived goes over again.
-                s.resync = true;
-                s.upgrades_shared = 0;
-
-                for (uint16_t i : s.pickups_mine) {
-                    s.link.send(rs64::net::encode_pickup(mission_tag(), i), true);
-                }
-
-                for (uint16_t i : s.tows_mine) {
-                    const Vec3 at = s.tow_pos[i];
-                    const float pos[3] = {at.x, at.y, at.z};
-
-                    s.link.send(rs64::net::encode_tow_trip(mission_tag(), i, pos), true);
-                }
-            } else if (s.remote_in && (s.remote_epoch < 0 || e == (uint8_t)s.remote_epoch)) {
-                s.remote_in = false;
-                s.team_triggers.forget(1);
-
-                fprintf(stderr, "[ghost] peer left the mission\n");
-            }
-
-            break;
-        }
-        case rs64::net::Msg::Result: {
-            uint8_t e = 0, r = 0;
-
-            // One result per mission: the host repeats it at its mission end, and applying it again mid-transition re-raises the end request.
-            if (rs64::net::decode_result(m.data(), m.size(), &e, &r) && s.player == 1 && s.in_session && (s.remote_epoch < 0 || e == (uint8_t)s.remote_epoch))
-            {
-                if (s.host_result < 0) {
-                    s.pending_result = r;
-                    s.host_result = r;
-
-                    fprintf(stderr, "[ghost] host result %u received at %.2f s\n", r, now_s());
-                }
-            }
-
-            break;
-        }
-        case rs64::net::Msg::EndClip: {
-            rs64::net::EndClip c;
-
-            if (rs64::net::decode_end_clip(m.data(), m.size(), &c) && s.player == 1 && s.in_session && (s.remote_epoch < 0 || c.epoch == (uint8_t)s.remote_epoch))
-            {
-                s.end_clips.push_back(c);
-            }
-
-            break;
-        }
-        case rs64::net::Msg::Obj: {
-            rs64::net::ObjSnapshot o;
-
-            if (s.player == 1 && s.in_session && rs64::net::decode_obj(m.data(), m.size(), &o) && o.epoch == s.mission_id && o.seq > s.obj_last_seq)
-            {
-                s.obj_last_seq = o.seq;
-                s.obj_pending = o;
-                s.obj_have = true;
-            }
-
-            break;
-        }
-        case rs64::net::Msg::Life: {
-            uint8_t e = 0;
-
-            if (s.player == 0 && s.in_session && s.rdram && rs64::net::decode_life_lost(m.data(), m.size(), &e) && e == s.epoch)
-            {
-                uint8_t& lives = s.rdram[(kLives - 0x80000000u) ^ 3];
-
-                switch (rs64::ls::shared_life(lives, s.remote_out))
-                {
-                case rs64::ls::LifeOutcome::Spend:
-                    lives -= 1;
-
-                    fprintf(stderr, "[ghost] client lost a life; shared lives now %u\n", lives);
-                    break;
-                case rs64::ls::LifeOutcome::Out:
-                    lives = 0;
-                    s.remote_out = true;
-                    s.link.send(rs64::net::encode_out(s.epoch), true);
-
-                    fprintf(stderr, "[ghost] client lost the last shared life: out, spectating\n");
-                    break;
-                case rs64::ls::LifeOutcome::GameOver:
-                    s.pending_result = 3;
-
-                    fprintf(stderr, "[ghost] game over: client down with no lives left\n");
-                    send_game_over();
-                    break;
-                case rs64::ls::LifeOutcome::Ignore:
-                    break;
-                }
-            }
-
-            break;
-        }
-        case rs64::net::Msg::Out: {
-            uint8_t e = 0;
-
-            if (s.player == 1 && s.in_session && rs64::net::decode_out(m.data(), m.size(), &e) && e == s.mission_id && !s.out)
-            {
-                s.out = true;
-
-                fprintf(stderr, "[ghost] out of shared lives: spectating\n");
-            }
-
-            break;
-        }
-        case rs64::net::Msg::Damage: {
-            uint8_t e = 0;
-            std::vector<std::pair<uint16_t, int32_t>> items;
-
-            if (s.in_session && s.dat_apply.size() < kMaxDatApply && rs64::net::decode_damage(m.data(), m.size(), &e, &items) && e == mission_tag())
-            {
-                s.dat_apply.insert(s.dat_apply.end(), items.begin(), items.end());
-            }
-
-            break;
-        }
-        case rs64::net::Msg::Upgrades: {
-            uint8_t e = 0;
-            uint32_t bits = 0;
-
-            if (s.in_session && rs64::net::decode_upgrades(m.data(), m.size(), &e, &bits) && e == mission_tag())
-            {
-                s.upgrades_in |= bits;
-            }
-
-            break;
-        }
-        case rs64::net::Msg::Pickup: {
-            uint8_t e = 0;
-            uint16_t i = 0;
-
-            if (s.in_session && s.rdram && rs64::net::decode_pickup(m.data(), m.size(), &e, &i) && e == mission_tag() && i < dat_count(s.rdram))
-            {
-                const uint32_t item = dat_item(s.rdram, i);
-
-                if (item && std::find(s.pickups_forced.begin(), s.pickups_forced.end(), item) == s.pickups_forced.end())
-                {
-                    s.pickups_forced.push_back(item);
-
-                    fprintf(stderr, "[ghost] the other player collected power-up %u\n", i);
-                }
-            }
-
-            break;
-        }
-        case rs64::net::Msg::Trigger: {
-            uint8_t e = 0;
-            uint16_t idx = 0;
-            bool enter = false;
-
-            if (s.player == 0 && s.in_session && s.trigger_in.size() < kMaxTriggerIn && rs64::net::decode_trigger(m.data(), m.size(), &e, &idx, &enter) && e == mission_tag())
-            {
-                s.trigger_in.emplace_back(idx, enter);
-            }
-
-            break;
-        }
-        case rs64::net::Msg::Shot: {
-            uint8_t e = 0;
-            std::string cam, trig;
-
-            if (s.player == 1 && s.in_session && rs64::net::decode_shot(m.data(), m.size(), &e, &cam, &trig) && e == mission_tag() && camera_shots())
-            {
-                camera_shots()->play(cam.c_str(), trig.c_str());
-            }
-
-            break;
-        }
-        case rs64::net::Msg::TowTrip: {
-            uint8_t e = 0;
-            uint16_t i = 0;
-            float pos[3] = {};
-
-            if (s.in_session && s.rdram && rs64::net::decode_tow_trip(m.data(), m.size(), &e, &i, &pos) && e == mission_tag() && i < dat_count(s.rdram) && std::find(s.tow_in.begin(), s.tow_in.end(), i) == s.tow_in.end())
-            {
-                s.tow_in.push_back(i);
-                s.tow_pos[i] = {pos[0], pos[1], pos[2]};
-            }
-
-            break;
-        }
-        case rs64::net::Msg::Hit: {
-            uint8_t e = 0;
-            uint16_t damage = 0;
-
-            if (s.in_session && s.session_ff && rs64::net::decode_hit(m.data(), m.size(), &e, &damage) && e == mission_tag()) {
-                s.ff_damage += damage;
-            }
-
-            break;
-        }
-        case rs64::net::Msg::Progress: {
-            uint8_t highest = 0, ships = 0;
-            uint32_t upgrades = 0;
-
-            if (s.player == 1 && rs64::net::decode_progress(m.data(), m.size(), &highest, &ships, &upgrades))
-            {
-                s.host_upgrades = upgrades;
-                s.host_highest = highest;
-                s.host_ships = ships;
-            }
-
-            break;
-        }
-        case rs64::net::Msg::Rules: {
-            bool ff = false;
-
-            if (s.player == 1 && rs64::net::decode_rules(m.data(), m.size(), &ff))
-            {
-                s.session_ff = ff;
-
-                fprintf(stderr, "[lobby] host rules: friendly fire %s\n", ff ? "on" : "off");
-            }
-
-            break;
-        }
-        case rs64::net::Msg::Mod:
-            deliver_mod_message(m);
-            break;
-        case rs64::net::Msg::Mission: {
-            uint8_t id = 0;
-
-            if (s.player == 1 && rs64::net::decode_mission(m.data(), m.size(), &id))
-            {
-                s.latest_mission = id;
-            }
-
-            break;
-        }
-        case rs64::net::Msg::Hello: {
-            rs64::net::Hello h;
-
-            if (rs64::net::decode_hello(m.data(), m.size(), &h))
-            {
-                s.lobby.on_hello(h);
-
-                if (!s.lobby.ready() && s.lobby.state() == rs64::net::LobbyState::Failed)
-                {
-                    fprintf(stderr, "[lobby] peer build %08X protocol %u, this build %08X protocol %u\n", h.build, h.protocol, s.lobby.local_build(), rs64::net::kProtocol);
-                }
-            }
-
-            break;
-        }
-        case rs64::net::Msg::Skip: {
-            uint16_t scene = 0;
-
-            // The host dictates skips: only a client takes one.
-            if (s.player == 1 && rs64::net::decode_skip(m.data(), m.size(), &scene))
-            {
-                s.skip.on_remote(scene);
-
-                fprintf(stderr, "[ghost] the host skipped cutscene %04X (here %04X) at %.2f s\n", scene, s.skip_tag, now_s());
-            }
-
-            break;
-        }
-        case rs64::net::Msg::TowSeg: {
-            rs64::net::TowSeg t;
-
-            if (s.in_session && s.rdram && rs64::net::decode_tow_seg(m.data(), m.size(), &t) && t.epoch == mission_tag())
-            {
-                apply_tow_seg(s.rdram, t);
-            }
-
-            break;
-        }
-        case rs64::net::Msg::Continue: {
-            if (rs64::net::decode_continue(m.data(), m.size())) {
-                s.debrief.on_remote(0);
-
-                fprintf(stderr, "[lobby] partner pressed continue\n");
-            }
-
-            break;
-        }
-        case rs64::net::Msg::BriefingDone: {
-            if (s.player == 0 && rs64::net::decode_briefing_done(m.data(), m.size()))
-            {
-                s.brief_done_ms = now_ms32();
-            }
-
-            break;
-        }
-        case rs64::net::Msg::Ship: {
-            std::string id;
-
-            if (rs64::net::decode_ship(m.data(), m.size(), &id))
-            {
-                s.remote_ship = id;
-
-                fprintf(stderr, "[lobby] partner's craft is the ship %s\n", id.empty() ? "(stock)" : id.c_str());
-            }
-
-            break;
-        }
-        case rs64::net::Msg::Browse: {
-            uint8_t round = 0, level = 0, state = 0;
-
-            // One for the mission this side already followed came late.
-            if (s.player == 1 && rs64::net::decode_browse(m.data(), m.size(), &round, &level, &state) && rs64::ls::round_newer(round, s.round))
-            {
-                s.host_round = round;
-                s.host_cursor = level;
-                s.host_state = state;
-            }
-
-            break;
-        }
-        case rs64::net::Msg::Ready: {
-            uint8_t round = 0, craft = 0;
-
-            if (rs64::net::decode_ready(m.data(), m.size(), &round, &craft) && s.craft.on_remote(craft == 0xFF ? -1 : craft, round))
-            {
-                if (craft != 0xFF) {
-                    s.remote_craft = craft;
-                    s.remote_ship.clear();
-                }
-
-                fprintf(stderr, "[lobby] partner %s (round %u, here %u)\n", craft == 0xFF ? "left craft select" : "picked a craft", round, s.craft.round);
-            }
-
-            break;
-        }
-        case rs64::net::Msg::Pick: {
-            uint8_t round = 0, level = 0;
-
-            // This side may have followed the host's exit (BROWSE state 4) before its PICK arrived.
-            if (s.player == 1 && rs64::net::decode_pick(m.data(), m.size(), &round, &level) && rs64::ls::round_newer(round, s.round))
-            {
-                s.host_round = round;
-                s.host_pick = level;
-
-                fprintf(stderr, "[lobby] host picked level %u\n", level);
-            }
-
-            break;
-        }
-        case rs64::net::Msg::Launch:
-            rs64::net::decode_launch(m.data(), m.size(), &s.launch);
-            break;
-        case rs64::net::Msg::Auth:
-            if (s.player == 0 && rs64::net::decode_auth(m.data(), m.size()) && !s.lobby.on_auth())
-            {
-                fprintf(stderr, "[lobby] refused a player: no password\n");
-            }
-
-            break;
-        case rs64::net::Msg::Pake1:
-        case rs64::net::Msg::Pake2:
-        case rs64::net::Msg::Pake3: {
-            uint8_t point[rs64::net::kPakePoint];
-            uint8_t tag[rs64::net::kPakeTag];
-            const rs64::net::Msg t = (rs64::net::Msg)type;
-
-            if (!rs64::net::decode_pake(m.data(), m.size(), t, point, tag))
-            {
-                break;
-            }
-
-            if (t == rs64::net::Msg::Pake1) {
-                s.lobby.on_pake1(point);
-            } else if (t == rs64::net::Msg::Pake2) {
-                s.lobby.on_pake2(point, tag);
-            } else {
-                s.lobby.on_pake3(tag);
-            }
-
-            if (s.lobby.password_failed())
-            {
-                fprintf(stderr, "[lobby] the host has another password\n");
-            }
-
-            break;
-        }
-        case rs64::net::Msg::Name: {
-            char name[3];
-
-            if (rs64::net::decode_name(m.data(), m.size(), name))
-            {
-                s.remote_name = rs64::net::pilot_name(name);
-            }
-
-            break;
-        }
-        case rs64::net::Msg::Mods: {
-            std::string list;
-
-            if (!rs64::net::decode_mods(m.data(), m.size(), &list))
-            {
-                break;
-            }
-
-            // ROGUESQ_MP_TEST_ANY_MODS: scripted pairs differ on purpose (run-mp.ps1 -HostInvincible).
-            static const bool s_any_mods = recomp::dbg::env_on("ROGUESQ_MP_TEST_ANY_MODS");
-            const std::string differ = s.lobby.on_mods(s_any_mods ? std::string(rs64::mp::gameplay_mods()) : list);
-
-            if (!differ.empty()) {
-                const std::string text = (s.player == 0 ? "Refused a player with other mods: " : "Cannot join, the host has other mods: ") + differ;
-
-                fprintf(stderr, "[lobby] %s\n", text.c_str());
-                rs64::mp::banner(text.c_str(), 8.0f);
-            }
-
-            break;
-        }
-        case rs64::net::Msg::Accept:
-            if (s.player == 1 && rs64::net::decode_accept(m.data(), m.size())) {
-                s.lobby.on_accept();
-            }
-
-            break;
-        case rs64::net::Msg::Bye: {
-            rs64::net::ByeReason why = rs64::net::ByeReason::Finished;
-            uint32_t frame = 0;
-
-            if (s.player == 1 && rs64::net::decode_bye(m.data(), m.size(), &why, &frame) && why == rs64::net::ByeReason::WrongPassword)
-            {
-                s.lobby.on_refused(s.join_pin_set);
-                s.pin_mode = true;
-
-                fprintf(stderr, "[lobby] the host refused this player (%s)\n", s.join_pin_set ? "password" : "no password");
-                break;
-            }
-
-            if (!s.peer_left) {
-                s.peer_left = true;
-
-                fprintf(stderr, "[ghost] peer left\n");
-            }
-
-            break;
-        }
-        default:
-            break;
-        }
+        apply_message(m, type);
     }
 
     if (s.link.lost() && !s.peer_left) {
         s.peer_left = true;
-        record_lost();
+        record_link_end(LinkEnd::Lost);
 
         fprintf(stderr, "[ghost] peer left (connection lost)\n");
     }
@@ -1296,7 +1481,7 @@ extern "C" uint32_t rs64_ghost_mode(void)
 {
 
     static const uint32_t on = recomp::dbg::env_str("ROGUESQ_MP") ? 1u : 0u;
-    return (on || rs64_lobby_menu_session()) ? 1u : 0u;
+    return (on || rs64_lobby_menu_session() || replay()) ? 1u : 0u;
 }
 
 extern "C" uint32_t rs64_ghost_active(void) {
@@ -1371,7 +1556,18 @@ extern "C" void rs64_ghost_step_clock(void)
     Ghost& s = g();
 
     // Whole microseconds, so the recorded number is the exact time the frame used.
-    const uint64_t us = (uint64_t)(wall_s() * 1e6);
+    uint64_t us = (uint64_t)(wall_s() * 1e6);
+
+    if (const rs64_recorder* rec = replay())
+    {
+        uint8_t be[8];
+
+        if (rec->next('T', be, sizeof(be)) == (int)sizeof(be)) {
+            us = 0;
+
+            for (uint8_t b : be) us = us << 8 | b;
+        }
+    }
 
     s_frame_s = (double)us / 1e6;
 
@@ -1392,7 +1588,7 @@ extern "C" void rs64_ghost_step_clock(void)
 // The mission frame's co-op work is done (or the mission is): the clock runs again.
 extern "C" void rs64_ghost_release_clock(void)
 {
-    s_frame_s = -1.0;
+    if (!replay()) s_frame_s = -1.0;
 }
 
 extern "C" bool rs64_ghost_tick(void) {
@@ -1403,7 +1599,7 @@ extern "C" uint32_t rs64_ghost_is_client(void)
 {
 
     static const uint32_t env_client = role_from_env() == rs64::net::Role::Client ? 1u : 0u;
-    return g().from_menu ? (g().player == 1 ? 1u : 0u) : env_client;
+    return g().from_menu || replay() ? (g().player == 1 ? 1u : 0u) : env_client;
 }
 
 // The client's own start offset, applied once per mission by rs64_imposter_frame.
@@ -1651,7 +1847,8 @@ extern "C" void rs64_ghost_mission_init(uint8_t* rdram, recomp_context* ctx)
 
     const bool ghost = rs64_ghost_mode() && !demo_active(rdram);
 
-    if (ghost) {
+    // A replay's first messages wait for its first frame: its start state, restored below, would overwrite them.
+    if (ghost && !replay()) {
         drain();
     }
 
@@ -1671,7 +1868,22 @@ extern "C" void rs64_ghost_mission_init(uint8_t* rdram, recomp_context* ctx)
         return;
     }
 
-    if (!s.lobby.ready() && !s.lobby_session)
+    const rs64_recorder* replaying = replay();
+
+    if (replaying)
+    {
+        if (!take_session_start(replaying))
+        {
+            fprintf(stderr, "[ghost] the recording has no co-op start state; playing alone\n");
+            return;
+        }
+
+        // Counted up again below, as for a live mission.
+        s.missions--;
+        s.epoch--;
+    }
+
+    if (!replaying && !s.lobby.ready() && !s.lobby_session)
     {
         // ROGUESQ_MP without the menus: the same handshake, started here. The first mission waits for the other player to arrive; later missions only proceed together with a live peer.
         const rs64::net::LinkConfig cfg = link_config();
@@ -1691,20 +1903,21 @@ extern "C" void rs64_ghost_mission_init(uint8_t* rdram, recomp_context* ctx)
         wait_for(rdram, ctx, connect_ms, [&]() { return s.lobby.ready() || s.lobby.state() == rs64::net::LobbyState::Failed; });
     }
 
-    if (s.peer_left || !s.lobby.ready())
+    if (!replaying && (s.peer_left || !s.lobby.ready()))
     {
         fprintf(stderr, "[ghost] %s; playing alone\n", s.lobby.status() == "VERSION MISMATCH" ? "version mismatch" : "no peer");
         return;
     }
 
-    if (s.from_menu && s.missions == 0) {
+    if (!replaying && s.from_menu && s.missions == 0) {
         fprintf(stderr, "[ghost] using the lobby link\n");
     }
 
     const SessionHeader running = read_session(rdram, 1);
 
-    if (s.player == 0)
-    {
+    if (replaying) {
+        fprintf(stderr, "[ghost] replaying the %s's side\n", s.player == 0 ? "host" : "client");
+    } else if (s.player == 0) {
         // The mission id goes first on the same reliable channel, so the client has it when LAUNCH arrives.
         s.mission_id = (uint8_t)(s.epoch + 1);
         s.link.send(rs64::net::encode_mission(s.mission_id), true);
@@ -1837,6 +2050,7 @@ extern "C" void rs64_ghost_mission_init(uint8_t* rdram, recomp_context* ctx)
         }
     }
 
+    record_session_start();
     s.link.send(rs64::net::encode_presence(s.epoch, 1), true);
 
     fprintf(stderr, "[ghost] %s in session: level %u craft %u epoch %u, %zu recorded input frames\n", s.player == 0 ? "host" : "client", running.level, running.craft, s.epoch, s.frames.size());

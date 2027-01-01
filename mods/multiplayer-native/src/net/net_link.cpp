@@ -717,6 +717,8 @@ Cipher::Open Link::open(std::vector<uint8_t>& in, std::vector<uint8_t>* out)
 void Link::send(std::vector<uint8_t> bytes, bool reliable)
 {
 
+    if (muted) return;
+
     if (!bytes.empty()) {
         if (on_send) on_send(bytes, reliable);
 

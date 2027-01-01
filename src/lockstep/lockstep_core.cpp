@@ -272,7 +272,7 @@ bool parse_mod_event(const char* raw, char* kind, uint32_t* frame, std::vector<u
 
     std::string line = normalize_eol(raw);
 
-    if (line.size() < 4 || line.back() != '\n' || line[1] != ' ' || !std::strchr("NOTL", line[0]))
+    if (line.size() < 4 || line.back() != '\n' || line[1] != ' ' || !std::strchr("CNOTL", line[0]))
     {
         return false;
     }
@@ -348,7 +348,7 @@ bool parse_song_event(const char* raw, uint32_t* frame, bool* active, char* kind
         return false;
     }
 
-    if (k != 'S' && (k != 'P' || !kind))
+    if (k != 'S' && ((k != 'P' && k != 'R') || !kind))
     {
         return false;
     }
@@ -753,7 +753,7 @@ std::string attempt_path(const std::string& path, int n) {
     return stem + "_try" + std::to_string(n) + ext;
 }
 
-bool load_replay(const char* path, SessionHeader* h, std::vector<FrameInput>* frames, std::map<uint32_t, std::vector<uint8_t>>* song, std::map<uint32_t, std::vector<uint8_t>>* speech, ViewEvents* views)
+bool load_replay(const char* path, SessionHeader* h, std::vector<FrameInput>* frames, std::map<uint32_t, std::vector<uint8_t>>* song, std::map<uint32_t, std::vector<uint8_t>>* speech, ViewEvents* views, ModEvents* mod, std::map<uint32_t, std::vector<uint8_t>>* rumble)
 {
 
     FILE* f = fopen(path, "rb");
@@ -790,12 +790,14 @@ bool load_replay(const char* path, SessionHeader* h, std::vector<FrameInput>* fr
         if (parse_frame(line, &fi)) {
             frames->push_back(fi);
         } else if (parse_song_event(line, &song_frame, &song_active, &kind)) {
-            auto* events = kind == 'P' ? speech : song;
+            auto* events = kind == 'P' ? speech : (kind == 'R' ? rumble : song);
 
             if (events) (*events)[song_frame].push_back(song_active ? 1 : 0);
         } else if (parse_view_event(line, &song_frame, &view)) {
             if (views) (*views)[song_frame].push_back(view);
-        } else if (!parse_mod_event(line, &kind, &song_frame, &bytes)) {
+        } else if (parse_mod_event(line, &kind, &song_frame, &bytes)) {
+            if (mod) (*mod)[kind].push_back({ song_frame, std::move(bytes) });
+        } else {
             break;
         }
     }

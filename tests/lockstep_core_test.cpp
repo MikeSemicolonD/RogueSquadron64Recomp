@@ -59,6 +59,8 @@ static void test_mod_events()
     CHECK(!parse_mod_event(line.c_str(), &kind, &frame, &got) && !parse_mod_event("N 77 0401A\n", &kind, &frame, &got));
     CHECK(!parse_mod_event("S 7 1\n", &kind, &frame, &got) && !parse_mod_event("Q 7 01\n", &kind, &frame, &got) && !parse_mod_event("N x 01\n", &kind, &frame, &got));
 
+    CHECK(parse_mod_event("C 0 01\n", &kind, &frame, &got) && kind == 'C');
+
     SessionHeader h;
 
     h.coop = 1;
@@ -173,6 +175,8 @@ static void test_song_event_roundtrip() {
     char kind = 0;
     CHECK(parse_song_event("P 3733 1\n", &frame, &active, &kind));
     CHECK(kind == 'P' && frame == 3733 && active);
+    CHECK(parse_song_event("R 12 1\n", &frame, &active, &kind));
+    CHECK(kind == 'R' && frame == 12 && active);
     CHECK(parse_song_event("S 5 0\n", &frame, &active, &kind));
     CHECK(kind == 'S' && frame == 5 && !active);
     CHECK(!parse_song_event("Q 5 0\n", &frame, &active, &kind));

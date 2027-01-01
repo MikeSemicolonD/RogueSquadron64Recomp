@@ -43,7 +43,7 @@ using rs64::mips::ww;
 
 enum class Mode { Off, Record, Replay };
 
-// Recorded audio-thread answers by mission frame, served in query order within a frame.
+// Recorded audio-thread and rumble-thread answers by mission frame, served in query order within a frame.
 struct AudioAnswers {
     std::map<uint32_t, std::vector<uint8_t>> by_frame;
     uint32_t frame = 0xFFFFFFFFu;
@@ -74,6 +74,7 @@ struct State {
     int8_t player_skip_any = -1;
     AudioAnswers song;
     AudioAnswers speech;
+    AudioAnswers rumble;
 
     // The god-mode bit of gGameSettingsFlags (0x80130B4C) is set by the invincibility mod after the session hook, inside initMission.
     uint32_t god = 0;
@@ -97,6 +98,11 @@ struct State {
     std::string path;
     std::string rec_buf;
     std::string hash_buf;
+
+    // A replay of one side of a co-op mission: what the co-op mod takes from the file, and how many lines of each kind it has had.
+    bool coop_replay = false;
+    ModEvents mod_events;
+    std::map<char, size_t> mod_taken;
 
     // This frame's input line, held until the mods have run: a scripted test replaces the pad.
     FrameInput input;
@@ -400,6 +406,14 @@ bool dump_frame(uint32_t frame)
     return range.first >= 0 && (long)frame >= range.first && (long)frame <= range.second;
 }
 
+// The flags the co-op mod publishes in a session, so a replay's base side plays and hashes as the recording's did.
+static void set_coop_flags(bool on)
+{
+
+    rs64::host::set_flag("ghost_mode", on);
+    rs64::host::set_flag("coop_imposter", on);
+}
+
 static void give_back_skip_any(State& s)
 {
 
@@ -419,6 +433,9 @@ void end_session(uint8_t* rdram, const char* why)
 
     fprintf(stderr, "[ls] session ended at frame %u: %s\n", s.frame, why);
     give_back_skip_any(s);
+
+    if (s.coop_replay) set_coop_flags(false);
+
     rs64::crash::log_suppressed();
     close_files();
     s.active = false;
@@ -497,6 +514,12 @@ std::string running_mods()
     return out.empty() ? "none" : out;
 }
 
+// ROGUESQ_LS_DUMP_FRAMES' raw bytes go next to the hash log.
+void open_dump(const std::string& hash_path)
+{
+    if (recomp::dbg::env_str("ROGUESQ_LS_DUMP_FRAMES")) st().dump = fopen((hash_path + ".dump").c_str(), "wb");
+}
+
 FILE* open_hash(const std::string& path) {
 
     FILE* f = fopen(path.c_str(), "wb");
@@ -509,9 +532,7 @@ FILE* open_hash(const std::string& path) {
         fprintf(stderr, "[ls] cannot write %s\n", path.c_str());
     }
 
-    if (recomp::dbg::env_str("ROGUESQ_LS_DUMP_FRAMES")) {
-        st().dump = fopen((path + ".dump").c_str(), "wb");
-    }
+    open_dump(path);
 
     return f;
 }
@@ -614,6 +635,7 @@ extern "C" void rs64_ls_on_mission_init(uint8_t* rdram, recomp_context*)
             s.hash_buf.reserve(kReserve / 4);
             s.rec_buf = head;
             s.hash_buf = format_hash_legend(rs64::host::hash_parts()) + "\n";
+            open_dump(path + ".hash");
         } else {
             s.rec = fopen(path.c_str(), "wb");
 
@@ -644,7 +666,7 @@ extern "C" void rs64_ls_on_mission_init(uint8_t* rdram, recomp_context*)
         const char* path = playlist()[entry].c_str();
         SessionHeader h;
 
-        if (!load_replay(path, &h, &s.frames, &s.song.by_frame, &s.speech.by_frame, &s.views)) {
+        if (!load_replay(path, &h, &s.frames, &s.song.by_frame, &s.speech.by_frame, &s.views, &s.mod_events, &s.rumble.by_frame)) {
             rs64_menu_request_quit();
 
             return;
@@ -658,6 +680,11 @@ extern "C" void rs64_ls_on_mission_init(uint8_t* rdram, recomp_context*)
             rs64_menu_request_quit();
 
             return;
+        }
+
+        if (h.coop) {
+            s.coop_replay = true;
+            set_coop_flags(true);
         }
 
         dump_game_heap(rdram, s.missions, h.level, -1);
@@ -732,7 +759,7 @@ extern "C" void rs64_ls_on_mission_init(uint8_t* rdram, recomp_context*)
 
             if (resuming) {
                 s.frames.resize((size_t)resume);
-                for (AudioAnswers* a : {&s.song, &s.speech}) {
+                for (AudioAnswers* a : {&s.song, &s.speech, &s.rumble}) {
                     a->by_frame.erase(a->by_frame.lower_bound((uint32_t)resume), a->by_frame.end());
                 }
                 s.resume = true;
@@ -1323,7 +1350,7 @@ extern "C" float rs64_ls_cruise(float live) {
 }
 
 namespace {
-// An audio-thread answer the sim branches on: recorded per query while recording, served back in order while replaying.
+// An audio-thread or rumble-thread answer the sim branches on: recorded per query while recording, served back in order while replaying.
 uint32_t audio_answer(uint8_t* rdram, uint32_t live, AudioAnswers& a, char kind, int& warned)
 {
 
@@ -1343,7 +1370,7 @@ uint32_t audio_answer(uint8_t* rdram, uint32_t live, AudioAnswers& a, char kind,
     }
 
     // A recording made before this answer was recorded has none of it: play it live, as those recordings always did.
-    if (s.mode != Mode::Replay || (kind == 'P' && a.by_frame.empty()))
+    if (s.mode != Mode::Replay || (kind != 'S' && a.by_frame.empty()))
     {
         return live;
     }
@@ -1358,7 +1385,7 @@ uint32_t audio_answer(uint8_t* rdram, uint32_t live, AudioAnswers& a, char kind,
     if (it == a.by_frame.end() || a.idx >= it->second.size()) {
         if (warned++ < 5)
         {
-            fprintf(stderr, "[ls] %s query on frame %u not in the recording; using the live answer\n", kind == 'P' ? "speech" : "song", frame);
+            fprintf(stderr, "[ls] %s query on frame %u not in the recording; using the live answer\n", kind == 'S' ? "song" : (kind == 'P' ? "speech" : "rumble"), frame);
         }
 
         return live;
@@ -1382,6 +1409,14 @@ extern "C" uint32_t rs64_ls_speech_idle(uint8_t* rdram, uint32_t live) {
     static int s_warned = 0;
 
     return audio_answer(rdram, live, st().speech, 'P', s_warned);
+}
+
+// Whether a weaker rumble may start depends on the rumble thread having ended the last one, and the craft keeps the rumble it started.
+extern "C" uint32_t rs64_ls_rumble_active(uint8_t* rdram, uint32_t live) {
+
+    static int s_warned = 0;
+
+    return audio_answer(rdram, live, st().rumble, 'R', s_warned);
 }
 
 // endMissionCleanup, after the mods: a co-op recording ends with its mission and is written out.
@@ -1433,6 +1468,23 @@ extern "C" void rs64_ls_register_recorder(void)
             State& s = st();
 
             if (s.input_held) memcpy(s.input.pad, pad, 6);
+        },
+        [] { return st().active && st().coop_replay && st().mode == Mode::Replay ? 1 : 0; },
+        [](char kind, void* out, uint32_t cap) {
+            State& s = st();
+            const auto it = s.mod_events.find(kind);
+
+            if (it == s.mod_events.end()) return -1;
+
+            size_t& taken = s.mod_taken[kind];
+
+            if (taken >= it->second.size() || it->second[taken].frame > s.frame) return -1;
+
+            const std::vector<uint8_t>& data = it->second[taken++].data;
+
+            memcpy(out, data.data(), std::min((size_t)cap, data.size()));
+
+            return (int)data.size();
         },
     };
 

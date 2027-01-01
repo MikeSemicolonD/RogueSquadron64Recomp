@@ -10,11 +10,11 @@ A recording (header `rs64-ls v2`, `ROGUESQ_LS_RECORD` / `ROGUESQ_LS_REPLAY`) sta
 
 A mission recording `<name>.rec` sits next to its baseline `<name>.rec.hash`, the state hashes written while recording: every frame at 30 Hz, about 30 a second above it. A recording without a `.hash` is input-only.
 
-Besides input, a mission recording stores the audio thread's answers the simulation branches on: `S` lines (song finished) and `P` lines (speech idle, which gates the mission-end result). A recording made before `P` lines existed plays that answer live, so its last ~33 frames, the mission end, match only when replayed at the speed it was recorded at.
+Besides input, a mission recording stores the audio and rumble threads' answers the simulation branches on: `S` lines (song finished), `P` lines (speech idle, which gates the mission-end result) and `R` lines (a rumble still running, which holds back a weaker one). A recording made before `P` lines existed plays that answer live, so its last ~33 frames, the mission end, match only when replayed at the speed it was recorded at.
 
 `V` lines store what the player's window and renderer gave the view tests: the view's width, the ray-traced shadow margins and the sun's direction, once at the start and again when they change. Those decide which objects draw, and effects spawn only while enough display list memory is free, so a replay with `V` lines matches in any window and with ray tracing on or off. A `live=1` recording without them matches only in a window of the shape it was recorded in, with the same ray tracing settings. VR is not covered.
 
-A co-op recording (`coop=1`, `ROGUESQ_LS_RECORD` in a co-op session, or `run-mp.ps1 -Record` for both sides) also holds `N` lines (messages from the other player), `O` lines (what this side sent: reliable messages whole, positions as their sequence number), `T` lines (the clock each frame used) and `L` (the connection was lost). It stays in memory during the mission and is written when the mission ends or the game quits or crashes, so a killed game leaves no file. Only mission messages are kept: never names, passwords, join codes or addresses (`recordable_message` in `net_core.h` is the list). Recordings of one side do not replay on their own yet.
+A co-op recording (`coop=1`, `ROGUESQ_LS_RECORD` in a co-op session, or `run-mp.ps1 -Record` for both sides) also holds `N` lines (messages from the other player), `O` lines (what this side sent: reliable messages whole, positions as their sequence number), `T` lines (the clock each frame used) and `L` (the connection was lost, or the other player left). It stays in memory during the mission and is written when the mission ends or the game quits or crashes, so a killed game leaves no file. Only mission messages are kept: never names, passwords, join codes or addresses (`recordable_message` in `net_core.h` is the list). Its `C` line holds the co-op state the mission started with, so each side replays alone, without the other player (`replay-coop.ps1`). A replay needs the Multiplayer mod on.
 
 `mods=` in the header lists the enabled gameplay mods and their versions, and a replay logs a warning when they differ.
 
@@ -125,6 +125,7 @@ The `mos_eisley.rec` baseline was recorded with the `larger_object_pool.nrm` mod
   ```
 
 - `run-replays.ps1`: replays every mission recording under a folder that has a `.hash` baseline (skips `*_coop.rec`) and compares each with `compare_hashes.py`. `-Tag` is any name for the run: results go to `logs/lockstep/<tag>/` with a `summary.csv`; exits 0 only if every replay is IDENTICAL.
+- `replay-coop.ps1 -Tag <tag>`: replays each side of a `run-mp.ps1 -Tag <tag> -Record` pair alone and compares it with the hashes saved while it was recorded. Each side runs from its own folder under `logs\mp\<tag>`, with the settings, save and gameplay mods it was recorded with, and the exe folder's Multiplayer mod. Exits 1 when a side differs. `-Side host` or `client` plays one of them.
 
   ```powershell
   .\tools\debug\recordings\run-replays.ps1 -Tag release-a

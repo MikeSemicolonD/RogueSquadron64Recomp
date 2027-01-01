@@ -199,6 +199,8 @@ try {
             if ($TestPickup -ge 0) { $steps += "pickup@$TestPickup" }
         }
         $env:ROGUESQ_MP_TEST = if ($steps) { $steps -join "," } else { $null }
+        # The scripted events of a recorded side, for replay-coop.ps1 to repeat.
+        if ($Record) { "$env:ROGUESQ_MP_TEST" | Out-File -Encoding ascii (Join-Path $dir "test_steps.txt") }
         $env:ROGUESQ_INPUT_SEQ = if ($seqIn) { $seqIn } else { $null }
         $env:ROGUESQ_INPUT_DELAY = if ($seqIn) { "$ClientInputDelay" } else { $null }
         $env:ROGUESQ_MP_TEST_SKIP_CRAWL = if ($role -eq "host" -and $HostSkipCrawl) { "1" } else { $null }

@@ -75,7 +75,15 @@ struct ViewTests {
 // Per frame, in file order: frame 0 holds the mission load's values first.
 using ViewEvents = std::map<uint32_t, std::vector<ViewTests>>;
 
-// "<kind> <frame> <bytes, hex>": what the co-op mod adds (rs64/recorder.h): N a message received, O one sent, T the frame's clock, L the link lost.
+// "<kind> <frame> <bytes, hex>": what the co-op mod adds (rs64/recorder.h): C its state at mission start, N a message received, O one sent, T the frame's clock, L the link lost or closed.
+struct ModEvent {
+    uint32_t frame = 0;
+    std::vector<uint8_t> data;
+};
+
+// By kind, in file order.
+using ModEvents = std::map<char, std::vector<ModEvent>>;
+
 std::string format_mod_event(char kind, uint32_t frame, const uint8_t* data, size_t size);
 bool parse_mod_event(const char* line, char* kind, uint32_t* frame, std::vector<uint8_t>* data);
 
@@ -108,8 +116,8 @@ struct FrameInput {
 std::string format_frame(const FrameInput& f);
 bool parse_frame(const char* line, FrameInput* out);
 
-// "S <frame> <0|1>": the audio thread's answer to isSongHandleActive in tickSongFadeTimer on that frame (a sim input).
-// "P <frame> <0|1>": the same for the speech-idle check that gates the mission-end responders (requestSpeechResponseMode1/2).
+// "<kind> <frame> <0|1>": a game thread's answer the sim branches on. S: song still playing (tickSongFadeTimer), P: speech idle (the mission-end responders),
+// R: a rumble still running (isRumbleSlotActive, a weaker rumble waits for it).
 std::string format_song_event(uint32_t frame, bool active, char kind = 'S');
 // Without kind, only "S" lines parse.
 bool parse_song_event(const char* line, uint32_t* frame, bool* active, char* kind = nullptr);
@@ -166,8 +174,8 @@ std::string dump_regions(const uint8_t* rdram);
 // The file for mission attempt n of one recording session: the path itself for 1, else "<stem>_try<n>.rec".
 std::string attempt_path(const std::string& path, int n);
 
-// A recording: its header, frames, song events and (when asked for) speech-idle and view events. False, with a log line, when the file can't be read or its header is bad.
-bool load_replay(const char* path, SessionHeader* h, std::vector<FrameInput>* frames, std::map<uint32_t, std::vector<uint8_t>>* song, std::map<uint32_t, std::vector<uint8_t>>* speech = nullptr, ViewEvents* views = nullptr);
+// A recording: its header, frames, song events and (when asked for) speech-idle, view, co-op mod and rumble events. False, with a log line, when the file can't be read or its header is bad.
+bool load_replay(const char* path, SessionHeader* h, std::vector<FrameInput>* frames, std::map<uint32_t, std::vector<uint8_t>>* song, std::map<uint32_t, std::vector<uint8_t>>* speech = nullptr, ViewEvents* views = nullptr, ModEvents* mod = nullptr, std::map<uint32_t, std::vector<uint8_t>>* rumble = nullptr);
 // An attract demo is playing (gGameSettings flags 0x80130B50 & 0x60).
 bool demo_active(const uint8_t* rdram);
 

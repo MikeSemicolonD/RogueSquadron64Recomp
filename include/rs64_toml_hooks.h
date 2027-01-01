@@ -127,6 +127,7 @@ void rs64_th_addNpcToVisibilityBucket_8005804C(uint8_t* rdram, recomp_context* c
 void rs64_npc_draw_only_mark(int on);
 int rs64_ls_session(void);
 int rs64_ls_any_session(void);
+uint32_t rs64_ls_rumble_active(uint8_t* rdram, uint32_t live);
 int rs64_ls_hz(void);
 uint32_t rs64_ls_mission_frame(void);
 float rs64_ls_rate_dt(float dt);
@@ -226,6 +227,7 @@ int rs64_th_runInMissionFrame_800FA7D0(uint8_t* rdram, recomp_context* ctx);
 void rs64_th_applyDatObjectiveTriggerEffect_80065A0C(uint8_t* rdram, recomp_context* ctx);
 int rs64_th_runInMissionFrame_800FA7D8(uint8_t* rdram, recomp_context* ctx);
 int rs64_th_tickSongFadeTimer_800EE82C(uint8_t* rdram, recomp_context* ctx);
+void rs64_th_isRumbleSlotActive_80003178(uint8_t* rdram, recomp_context* ctx);
 int rs64_th_requestSpeechResponseMode2_800FBB08(uint8_t* rdram, recomp_context* ctx);
 int rs64_th_requestSpeechResponseMode1_800FBB64(uint8_t* rdram, recomp_context* ctx);
 int rs64_th_runInMissionFrame_800FA94C(uint8_t* rdram, recomp_context* ctx);

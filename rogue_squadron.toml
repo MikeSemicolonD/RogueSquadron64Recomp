@@ -2065,6 +2065,12 @@ func = "tickSongFadeTimer"
 before_vram = 0x800EE82C
 text = '{ if (rs64_th_tickSongFadeTimer_800EE82C(rdram, ctx)) return; }'
 
+# A weaker rumble starts only once the last one is over, which the rumble thread decides: record/replay that answer.
+[[patches.hook]]
+func = "isRumbleSlotActive"
+before_vram = 0x80003178
+text = '{ rs64_th_isRumbleSlotActive_80003178(rdram, ctx); }'
+
 # Mission-end responders (Mode1 writes result 1, Mode2 result 2 once speech is idle): lockstep uses the host's speech-idle answer; a ghost client lands only the host's result.
 # hook: RS64_HOOK_SPEECH_RESPONSE_2
 [[patches.hook]]

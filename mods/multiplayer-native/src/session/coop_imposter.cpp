@@ -63,7 +63,7 @@ extern "C" uint32_t rs64_coop_imposter(void)
 {
 
     static const uint32_t s_on = (recomp::dbg::env_on("ROGUESQ_COOP_LOCAL") || recomp::dbg::env_str("ROGUESQ_MP")) ? 1u : 0u;
-    return (s_on || rs64_lobby_menu_session()) ? 1u : 0u;
+    return (s_on || rs64_ghost_mode()) ? 1u : 0u;
 }
 
 // The record is hashed from mission frame 0, before the spawn rebuilds it, so a previous mission's or demo's record must not carry over.

@@ -142,6 +142,9 @@ public:
     // Sees every message as it is sent, before it is sealed (the session recorder).
     void (*on_send)(const std::vector<uint8_t>& bytes, bool reliable) = nullptr;
 
+    // A replay has no one to send to.
+    bool muted = false;
+
     // Host: disconnects the current peer once everything already sent to it has gone out, so the next player can connect.
     void kick();
 
