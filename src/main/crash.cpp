@@ -78,6 +78,7 @@ void print_stack_with_symbols(void** frames, USHORT count) {
 
 // librecomp's counts of the calls and faults it stubbed or caught.
 extern "C" unsigned recomp_null_call_count(void);
+extern "C" void rs64_ls_save_now(int crashed);
 extern "C" unsigned recomp_fault_caught_count(void);
 
 namespace rs64::crash {
@@ -190,6 +191,7 @@ static LONG WINAPI crash_handler(EXCEPTION_POINTERS* ep)
     fflush(stderr);
     rs64::app::release_pad_effects();
     write_minidump_safe(ep);
+    rs64_ls_save_now(1);
     fflush(stderr);
 
     return EXCEPTION_CONTINUE_SEARCH;
@@ -257,6 +259,7 @@ static LONG WINAPI unwindless_fault_handler(EXCEPTION_POINTERS* ep)
     fflush(stderr);
     rs64::app::release_pad_effects();
     write_minidump_safe(ep);
+    rs64_ls_save_now(1);
     fflush(stderr);
 
     return EXCEPTION_CONTINUE_SEARCH;
@@ -343,6 +346,7 @@ void install_handlers()
         print_stack_with_symbols(frames, count);  // symbolized to stderr when a PDB exists
         rs64::app::release_pad_effects();
         write_minidump_safe(nullptr);
+        rs64_ls_save_now(1);
         die(3);
     });
 
@@ -357,6 +361,7 @@ void install_handlers()
         // VS open the dump without the "unhandled exception" dialog.
         rs64::app::release_pad_effects();
         write_minidump_safe(nullptr);
+        rs64_ls_save_now(1);
         die(3);
     });
 

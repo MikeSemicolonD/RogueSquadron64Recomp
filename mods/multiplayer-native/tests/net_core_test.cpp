@@ -1287,12 +1287,27 @@ static void test_mod_channel_roundtrip() {
     CHECK(encode_mod(std::string(kModChannelNameMax, 'a').c_str(), big.data(), kModChannelDataMax).size() <= kMaxPacket);
 }
 
+// A session recording goes to strangers in bug reports: a new message type stays out until it is listed on purpose.
+static void test_recordable_messages()
+{
+
+    for (Msg m : {Msg::Hello, Msg::Auth, Msg::Accept, Msg::Pake1, Msg::Pake2, Msg::Pake3, Msg::Name, Msg::Launch, Msg::Mods, Msg::Mod, Msg::Ship, Msg::Progress}) CHECK(!recordable_message((uint8_t)m));
+
+    int allowed = 0;
+
+    for (int t = 0; t < 256; ++t) allowed += recordable_message((uint8_t)t) ? 1 : 0;
+
+    CHECK(allowed == 18);
+    CHECK(recordable_message((uint8_t)Msg::State) && recordable_message((uint8_t)Msg::Damage) && recordable_message((uint8_t)Msg::Bye));
+}
+
 int main() {
 #ifdef _WIN32
     // Report failed checks on stderr instead of the Debug CRT's modal dialog.
     _set_error_mode(_OUT_TO_STDERR);
     _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
 #endif
+    test_recordable_messages();
     test_cpace_vectors();
     test_mod_channel_roundtrip();
     test_cipher();

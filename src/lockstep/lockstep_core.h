@@ -50,6 +50,9 @@ struct SessionHeader {
 
     // The enabled gameplay mods as "id@version,..." or "none"; empty in older files.
     std::string mods;
+
+    // 1: one side of a co-op mission, with the mod's event lines; 0 = solo, or a co-op recording of the pad only (older files).
+    uint32_t coop = 0;
 };
 
 // What the player's screen and renderer feed the view tests: which objects draw changes how many display-list chunks are free, and effects spawn only while enough are.
@@ -71,6 +74,10 @@ struct ViewTests {
 
 // Per frame, in file order: frame 0 holds the mission load's values first.
 using ViewEvents = std::map<uint32_t, std::vector<ViewTests>>;
+
+// "<kind> <frame> <bytes, hex>": what the co-op mod adds (rs64/recorder.h): N a message received, O one sent, T the frame's clock, L the link lost.
+std::string format_mod_event(char kind, uint32_t frame, const uint8_t* data, size_t size);
+bool parse_mod_event(const char* line, char* kind, uint32_t* frame, std::vector<uint8_t>* data);
 
 // "V <frame> <7 floats as bits, hex>": the view tests' inputs from that frame on, written when they change.
 std::string format_view_event(uint32_t frame, const ViewTests& v);

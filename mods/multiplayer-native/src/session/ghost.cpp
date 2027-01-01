@@ -9,6 +9,7 @@
 #include "mp_host.h"
 #include "rs64/camera_shots.h"
 #include "rs64/mp_channel.h"
+#include "rs64/recorder.h"
 #include "json/json.hpp"
 #include <algorithm>
 #include <chrono>
@@ -63,6 +64,43 @@ void wb(uint8_t* rdram, uint32_t a, uint8_t v) {
 
 static double wall_s() {
     return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+// The game's recorder while this side's co-op mission records, else null.
+static const rs64_recorder* recorder()
+{
+
+    static const auto* svc = (const rs64_recorder*)rs64::mp::service(RS64_RECORDER_SERVICE);
+
+    return svc && g().in_session && svc->recording() ? svc : nullptr;
+}
+
+// Sent messages are kept so two recordings of one session can be compared: reliable ones whole, a position only as its type and sequence number.
+static void record_sent(const std::vector<uint8_t>& m, bool reliable)
+{
+
+    const uint8_t type = rs64::net::message_type(m.data(), m.size());
+    const rs64_recorder* rec = rs64::net::recordable_message(type) ? recorder() : nullptr;
+
+    if (!rec) return;
+
+    rs64::net::StatePacket p;
+
+    if (reliable) {
+        rec->event('O', m.data(), (uint32_t)m.size());
+    } else if (type == (uint8_t)rs64::net::Msg::State && rs64::net::decode_state(m.data(), m.size(), &p)) {
+        const uint8_t seen[5] = {type, (uint8_t)(p.seq >> 24), (uint8_t)(p.seq >> 16), (uint8_t)(p.seq >> 8), (uint8_t)p.seq};
+
+        rec->event('O', seen, sizeof(seen));
+    }
+}
+
+static void record_lost()
+{
+
+    const uint8_t none = 0;
+
+    if (const rs64_recorder* rec = recorder()) rec->event('L', &none, 1);
 }
 
 // The time a mission frame started, which all of that frame's co-op code reads; negative between frames.
@@ -426,6 +464,7 @@ void lobby_poll()
         // A session in progress loses its peer here, not through link.lost(): the stop below clears that flag.
         if ((had_ready || s.in_session) && !s.peer_left) {
             s.peer_left = true;
+            record_lost();
 
             fprintf(stderr, "[ghost] peer left (connection lost)\n");
         }
@@ -641,6 +680,8 @@ void drain()
         if (s_host_solo && s.player == 0 && client_world_message((rs64::net::Msg)type)) {
             continue;
         }
+
+        if (const rs64_recorder* rec = rs64::net::recordable_message(type) ? recorder() : nullptr) rec->event('N', m.data(), (uint32_t)m.size());
 
         switch ((rs64::net::Msg)type) {
         case rs64::net::Msg::State: {
@@ -1143,6 +1184,7 @@ void drain()
 
     if (s.link.lost() && !s.peer_left) {
         s.peer_left = true;
+        record_lost();
 
         fprintf(stderr, "[ghost] peer left (connection lost)\n");
     }
@@ -1324,7 +1366,22 @@ extern "C" void rs64_ghost_step_clock(void)
 
     Ghost& s = g();
 
-    s_frame_s = wall_s();
+    // Whole microseconds, so the recorded number is the exact time the frame used.
+    const uint64_t us = (uint64_t)(wall_s() * 1e6);
+
+    s_frame_s = (double)us / 1e6;
+
+    if (const rs64_recorder* rec = recorder())
+    {
+        uint8_t be[8];
+
+        for (int i = 0; i < 8; ++i) {
+            be[i] = (uint8_t)(us >> (56 - 8 * i));
+        }
+
+        rec->event('T', be, sizeof(be));
+    }
+
     s.tick = s.tick_clock.advance(rs64::mp::frame_seconds());
 }
 
@@ -1571,6 +1628,7 @@ extern "C" void rs64_ghost_mission_init(uint8_t* rdram, recomp_context* ctx)
 
     Ghost& s = g();
     s.rdram = rdram;
+    s.link.on_send = record_sent;
     rs64_lobby_return_progress(rdram);
     rs64_ghost_return_upgrades(rdram);
     rs64_ghost_hud_reset();
@@ -2150,6 +2208,17 @@ extern "C" void rs64_ghost_frame(uint8_t* rdram, recomp_context* ctx)
         for (int i = 0; i < 6; ++i)
         {
             wb(rdram, 0x80130B88u + i, f ? f->pad[i] : (uint8_t)(i == 4 ? 1 : 0));
+        }
+
+        if (const rs64_recorder* rec = recorder())
+        {
+            uint8_t pad[6];
+
+            for (int i = 0; i < 6; ++i) {
+                pad[i] = rb(rdram, 0x80130B88u + i);
+            }
+
+            rec->set_pad(pad);
         }
     }
 

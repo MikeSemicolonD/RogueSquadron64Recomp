@@ -22,6 +22,9 @@ void rs64_ls_on_mission_init(uint8_t*, recomp_context*);
 float rs64_ls_frame_dt(uint8_t*, float);
 void rs64_ls_frame_pads(uint8_t*, recomp_context*);
 void rs64_ls_frame_hash(uint8_t*, recomp_context*);
+void rs64_ls_mission_end(uint8_t*, recomp_context*);
+void rs64_ls_register_recorder(void);
+void rs64_ls_save_now(int crashed);
 uint32_t rs64_ls_song_active(uint8_t*, uint32_t);
 uint32_t rs64_ls_speech_idle(uint8_t*, uint32_t);
 void rs64_pause_state_point();
@@ -242,13 +245,17 @@ extern "C" void rs64_register_builtin_hooks()
 
     rs64::host::add_text_source("save_log_status", [](void*) { return rs64::cli::save_log_status(); }, nullptr);
 
+    rs64_ls_register_recorder();
+
     ach_publish();
 }
 
-// After the mods, so the frame hash sees what their frame-pads handlers wrote.
+// After the mods, so the frame hash sees what their frame-pads handlers wrote, and a co-op recording holds what the mod sent as the mission ended.
 extern "C" void rs64_register_builtin_late_hooks()
 {
     rs64::host::add_hook(RS64_HOOK_MISSION_FRAME_PADS, forward, (void*)rs64_ls_frame_hash);
+    rs64::host::add_hook(RS64_HOOK_MISSION_END, forward, (void*)rs64_ls_mission_end);
+    rs64::host::add_quit_handler([](void*) { rs64_ls_save_now(0); }, nullptr);
 }
 
 // Why a mission started now would not count ("" = it would), for the MCP achievements tool on any screen.

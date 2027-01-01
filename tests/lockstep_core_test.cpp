@@ -45,6 +45,26 @@ static void test_header_roundtrip() {
     CHECK(old.draw_pct == 0 && old.ship.empty() && old.slot == 0 && old.hz == 0 && old.live == 0 && old.skip_any == 0);
 }
 
+static void test_mod_events()
+{
+
+    const uint8_t bytes[] = {0x04, 0x01, 0xAB, 0x00};
+    const std::string line = format_mod_event('N', 77, bytes, sizeof(bytes));
+    char kind = 0;
+    uint32_t frame = 0;
+    std::vector<uint8_t> got;
+
+    CHECK(line == "N 77 0401AB00");
+    CHECK(parse_mod_event((line + "\n").c_str(), &kind, &frame, &got) && kind == 'N' && frame == 77 && got == std::vector<uint8_t>(bytes, bytes + 4));
+    CHECK(!parse_mod_event(line.c_str(), &kind, &frame, &got) && !parse_mod_event("N 77 0401A\n", &kind, &frame, &got));
+    CHECK(!parse_mod_event("S 7 1\n", &kind, &frame, &got) && !parse_mod_event("Q 7 01\n", &kind, &frame, &got) && !parse_mod_event("N x 01\n", &kind, &frame, &got));
+
+    SessionHeader h;
+
+    h.coop = 1;
+    CHECK(parse_header(format_header(h), &h) && h.coop == 1);
+}
+
 static void test_view_events()
 {
 
@@ -427,6 +447,7 @@ int main() {
     test_env_parsers();
     test_header_roundtrip();
     test_view_events();
+    test_mod_events();
     test_header_rejects_bad_magic();
     test_attempt_path();
     test_frame_roundtrip();

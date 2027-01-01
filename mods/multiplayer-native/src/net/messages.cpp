@@ -55,6 +55,35 @@ bool decode_fields(const uint8_t* data, size_t n, Msg type, F*... out)
 }
 }
 
+bool recordable_message(uint8_t type)
+{
+
+    switch ((Msg)type)
+    {
+    case Msg::State:
+    case Msg::Result:
+    case Msg::Presence:
+    case Msg::Obj:
+    case Msg::Damage:
+    case Msg::Life:
+    case Msg::Out:
+    case Msg::Upgrades:
+    case Msg::Pickup:
+    case Msg::Trigger:
+    case Msg::TowTrip:
+    case Msg::TowSeg:
+    case Msg::Shot:
+    case Msg::Hit:
+    case Msg::EndClip:
+    case Msg::Rules:
+    case Msg::Skip:
+    case Msg::Bye:
+        return true;
+    default:
+        return false;
+    }
+}
+
 uint8_t message_type(const uint8_t* data, size_t n)
 {
 

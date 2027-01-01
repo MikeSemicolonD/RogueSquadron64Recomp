@@ -6,6 +6,7 @@
 #include "game/nav_sequencer.h"
 #include "util/debug_logs.h"
 #include "host_api/host_api.h"
+#include "rs64/recorder.h"
 #include "main/main.h"
 #include "main/crash.h"
 #include "main/renderdoc_capture.h"
@@ -89,6 +90,17 @@ struct State {
     ViewEvents views;
     ViewTests view;
     bool view_held = false;
+
+    // One side of a co-op mission: nothing touches the disk while it plays. The files stay in these buffers and are written once the mission is over.
+    bool coop = false;
+    bool full = false;
+    std::string path;
+    std::string rec_buf;
+    std::string hash_buf;
+
+    // This frame's input line, held until the mods have run: a scripted test replaces the pad.
+    FrameInput input;
+    bool input_held = false;
 };
 
 constexpr uint32_t kSettingsFlags = 0x80130B4Cu;
@@ -275,9 +287,82 @@ void dump_game_heap(const uint8_t* rdram, int mission, uint32_t level, long fram
             free_bytes, largest_free, rw(rdram, 0x8011A7D8u), rw(rdram, 0x8011A7D0u), path.c_str());
 }
 
+// The recorder's buffers are also appended from the audio thread's answers.
+std::mutex s_buf_mu;
+std::thread s_saver;
+
+// Keeps a zipped recording under GitHub's 25 MB attachment limit: these lines pack about 3 to 1.
+constexpr size_t kMaxCoopBytes = 60u << 20;
+
+bool recording_open(const State& s) { return s.rec != nullptr || s.coop; }
+
+// Adds a line to the recording.
+void put(State& s, const std::string& line)
+{
+
+    if (s.coop)
+    {
+        std::lock_guard<std::mutex> lk(s_buf_mu);
+
+        if (s.full) return;
+
+        if (s.rec_buf.size() + line.size() > kMaxCoopBytes)
+        {
+            s.full = true;
+
+            fprintf(stderr, "[ls] the co-op recording is full at frame %u; the rest of the mission is not recorded\n", s.frame);
+
+            return;
+        }
+
+        s.rec_buf += line;
+        s.rec_buf += '\n';
+
+        return;
+    }
+
+    if (s.rec)
+    {
+        fprintf(s.rec, "%s\n", line.c_str());
+        fflush(s.rec);
+    }
+}
+
+bool write_whole(const std::string& path, const std::string& text)
+{
+
+    FILE* f = fopen(path.c_str(), "wb");
+    const bool ok = f && fwrite(text.data(), 1, text.size(), f) == text.size();
+
+    if (f) fclose(f);
+
+    return ok;
+}
+
+// The co-op mission is over: its buffers go to disk on another thread.
+void save_coop(State& s)
+{
+
+    if (!s.coop) return;
+
+    if (s_saver.joinable()) s_saver.join();
+
+    std::lock_guard<std::mutex> lk(s_buf_mu);
+
+    s.coop = false;
+    s_saver = std::thread([path = s.path, rec = std::move(s.rec_buf), hash = std::move(s.hash_buf)] {
+
+        const bool ok = write_whole(path, rec) && write_whole(path + ".hash", hash);
+
+        fprintf(stderr, ok ? "[ls] co-op recording saved: %s (%zu KB)\n" : "[ls] cannot write %s (%zu KB)\n", path.c_str(), (rec.size() + hash.size()) / 1024);
+    });
+}
+
 void close_files() {
 
     State& s = st();
+
+    save_coop(s);
 
     if (s.rec) {
         fclose(s.rec);
@@ -389,7 +474,7 @@ void hold_view(State& s, bool load)
     s.view = now;
     s.view_held = true;
 
-    if (s.rec) fprintf(s.rec, "%s\n", format_view_event(s.frame, now).c_str());
+    put(s, format_view_event(s.frame, now));
 }
 
 // The enabled gameplay mods as "id@version,...", or "none".
@@ -447,7 +532,7 @@ extern "C" void rs64_ls_on_mission_init(uint8_t* rdram, recomp_context*)
         return;
     }
 
-    // Ghost co-op keeps only a recording of this player's input (for run-mp.ps1 -ClientPad): no reseed and no hashes, since the two worlds differ by design.
+    // Ghost co-op records this player's whole side: what solo recordings hold, plus the other player's messages and the clock, which the co-op mod adds.
     const bool ghost = rs64::host::flag("ghost_mode") != 0;
 
     // A test host replays a solo recording in full (seed, audio answers, hashes) to measure how far the other player moves its world off the solo run.
@@ -508,31 +593,43 @@ extern "C" void rs64_ls_on_mission_init(uint8_t* rdram, recomp_context*)
         memcpy(&h.cruise_bits, &s.cruise, 4);
         h.ship = rs64_ships_flying_id();
         h.mods = running_mods();
-        h.hz = ghost ? 30u : (uint32_t)rs64_logic_hz();
+        h.hz = (uint32_t)rs64_logic_hz();
         s.hz = h.hz;
-        h.live = ghost ? 0u : 1u;
+        h.live = 1u;
+        h.coop = ghost ? 1u : 0u;
         h.skip_any = rs64::video::skip_any_cutscene() ? 1u : 0u;
-        s.live = !ghost;
-        s.rec = fopen(path.c_str(), "wb");
-
-        if (!s.rec) {
-            fprintf(stderr, "[ls] cannot write %s\n", path.c_str());
-
-            return;
-        }
+        s.live = true;
 
         const std::string head = format_header(h);
 
         s.flags0_at = (long)head.find("flags0=0x") + 9;
-        fputs(head.c_str(), s.rec);
-        fflush(s.rec);
 
-        if (!ghost) {
+        if (ghost) {
+            // Room for a few minutes, so a growing buffer does not copy itself mid-mission.
+            constexpr size_t kReserve = 8u << 20;
+
+            s.coop = true;
+            s.path = path;
+            s.rec_buf.reserve(kReserve);
+            s.hash_buf.reserve(kReserve / 4);
+            s.rec_buf = head;
+            s.hash_buf = format_hash_legend(rs64::host::hash_parts()) + "\n";
+        } else {
+            s.rec = fopen(path.c_str(), "wb");
+
+            if (!s.rec) {
+                fprintf(stderr, "[ls] cannot write %s\n", path.c_str());
+
+                return;
+            }
+
+            fputs(head.c_str(), s.rec);
+            fflush(s.rec);
             s.hash = open_hash(path + ".hash");
             ww(rdram, 0x80003470u, h.seed);
         }
 
-        fprintf(stderr, "[ls] recording level %u craft %u seed %u at %u Hz -> %s%s\n", h.level, h.craft, h.seed, h.hz, path.c_str(), ghost ? " (co-op: input only)" : "");
+        fprintf(stderr, "[ls] recording level %u craft %u seed %u at %u Hz -> %s%s\n", h.level, h.craft, h.seed, h.hz, path.c_str(), ghost ? " (co-op, saved after the mission)" : "");
     } else if (s.mode == Mode::Replay) {
         const size_t entry = (size_t)s.missions - 1;
 
@@ -680,11 +777,11 @@ extern "C" float rs64_ls_frame_dt(uint8_t* rdram, float dt) {
 
     if (s.mode == Mode::Replay) {
         ww(rdram, kSettingsFlags, (flags & ~kGodModeBit) | s.god);
-    } else if (s.mode == Mode::Record && s.rec && s.flags0_at > 0) {
-        // A recording plays mortal even with the invincibility mod on, unless ROGUESQ_LS_GOD=1 asks for an invincible one.
+    } else if (s.mode == Mode::Record && recording_open(s) && s.flags0_at > 0) {
+        // A solo recording plays mortal even with the invincibility mod on, unless ROGUESQ_LS_GOD=1 asks for an invincible one.
         static const bool s_god = recomp::dbg::env_on("ROGUESQ_LS_GOD");
 
-        if (!s_god && (flags & kGodModeBit))
+        if (!s_god && !s.coop && (flags & kGodModeBit))
         {
             flags &= ~kGodModeBit;
             ww(rdram, kSettingsFlags, flags);
@@ -692,10 +789,21 @@ extern "C" float rs64_ls_frame_dt(uint8_t* rdram, float dt) {
             fprintf(stderr, "[ls] invincibility off for this recording (ROGUESQ_LS_GOD=1 keeps it)\n");
         }
 
-        fflush(s.rec);
-        fseek(s.rec, s.flags0_at, SEEK_SET);
-        fprintf(s.rec, "%08X", flags);
-        fseek(s.rec, 0, SEEK_END);
+        if (s.coop) {
+            char hex[9];
+
+            snprintf(hex, sizeof(hex), "%08X", flags);
+
+            std::lock_guard<std::mutex> lk(s_buf_mu);
+
+            s.rec_buf.replace((size_t)s.flags0_at, 8, hex);
+        } else {
+            fflush(s.rec);
+            fseek(s.rec, s.flags0_at, SEEK_SET);
+            fprintf(s.rec, "%08X", flags);
+            fseek(s.rec, 0, SEEK_END);
+        }
+
         s.flags0_at = -1;
     }
 
@@ -1065,9 +1173,11 @@ extern "C" void rs64_ls_frame_pads(uint8_t* rdram, recomp_context*) {
         s.head_y = f.head_y;
         f.dt = s.hz > 30 ? s.dt : 0.0f;
 
-        if (s.rec) {
-            fprintf(s.rec, "%s\n", format_frame(f).c_str());
-            fflush(s.rec);
+        if (s.coop) {
+            s.input = f;
+            s.input_held = true;
+        } else {
+            put(s, format_frame(f));
         }
     } else if (s.mode == Mode::Replay) {
         if (s.frame >= s.frames.size()) {
@@ -1093,10 +1203,7 @@ extern "C" void rs64_ls_frame_pads(uint8_t* rdram, recomp_context*) {
         s.head_x = f.head_x;
         s.head_y = f.head_y;
 
-        if (s.rerecord && s.rec) {
-            fprintf(s.rec, "%s\n", format_frame(f).c_str());
-            fflush(s.rec);
-        }
+        if (s.rerecord) put(s, format_frame(f));
     }
 }
 
@@ -1109,6 +1216,16 @@ extern "C" void rs64_ls_frame_hash(uint8_t* rdram, recomp_context*)
     if (!s.active || demo_active(rdram))
     {
         return;
+    }
+
+    if (s.input_held) {
+        s.input_held = false;
+        put(s, format_frame(s.input));
+    }
+
+    if (s.coop && !s.full && hash_due(s.frame, s.hz))
+    {
+        s.hash_buf += format_hash_line(s.frame, hash_frame(rdram, rs64::host::hash_parts())) + "\n";
     }
 
     // Hashed next to the input write, so a killed run leaves the two files at most one line apart.
@@ -1220,10 +1337,7 @@ uint32_t audio_answer(uint8_t* rdram, uint32_t live, AudioAnswers& a, char kind,
     const uint32_t frame = s.frame - 1;
 
     if (s.mode == Mode::Record || s.rerecord) {
-        if (s.rec) {
-            fprintf(s.rec, "%s\n", format_song_event(frame, live != 0, kind).c_str());
-            fflush(s.rec);
-        }
+        put(s, format_song_event(frame, live != 0, kind));
 
         return live;
     }
@@ -1268,6 +1382,61 @@ extern "C" uint32_t rs64_ls_speech_idle(uint8_t* rdram, uint32_t live) {
     static int s_warned = 0;
 
     return audio_answer(rdram, live, st().speech, 'P', s_warned);
+}
+
+// endMissionCleanup, after the mods: a co-op recording ends with its mission and is written out.
+extern "C" void rs64_ls_mission_end(uint8_t* rdram, recomp_context*)
+{
+
+    State& s = st();
+
+    if (s.active && s.coop) end_session(rdram, "the co-op mission ended");
+}
+
+// The game is quitting or has crashed: a co-op recording still in memory is written now. After a crash the lock's owner may never return it, so it is not waited for.
+extern "C" void rs64_ls_save_now(int crashed)
+{
+
+    State& s = st();
+
+    if (!crashed)
+    {
+        save_coop(s);
+
+        if (s_saver.joinable()) s_saver.join();
+
+        return;
+    }
+
+    if (!s.coop) return;
+
+    s.coop = false;
+    write_whole(s.path, s.rec_buf);
+    write_whole(s.path + ".hash", s.hash_buf);
+    fprintf(stderr, "[ls] co-op recording saved after the crash: %s\n", s.path.c_str());
+}
+
+// The co-op mod's side of a recording (rs64/recorder.h).
+extern "C" void rs64_ls_register_recorder(void)
+{
+
+    static const rs64_recorder svc = {
+        RS64_RECORDER_VERSION,
+        sizeof(rs64_recorder),
+        [] { return st().active && st().coop ? 1 : 0; },
+        [](char kind, const void* data, uint32_t size) {
+            State& s = st();
+
+            if (s.active && s.coop && data) put(s, format_mod_event(kind, s.frame, (const uint8_t*)data, size));
+        },
+        [](const uint8_t pad[6]) {
+            State& s = st();
+
+            if (s.input_held) memcpy(s.input.pad, pad, 6);
+        },
+    };
+
+    rs64::host::add_service(RS64_RECORDER_SERVICE, &svc);
 }
 
 // A replay whose mission ended before its last frame (it drifted into a game over or an early win) has no mission frames left to play, so it

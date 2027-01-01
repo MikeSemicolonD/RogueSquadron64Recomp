@@ -718,6 +718,8 @@ void Link::send(std::vector<uint8_t> bytes, bool reliable)
 {
 
     if (!bytes.empty()) {
+        if (on_send) on_send(bytes, reliable);
+
         std::lock_guard<std::mutex> lock(cmu_);
         const size_t wire = bytes.size() + (cipher_.active() ? kSealOverhead : 0);
 

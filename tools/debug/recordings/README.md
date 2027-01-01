@@ -14,6 +14,8 @@ Besides input, a mission recording stores the audio thread's answers the simulat
 
 `V` lines store what the player's window and renderer gave the view tests: the view's width, the ray-traced shadow margins and the sun's direction, once at the start and again when they change. Those decide which objects draw, and effects spawn only while enough display list memory is free, so a replay with `V` lines matches in any window and with ray tracing on or off. A `live=1` recording without them matches only in a window of the shape it was recorded in, with the same ray tracing settings. VR is not covered.
 
+A co-op recording (`coop=1`, `ROGUESQ_LS_RECORD` in a co-op session, or `run-mp.ps1 -Record` for both sides) also holds `N` lines (messages from the other player), `O` lines (what this side sent: reliable messages whole, positions as their sequence number), `T` lines (the clock each frame used) and `L` (the connection was lost). It stays in memory during the mission and is written when the mission ends or the game quits or crashes, so a killed game leaves no file. Only mission messages are kept: never names, passwords, join codes or addresses (`recordable_message` in `net_core.h` is the list). Recordings of one side do not replay on their own yet.
+
 `mods=` in the header lists the enabled gameplay mods and their versions, and a replay logs a warning when they differ.
 
 ## Missions

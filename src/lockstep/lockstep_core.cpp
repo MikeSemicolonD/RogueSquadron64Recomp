@@ -31,7 +31,7 @@ std::string format_header(const SessionHeader& h)
         kMagic, h.seed, h.level, h.craft, h.difficulty, h.flags0, h.controller, h.expansion,
         h.cheats0, h.cheats1, h.naboo, h.secondary, h.cruise_bits, h.widescreen, h.draw_pct, h.slot, pilot, h.build.c_str());
 
-    return std::string(buf) + (h.ship.empty() ? "" : "ship=" + h.ship + "\n") + (h.mods.empty() ? "" : "mods=" + h.mods + "\n") + (h.hz ? "hz=" + std::to_string(h.hz) + "\n" : "") + (h.live ? "live=1\n" : "") + (h.skip_any ? "skip_any=1\n" : "") + "---\n";
+    return std::string(buf) + (h.ship.empty() ? "" : "ship=" + h.ship + "\n") + (h.mods.empty() ? "" : "mods=" + h.mods + "\n") + (h.coop ? "coop=1\n" : "") + (h.hz ? "hz=" + std::to_string(h.hz) + "\n" : "") + (h.live ? "live=1\n" : "") + (h.skip_any ? "skip_any=1\n" : "") + "---\n";
 }
 
 static bool parse_hex_bytes(const std::string& hex, uint8_t* out, size_t n) {
@@ -120,6 +120,7 @@ bool parse_header(const std::string& text, SessionHeader* out) {
         else if (key == "build") h.build = val;
         else if (key == "ship") h.ship = val;
         else if (key == "mods") h.mods = val;
+        else if (key == "coop") h.coop = v;
         else if (key == "pilot" && !parse_hex_bytes(val, h.pilot.data(), h.pilot.size())) return false;
     }
 
@@ -250,6 +251,53 @@ std::string format_song_event(uint32_t frame, bool active, char kind) {
     snprintf(buf, sizeof(buf), "%c %u %u", kind, frame, active ? 1u : 0u);
 
     return buf;
+}
+
+std::string format_mod_event(char kind, uint32_t frame, const uint8_t* data, size_t size)
+{
+
+    static const char kHex[] = "0123456789ABCDEF";
+    std::string line = std::string(1, kind) + " " + std::to_string(frame) + " ";
+
+    for (size_t i = 0; i < size; ++i) {
+        line += kHex[data[i] >> 4];
+        line += kHex[data[i] & 0xF];
+    }
+
+    return line;
+}
+
+bool parse_mod_event(const char* raw, char* kind, uint32_t* frame, std::vector<uint8_t>* data)
+{
+
+    std::string line = normalize_eol(raw);
+
+    if (line.size() < 4 || line.back() != '\n' || line[1] != ' ' || !std::strchr("NOTL", line[0]))
+    {
+        return false;
+    }
+
+    line.pop_back();
+
+    const size_t gap = line.find(' ', 2);
+
+    if (gap == std::string::npos || gap == 2 || line.find_first_not_of("0123456789", 2) != gap || (line.size() - gap - 1) % 2 != 0)
+    {
+        return false;
+    }
+
+    std::vector<uint8_t> bytes((line.size() - gap - 1) / 2);
+
+    if (!parse_hex_bytes(line.substr(gap + 1), bytes.data(), bytes.size()))
+    {
+        return false;
+    }
+
+    *kind = line[0];
+    *frame = (uint32_t)std::strtoul(line.c_str() + 2, nullptr, 10);
+    *data = std::move(bytes);
+
+    return true;
 }
 
 static_assert(sizeof(ViewTests) == 7 * sizeof(uint32_t), "a V line holds every ViewTests field");
@@ -717,7 +765,8 @@ bool load_replay(const char* path, SessionHeader* h, std::vector<FrameInput>* fr
     }
 
     std::string head;
-    char line[256];
+    // A co-op message line holds up to 1200 bytes as hex.
+    char line[4096];
     bool in_frames = false;
 
     while (fgets(line, sizeof(line), f)) {
@@ -736,6 +785,7 @@ bool load_replay(const char* path, SessionHeader* h, std::vector<FrameInput>* fr
         bool song_active = false;
         char kind = 0;
         ViewTests view;
+        std::vector<uint8_t> bytes;
 
         if (parse_frame(line, &fi)) {
             frames->push_back(fi);
@@ -745,7 +795,7 @@ bool load_replay(const char* path, SessionHeader* h, std::vector<FrameInput>* fr
             if (events) (*events)[song_frame].push_back(song_active ? 1 : 0);
         } else if (parse_view_event(line, &song_frame, &view)) {
             if (views) (*views)[song_frame].push_back(view);
-        } else {
+        } else if (!parse_mod_event(line, &kind, &song_frame, &bytes)) {
             break;
         }
     }

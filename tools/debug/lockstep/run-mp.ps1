@@ -1,5 +1,5 @@
 # Two-instance ghost co-op run on localhost: the host flies $HostPad, the client $ClientPad.
-# Usage: .\tools\debug\lockstep\run-mp.ps1 -Tag mp-a [-HostPad <rec>] [-ClientPad <rec>] [-Latency 0] [-Loss 0] [-Jitter 0] [-Speed 4] [-Timeout 900] [-TestEnd f:r] [-TestFail f] [-TestPause f] [-TestLives n] [-TestVersion n] [-TestQuit f] [-TestUnlock n] [-TestUpgrade f:hex] [-TestPickup f] [-TestTriggerSolo] [-Lobby [-Level n]] [-ClientLive] [-ClientPage] [-HostPage] [-Sound] [-HostPassword 123456] [-ClientPassword 123456] [-Split] [-ClientRecord <rec>] [-KeepOpen] [-NavBudget n] [-Relay port [-RelayArgs flags]] [-ClientInput seq [-ClientInputDelay ms]] [-HostContinue n] [-ClientContinue n] [-HostSkipCrawl] [-HostBrowse n] [-HostDie f,f] [-ClientDie f,f] [-ClientEnd f:r] [-FriendlyFire] [-ClientSteps op@f[:arg],...] [-HostInvincible] [-ClientInvincible] [-EndHang 60] [-HostLeaveMenus] [-HostWatch] [-ClientWatch] [-ClientBackOut] [-HostSave <bin>] [-ClientSave <bin>] [-HostCheats <codes>]
+# Usage: .\tools\debug\lockstep\run-mp.ps1 -Tag mp-a [-HostPad <rec>] [-ClientPad <rec>] [-Latency 0] [-Loss 0] [-Jitter 0] [-Speed 4] [-Timeout 900] [-TestEnd f:r] [-TestFail f] [-TestPause f] [-TestLives n] [-TestVersion n] [-TestQuit f] [-TestUnlock n] [-TestUpgrade f:hex] [-TestPickup f] [-TestTriggerSolo] [-Lobby [-Level n]] [-ClientLive] [-ClientPage] [-HostPage] [-Sound] [-HostPassword 123456] [-ClientPassword 123456] [-Split] [-ClientRecord <rec>] [-Record] [-KeepOpen] [-NavBudget n] [-Relay port [-RelayArgs flags]] [-ClientInput seq [-ClientInputDelay ms]] [-HostContinue n] [-ClientContinue n] [-HostSkipCrawl] [-HostBrowse n] [-HostDie f,f] [-ClientDie f,f] [-ClientEnd f:r] [-FriendlyFire] [-ClientSteps op@f[:arg],...] [-HostInvincible] [-ClientInvincible] [-EndHang 60] [-HostLeaveMenus] [-HostWatch] [-ClientWatch] [-ClientBackOut] [-HostSave <bin>] [-ClientSave <bin>] [-HostCheats <codes>]
 # Both windows come up windowed with ray tracing off; a boot stall (log silent 15 s before the lobby, 120 s during renderer setup) is dumped (dump-game.ps1) into the run folder and stops the pair.
 # A mission end that reaches no front-end screen within -EndHang s is dumped and the run exits 2.
 # Each instance gets its own working dir (ROM, configs and saves live in the working dir), so the pair never shares a save.
@@ -72,6 +72,9 @@ param(
     [switch]$Split,
     # Writes the client's input to this .rec (relative to the repo root), replayable later as -ClientPad.
     [string]$ClientRecord = "",
+
+    # Records both sides of the session, each to session.rec in its folder (written once its mission ends).
+    [switch]$Record,
     # Keep both instances running after the logs go quiet (for screenshots after a mission ends); -Timeout still applies.
     [switch]$KeepOpen,
     # Menu driver presents per step before it gives up (0 = 1200 x speed); lobby runs need more to outlast the hangar launch.
@@ -238,7 +241,7 @@ try {
         if ($replay) { $env:ROGUESQ_MP_PAD = $null }
         $hz = if ($role -eq "host") { $HostHz } else { $ClientHz }
         $env:ROGUESQ_GAME_HZ = if ($hz -gt 0) { "$hz" } else { $null }
-        $env:ROGUESQ_LS_RECORD = if ($role -eq "client" -and $ClientRecord) { [IO.Path]::GetFullPath((Join-Path $root $ClientRecord)) } else { $null }
+        $env:ROGUESQ_LS_RECORD = if ($role -eq "client" -and $ClientRecord) { [IO.Path]::GetFullPath((Join-Path $root $ClientRecord)) } elseif ($Record) { Join-Path $dir "session.rec" } else { $null }
         $env:ROGUESQ_MP_SIM_LATENCY_MS = "$Latency"
         $env:ROGUESQ_MP_SIM_LOSS_PCT = "$Loss"
         $env:ROGUESQ_MP_SIM_JITTER_MS = "$Jitter"
