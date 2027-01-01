@@ -152,6 +152,13 @@ int frame_dt(uint32_t, uint8_t* rdram, void* c, void*) {
     return RS64_HOOK_CONTINUE;
 }
 
+// The mission frame's last co-op hook, and the mission's start and end.
+int release_clock(uint32_t, uint8_t*, void*, void*) {
+
+    rs64_ghost_release_clock();
+    return RS64_HOOK_CONTINUE;
+}
+
 int frame_pads(uint32_t, uint8_t* rdram, void* c, void*) {
 
     rs64_ghost_step_clock();
@@ -240,6 +247,7 @@ extern "C" void rs64_mp_register(const rs64_host_api* api)
     g_api = api;
     using rs64::mp::add_hook;
     add_hook(RS64_HOOK_MENU_FRAME, menu_tick);
+    add_hook(RS64_HOOK_MISSION_INIT, release_clock);
     add_hook(RS64_HOOK_MISSION_INIT, mission_init);
     add_hook(RS64_HOOK_MISSION_FRAME_DT, frame_dt);
     add_hook(RS64_HOOK_MISSION_FRAME_PADS, frame_pads);
@@ -249,6 +257,7 @@ extern "C" void rs64_mp_register(const rs64_host_api* api)
     add_hook(RS64_HOOK_MISSION_FRAME_CAMERA, forward, (void*)rs64_ghost_spectate_camera);
     add_hook(RS64_HOOK_MISSION_END, forward, (void*)rs64_imposter_release);
     add_hook(RS64_HOOK_MISSION_END, forward, (void*)rs64_ghost_tow_release);
+    add_hook(RS64_HOOK_MISSION_END, release_clock);
     add_hook(RS64_HOOK_WINGMAN_DRAW, forward, (void*)rs64_ghost_tow_draw);
     add_hook(RS64_HOOK_NPC_HIT, forward, (void*)rs64_ghost_npc_hit);
     add_hook(RS64_HOOK_SPEECH_CLIP, forward, (void*)rs64_ghost_speech_clip);
@@ -276,6 +285,7 @@ extern "C" void rs64_mp_register(const rs64_host_api* api)
     add_hook(RS64_HOOK_FRONT_END, forward, (void*)rs64_lobby_front_end);
     add_hook(RS64_HOOK_CRAFT_ASSETS, forward, (void*)rs64_ghost_craft_assets);
     add_hook(RS64_HOOK_HUD_DRAW, forward, (void*)rs64_ghost_hud_draw);
+    add_hook(RS64_HOOK_HUD_DRAW, release_clock);
     add_hook(RS64_HOOK_RADAR, forward, (void*)rs64_ghost_radar);
     add_hook(RS64_HOOK_POWERUP_TOUCH, forward, (void*)rs64_ghost_powerup_touch);
     add_hook(RS64_HOOK_POWERUP_COLLECT, forward, (void*)rs64_ghost_powerup_collect);

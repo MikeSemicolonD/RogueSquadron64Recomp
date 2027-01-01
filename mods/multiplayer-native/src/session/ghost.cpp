@@ -61,8 +61,21 @@ void wb(uint8_t* rdram, uint32_t a, uint8_t v) {
     rdram[(a - 0x80000000u) ^ 3] = v;
 }
 
-double now_s() {
+static double wall_s() {
     return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+// The time a mission frame started, which all of that frame's co-op code reads; negative between frames.
+static double s_frame_s = -1.0;
+
+double now_s()
+{
+
+    // A frame that never reached its end (a scene that took over) must not stop the clock.
+    constexpr double kStaleS = 1.0;
+    const double wall = wall_s();
+
+    return s_frame_s >= 0.0 && wall - s_frame_s < kStaleS ? s_frame_s : wall;
 }
 
 // ROGUESQ_MP must be "host" or "join"; anything else leaves co-op off.
@@ -1310,7 +1323,15 @@ extern "C" void rs64_ghost_step_clock(void)
 {
 
     Ghost& s = g();
+
+    s_frame_s = wall_s();
     s.tick = s.tick_clock.advance(rs64::mp::frame_seconds());
+}
+
+// The mission frame's co-op work is done (or the mission is): the clock runs again.
+extern "C" void rs64_ghost_release_clock(void)
+{
+    s_frame_s = -1.0;
 }
 
 extern "C" bool rs64_ghost_tick(void) {
