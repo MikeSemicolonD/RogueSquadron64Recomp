@@ -638,7 +638,11 @@ void drain()
     Ghost& s = g();
 
     // The connect edge first: the peer's HELLO can arrive in the same batch as the connection, and the lobby ignores a HELLO before it knows it is connected.
-    lobby_poll();
+    // A lost one waits for the poll after the loop: a player who quits closes right behind their last messages, which a lobby that is no longer ready would drop.
+    if (!rs64::net::lost_only(rs64::net::link_poll_edges(s.link.connected(), s.was_connected, s.link.connect_count(), s.seen_connects)))
+    {
+        lobby_poll();
+    }
 
     for (auto& raw : s.link.receive())
     {

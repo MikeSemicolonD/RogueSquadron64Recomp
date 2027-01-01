@@ -1127,9 +1127,11 @@ static void test_link_poll_edges() {
     CHECK(!e.connected && !e.lost);
     // plain disconnect
     e = link_poll_edges(false, true, 1, 1);
+    CHECK(lost_only(e));
     CHECK(!e.connected && e.lost);
     // drop and reconnect between two polls
     e = link_poll_edges(true, true, 2, 1);
+    CHECK(!lost_only(e));
     CHECK(e.connected && e.lost);
     // connect and drop between two polls: no phantom peer
     e = link_poll_edges(false, false, 1, 0);

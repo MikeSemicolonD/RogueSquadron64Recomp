@@ -27,6 +27,8 @@ std::vector<uint8_t> encode_bye(ByeReason reason, uint32_t frame);
 // What one lobby poll does about the link: connected = a new peer connected and is still up (say HELLO); lost = the previous peer is gone. A connect that dropped before the poll is neither.
 struct LinkEdges { bool connected = false; bool lost = false; };
 LinkEdges link_poll_edges(bool up, bool was_up, uint32_t connects, uint32_t seen_connects);
+// The peer is gone and no new one came: what it sent before closing is still to be read.
+inline bool lost_only(const LinkEdges& e) { return e.lost && !e.connected; }
 bool decode_bye(const uint8_t* data, size_t n, ByeReason* reason, uint32_t* frame);
 
 // StatePacket flags: the sender's player is down (respawning); the receiver hides the puppet until it's back.
